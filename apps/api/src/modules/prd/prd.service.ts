@@ -7,7 +7,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { AuditService } from '../../shared/audit/index.js';
-import { SPEC_CONSTRAINTS } from '../../shared/config/index.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
@@ -171,10 +170,13 @@ export class PrdService {
   }
 }
 
+/**
+ * Dung tích chai bán lẻ của sản phẩm — bắt buộc, lớn hơn 0 (ADR-0034). Ngưỡng 500 ml chỉ áp cho tổng
+ * dung tích một lô gửi hàng (`SHIPMENT_MIN_TOTAL_VOLUME_ML`, FR-INV-22), không áp cho chai sản phẩm.
+ */
 function validateBottleVolume(volume: number | null | undefined): void {
-  const min = SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML;
-  if (volume == null || !Number.isFinite(volume) || volume < min) {
-    throw invalidField('fullBottleVolumeMl', 'prd.bottleVolumeMinimum', { min });
+  if (volume == null || !Number.isFinite(volume) || volume <= 0) {
+    throw invalidField('fullBottleVolumeMl', 'prd.bottleVolumeInvalid');
   }
 }
 

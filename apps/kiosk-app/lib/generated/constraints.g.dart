@@ -64,7 +64,6 @@ abstract final class SpecConstraints {
   static const int CAMERA_REFILL_EVIDENCE_RETENTION_DAYS = 90;
   static const int PRODUCT_IMAGE_MAX_BYTES = 5242880;
   static const int PRODUCT_IMAGE_MAX_EDGE_PX = 1200;
-  static const int PRODUCT_MIN_BOTTLE_VOLUME_ML = 500;
   static const int BRAND_LOGO_MAX_BYTES = 2097152;
   static const int BRAND_LOGO_MAX_EDGE_PX = 512;
   static const int KIOSK_IDLE_TIMEOUT_SEC = 60;

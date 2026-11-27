@@ -180,7 +180,7 @@
   "bnd.legalProfileSubmittedContent": "Thương hiệu {brand} vừa khai hồ sơ pháp nhân (mã số thuế {taxCode}). Kiểm tra và ghi nhận xác minh để thương hiệu nhận được chi trả doanh thu.",
   "bnd.legalVerifiedSubject": "Đã xác minh pháp nhân của {brand}",
   "bnd.legalVerifiedContent": "Nền tảng đã xác minh hồ sơ pháp nhân của {brand}. Các kỳ chi trả doanh thu đã chốt sẽ được chuyển khoản vào tài khoản nhận tiền thương hiệu đã khai.",
-  "prd.bottleVolumeMinimum": "Dung tích sản phẩm phải tối thiểu {min} ml",
+  "prd.bottleVolumeInvalid": "Dung tích chai phải lớn hơn 0 ml",
   "prd.brandAccountOnly": "Chỉ tài khoản thuộc thương hiệu mới có thể tạo sản phẩm",
   "prd.skuTaken": "Mã SKU đã tồn tại trong thương hiệu",
   "prd.imageFileRequired": "Chọn một tệp ảnh để tải lên",

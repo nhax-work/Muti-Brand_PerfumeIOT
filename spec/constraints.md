@@ -135,7 +135,6 @@ ngày đầu ghi giữ hình. Bằng chứng phiếu khiếu nại xóa theo `RE
 |---|---|---|
 | `PRODUCT_IMAGE_MAX_BYTES` | 5242880 | FR-PRD-01, ADR-0020 |
 | `PRODUCT_IMAGE_MAX_EDGE_PX` | 1200 | FR-PRD-01, ADR-0020 |
-| `PRODUCT_MIN_BOTTLE_VOLUME_ML` | 500 | FR-PRD-01, FR-PRD-02 |
 
 ## Thương hiệu
 

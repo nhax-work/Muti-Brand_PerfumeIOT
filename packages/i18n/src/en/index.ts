@@ -290,7 +290,7 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   prd: {
-    bottleVolumeMinimum: 'Product bottle volume must be at least {min} ml',
+    bottleVolumeInvalid: 'Bottle volume must be greater than 0 ml',
     brandAccountOnly: 'Only brand-scoped accounts can create products',
     skuTaken: 'This SKU already exists within the brand',
     imageFileRequired: 'Choose an image file to upload',

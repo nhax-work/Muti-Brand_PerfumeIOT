@@ -180,7 +180,7 @@
   "bnd.legalProfileSubmittedContent": "The brand {brand} has submitted its legal profile (tax code {taxCode}). Review it and record the verification so the brand can receive revenue payouts.",
   "bnd.legalVerifiedSubject": "Legal entity of {brand} verified",
   "bnd.legalVerifiedContent": "The platform has verified the legal profile of {brand}. Locked revenue payouts will be transferred to the payout account the brand declared.",
-  "prd.bottleVolumeMinimum": "Product bottle volume must be at least {min} ml",
+  "prd.bottleVolumeInvalid": "Bottle volume must be greater than 0 ml",
   "prd.brandAccountOnly": "Only brand-scoped accounts can create products",
   "prd.skuTaken": "This SKU already exists within the brand",
   "prd.imageFileRequired": "Choose an image file to upload",
