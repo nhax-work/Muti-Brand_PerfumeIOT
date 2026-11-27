@@ -6,6 +6,7 @@
  * hoặc tệ hơn, sửa tay file .generated.ts.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SPEC_CONSTRAINTS } from '../../apps/api/src/shared/config/constraints.generated.js';
 import { ERROR_CODES } from '../../apps/api/src/shared/errors/codes.generated.js';
@@ -19,6 +20,17 @@ describe('mã đã sinh khớp đặc tả', () => {
     expect(SPEC_CONSTRAINTS).toEqual(fromSpec);
     expect(KIOSK_CONSTRAINTS).toEqual(fromSpec);
     expect(ADMIN_CONSTRAINTS).toEqual(fromSpec);
+  });
+
+  it('bản Dart của apps/kiosk-app khớp spec/constraints.md (ADR-0033)', () => {
+    const dart = readFileSync('apps/kiosk-app/lib/generated/constraints.g.dart', 'utf8');
+    const fromDart = Object.fromEntries(
+      [...dart.matchAll(/static const \S+ ([A-Z][A-Z0-9_]+) = (.+);/g)].map(([, name, raw]) => [
+        name,
+        JSON.parse(raw ?? 'null') as unknown,
+      ]),
+    );
+    expect(fromDart).toEqual(Object.fromEntries(readConstraints().map((c) => [c.name, c.value])));
   });
 
   it('mã lỗi và HTTP status khớp spec/errors.md', () => {

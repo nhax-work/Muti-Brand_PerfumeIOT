@@ -2072,6 +2072,15 @@ export const en: SameKeysAs<typeof vi> = {
     pressButtonN: 'Press button {slot}',
     guideStepApproach: 'Wrist 10–15 cm from the nozzle',
     guideStepPress: 'Press the lit button {slot}',
+    settingsTitle: 'Device settings',
+    settingsRequired: 'This device is not set up yet. Enter the machine serial and server address.',
+    settingsMachineSerial: 'Machine serial',
+    settingsApiBaseUrl: 'Server address (API)',
+    settingsSupportContact: 'Customer support contact (optional)',
+    settingsClaimPageUrl: 'Claim page URL (optional)',
+    settingsSave: 'Save',
+    settingsPinPrompt: 'Enter the settings PIN',
+    settingsPinWrong: 'Wrong PIN',
   },
 
   inv: {

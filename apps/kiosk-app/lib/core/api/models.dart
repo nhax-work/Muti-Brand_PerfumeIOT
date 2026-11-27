@@ -1,0 +1,181 @@
+/// Model Dart viết tay theo `spec/contracts/openapi.yaml` — chỉ các schema mà endpoint `/kiosk/*`
+/// trả về (ADR-0033). Đổi contract thì sửa ở đây cho khớp.
+library;
+
+/// `KioskCatalog` — danh mục của một máy (FR-ORD-01).
+class KioskCatalog {
+  const KioskCatalog({
+    required this.machineSerial,
+    required this.machineStatus,
+    required this.operatingMode,
+    required this.items,
+  });
+
+  factory KioskCatalog.fromJson(Map<String, dynamic> json) => KioskCatalog(
+    machineSerial: json['machineSerial'] as String,
+    machineStatus: json['machineStatus'] as String,
+    operatingMode: json['operatingMode'] as String,
+    items: (json['items'] as List<dynamic>)
+        .map((e) => KioskCatalogItem.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
+
+  final String machineSerial;
+
+  /// `MachineConnectionStatus`: ONLINE | UNSTABLE | OFFLINE.
+  final String machineStatus;
+
+  /// `MachineOperatingMode`: NORMAL | MAINTENANCE | …
+  final String operatingMode;
+  final List<KioskCatalogItem> items;
+}
+
+/// `KioskCatalogItem` — slot không khả dụng không kèm thương hiệu hay sản phẩm (BR-012).
+class KioskCatalogItem {
+  const KioskCatalogItem({
+    required this.slotId,
+    required this.slotNumber,
+    required this.available,
+    this.brandName,
+    this.product,
+    this.pricePerSpray,
+    required this.currency,
+  });
+
+  factory KioskCatalogItem.fromJson(Map<String, dynamic> json) =>
+      KioskCatalogItem(
+        slotId: json['slotId'] as String,
+        slotNumber: json['slotNumber'] as int,
+        available: json['available'] as bool,
+        brandName: json['brandName'] as String?,
+        product: json['product'] == null
+            ? null
+            : KioskProduct.fromJson(json['product'] as Map<String, dynamic>),
+        pricePerSpray: json['pricePerSpray'] as String?,
+        currency: json['currency'] as String,
+      );
+
+  final String slotId;
+
+  /// Cũng là số nút có đèn trên máy (ADR-0007).
+  final int slotNumber;
+  final bool available;
+  final String? brandName;
+  final KioskProduct? product;
+
+  /// Chuỗi thập phân (`Money`, NFR-DAT-02).
+  final String? pricePerSpray;
+  final String currency;
+}
+
+/// `KioskProduct`.
+class KioskProduct {
+  const KioskProduct({
+    required this.id,
+    required this.name,
+    this.description,
+    this.imageUrl,
+    this.fragranceNotes,
+  });
+
+  factory KioskProduct.fromJson(Map<String, dynamic> json) => KioskProduct(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    description: json['description'] as String?,
+    imageUrl: json['imageUrl'] as String?,
+    fragranceNotes: json['fragranceNotes'] as Map<String, dynamic>?,
+  );
+
+  final String id;
+  final String name;
+  final String? description;
+  final String? imageUrl;
+
+  /// Tầng hương do thương hiệu nhập: `{top, heart, base}`, mỗi tầng là mảng hoặc chuỗi.
+  final Map<String, dynamic>? fragranceNotes;
+}
+
+/// Phần của `Order` mà kiosk dùng.
+class KioskOrder {
+  const KioskOrder({
+    required this.id,
+    required this.paymentReference,
+    required this.amount,
+    required this.currency,
+    required this.expiresAt,
+  });
+
+  factory KioskOrder.fromJson(Map<String, dynamic> json) => KioskOrder(
+    id: json['id'] as String,
+    paymentReference: json['paymentReference'] as String,
+    amount: json['amount'] as String,
+    currency: json['currency'] as String,
+    expiresAt: json['expiresAt'] as String,
+  );
+
+  final String id;
+  final String paymentReference;
+  final String amount;
+  final String currency;
+
+  /// createdAt + ORDER_PAYMENT_TTL_SEC (FR-ORD-09), ISO 8601.
+  final String expiresAt;
+}
+
+/// `OrderCreated` — đơn mới kèm payload mã QR (FR-ORD-08).
+class OrderCreated {
+  const OrderCreated({required this.order, required this.qrPayload});
+
+  factory OrderCreated.fromJson(Map<String, dynamic> json) => OrderCreated(
+    order: KioskOrder.fromJson(json['order'] as Map<String, dynamic>),
+    qrPayload: json['qrPayload'] as String,
+  );
+
+  final KioskOrder order;
+  final String qrPayload;
+}
+
+/// `OrderStatusView` — kiosk poll trạng thái đơn (FR-ORD-11).
+class OrderStatusView {
+  const OrderStatusView({
+    required this.orderId,
+    required this.status,
+    this.dispenseStatus,
+    this.failureCode,
+    this.slotNumber,
+    this.pressDeadline,
+    this.supportReference,
+    this.claimToken,
+  });
+
+  factory OrderStatusView.fromJson(Map<String, dynamic> json) =>
+      OrderStatusView(
+        orderId: json['orderId'] as String,
+        status: json['status'] as String,
+        dispenseStatus: json['dispenseStatus'] as String?,
+        failureCode: json['failureCode'] as String?,
+        slotNumber: json['slotNumber'] as int?,
+        pressDeadline: json['pressDeadline'] as String?,
+        supportReference: json['supportReference'] as String?,
+        claimToken: json['claimToken'] as String?,
+      );
+
+  final String orderId;
+
+  /// `OrderStatus` (FR-ORD-10).
+  final String status;
+
+  /// `CommandStatus` của lệnh xịt; `null` khi chưa có lệnh.
+  final String? dispenseStatus;
+  final String? failureCode;
+  final int? slotNumber;
+
+  /// acknowledgedAt + DISPENSE_PRESS_WINDOW_SEC (FR-ORD-26); `null` khi đèn chưa sáng.
+  final String? pressDeadline;
+
+  /// FR-ORD-21.
+  final String? supportReference;
+
+  /// FR-ORD-28: mã khiếu nại dùng một lần; `null` ở mọi trường hợp không khiếu nại được.
+  final String? claimToken;
+}
