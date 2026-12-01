@@ -728,7 +728,7 @@ components:
           description: Giá mỗi lượt xịt, lớn hơn 0 (ADR-0023).
         currency: { $ref: '#/components/schemas/Currency' }
         fullBottleRetailPrice: { $ref: '#/components/schemas/Money' }
-        fullBottleVolumeMl: { type: number, minimum: 500 }
+        fullBottleVolumeMl: { type: number, exclusiveMinimum: 0 }
     ProductUpdate:
       type: object
       properties:
@@ -740,7 +740,7 @@ components:
         currency: { $ref: '#/components/schemas/Currency' }
         fullBottleRetailPrice:
           oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
-        fullBottleVolumeMl: { type: number, minimum: 500 }
+        fullBottleVolumeMl: { type: number, exclusiveMinimum: 0 }
 
     # ---------------------------------------------------------------------------------
     # MCH

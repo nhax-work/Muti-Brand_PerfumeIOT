@@ -169,7 +169,7 @@ beforeEach(() => {
 });
 
 describe('PrdService — FR-PRD-01, FR-PRD-03: Tạo sản phẩm & gán thương hiệu', () => {
-  it.each([0, 499.99, Number.NaN, Number.POSITIVE_INFINITY, undefined])(
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, undefined])(
     'từ chối dung tích sản phẩm không hợp lệ: %s',
     async (volume) => {
       await expect(
@@ -179,30 +179,30 @@ describe('PrdService — FR-PRD-01, FR-PRD-03: Tạo sản phẩm & gán thươn
           defaultPrice: '30000',
           fullBottleVolumeMl: volume as number,
         }),
-      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', messageKey: 'prd.bottleVolumeMinimum' });
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', messageKey: 'prd.bottleVolumeInvalid' });
       expect(queries.products.size).toBe(0);
       expect(audit.entries).toHaveLength(0);
     },
   );
 
-  it('chấp nhận đúng 500 ml và chặn cập nhật dưới ngưỡng hoặc xóa dung tích', async () => {
+  it('chấp nhận chai bán lẻ dưới 500 ml (ADR-0034) và chặn cập nhật về 0 hoặc xóa dung tích', async () => {
     const product = await service.create(brandAdminA, {
       sku: 'MIN-VOLUME',
       name: 'Minimum volume',
       defaultPrice: '30000',
-      fullBottleVolumeMl: 500,
+      fullBottleVolumeMl: 50,
     });
-    expect(product.fullBottleVolumeMl).toBe(500);
-    for (const fullBottleVolumeMl of [499.99, null]) {
+    expect(product.fullBottleVolumeMl).toBe(50);
+    for (const fullBottleVolumeMl of [0, null]) {
       await expect(
         service.update(brandAdminA, scopeA, product.id, { fullBottleVolumeMl }),
-      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', messageKey: 'prd.bottleVolumeMinimum' });
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', messageKey: 'prd.bottleVolumeInvalid' });
     }
-    expect((await service.get(brandAdminA, scopeA, product.id)).fullBottleVolumeMl).toBe(500);
+    expect((await service.get(brandAdminA, scopeA, product.id)).fullBottleVolumeMl).toBe(50);
     expect(
-      (await service.update(brandAdminA, scopeA, product.id, { fullBottleVolumeMl: 600 }))
+      (await service.update(brandAdminA, scopeA, product.id, { fullBottleVolumeMl: 100 }))
         .fullBottleVolumeMl,
-    ).toBe(600);
+    ).toBe(100);
   });
 
   it('test_FR_PRD_01_create_product_success', async () => {

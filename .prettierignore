@@ -31,3 +31,6 @@ hardware/driver15/
 
 # Ứng dụng Flutter cho Operations Staff & Inventory Staff (format bằng dart format)
 apps/staff-app/
+
+# Ứng dụng kiosk Flutter (ADR-0033): mã Dart format bằng dart format; assets/i18n sinh tự động
+apps/kiosk-app/

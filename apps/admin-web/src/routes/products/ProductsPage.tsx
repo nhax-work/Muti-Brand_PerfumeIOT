@@ -21,7 +21,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
-import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useAuth } from '@/shared/auth';
 import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
@@ -371,21 +370,19 @@ export default function ProductsPage() {
                 <Form.Item
                   name="fullBottleVolumeMl"
                   label={t('ui.productVolumeMl')}
-                  extra={t('prd.bottleVolumeMinimum', {
-                    min: SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML,
-                  })}
                   rules={[
                     { required: true, message: t('validation.required') },
                     {
-                      type: 'number',
-                      min: SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML,
-                      message: t('prd.bottleVolumeMinimum', {
-                        min: SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML,
-                      }),
+                      // Dung tích chai bán lẻ, chỉ cần > 0 (ADR-0034). Ngưỡng 500 ml là của tổng lô
+                      // gửi hàng, kiểm ở form khai báo lô, không áp ở đây.
+                      validator: (_, value: number | null | undefined) =>
+                        value == null || value > 0
+                          ? Promise.resolve()
+                          : Promise.reject(new Error(t('prd.bottleVolumeInvalid'))),
                     },
                   ]}
                 >
-                  {/* Để Form kiểm ngưỡng: min trên InputNumber có thể giữ giá trị cũ khi nhập dưới ngưỡng. */}
+                  {/* Để Form kiểm ngưỡng: min trên InputNumber có thể giữ giá trị cũ khi nhập sai. */}
                   <InputNumber suffix="ml" style={{ width: '100%' }} />
                 </Form.Item>
               </Col>

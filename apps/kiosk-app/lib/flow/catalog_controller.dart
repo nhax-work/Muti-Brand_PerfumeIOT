@@ -1,0 +1,58 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/api/kiosk_api.dart';
+import '../core/api/models.dart';
+import '../core/config.dart';
+
+/// Danh mục của máy, hỏi lại theo chu kỳ [KioskConfig.catalogPoll] — cũng là cách kiosk phát hiện mất
+/// liên lạc với hệ thống (FR-IOT-13).
+class CatalogController extends ChangeNotifier {
+  CatalogController(this._api);
+
+  final KioskApi _api;
+  Timer? _timer;
+  bool _loading = false;
+
+  KioskCatalog? data;
+  Object? error;
+
+  List<KioskCatalogItem> get items => data?.items ?? const [];
+
+  /// Màn tạm ngưng (FR-IOT-13). Chỉ đọc lại những gì máy chủ trả (QT5): không lấy được danh mục,
+  /// người vận hành đặt máy ngoài chế độ NORMAL (FR-MCH-09), hoặc máy OFFLINE (FR-MCH-08).
+  bool get outOfService {
+    if (error != null) return true;
+    final d = data;
+    if (d == null) return false;
+    return d.operatingMode != 'NORMAL' || d.machineStatus == 'OFFLINE';
+  }
+
+  void start() {
+    _timer?.cancel();
+    unawaited(refresh());
+    _timer = Timer.periodic(KioskConfig.catalogPoll, (_) => refresh());
+  }
+
+  Future<void> refresh() async {
+    if (_loading) return;
+    _loading = true;
+    try {
+      data = await _api.getCatalog();
+      error = null;
+    } catch (e) {
+      // Cả lỗi mạng lẫn dữ liệu hỏng (sai kiểu JSON) đều coi là không lấy được danh mục.
+      error = e;
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}

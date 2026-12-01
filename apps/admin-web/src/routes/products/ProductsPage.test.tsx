@@ -84,16 +84,14 @@ afterEach(() => {
 });
 
 describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
-  it('chặn lưu sản phẩm có dung tích dưới 500 ml', async () => {
+  it('chặn lưu sản phẩm có dung tích chai bằng 0', async () => {
     renderScreen(<ProductsPage />);
     fireEvent.click(screen.getByText('Sửa'));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '499' } });
+    fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '0' } });
     fireEvent.click(within(dialog).getByText('Lưu thay đổi'));
     await waitFor(() =>
-      expect(within(dialog).getAllByText('Dung tích sản phẩm phải tối thiểu 500 ml')).toHaveLength(
-        2,
-      ),
+      expect(within(dialog).getByText('Dung tích chai phải lớn hơn 0 ml')).toBeTruthy(),
     );
     expect(mockSave).not.toHaveBeenCalled();
   });
@@ -106,7 +104,8 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
     fireEvent.change(sku!, { target: { value: 'MA-003' } });
     fireEvent.change(name!, { target: { value: 'Aurore Soir' } });
     fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '40000' } });
-    fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '500' } });
+    // Chai bán lẻ 50 ml hợp lệ — ngưỡng 500 ml chỉ áp cho tổng lô gửi hàng (ADR-0034).
+    fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '50' } });
     fireEvent.click(within(dialog).getByText('Lưu thay đổi'));
     await waitFor(() =>
       expect(mockSave).toHaveBeenCalledWith({
@@ -116,6 +115,7 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
           name: 'Aurore Soir',
           defaultPrice: '40000',
           currency: 'VND',
+          fullBottleVolumeMl: 50,
         }),
       }),
     );

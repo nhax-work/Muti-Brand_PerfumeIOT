@@ -112,4 +112,14 @@ export const kiosk = {
   pressButtonN: 'Nhấn nút số {slot}',
   guideStepApproach: 'Đưa cổ tay cách vòi 10–15 cm',
   guideStepPress: 'Nhấn nút số {slot} đang sáng',
+  // Màn cài đặt ẩn của ứng dụng kiosk Android — chỉ người lắp máy dùng (ADR-0033)
+  settingsTitle: 'Cài đặt máy',
+  settingsRequired: 'Máy chưa được cài đặt. Nhập số serial máy và địa chỉ máy chủ.',
+  settingsMachineSerial: 'Số serial máy',
+  settingsApiBaseUrl: 'Địa chỉ máy chủ (API)',
+  settingsSupportContact: 'Kênh hỗ trợ khách (không bắt buộc)',
+  settingsClaimPageUrl: 'Trang khiếu nại (không bắt buộc)',
+  settingsSave: 'Lưu',
+  settingsPinPrompt: 'Nhập mã PIN cài đặt',
+  settingsPinWrong: 'Mã PIN không đúng',
 } as const;
