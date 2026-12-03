@@ -3,6 +3,7 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   EyeOutlined,
+  PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
   ToolOutlined,
@@ -22,6 +23,7 @@ import {
   Image,
   Input,
   Modal,
+  Popconfirm,
   Radio,
   Row,
   Select,
@@ -34,6 +36,7 @@ import {
   message,
   type UploadFile,
 } from 'antd';
+import type { MessageKey } from '@scentstation/i18n';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
@@ -59,9 +62,33 @@ import {
   useMaintenanceTicket,
   useMaintenanceTickets,
   useResolveMaintenanceTicket,
+  useStartMaintenanceTicket,
   useSubmitPostTest,
   useUploadMaintenanceEvidence,
 } from './api';
+
+/** Bốn bước kiểm tra sau bảo trì, dùng chung cho phiếu sửa và phiếu định kỳ (ADR-0037 mục 1.4). */
+const CHECKLIST_STEPS = [
+  'ui.ticketCheckPower',
+  'ui.ticketCheckDry',
+  'ui.ticketCheckSpray',
+  'ui.ticketCheckClean',
+] as const;
+
+const MAX_EVIDENCE_PHOTOS = 5;
+
+/** Phiếu chưa bắt đầu xử lý nên còn mở được tại máy — cùng điều kiện với app nhân viên. */
+const STARTABLE_STATUSES: readonly TicketStatus[] = ['OPEN', 'ASSIGNED', 'REOPENED'];
+
+/** Nhãn thao tác trong nhật ký; mã chưa có nhãn thì hiện nguyên mã. */
+const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
+  CREATED: 'maintenanceActivity.CREATED',
+  ASSIGNED: 'maintenanceActivity.ASSIGNED',
+  STARTED: 'maintenanceActivity.STARTED',
+  RESOLVED: 'maintenanceActivity.RESOLVED',
+  POST_TEST: 'maintenanceActivity.POST_TEST',
+  EVIDENCE_UPLOADED: 'maintenanceActivity.EVIDENCE_UPLOADED',
+};
 
 export default function MaintenanceTicketsPage() {
   const { t } = useI18n();
@@ -92,6 +119,7 @@ export default function MaintenanceTicketsPage() {
   // Mutations
   const createMutation = useCreateMaintenanceTicket();
   const assignMutation = useAssignMaintenanceTicket();
+  const startMutation = useStartMaintenanceTicket();
   const resolveMutation = useResolveMaintenanceTicket();
   const postTestMutation = useSubmitPostTest();
   const uploadEvidenceMutation = useUploadMaintenanceEvidence();
@@ -150,36 +178,61 @@ export default function MaintenanceTicketsPage() {
       setAssignTicketId(null);
       assignForm.resetFields();
     } catch (err) {
-      if (err && typeof err === 'object' && 'errorFields' in err) return;
-      message.error(errorMessage(err, t));
+      showError(err);
+    }
+  };
+
+  const handleStart = async (id: string) => {
+    try {
+      await startMutation.mutateAsync(id);
+      message.success(t('ui.ticketStarted'));
+    } catch (err) {
+      showError(err);
     }
   };
 
   const checkEvidenceFile = (file: File): boolean => {
     const err = validateImageFile(file, SPEC_CONSTRAINTS.SHIPMENT_PHOTO_MAX_BYTES);
     if (err === 'type') {
-      message.error('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP');
+      message.error(t('ui.productImageInvalidType'));
       return false;
     }
     if (err === 'size') {
       message.error(
-        `Kích thước ảnh tối đa ${bytesToMb(SPEC_CONSTRAINTS.SHIPMENT_PHOTO_MAX_BYTES)} MB`,
+        t('ui.productImageTooLarge', {
+          maxMb: bytesToMb(SPEC_CONSTRAINTS.SHIPMENT_PHOTO_MAX_BYTES),
+        }),
       );
       return false;
     }
     return true;
   };
 
+  /**
+   * Tải ảnh SAU khi đã lưu kết quả. Ảnh lỗi thì vẫn đóng pop-up, vì bấm lưu lại sẽ gửi kết quả lần hai;
+   * người dùng tải lại ảnh ở chi tiết phiếu.
+   */
   const uploadEvidenceList = async (ticketId: string, files: UploadFile[], notes: string) => {
-    for (const item of files) {
-      if (item.originFileObj) {
-        await uploadEvidenceMutation.mutateAsync({
-          id: ticketId,
-          file: item.originFileObj,
-          notes,
-        });
+    try {
+      for (const item of files) {
+        if (item.originFileObj) {
+          await uploadEvidenceMutation.mutateAsync({
+            id: ticketId,
+            file: item.originFileObj,
+            notes,
+          });
+        }
       }
+      message.success(t('ui.success'));
+    } catch (err) {
+      message.warning(t('ui.ticketEvidencePartial', { reason: errorMessage(err, t) }));
     }
+  };
+
+  /** Lỗi nhập liệu đã hiện ngay ở ô nhập; chỉ báo lỗi từ máy chủ. */
+  const showError = (err: unknown) => {
+    if (err && typeof err === 'object' && 'errorFields' in err) return;
+    message.error(errorMessage(err, t));
   };
 
   const handleResolve = async () => {
@@ -204,13 +257,12 @@ export default function MaintenanceTicketsPage() {
           cost: values.costAmount ? String(values.costAmount) : undefined,
         },
       });
-      await uploadEvidenceList(resolveTicketId, resolvePhotos, 'Ảnh bằng chứng xử lý bảo trì');
-      message.success(t('ui.success') ?? 'Thành công');
+      await uploadEvidenceList(resolveTicketId, resolvePhotos, t('ui.ticketEvidenceResolveNote'));
       setResolveTicketId(null);
       setResolvePhotos([]);
       resolveForm.resetFields();
-    } catch {
-      // Error
+    } catch (err) {
+      showError(err);
     }
   };
 
@@ -229,15 +281,19 @@ export default function MaintenanceTicketsPage() {
       await uploadEvidenceList(
         postTestTicketId,
         postTestPhotos,
-        'Ảnh bằng chứng kiểm tra sau bảo trì',
+        t('ui.ticketEvidencePostTestNote'),
       );
-      message.success(t('ui.success') ?? 'Thành công');
       setPostTestTicketId(null);
       setPostTestPhotos([]);
       postTestForm.resetFields();
-    } catch {
-      // Error
+    } catch (err) {
+      showError(err);
     }
+  };
+
+  const activityLabel = (type: string) => {
+    const key = ACTIVITY_LABELS[type];
+    return key ? t(key) : type;
   };
 
   const columns: ColumnsType<MaintenanceTicket> = [
@@ -353,6 +409,20 @@ export default function MaintenanceTicketsPage() {
             </Button>
           )}
 
+          {STARTABLE_STATUSES.includes(record.status) && (
+            <Popconfirm
+              title={t('ui.ticketStartConfirmTitle')}
+              description={<div style={{ maxWidth: 320 }}>{t('ui.ticketStartConfirm')}</div>}
+              okText={t('ui.ticketStart')}
+              cancelText={t('ui.cancel')}
+              onConfirm={() => handleStart(record.id)}
+            >
+              <Button size="small" icon={<PlayCircleOutlined />}>
+                {t('ui.ticketStart')}
+              </Button>
+            </Popconfirm>
+          )}
+
           {record.status !== 'CLOSED' && record.status !== 'RESOLVED' && (
             <Button
               size="small"
@@ -372,7 +442,9 @@ export default function MaintenanceTicketsPage() {
             </Button>
           )}
 
-          {record.status === 'RESOLVED' && record.postTestResult !== 'PASS' && (
+          {/* API chuyển phiếu sang POST_TEST sau khi ghi kết quả (FR-MNT-11). */}
+          {(record.status === 'POST_TEST' ||
+            (record.status === 'RESOLVED' && record.postTestResult !== 'PASS')) && (
             <Button
               size="small"
               type="primary"
@@ -629,20 +701,20 @@ export default function MaintenanceTicketsPage() {
             <Form.Item name="costAmount" label={t('ui.ticketCost') ?? 'Chi phí sửa chữa (VND)'}>
               <Input placeholder="350000" />
             </Form.Item>
-            <Form.Item label="Ảnh bằng chứng xử lý (tùy chọn)">
+            <Form.Item label={t('ui.ticketEvidenceOptional')}>
               <Upload
                 listType="picture-card"
                 accept={ACCEPTED_IMAGE_TYPES.join(',')}
                 multiple
-                maxCount={5}
+                maxCount={MAX_EVIDENCE_PHOTOS}
                 fileList={resolvePhotos}
                 beforeUpload={(file) => (checkEvidenceFile(file) ? false : Upload.LIST_IGNORE)}
                 onChange={({ fileList }) => setResolvePhotos(fileList)}
               >
-                {resolvePhotos.length < 5 && (
+                {resolvePhotos.length < MAX_EVIDENCE_PHOTOS && (
                   <div>
                     <CameraOutlined />
-                    <div style={{ marginTop: 4, fontSize: 12 }}>Thêm ảnh</div>
+                    <div style={{ marginTop: 4, fontSize: 12 }}>{t('ui.ticketEvidenceAdd')}</div>
                   </div>
                 )}
               </Upload>
@@ -673,26 +745,26 @@ export default function MaintenanceTicketsPage() {
           </div>
           <Form form={postTestForm} layout="vertical">
             <Form.Item
-              name="checklistCompleted"
-              valuePropName="checked"
+              name="checklist"
+              label={t('ui.ticketChecklistSteps')}
               rules={[
                 {
-                  validator: (_, value) =>
-                    value
+                  validator: (_, value?: string[]) =>
+                    value?.length === CHECKLIST_STEPS.length
                       ? Promise.resolve()
-                      : Promise.reject(
-                          new Error(
-                            t('ui.checklistConfirmError') ??
-                              'Vui lòng xác nhận đã hoàn thành kiểm tra',
-                          ),
-                        ),
+                      : Promise.reject(new Error(t('ui.checklistConfirmError'))),
                 },
               ]}
             >
-              <Checkbox>
-                {t('ui.checklistConfirm') ??
-                  'Tôi xác nhận đã hoàn thành đầy đủ các bước kiểm tra theo quy trình.'}
-              </Checkbox>
+              <Checkbox.Group>
+                <Space direction="vertical">
+                  {CHECKLIST_STEPS.map((step) => (
+                    <Checkbox key={step} value={step}>
+                      {t(step)}
+                    </Checkbox>
+                  ))}
+                </Space>
+              </Checkbox.Group>
             </Form.Item>
             <Form.Item
               name="result"
@@ -715,20 +787,20 @@ export default function MaintenanceTicketsPage() {
             <Form.Item name="notes" label={t('ui.notes') ?? 'Ghi chú kiểm tra'}>
               <Input.TextArea rows={2} />
             </Form.Item>
-            <Form.Item label="Ảnh bằng chứng hoàn thành (tùy chọn)">
+            <Form.Item label={t('ui.ticketEvidenceOptional')}>
               <Upload
                 listType="picture-card"
                 accept={ACCEPTED_IMAGE_TYPES.join(',')}
                 multiple
-                maxCount={5}
+                maxCount={MAX_EVIDENCE_PHOTOS}
                 fileList={postTestPhotos}
                 beforeUpload={(file) => (checkEvidenceFile(file) ? false : Upload.LIST_IGNORE)}
                 onChange={({ fileList }) => setPostTestPhotos(fileList)}
               >
-                {postTestPhotos.length < 5 && (
+                {postTestPhotos.length < MAX_EVIDENCE_PHOTOS && (
                   <div>
                     <CameraOutlined />
-                    <div style={{ marginTop: 4, fontSize: 12 }}>Thêm ảnh</div>
+                    <div style={{ marginTop: 4, fontSize: 12 }}>{t('ui.ticketEvidenceAdd')}</div>
                   </div>
                 )}
               </Upload>
@@ -801,7 +873,7 @@ export default function MaintenanceTicketsPage() {
                   }}
                 >
                   <Typography.Title level={5} style={{ margin: 0 }}>
-                    Bằng chứng hình ảnh
+                    {t('ui.ticketEvidence')}
                   </Typography.Title>
                   {viewingTicket.status !== 'CLOSED' && (
                     <Upload
@@ -811,8 +883,8 @@ export default function MaintenanceTicketsPage() {
                         if (!checkEvidenceFile(file)) return Upload.LIST_IGNORE;
                         void uploadEvidenceMutation
                           .mutateAsync({ id: viewingTicket.id, file })
-                          .then(() => message.success('Đã tải lên ảnh bằng chứng'))
-                          .catch(() => message.error('Tải lên ảnh thất bại'));
+                          .then(() => message.success(t('ui.ticketEvidenceUploaded')))
+                          .catch(showError);
                         return false;
                       }}
                     >
@@ -821,7 +893,7 @@ export default function MaintenanceTicketsPage() {
                         icon={<UploadOutlined />}
                         loading={uploadEvidenceMutation.isPending}
                       >
-                        Tải ảnh bằng chứng
+                        {t('ui.ticketEvidenceUpload')}
                       </Button>
                     </Upload>
                   )}
@@ -833,7 +905,7 @@ export default function MaintenanceTicketsPage() {
                   if (evidenceUrls.length === 0) {
                     return (
                       <Typography.Text type="secondary">
-                        Chưa có ảnh bằng chứng nào.
+                        {t('ui.ticketEvidenceEmpty')}
                       </Typography.Text>
                     );
                   }
@@ -868,7 +940,7 @@ export default function MaintenanceTicketsPage() {
                         : 'gray',
                     children: (
                       <div>
-                        <strong>{act.activityType}</strong> -{' '}
+                        <strong>{activityLabel(act.activityType)}</strong> -{' '}
                         <span style={{ fontSize: 12, color: '#888' }}>
                           {formatDateTime(act.createdAt)}
                         </span>

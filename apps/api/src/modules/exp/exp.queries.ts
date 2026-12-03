@@ -1,8 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { components } from '@scentstation/contracts';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type { BottleReturnMethod, BottleStatus } from '../../shared/db/types.generated.js';
+import { MEDIA_STORAGE, type MediaStorage } from '../../adapters/media/index.js';
+import { SPEC_CONSTRAINTS } from '../../shared/config/constraints.generated.js';
+import { relocationPending } from '../../shared/rentals/index.js';
+import { brandNotHeld, type BrandHoldPeriod } from '../../shared/scoping/index.js';
 
 export type BottleReturnDto = components['schemas']['BottleReturn'];
 export type BottleDto = components['schemas']['Bottle'];
@@ -26,6 +30,11 @@ export interface RentalForReturnInfo {
   readonly nonRenewalRequestedAt: Date | null;
   readonly returnMethod: BottleReturnMethod | null;
   readonly brandAddress: string | null;
+  /** Kết quả gỡ máy: đã chọn hoàn tiền thì trả hàng theo lựa chọn này (FR-SLT-60). */
+  readonly refundedRelocation: {
+    readonly returnMethod: BottleReturnMethod;
+    readonly shippingAddress: string | null;
+  } | null;
 }
 
 /** Phiếu trả hàng còn mở cùng số hóa đơn — đủ để job nhắc hạn và thanh lý soạn thông báo. */
@@ -81,10 +90,16 @@ function mapBottleRow(row: Record<string, unknown>): BottleDto {
   };
 }
 
+type MediaUrls = Pick<MediaStorage, 'publicUrl'>;
+
 function mapReturnRow(
   row: Record<string, unknown>,
   bottles: readonly BottleDto[],
+  media: MediaUrls,
 ): BottleReturnDto {
+  const iso = (value: unknown) => (value ? new Date(value as string | Date).toISOString() : null);
+  const photos = row.packing_photos as string[];
+  const receivedAt = iso(row.received_at);
   return {
     id: String(row.id),
     slotRentalId: String(row.slot_rental_id),
@@ -93,22 +108,43 @@ function mapReturnRow(
     shippingAddress: (row.shipping_address as string | null) ?? null,
     readyAt: new Date(row.ready_at as string | Date).toISOString(),
     pickupDeadline: new Date(row.pickup_deadline as string | Date).toISOString(),
-    handedOverAt: row.handed_over_at
-      ? new Date(row.handed_over_at as string | Date).toISOString()
-      : null,
+    handedOverAt: iso(row.handed_over_at),
     recipientName: (row.recipient_name as string | null) ?? null,
     trackingNumber: (row.tracking_number as string | null) ?? null,
-    forfeitedAt: row.forfeited_at
-      ? new Date(row.forfeited_at as string | Date).toISOString()
+    forfeitedAt: iso(row.forfeited_at),
+    packingPhotoUrls: photos.map((key) => media.publicUrl(key)),
+    awaitingReceipt:
+      row.return_method === 'SHIP_TO_BRAND' &&
+      Boolean(row.handed_over_at) &&
+      !receivedAt &&
+      photos.length > 0,
+    receivedAt,
+    autoReceived: receivedAt !== null && row.received_by === null,
+    damageReportUntil: receivedAt
+      ? new Date(
+          new Date(receivedAt).getTime() +
+            SPEC_CONSTRAINTS.RETURN_DAMAGE_REPORT_HOURS * 60 * 60 * 1000,
+        ).toISOString()
       : null,
+    hasPendingDamageReport: Boolean(row.has_pending_damage_report),
     bottles: [...bottles],
     createdAt: new Date(row.created_at as string | Date).toISOString(),
   };
 }
 
+/** Phiếu còn báo cáo hỏng chờ duyệt, để Super Admin tìm ra phiếu cần xử lý (FR-EXP-31). */
+const HAS_PENDING_REPORT = sql<boolean>`exists (
+  select 1 from bottle_return_damage_reports rp
+   where rp.bottle_return_id = bottle_returns.id and rp.status = 'PENDING')`.as(
+  'has_pending_damage_report',
+);
+
 @Injectable()
 export class ExpQueries {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(MEDIA_STORAGE) private readonly media: MediaStorage,
+  ) {}
 
   async listBottleReturns(
     filters: BottleReturnFilters,
@@ -124,6 +160,7 @@ export class ExpQueries {
     let selectQuery = this.db
       .selectFrom('bottle_returns')
       .selectAll('bottle_returns')
+      .select(HAS_PENDING_REPORT)
       .orderBy('bottle_returns.created_at', 'desc')
       .limit(pageSize)
       .offset(offset);
@@ -166,36 +203,47 @@ export class ExpQueries {
     }
 
     const items = rows.map((r: Record<string, unknown>) =>
-      mapReturnRow(r, bottlesByReturnId.get(String(r.id)) ?? []),
+      mapReturnRow(r, bottlesByReturnId.get(String(r.id)) ?? [], this.media),
     );
 
     return { items, total };
   }
 
-  async findBottleReturnById(id: string): Promise<BottleReturnDto | null> {
-    const row = await this.db
+  async findBottleReturnById(
+    id: string,
+    executor: Executor = this.db,
+  ): Promise<BottleReturnDto | null> {
+    const row = await executor
       .selectFrom('bottle_returns')
       .selectAll('bottle_returns')
+      .select(HAS_PENDING_REPORT)
       .where('id', '=', id)
       .executeTakeFirst();
 
     if (!row) return null;
 
-    const bottlesRows = await this.db
+    const bottlesRows = await executor
       .selectFrom('bottles')
       .selectAll('bottles')
       .where('bottle_return_id', '=', id)
       .execute();
 
     const bottles = bottlesRows.map((b: Record<string, unknown>) => mapBottleRow(b));
-    return mapReturnRow(row as Record<string, unknown>, bottles);
+    return mapReturnRow(row as Record<string, unknown>, bottles, this.media);
   }
 
   async findRentalForReturn(slotRentalId: string): Promise<RentalForReturnInfo | null> {
     const row = await this.db
       .selectFrom('slot_rentals')
       .innerJoin('brands', 'brands.id', 'slot_rentals.brand_id')
+      .leftJoin('rental_relocations as rl', (join) =>
+        join
+          .onRef('rl.slot_rental_id', '=', 'slot_rentals.id')
+          .on('rl.status', 'in', ['REFUND_PENDING', 'REFUNDED']),
+      )
       .select([
+        'rl.return_method as refund_return_method',
+        'rl.shipping_address as refund_shipping_address',
         'slot_rentals.id',
         'slot_rentals.invoice_number',
         'slot_rentals.brand_id',
@@ -229,7 +277,29 @@ export class ExpQueries {
         : null,
       returnMethod: row.return_method,
       brandAddress: address,
+      refundedRelocation: row.refund_return_method
+        ? { returnMethod: row.refund_return_method, shippingAddress: row.refund_shipping_address }
+        : null,
     };
+  }
+
+  /**
+   * Khóa hóa đơn rồi kiểm thương hiệu đã chọn xong cách xử lý khi gỡ máy chưa (FR-SLT-59) — chưa chọn mà
+   * đóng hóa đơn thì mất quyền được chuyển slot hoặc hoàn tiền.
+   */
+  async lockRentalAwaitingChoice(rentalId: string, tx: Executor): Promise<boolean> {
+    await tx
+      .selectFrom('slot_rentals')
+      .select('id')
+      .where('id', '=', rentalId)
+      .forUpdate()
+      .execute();
+    const row = await tx
+      .selectFrom('slot_rentals')
+      .select(relocationPending('slot_rentals.id').as('pending'))
+      .where('id', '=', rentalId)
+      .executeTakeFirst();
+    return row?.pending ?? false;
   }
 
   async findBottlesByIds(bottleIds: readonly string[]) {
@@ -300,7 +370,7 @@ export class ExpQueries {
         .execute();
     }
 
-    // 4. Cập nhật hóa đơn slot_rentals sang CLOSED
+    // 4. Cập nhật hóa đơn slot_rentals sang CLOSED. Hóa đơn kết thúc do gỡ máy giữ TERMINATED.
     await trx
       .updateTable('slot_rentals')
       .set({
@@ -308,24 +378,18 @@ export class ExpQueries {
         updated_at: new Date(),
       })
       .where('id', '=', data.slotRentalId)
+      .where('status', '<>', 'TERMINATED')
       .execute();
 
-    // 5. Lấy danh sách chai đã cập nhật để trả về
-    const updatedBottles = await trx
-      .selectFrom('bottles')
-      .selectAll('bottles')
-      .where('bottle_return_id', '=', returnId)
-      .execute();
-
-    const bottlesDto = updatedBottles.map((b: Record<string, unknown>) => mapBottleRow(b));
-    return mapReturnRow(insertedReturn as Record<string, unknown>, bottlesDto);
+    return (await this.findBottleReturnById(returnId, trx))!;
   }
 
   async handOverBottleReturn(
     id: string,
     data: HandoverBottleReturnData,
+    executor: Executor,
   ): Promise<BottleReturnDto | null> {
-    const updated = await this.db
+    const updated = await executor
       .updateTable('bottle_returns')
       .set({
         handed_over_at: data.handedOverAt,
@@ -337,21 +401,9 @@ export class ExpQueries {
       .where('id', '=', id)
       .where('handed_over_at', 'is', null)
       .where('forfeited_at', 'is', null)
-      .returningAll()
+      .returning('id')
       .executeTakeFirst();
-
-    if (!updated) return null;
-
-    const bottles = await this.db
-      .selectFrom('bottles')
-      .selectAll('bottles')
-      .where('bottle_return_id', '=', id)
-      .execute();
-
-    return mapReturnRow(
-      updated as Record<string, unknown>,
-      bottles.map((b: Record<string, unknown>) => mapBottleRow(b)),
-    );
+    return updated ? this.findBottleReturnById(id, executor) : null;
   }
 
   /**
@@ -401,7 +453,38 @@ export class ExpQueries {
       .then((rows) => rows.map(toOpenReturnRow));
   }
 
-  /** Phiếu chưa bàn giao, chưa thanh lý, kèm số hóa đơn. */
+  /**
+   * Gỡ đình chỉ: dời hạn nhận hàng của phiếu còn mở đúng bằng phần thời gian bị giữ, tính từ mốc muộn hơn
+   * giữa lúc bị giữ và lúc phiếu sẵn sàng. Xóa mốc đã nhắc để thương hiệu được nhắc theo hạn mới.
+   */
+  async shiftPickupDeadlines(
+    hold: BrandHoldPeriod,
+    tx: Executor,
+  ): Promise<{ id: string; before: Date; after: Date }[]> {
+    const { rows } = await sql<{ id: string; before: Date; after: Date }>`
+      WITH due AS (
+        SELECT id, pickup_deadline AS deadline,
+               greatest(${hold.heldFrom}::timestamptz, ready_at) AS held_from
+          FROM bottle_returns
+         WHERE brand_id = ${hold.brandId} AND handed_over_at IS NULL AND forfeited_at IS NULL
+           FOR UPDATE
+      )
+      UPDATE bottle_returns r
+         SET pickup_deadline = due.deadline + (${hold.releasedAt}::timestamptz - due.held_from),
+             reminder_sent_at = NULL,
+             updated_at = ${hold.releasedAt}
+        FROM due
+       WHERE r.id = due.id
+         AND due.deadline > due.held_from
+         AND ${hold.releasedAt}::timestamptz > due.held_from
+      RETURNING r.id, due.deadline AS before, r.pickup_deadline AS after`.execute(tx);
+    return rows;
+  }
+
+  /**
+   * Phiếu chưa bàn giao, chưa thanh lý, kèm số hóa đơn. Bỏ qua thương hiệu đang bị giữ: hàng chưa nhận
+   * được nên hạn đang tạm dừng (FR-BND-11).
+   */
   private openReturns() {
     return this.db
       .selectFrom('bottle_returns as br')
@@ -414,7 +497,8 @@ export class ExpQueries {
         'sr.invoice_number',
       ])
       .where('br.handed_over_at', 'is', null)
-      .where('br.forfeited_at', 'is', null);
+      .where('br.forfeited_at', 'is', null)
+      .where(brandNotHeld('br.brand_id'));
   }
 
   /**
@@ -430,6 +514,8 @@ export class ExpQueries {
         updated_at: new Date(),
       })
       .where('id', '=', id)
+      // Hạn có thể vừa được dời khi gỡ đình chỉ (FR-BND-11).
+      .where('pickup_deadline', '<', now)
       .where('handed_over_at', 'is', null)
       .where('forfeited_at', 'is', null)
       .executeTakeFirst();

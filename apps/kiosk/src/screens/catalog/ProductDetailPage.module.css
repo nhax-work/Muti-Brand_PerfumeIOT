@@ -161,6 +161,23 @@
   flex-shrink: 0;
 }
 
+.allergyBody {
+  min-width: 0;
+}
+
+.allergyText,
+.allergens {
+  margin: 0;
+}
+
+/* FR-PRD-07: danh sách dài thì cuộn trong khối, không đẩy nút thanh toán ra khỏi màn. */
+.allergens {
+  max-height: 4.5em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+
 .pay {
   flex-shrink: 0;
   min-height: calc(var(--touch-min) + var(--sp-2));
@@ -197,6 +214,10 @@
 
   .allergy {
     padding: var(--sp-1) var(--sp-2);
+  }
+
+  .allergens {
+    max-height: 3em;
   }
 
   .pay {

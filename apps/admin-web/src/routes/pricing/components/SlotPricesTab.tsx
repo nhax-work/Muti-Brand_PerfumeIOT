@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  Form,
   InputNumber,
   Modal,
   Select,
@@ -31,11 +32,12 @@ export function SlotPricesTab() {
   const setPrice = useSetRentPrice();
   const [editing, setEditing] = useState<MachineSlot | null>(null);
   const [price, setPriceInput] = useState<number | null>(null);
+  const [graceFee, setGraceFee] = useState<number | null>(null);
 
-  const save = async (value: string | null) => {
+  const save = async (value: string | null, graceFeePerDay?: string) => {
     if (!editing) return;
     try {
-      await setPrice.mutateAsync({ slotId: editing.id, price: value });
+      await setPrice.mutateAsync({ slotId: editing.id, price: value, graceFeePerDay });
       message.success(t('ui.pricingSaved'));
       setEditing(null);
     } catch (error) {
@@ -67,6 +69,11 @@ export function SlotPricesTab() {
         ),
     },
     {
+      title: t('ui.graceFeePerDay'),
+      key: 'graceFeePerDay',
+      render: (_, slot) => formatVnd(slot.graceFeePerDay ?? '0'),
+    },
+    {
       title: t('ui.actions'),
       key: 'actions',
       render: (_, slot) => (
@@ -76,6 +83,7 @@ export function SlotPricesTab() {
           onClick={() => {
             setEditing(slot);
             setPriceInput(slot.monthlyRentPrice ? Number(slot.monthlyRentPrice) : null);
+            setGraceFee(Number(slot.graceFeePerDay ?? 0));
           }}
         >
           {t('ui.pricingSetRentPrice')}
@@ -133,26 +141,44 @@ export function SlotPricesTab() {
           <Button
             key="save"
             type="primary"
-            disabled={price === null}
+            disabled={price === null || graceFee === null}
             loading={setPrice.isPending}
-            onClick={() => void save(price === null ? null : String(price))}
+            onClick={() => void save(String(price), String(graceFee))}
           >
             {t('ui.save')}
           </Button>,
         ]}
       >
-        <InputNumber
-          autoFocus
-          min={0}
-          precision={0}
-          style={{ width: '100%' }}
-          suffix="VND"
-          value={price}
-          onChange={(v) => setPriceInput(v === null || v === '' ? null : Number(v))}
-          formatter={formatVndInput}
-          parser={parseVndInput}
-          placeholder={t('ui.pricingMonthlyRentPrice')}
-        />
+        <Form layout="vertical">
+          <Form.Item label={t('ui.pricingMonthlyRentPrice')} htmlFor="slot-rent-price">
+            <InputNumber
+              id="slot-rent-price"
+              autoFocus
+              min={0}
+              precision={0}
+              style={{ width: '100%' }}
+              suffix="VND"
+              value={price}
+              onChange={(v) => setPriceInput(v === null || v === '' ? null : Number(v))}
+              formatter={formatVndInput}
+              parser={parseVndInput}
+              placeholder={t('ui.pricingMonthlyRentPrice')}
+            />
+          </Form.Item>
+          <Form.Item label={t('ui.graceFeePerDay')} htmlFor="slot-grace-fee">
+            <InputNumber
+              id="slot-grace-fee"
+              min={0}
+              precision={0}
+              style={{ width: '100%' }}
+              suffix="VND"
+              value={graceFee}
+              onChange={(v) => setGraceFee(v === null || v === '' ? null : Number(v))}
+              formatter={formatVndInput}
+              parser={parseVndInput}
+            />
+          </Form.Item>
+        </Form>
       </Modal>
     </>
   );

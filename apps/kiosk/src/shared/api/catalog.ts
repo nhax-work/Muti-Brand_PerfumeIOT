@@ -20,6 +20,8 @@ export const DEMO_CATALOG: components['schemas']['KioskCatalog'] = {
       brandName: 'ScentStation PARIS',
       product: {
         id: 'prod-1',
+        allergenCodes: [],
+        otherAllergens: null,
         name: 'Nuit d’Or',
         description:
           "Infusion d'ambre précieux, safran d'Orient et accords de fumée de bois de oud impérial. Một sự pha trộn mê hoặc đưa giác quan vào cung điện phương Đông dưới ánh trăng vàng.",
@@ -41,6 +43,8 @@ export const DEMO_CATALOG: components['schemas']['KioskCatalog'] = {
       brandName: 'ScentStation PARIS',
       product: {
         id: 'prod-2',
+        allergenCodes: [],
+        otherAllergens: null,
         name: 'Ambre Impérial',
         description:
           "Ciste labdanum d'Andalousie, vanille Bourbon et velours de cuir noir. Phiên bản giới hạn đắt đỏ đang trong đợt thu hoạch mẻ ủ nguyên liệu mới tại Grasse.",
@@ -62,6 +66,8 @@ export const DEMO_CATALOG: components['schemas']['KioskCatalog'] = {
       brandName: 'ScentStation PARIS',
       product: {
         id: 'prod-3',
+        allergenCodes: [],
+        otherAllergens: null,
         name: 'Fleur Blanche',
         description:
           "Tubéreuse nocturne de Grasse, jasmin sambac et sève de néroli solaire. Nốt hương hoa trắng thanh khiết ngập tràn ánh nắng bình minh Côte d'Azur.",
@@ -83,6 +89,8 @@ export const DEMO_CATALOG: components['schemas']['KioskCatalog'] = {
       brandName: 'ScentStation PARIS',
       product: {
         id: 'prod-4',
+        allergenCodes: [],
+        otherAllergens: null,
         name: 'Bois Mystique',
         description:
           "Cèdre de l'Atlas fumé, encens sacré d'Oman et vétiver racine d'Haïti. Nốt gỗ rừng cổ thụ tĩnh lặng mang lại chiều sâu tâm hồn tĩnh tại thiêng liêng.",
@@ -104,6 +112,8 @@ export const DEMO_CATALOG: components['schemas']['KioskCatalog'] = {
       brandName: 'ScentStation PARIS',
       product: {
         id: 'prod-5',
+        allergenCodes: [],
+        otherAllergens: null,
         name: 'Rose Éternelle',
         description:
           'Hoa hồng Tháng Năm Grasse kết hợp hạt tiêu hồng và xạ hương cashmeran quý phái.',

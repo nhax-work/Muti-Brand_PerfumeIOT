@@ -47,10 +47,15 @@ afterAll(async () => {
   await client.end();
 });
 
+/** Tính theo ngày chạy: kỳ thuê của fixture bắt đầu 30 ngày trước, ngày ghi cứng sẽ trôi về trước đó. */
+function daysAfter(from: Date, days: number): Date {
+  return new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
 describe('EXP Expiry Notifications & Rental Activation Integration Tests', () => {
   it('test_FR_EXP_01_expiring_rentals_7_days: Thông báo trước 7 ngày khi hóa đơn sắp hết hạn', async () => {
-    const now = new Date('2026-10-25T10:00:00Z');
-    const end7Days = new Date('2026-11-01T15:00:00Z');
+    const now = new Date();
+    const end7Days = daysAfter(now, 7);
     await client.query(`UPDATE slot_rentals SET ends_at = $1, status = 'ACTIVE' WHERE id = $2`, [
       end7Days,
       fx.rentals[0],
@@ -69,8 +74,8 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
   });
 
   it('test_FR_EXP_02_expiring_rentals_3_days: Thông báo khẩn cấp trước 3 ngày khi hóa đơn sắp hết hạn', async () => {
-    const now = new Date('2026-10-25T10:00:00Z');
-    const end3Days = new Date('2026-10-28T15:00:00Z');
+    const now = new Date();
+    const end3Days = daysAfter(now, 3);
     await client.query(`UPDATE slot_rentals SET ends_at = $1, status = 'ACTIVE' WHERE id = $2`, [
       end3Days,
       fx.rentals[0],
@@ -89,8 +94,8 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
   });
 
   it('test_FR_EXP_03_group_expiring_notifications: Gom thông báo cho nhiều slot của cùng thương hiệu hết hạn cùng ngày', async () => {
-    const now = new Date('2026-10-25T10:00:00Z');
-    const end7Days = new Date('2026-11-01T15:00:00Z');
+    const now = new Date();
+    const end7Days = daysAfter(now, 7);
     await client.query(
       `UPDATE slot_rentals SET ends_at = $1, status = 'ACTIVE' WHERE id IN ($2, $3)`,
       [end7Days, fx.rentals[0], fx.rentals[1]],
@@ -110,8 +115,8 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
   });
 
   it('test_FR_EXP_04_audit_log_expiring_notice: Ghi AuditLog EXPIRY_NOTICE_SENT cho từng hóa đơn được nhắc nhở', async () => {
-    const now = new Date('2026-10-25T10:00:00Z');
-    const end7Days = new Date('2026-11-01T15:00:00Z');
+    const now = new Date();
+    const end7Days = daysAfter(now, 7);
     await client.query(`UPDATE slot_rentals SET ends_at = $1, status = 'ACTIVE' WHERE id = $2`, [
       end7Days,
       fx.rentals[0],

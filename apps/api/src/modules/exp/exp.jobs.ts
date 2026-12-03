@@ -4,12 +4,28 @@
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ExpService } from './exp.service.js';
+import { ReturnShipmentService } from './return-shipment.service.js';
 
 @Injectable()
 export class ExpJobs {
   private readonly logger = new Logger('EXP/jobs');
 
-  constructor(@Inject(ExpService) private readonly expService: ExpService) {}
+  constructor(
+    @Inject(ExpService) private readonly expService: ExpService,
+    @Inject(ReturnShipmentService) private readonly shipments: ReturnShipmentService,
+  ) {}
+
+  /** Tự xác nhận đã nhận hàng khi thương hiệu không xác nhận trong hạn (FR-EXP-30). */
+  async processAutoReceipts(): Promise<number> {
+    try {
+      const count = await this.shipments.autoReceive();
+      if (count > 0) this.logger.log(`Đã tự xác nhận nhận hàng cho ${count} phiếu trả hàng.`);
+      return count;
+    } catch (err) {
+      this.logger.error(`Lỗi khi tự xác nhận nhận hàng trả: ${String(err)}`);
+      return 0;
+    }
+  }
 
   /**
    * Quét và gửi thông báo nhắc Brand Admin trước 3 ngày trước khi hết hạn nhận chai (FR-EXP-28).

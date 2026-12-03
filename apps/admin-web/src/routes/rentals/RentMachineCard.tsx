@@ -10,7 +10,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import type { AvailableSlot } from './api';
-import type { RentMachine } from './rentMachines';
+import { machineCardId, type RentMachine } from './rentMachines';
 
 interface Props {
   readonly machine: RentMachine;
@@ -55,7 +55,10 @@ export function RentMachineCard({
   };
 
   return (
-    <section className={`rent-machine${expanded ? ' is-expanded' : ''}`}>
+    <section
+      id={machineCardId(machine.machineId)}
+      className={`rent-machine${expanded ? ' is-expanded' : ''}`}
+    >
       <button
         type="button"
         className="rent-machine-head"
@@ -139,6 +142,16 @@ export function RentMachineCard({
                     </span>
                     <span className="rent-bay-price">
                       {t('ui.pricePerMonth', { price: formatVnd(slot.monthlyRentPrice) })}
+                    </span>
+                    <span className="rent-bay-price">
+                      {t('ui.graceFeePerDayShort', { price: formatVnd(slot.graceFeePerDay) })}
+                    </span>
+                    <span className={`rent-bay-interest is-${slot.interestLevel ?? 'NONE'}`}>
+                      {t('ui.slotInterest', {
+                        level: slot.interestLevel
+                          ? t(`slotInterestLevel.${slot.interestLevel}`)
+                          : t('ui.slotInterestNone'),
+                      })}
                     </span>
                     <span className="rent-bay-light" aria-hidden />
                   </button>

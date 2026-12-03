@@ -55,6 +55,15 @@ export function ProductDetailPage({
     ].filter((n) => n.values.length > 0);
   }, [product?.fragranceNotes, t]);
 
+  const allergens = useMemo(
+    () =>
+      [
+        ...(product?.allergenCodes ?? []).map((code) => t(`allergen.${code}`)),
+        product?.otherAllergens?.trim() ?? '',
+      ].filter(Boolean),
+    [product?.allergenCodes, product?.otherAllergens, t],
+  );
+
   return (
     <article className={styles.page} aria-labelledby="product-detail-name">
       <ProductImage
@@ -110,10 +119,17 @@ export function ProductDetailPage({
         )}
 
         {/* FR-ORD-40: cảnh báo dị ứng chung, cũng phải đọc được trước khi trả tiền. */}
-        <p className={styles.allergy} role="note">
+        <div className={styles.allergy} role="note">
           <Icon name="alert" size={24} className={styles.allergyIcon} />
-          <span>{t('kiosk.allergyWarning')}</span>
-        </p>
+          <div className={styles.allergyBody}>
+            <p className={styles.allergyText}>{t('kiosk.allergyWarning')}</p>
+            {/* FR-PRD-07: chưa khai thì nói rõ là chưa có thông tin, không để khách hiểu là an toàn. */}
+            <p className={styles.allergens} tabIndex={allergens.length > 0 ? 0 : undefined}>
+              {t('kiosk.allergens')}:{' '}
+              {allergens.length > 0 ? allergens.join(', ') : t('kiosk.allergensUnknown')}
+            </p>
+          </div>
+        </div>
 
         <button type="button" className={styles.pay} onClick={onPay}>
           {t('kiosk.payAmount', { price })}

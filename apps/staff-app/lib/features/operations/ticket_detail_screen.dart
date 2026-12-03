@@ -90,7 +90,9 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Đã mở phiếu bảo trì — máy đã chuyển sang chế độ bảo trì'),
+          content: Text(
+            'Đã mở phiếu bảo trì — máy ngừng nhận đơn mới và vào bảo trì khi phục vụ xong khách đã trả tiền',
+          ),
         ),
       );
       await _load();
@@ -102,16 +104,30 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     }
   }
 
+  /// Tải ảnh SAU khi đã lưu kết quả. Ảnh lỗi thì chỉ báo, không ném lỗi: nếu pop-up còn mở, bấm lưu lại
+  /// sẽ gửi kết quả lần hai. Nhân viên tải lại ảnh trong chi tiết phiếu.
   Future<void> _uploadPendingPhotos(List<_PendingPhoto> photos, String notes) async {
     if (photos.isEmpty) return;
     final api = AuthScope.of(context).api;
-    for (final p in photos) {
-      await api.uploadFile(
-        '/maintenance-tickets/${widget.ticketId}/evidence',
-        fieldName: 'file',
-        bytes: p.bytes,
-        filename: p.name,
-        query: {'notes': notes},
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      for (final p in photos) {
+        await api.uploadFile(
+          '/maintenance-tickets/${widget.ticketId}/evidence',
+          fieldName: 'file',
+          bytes: p.bytes,
+          filename: p.name,
+          query: {'notes': notes},
+        );
+      }
+    } on ApiException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã lưu kết quả nhưng có ảnh chưa tải lên được (${e.message}). Hãy tải lại ảnh trong phiếu.',
+          ),
+          backgroundColor: Colors.red.shade700,
+        ),
       );
     }
   }
@@ -318,10 +334,10 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Future<void> _openPostTestDialog() async {
     final checks = [false, false, false, false];
     const labels = [
-      '1. Nguồn điện và kết nối MQTT/mạng ổn định',
-      '2. Buồng máy khô ráo, cửa máy đóng kín an toàn',
-      '3. Đã kiểm tra áp suất & xịt thử chẩn đoán đạt chuẩn',
-      '4. Đã vệ sinh đầu vòi xịt và khu vực xung quanh',
+      '1. Nguồn điện và kết nối mạng ổn định',
+      '2. Khoang máy khô ráo, cửa đóng kín',
+      '3. Kiểm tra áp suất và xịt thử đạt chuẩn',
+      '4. Vệ sinh đầu vòi xịt và khu vực xung quanh',
     ];
     String result = 'PASS';
     final notesCtrl = TextEditingController();
@@ -604,7 +620,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '${act['activityType'] ?? ''}${act['toStatus'] != null ? ' → ${ticketStatusLabel(act['toStatus'] as String?)}' : ''}',
+                                                '${maintenanceActivityLabel(act['activityType'] as String?)}${act['toStatus'] != null ? ' → ${ticketStatusLabel(act['toStatus'] as String?)}' : ''}',
                                                 style: const TextStyle(
                                                   fontWeight: FontWeight.w600,
                                                   fontSize: 13,

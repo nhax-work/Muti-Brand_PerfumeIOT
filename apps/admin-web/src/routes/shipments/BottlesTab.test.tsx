@@ -80,6 +80,8 @@ const PRODUCTS: Product[] = [
     defaultPrice: '25000.00',
     currency: 'VND',
     status: 'ACTIVE',
+    allergenCodes: [],
+    otherAllergens: null,
   },
   {
     id: PRD_2_ID,
@@ -89,6 +91,8 @@ const PRODUCTS: Product[] = [
     defaultPrice: '30000.00',
     currency: 'VND',
     status: 'ACTIVE',
+    allergenCodes: [],
+    otherAllergens: null,
   },
 ];
 

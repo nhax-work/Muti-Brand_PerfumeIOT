@@ -27,6 +27,12 @@ export interface StoragePlanValues {
 
 export type StoragePlanChanges = Partial<StoragePlanValues> & { readonly isActive?: boolean };
 
+/** Giá của một slot: thuê mỗi tháng và phí lưu kho ân hạn mỗi ngày. */
+export interface SlotPricing {
+  readonly monthlyRentPrice: string | null;
+  readonly graceFeePerDay: string;
+}
+
 @Injectable()
 export class CatalogQueries {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
@@ -154,25 +160,32 @@ export class CatalogQueries {
   // Giá niêm yết slot (FR-SLT-32)
   // -----------------------------------------------------------------------------------
 
-  /** @returns giá cũ, hoặc `undefined` nếu slot không tồn tại. */
+  /** @returns giá cũ và mới, hoặc `undefined` nếu slot không tồn tại. */
   async setSlotRentPrice(
     slotId: string,
-    monthlyRentPrice: string | null,
-  ): Promise<{ before: string | null } | undefined> {
+    pricing: { readonly monthlyRentPrice: string | null; readonly graceFeePerDay?: string },
+  ): Promise<{ before: SlotPricing; after: SlotPricing } | undefined> {
     return this.db.transaction().execute(async (tx) => {
       const current = await tx
         .selectFrom('machine_slots')
-        .select('monthly_rent_price')
+        .select(['monthly_rent_price as monthlyRentPrice', 'grace_fee_per_day as graceFeePerDay'])
         .where('id', '=', slotId)
         .forUpdate()
         .executeTakeFirst();
       if (!current) return undefined;
+      const after = {
+        monthlyRentPrice: pricing.monthlyRentPrice,
+        graceFeePerDay: pricing.graceFeePerDay ?? current.graceFeePerDay,
+      };
       await tx
         .updateTable('machine_slots')
-        .set({ monthly_rent_price: monthlyRentPrice })
+        .set({
+          monthly_rent_price: after.monthlyRentPrice,
+          grace_fee_per_day: after.graceFeePerDay,
+        })
         .where('id', '=', slotId)
         .execute();
-      return { before: current.monthly_rent_price };
+      return { before: current, after };
     });
   }
 }

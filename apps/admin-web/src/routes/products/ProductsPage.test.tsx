@@ -46,6 +46,8 @@ vi.mock('./api', async () => ({
           fullBottleRetailPrice: '2400000.0000',
           fullBottleVolumeMl: 500,
           imageUrl: 'https://pub-test.r2.dev/products/p-1-abc.webp',
+          allergenCodes: ['LINALOOL'],
+          otherAllergens: 'Nhựa thơm Peru',
           status: 'ACTIVE',
         },
       ],
@@ -116,6 +118,32 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
           defaultPrice: '40000',
           currency: 'VND',
           fullBottleVolumeMl: 50,
+        }),
+      }),
+    );
+  });
+
+  it('test_FR_PRD_02_edit_allergens — hiện chất đã khai, chọn thêm và xóa chất khác', async () => {
+    renderScreen(<ProductsPage />);
+    fireEvent.click(screen.getByText('Sửa'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Linalool')).toBeTruthy();
+
+    fireEvent.mouseDown(within(dialog).getByLabelText('Chất dễ gây dị ứng'));
+    fireEvent.change(within(dialog).getByLabelText('Chất dễ gây dị ứng'), {
+      target: { value: 'Citral' },
+    });
+    fireEvent.click(await screen.findByTitle('Citral'));
+    fireEvent.change(within(dialog).getByLabelText('Chất dễ gây dị ứng khác'), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(within(dialog).getByText('Lưu thay đổi'));
+    await waitFor(() =>
+      expect(mockSave).toHaveBeenCalledWith({
+        id: 'p-1',
+        body: expect.objectContaining({
+          allergenCodes: ['LINALOOL', 'CITRAL'],
+          otherAllergens: null,
         }),
       }),
     );

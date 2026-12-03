@@ -30,6 +30,7 @@ import {
   RequirePermissions,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { ALLERGEN_CODES, OTHER_ALLERGENS_MAX_LENGTH } from './allergens.js';
 import { ProductImageService } from './product-image.service.js';
 import { PrdService } from './prd.service.js';
 
@@ -50,6 +51,12 @@ const moneySchema = z.string().regex(/^\d+(\.\d{1,4})?$/, 'Giá phải là chu�
 /** ADR-0023: giá mỗi lượt xịt của sản phẩm là giá bán thật trên slot, nên phải lớn hơn 0. */
 const pricePerSpraySchema = moneySchema.refine((v) => Number(v) > 0, 'Giá phải lớn hơn 0');
 
+/** FR-PRD-01, 02: mã lạ hoặc mã trùng bị từ chối (ADR-0037 mục 2). */
+const allergenCodesSchema = z
+  .array(z.enum(ALLERGEN_CODES))
+  .refine((codes) => new Set(codes).size === codes.length, 'Chất bị chọn trùng');
+const otherAllergensSchema = z.string().trim().max(OTHER_ALLERGENS_MAX_LENGTH).nullable();
+
 /** openapi.yaml: ProductCreate. */
 const CreateBody = z.object({
   sku: z.string().min(1).max(100),
@@ -61,6 +68,8 @@ const CreateBody = z.object({
   currency: z.string().length(3).optional(),
   fullBottleRetailPrice: moneySchema.optional(),
   fullBottleVolumeMl: z.coerce.number().finite(),
+  allergenCodes: allergenCodesSchema.optional(),
+  otherAllergens: otherAllergensSchema.optional(),
 });
 
 const UpdateBody = z.object({
@@ -72,6 +81,8 @@ const UpdateBody = z.object({
   currency: z.string().length(3).optional(),
   fullBottleRetailPrice: moneySchema.nullable().optional(),
   fullBottleVolumeMl: z.coerce.number().finite().nullable().optional(),
+  allergenCodes: allergenCodesSchema.optional(),
+  otherAllergens: otherAllergensSchema.optional(),
 });
 
 const IdParam = z.string().uuid();

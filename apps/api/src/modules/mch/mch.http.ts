@@ -45,19 +45,36 @@ const PageQuery = z.object({
 // 1. LOCATIONS CONTROLLER
 // =============================================================================
 
-const LocationCreateBody = z.object({
-  code: z.string().min(1).max(50),
-  name: z.string().min(1).max(200),
-  address: z.string().optional(),
-  timezone: z.string().default('Asia/Ho_Chi_Minh'),
-});
+/** Tọa độ phải có đủ cả hai hoặc không có cái nào; `null` là xóa tọa độ (FR-MCH-03, FR-SLT-62). */
+const coordinates = {
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+};
+const hasBothOrNone = (v: { latitude?: number | null; longitude?: number | null }) =>
+  v.latitude === undefined || v.latitude === null
+    ? v.latitude === v.longitude
+    : typeof v.longitude === 'number';
+const COORDINATES_TOGETHER = { path: ['longitude'], message: 'mch.coordinatesTogether' };
 
-const LocationUpdateBody = z.object({
-  name: z.string().min(1).max(200).optional(),
-  address: z.string().optional(),
-  timezone: z.string().optional(),
-  status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
-});
+const LocationCreateBody = z
+  .object({
+    code: z.string().min(1).max(50),
+    name: z.string().min(1).max(200),
+    address: z.string().optional(),
+    timezone: z.string().default('Asia/Ho_Chi_Minh'),
+    ...coordinates,
+  })
+  .refine(hasBothOrNone, COORDINATES_TOGETHER);
+
+const LocationUpdateBody = z
+  .object({
+    name: z.string().min(1).max(200).optional(),
+    address: z.string().optional(),
+    timezone: z.string().optional(),
+    status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+    ...coordinates,
+  })
+  .refine(hasBothOrNone, COORDINATES_TOGETHER);
 
 const LocationListQuery = PageQuery.extend({
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
@@ -127,10 +144,11 @@ const MachineUpdateBody = z.object({
 /** openapi `CameraLabelUpdate` (ADR-0032). */
 const CameraLabelBody = z.object({ cameraLabel: z.string().max(100).nullable() });
 
+/** openapi `PeriodicMaintenanceUpdate` (FR-MNT-18). */
 const PeriodicMaintenanceBody = z
   .object({
     staffId: z.string().uuid().nullable(),
-    intervalDays: z.number().int().min(1).max(365).default(30),
+    intervalDays: z.number().int().min(1).max(365),
     nextDueAt: z.string().datetime({ offset: true }).nullable().optional(),
   })
   .strict();
@@ -199,7 +217,7 @@ export class MachinesController {
     return this.mch.setCameraLabel(actor, validatedId, cameraLabel);
   }
 
-  /** Cấu hình bảo trì định kỳ cho máy (nhân viên cố định, chu kỳ, mốc bảo trì tiếp theo). */
+  /** FR-MNT-18: lịch kiểm tra định kỳ — Super Admin (machine.manage ở mức lớp). */
   @Put(':id/periodic-maintenance')
   setPeriodicMaintenance(
     @CurrentUser() actor: AuthenticatedUser,

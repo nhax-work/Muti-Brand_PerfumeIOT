@@ -5,7 +5,7 @@
  * Nhận diện:
  * - `# Tiêu đề` hoặc dòng đầu viết hoa toàn bộ → tiêu đề văn bản.
  * - `ĐIỀU 1: Tên điều` / `Điều 1. Tên điều` / `## Tên mục` → đầu một điều.
- * - `### Tên mục con` → tiêu đề con.
+ * - `### Tên mục con` hoặc `CHƯƠNG I. Tên chương` → tiêu đề con.
  * - `Nhãn: giá trị` trước điều đầu tiên → thông tin chung (phiên bản, phạm vi áp dụng…).
  * - `1. …` / `1) …` → mục đánh số; `- …` / `* …` / `• …` → mục gạch đầu dòng.
  * - Còn lại là đoạn văn.
@@ -20,6 +20,7 @@ export type AgreementBlock =
   | { kind: 'paragraph'; text: string };
 
 const ARTICLE_RE = /^(điều)\s+(\d+[a-z]?)\s*[:.\-–]?\s*(.*)$/iu;
+const CHAPTER_RE = /^chương\s+[IVXLC]+[.:]\s/iu;
 const ORDERED_RE = /^(\d{1,3}[.)])\s+(.+)$/u;
 const BULLET_RE = /^[-*•]\s+(.+)$/u;
 const META_RE = /^([^:]{1,40}):\s+(.+)$/u;
@@ -69,6 +70,11 @@ export function parseAgreement(content: string): AgreementBlock[] {
 
     if (blocks.length === 0 && isAllCaps(line)) {
       blocks.push({ kind: 'title', text: line });
+      continue;
+    }
+
+    if (CHAPTER_RE.test(line)) {
+      blocks.push({ kind: 'subheading', text: line });
       continue;
     }
 

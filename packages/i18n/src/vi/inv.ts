@@ -20,6 +20,7 @@ export const inv = {
   productNotOwned: 'Sản phẩm không thuộc thương hiệu của bạn',
   shipmentNotFound: 'Không tìm thấy khai báo gửi hàng',
   shipmentAlreadyProcessed: 'Khai báo này đã được tiếp nhận hoặc đã hủy',
+  bottleNotInHandedOverReturn: 'Chai không thuộc phiếu trả hàng đã bàn giao này',
   shipmentPhotoFileRequired: 'Chọn một tệp ảnh để tải lên',
   shipmentPhotoTooLarge: 'Ảnh vượt quá {maxMb} MB',
   shipmentPhotoUnsupported: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP hợp lệ',
@@ -78,9 +79,12 @@ export const inv = {
   lowStockAlertTitle: 'Slot {slot} sắp hết nước hoa',
   lowStockAlertContent:
     'Slot {slot} còn {remainingMl} ml (khoảng {sprays} lượt), dưới ngưỡng {thresholdMl} ml.',
+  // Slot chưa hiệu chuẩn liều: không quy ra số lượt
+  lowStockAlertUncalibrated: 'Slot {slot} còn {remainingMl} ml, dưới ngưỡng {thresholdMl} ml.',
   slotEmptyAlertTitle: 'Slot {slot} đã hết nước hoa',
   slotEmptyAlertContent:
     'Slot {slot} còn {remainingMl} ml, không đủ một lượt {dosageMl} ml — slot đã ngừng bán.',
+  slotEmptyAlertUncalibrated: 'Chai ở slot {slot} đã hết, còn {remainingMl} ml.',
   shipmentReceivedSubject: 'Kho đã nhận hàng: {product}',
   shipmentReceivedContent: 'Kho đã nhận đủ {received} chai {product} theo khai báo gửi hàng.',
   shipmentDiscrepancySubject: 'Hàng nhận về lệch số lượng: {product}',

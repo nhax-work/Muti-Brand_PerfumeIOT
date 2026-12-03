@@ -160,8 +160,8 @@ Mô hình cho thuê, theo các quyết định nghiệp vụ nền tảng:
   | USR | `users`, `user_roles` (`roles`, `permissions`, `role_permissions` chỉ nạp bằng migration) |
   | PRD | `fragrance_products` |
   | MCH | `locations`, `machines`, `machine_slots`, `machine_status_histories`, `device_credentials` |
-  | SLT | `rental_packages`, `storage_plans`, `rental_checkouts`, `slot_rentals`, `agreement_versions`, `agreement_acceptances`, `storage_compensations` (`slot_rental_requests` DEPRECATED) |
-  | EXP | `bottle_returns` |
+  | SLT | `rental_packages`, `storage_plans`, `rental_checkouts`, `slot_rentals`, `agreement_versions`, `agreement_acceptances`, `storage_compensations`, `rental_grace_fees`, `machine_outages`, `rental_extensions`, `rental_relocations` (`slot_rental_requests` DEPRECATED) |
+  | EXP | `bottle_returns`, `bottle_return_damage_reports` |
   | INV | `brand_shipment_declarations`, `inventory_batches`, `bottles`, `refill_sessions`, `inventory_adjustments` |
   | RFQ | `refill_requests` |
   | ORD | `orders`, `order_status_histories`, `payments`, `payment_events`, `kiosk_interaction_events`, `refund_claims` |
@@ -169,7 +169,7 @@ Mô hình cho thuê, theo các quyết định nghiệp vụ nền tảng:
   | IOT | `device_events`, `sensor_readings` |
   | ALR | `alerts`, `notifications` — chỉ ghi qua `AlrService.raiseAlert`, `notifyBrandAdmins`, `notifyUsers` |
   | MNT | `maintenance_tickets`, `maintenance_activities` |
-  | REV | `brand_payouts` |
+  | REV | `brand_payouts`, `brand_payout_grace_fees` |
   | EVD | `camera_evidence`, `footage_requests` (ADR-0032) |
   | `shared/audit` | `audit_logs` — chỉ thêm, qua `AuditService` |
 

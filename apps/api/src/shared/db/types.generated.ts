@@ -53,6 +53,8 @@ export type MachineConnectionStatus = "OFFLINE" | "ONLINE" | "UNSTABLE";
 
 export type MachineOperatingMode = "DISABLED" | "DRAINING" | "MAINTENANCE" | "NORMAL";
 
+export type MachineOutageStatus = "APPROVED" | "PENDING" | "REJECTED";
+
 export type NotificationStatus = "FAILED" | "PENDING" | "READ" | "SENT";
 
 export type Numeric = ColumnType<string, number | string, number | string>;
@@ -68,6 +70,10 @@ export type RefillRequestStatus = "ACCEPTED" | "CANCELLED" | "COMPLETED" | "REJE
 export type RefillStatus = "CANCELLED" | "COMPLETED" | "STARTED";
 
 export type RefundClaimStatus = "EXPIRED" | "OPEN" | "REFUNDED" | "REJECTED";
+
+export type RentalRelocationStatus = "PENDING" | "REFUND_PENDING" | "REFUNDED" | "RELOCATED";
+
+export type ReturnDamageReportStatus = "APPROVED" | "PENDING" | "REJECTED";
 
 export type RevenueOwnerType = "BRAND" | "PLATFORM";
 
@@ -137,6 +143,10 @@ export interface Alerts {
   created_at: Generated<Timestamp>;
   deduplication_key: string;
   description: string | null;
+  /**
+   * Lúc nâng mức vì quá ALERT_ESCALATE_AFTER_HOURS chưa xử lý. Mỗi cảnh báo chỉ nâng một lần (FR-ALR-14).
+   */
+  escalated_at: Timestamp | null;
   first_occurred_at: Timestamp;
   id: Generated<string>;
   last_occurred_at: Timestamp;
@@ -172,6 +182,24 @@ export interface AuditLogs {
   user_agent: string | null;
 }
 
+export interface BottleReturnDamageReports {
+  bottle_id: string;
+  bottle_return_id: string;
+  brand_id: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  decided_at: Timestamp | null;
+  decided_by: string | null;
+  decision_note: string | null;
+  description: string;
+  /**
+   * Link https do thương hiệu cung cấp. Máy chủ không tải link này (tránh SSRF).
+   */
+  evidence_url: string;
+  id: Generated<string>;
+  status: Generated<ReturnDamageReportStatus>;
+}
+
 export interface BottleReturns {
   brand_id: string;
   created_at: Generated<Timestamp>;
@@ -184,10 +212,19 @@ export interface BottleReturns {
   handed_over_by: string | null;
   id: Generated<string>;
   /**
+   * Mảng khóa ảnh đóng gói trong MEDIA_STORAGE (FR-EXP-29). Phiếu SHIP_TO_BRAND phải có ít nhất một ảnh trước khi bàn giao; sau bàn giao không sửa.
+   */
+  packing_photos: Generated<Json>;
+  /**
    * ready_at + RETURN_PICKUP_MAX_DAYS. Báo trước cho Brand Admin 3 ngày (reminder_sent_at).
    */
   pickup_deadline: Timestamp;
   ready_at: Timestamp;
+  /**
+   * Lúc thương hiệu nhận được hàng gửi trả (FR-EXP-30). Không xác nhận thì bằng handed_over_at + RETURN_AUTO_RECEIVE_DAYS và received_by NULL.
+   */
+  received_at: Timestamp | null;
+  received_by: string | null;
   recipient_name: string | null;
   reminder_sent_at: Timestamp | null;
   return_method: BottleReturnMethod;
@@ -241,9 +278,16 @@ export interface Bottles {
   updated_at: Generated<Timestamp>;
 }
 
+export interface BrandPayoutGraceFees {
+  amount: Numeric;
+  brand_id: string;
+  payout_id: string;
+  rental_grace_fee_id: string;
+}
+
 export interface BrandPayouts {
   /**
-   * DRAFT: số cộng dồn tạm, tính lại mỗi lần cập nhật. Từ CONFIRMED trở đi: số đã khóa, không đổi.
+   * Doanh thu trước khi trừ phí ân hạn; số thực nhận = amount - grace_fee_amount (ADR-0037). DRAFT: số cộng dồn tạm, tính lại mỗi lần cập nhật. Từ CONFIRMED trở đi: số đã khóa, không đổi.
    */
   amount: Generated<Numeric>;
   brand_id: string;
@@ -259,6 +303,10 @@ export interface BrandPayouts {
   dispute_response: string | null;
   disputed_at: Timestamp | null;
   disputed_by: string | null;
+  /**
+   * Phí ân hạn đã trừ, bằng tổng brand_payout_grace_fees của kỳ. Ghi lúc chốt; kỳ DRAFT luôn 0.
+   */
+  grace_fee_amount: Generated<Numeric>;
   id: Generated<string>;
   order_count: Generated<number>;
   paid_at: Timestamp | null;
@@ -299,6 +347,10 @@ export interface Brands {
    */
   payout_account_key_version: number | null;
   status: Generated<BrandStatus>;
+  /**
+   * Lúc rời ACTIVE. Đổi giữa SUSPENDED và DISABLED không làm mới mốc này; về ACTIVE thì xóa, sau khi đã dời các hạn đúng bằng thời gian bị giữ (FR-BND-11, ADR-0037 mục 3).
+   */
+  suspended_at: Timestamp | null;
   /**
    * Mã số thuế do Brand Admin khai (FR-BND-09). Bắt buộc trước khi Super Admin xác minh pháp nhân.
    */
@@ -462,6 +514,10 @@ export interface FootageRequests {
 }
 
 export interface FragranceProducts {
+  /**
+   * Mã chất dễ gây dị ứng do thương hiệu chọn, thuộc enum AllergenCode của openapi.yaml (API kiểm). Cùng other_allergens rỗng nghĩa là CHƯA KHAI, không phải là không có chất gây dị ứng (FR-PRD-07, ADR-0037).
+   */
+  allergen_codes: Generated<string[]>;
   brand_id: string;
   created_at: Generated<Timestamp>;
   currency: Generated<string>;
@@ -480,6 +536,10 @@ export interface FragranceProducts {
   id: Generated<string>;
   image_url: string | null;
   name: string;
+  /**
+   * Chất dễ gây dị ứng khác ngoài danh sách, thương hiệu tự nhập. Không lưu chuỗi rỗng (ADR-0037).
+   */
+  other_allergens: string | null;
   product_url: string | null;
   sku: string;
   status: Generated<string>;
@@ -552,9 +612,30 @@ export interface Locations {
   code: string;
   created_at: Generated<Timestamp>;
   id: Generated<string>;
+  /**
+   * Vĩ độ để hiện trên bản đồ slot trống (FR-SLT-62). NULL cùng longitude = chưa có tọa độ.
+   */
+  latitude: Numeric | null;
+  longitude: Numeric | null;
   name: string;
   status: Generated<string>;
   timezone: Generated<string>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface MachineOutages {
+  created_at: Generated<Timestamp>;
+  decided_at: Timestamp | null;
+  decided_by: string | null;
+  decision_note: string | null;
+  /**
+   * NULL khi máy còn ngừng bán.
+   */
+  ended_at: Timestamp | null;
+  id: Generated<string>;
+  machine_id: string;
+  started_at: Timestamp;
+  status: Generated<MachineOutageStatus>;
   updated_at: Generated<Timestamp>;
 }
 
@@ -565,18 +646,37 @@ export interface Machines {
   camera_label: string | null;
   configuration_version: Generated<number>;
   created_at: Generated<Timestamp>;
+  decommission_reason: string | null;
+  /**
+   * Lúc báo gỡ máy (FR-SLT-59). Không hủy được; slot của máy không cho thuê, gia hạn hay lắp chai.
+   */
+  decommissioned_at: Timestamp | null;
   display_name: string;
   firmware_version: string | null;
   id: Generated<string>;
   last_periodic_maintenance_at: Timestamp | null;
+  /**
+   * Mốc kiểm tra đã nhắc gần nhất — mỗi mốc chỉ nhắc một lần trước hạn (FR-MNT-19).
+   */
   last_periodic_reminder_for: Timestamp | null;
   last_seen_at: Timestamp | null;
   location_id: string;
-  next_periodic_maintenance_at: Timestamp | null;
+  /**
+   * Phiếu đã đưa máy từ NORMAL vào bảo trì (ADR-0037 mục 1.1). NULL khi máy vào bảo trì theo đường khác hoặc đã về NORMAL. Chỉ phiếu này đạt PASS mới tự đưa máy về NORMAL.
+   */
+  maintenance_ticket_id: string | null;
+  /**
+   * Mốc kiểm tra định kỳ tiếp theo, bắt buộc với mọi máy (FR-MNT-18).
+   */
+  next_periodic_maintenance_at: Generated<Timestamp>;
   /**
    * Trục chế độ, do người vận hành đặt (FR-MCH-09, FR-MNT-05/12). Độc lập với status. DRAINING (ADR-0015): đã yêu cầu bảo trì, không nhận đơn mới nhưng phục vụ nốt đơn đã trả tiền, rồi tự sang MAINTENANCE; chỉ tồn tại ở backend — thiết bị vẫn nhận chế độ NORMAL.
    */
   operating_mode: Generated<MachineOperatingMode>;
+  /**
+   * Chỉ tính lần ngừng bán bắt đầu sau mốc này (FR-SLT-57, ADR-0037 mục 5). Không sửa.
+   */
+  outage_tracked_since: Generated<Timestamp>;
   periodic_maintenance_interval_days: Generated<number>;
   periodic_maintenance_staff_id: string | null;
   serial_number: string;
@@ -597,6 +697,10 @@ export interface MachineSlots {
   created_at: Generated<Timestamp>;
   estimated_remaining_ml: Generated<Numeric>;
   estimated_remaining_sprays: Generated<number>;
+  /**
+   * Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11).
+   */
+  grace_fee_per_day: Generated<Numeric>;
   id: Generated<string>;
   low_stock_threshold_ml: Numeric | null;
   machine_id: string;
@@ -963,6 +1067,31 @@ export interface RentalCheckouts {
   updated_at: Generated<Timestamp>;
 }
 
+export interface RentalExtensions {
+  brand_id: string;
+  created_at: Generated<Timestamp>;
+  days: number;
+  id: Generated<string>;
+  new_ends_at: Timestamp;
+  outage_id: string;
+  previous_ends_at: Timestamp;
+  slot_rental_id: string;
+}
+
+export interface RentalGraceFees {
+  amount: Numeric;
+  brand_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  period_start: Timestamp;
+  slot_rental_id: string;
+  waived_at: Timestamp | null;
+  /**
+   * SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư sau khi chốt tháng hết ân hạn của hóa đơn đã thanh lý.
+   */
+  waived_reason: string | null;
+}
+
 export interface RentalPackages {
   created_at: Generated<Timestamp>;
   discount_percent: Generated<Numeric>;
@@ -970,6 +1099,47 @@ export interface RentalPackages {
   id: Generated<string>;
   is_active: Generated<boolean>;
   name: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface RentalRelocations {
+  brand_id: string;
+  created_at: Generated<Timestamp>;
+  decided_at: Timestamp | null;
+  /**
+   * NULL khi hệ thống tự chọn hoàn tiền vì quá hạn trả lời.
+   */
+  decided_by: string | null;
+  from_slot_id: string;
+  id: Generated<string>;
+  machine_id: string;
+  notified_at: Timestamp;
+  notified_by: string;
+  refund_reference: string | null;
+  refunded_at: Timestamp | null;
+  refunded_by: string | null;
+  /**
+   * Số ngày thuê còn lại, chụp lúc báo gỡ. Không sửa.
+   */
+  remaining_days: number;
+  /**
+   * Số tiền hoàn nếu không chuyển slot, chụp lúc báo gỡ và gồm cả hóa đơn gia hạn đã trả. Không sửa.
+   */
+  remaining_value: Numeric;
+  respond_by: Timestamp;
+  /**
+   * Lúc kỳ thuê chạy tiếp ở slot mới: lắp chai đầu tiên, hoặc quá RENTAL_MAX_STOCKING_DAYS từ lúc chọn.
+   */
+  resumed_at: Timestamp | null;
+  return_method: BottleReturnMethod | null;
+  shipping_address: string | null;
+  slot_rental_id: string;
+  status: Generated<RentalRelocationStatus>;
+  /**
+   * Máy mới cũng bị gỡ trước khi kỳ thuê chạy tiếp; lần chuyển sau thay lần này.
+   */
+  superseded_at: Timestamp | null;
+  to_slot_id: string | null;
   updated_at: Generated<Timestamp>;
 }
 
@@ -1065,9 +1235,13 @@ export interface SlotRentals {
    */
   grace_ends_at: Timestamp | null;
   /**
-   * Phí ân hạn của hóa đơn cũ chuyển sang hóa đơn gia hạn (FR-EXP-12, FR-SLT-36). 0 với hóa đơn mới.
+   * Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees.
    */
   grace_fee_amount: Generated<Numeric>;
+  /**
+   * Ảnh chụp phí lưu kho mỗi ngày của slot lúc tạo hóa đơn (FR-SLT-33). Chỉ ghi một lần. NULL = hóa đơn tạo trước ADR-0037, không phát sinh phí.
+   */
+  grace_fee_per_day: Numeric | null;
   id: Generated<string>;
   /**
    * Số hóa đơn, cấp đúng lúc thanh toán thành công và duy nhất toàn hệ thống (FR-SLT-38).
@@ -1212,8 +1386,10 @@ export interface DB {
   agreement_versions: AgreementVersions;
   alerts: Alerts;
   audit_logs: AuditLogs;
+  bottle_return_damage_reports: BottleReturnDamageReports;
   bottle_returns: BottleReturns;
   bottles: Bottles;
+  brand_payout_grace_fees: BrandPayoutGraceFees;
   brand_payouts: BrandPayouts;
   brand_shipment_declarations: BrandShipmentDeclarations;
   brands: Brands;
@@ -1229,6 +1405,7 @@ export interface DB {
   inventory_batches: InventoryBatches;
   kiosk_interaction_events: KioskInteractionEvents;
   locations: Locations;
+  machine_outages: MachineOutages;
   machine_slots: MachineSlots;
   machine_status_histories: MachineStatusHistories;
   machines: Machines;
@@ -1246,7 +1423,10 @@ export interface DB {
   refresh_sessions: RefreshSessions;
   refund_claims: RefundClaims;
   rental_checkouts: RentalCheckouts;
+  rental_extensions: RentalExtensions;
+  rental_grace_fees: RentalGraceFees;
   rental_packages: RentalPackages;
+  rental_relocations: RentalRelocations;
   role_permissions: RolePermissions;
   roles: Roles;
   sensor_readings: SensorReadings;

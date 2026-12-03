@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scentstation_kiosk/core/api/models.dart';
@@ -49,6 +52,72 @@ void main() {
       // Điều khoản bấm nút không còn ở trang chi tiết — nó nằm ở màn QR (FR-ORD-25).
       expect(find.textContaining('Quá giờ không hoàn tiền'), findsNothing);
       expect(paid, isFalse);
+    },
+  );
+
+  testWidgets(
+    'test_FR_PRD_07_kiosk_undeclared_allergens — chưa khai thì ghi chưa có thông tin',
+    (tester) async {
+      await useKioskScreen(tester);
+      await tester.pumpWidget(
+        harness(
+          testServices(i18n),
+          ProductDetailPage(item: chanel, onPay: () {}, onBack: () {}),
+        ),
+      );
+      expect(
+        find.text('Chất dễ gây dị ứng đã khai: Chưa có thông tin'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'test_FR_PRD_07_kiosk_declared_allergens — đủ 26 chất ở màn thấp vẫn bấm được nút thanh toán',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final catalog =
+          jsonDecode(File('assets/i18n/vi.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final codes = [
+        for (final key in catalog.keys)
+          if (key.startsWith('allergen.')) key.substring('allergen.'.length),
+      ];
+      expect(codes, hasLength(26));
+      var paid = false;
+      await tester.pumpWidget(
+        harness(
+          testServices(i18n),
+          ProductDetailPage(
+            item: KioskCatalogItem(
+              slotId: 'slot-1',
+              slotNumber: 1,
+              available: true,
+              brandName: 'Maison Aurore',
+              product: KioskProduct.fromJson({
+                'id': 'p1',
+                'name': 'Chanel No 5',
+                'allergenCodes': codes,
+                'otherAllergens': ' Nhựa thơm Peru ',
+              }),
+              pricePerSpray: '35000.0000',
+              currency: 'VND',
+            ),
+            onPay: () => paid = true,
+            onBack: () {},
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.textContaining('Chất dễ gây dị ứng đã khai: Linalool, Limonene'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Nhựa thơm Peru'), findsOneWidget);
+      await tester.tap(find.textContaining('Thanh toán'));
+      expect(paid, isTrue);
     },
   );
 

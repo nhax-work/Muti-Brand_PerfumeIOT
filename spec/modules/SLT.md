@@ -332,12 +332,15 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC3:** Given thương hiệu `B` đã trả tiền gói thuê và gói bảo quản cho `H`,  
     When xem bảng đối soát,  
     Then các khoản đó không xuất hiện — chúng nằm trên hóa đơn (FR-SLT-40), không phải trên bảng đối soát.
-* **Test:** `test_FR_SLT_18_settlement_calculation_formula`
+  * **AC4 (Phí ân hạn):** Given hóa đơn có phí ân hạn phát sinh trong khoảng, kể cả hóa đơn không có đơn,  
+    When xem bảng đối soát,  
+    Then `graceFee` là phí phát sinh trong khoảng và không được miễn; `amountDue` giữ nghĩa trước khi trừ phí (ADR-0037).
+* **Test:** `test_FR_SLT_18_settlement_calculation_formula`, `test_FR_SLT_18_settlement_includes_grace_fee`
 
 ---
 
 ## FR-SLT-19 — Danh sách slot trống kèm giá niêm yết
-* **Statement:** Hệ thống phải cho phép Brand Admin xem danh sách slot đang trống đã có giá thuê niêm yết, theo máy và địa điểm, kèm giá niêm yết theo tháng, không kèm thông tin thương hiệu đã từng thuê trước đó.
+* **Statement:** Hệ thống phải cho phép Brand Admin xem danh sách slot đang trống đã có giá thuê niêm yết, theo máy và địa điểm, kèm giá niêm yết theo tháng, không kèm thông tin thương hiệu đã từng thuê trước đó, trừ mức quan tâm của slot còn trống theo FR-SLT-62.
 * **Traces:** BR-011, BR-012 · **Priority:** M
 * **API:** `GET /slots/available`
 * **Acceptance criteria:**
@@ -352,7 +355,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     Then slot `S` không xuất hiện.
   * **AC4 (Cô lập dữ liệu):** Given slot `S` từng được thương hiệu `B2` thuê và hóa đơn đó nay đã `CLOSED`,  
     When Brand Admin của thương hiệu `B1` xem slot `S` trong danh sách slot trống,  
-    Then kết quả không chứa bất kỳ trường nào tiết lộ `B2` — không tên thương hiệu, không tên sản phẩm cũ, không lịch sử hóa đơn.
+    Then kết quả không chứa bất kỳ trường nào tiết lộ `B2` — không tên thương hiệu, không tên sản phẩm cũ, không lịch sử hóa đơn. Ngoại lệ duy nhất là mức quan tâm (FR-SLT-62).
 * **Test:** `test_FR_SLT_19_list_available_slots`
 
 ---
@@ -553,7 +556,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
 ---
 
 ## FR-SLT-32 — Giá thuê niêm yết của slot
-* **Statement:** Hệ thống phải cho phép Platform Super Admin đặt giá thuê niêm yết theo tháng cho từng slot.
+* **Statement:** Hệ thống phải cho phép Platform Super Admin đặt giá thuê niêm yết theo tháng và phí ân hạn mỗi ngày cho từng slot (ADR-0037).
 * **Traces:** BR-009 · **Priority:** M
 * **API:** `PUT /slots/{id}/rent-price`
 * **Acceptance criteria:**
@@ -566,12 +569,15 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC3:** Given người dùng không phải Platform Super Admin,  
     When đặt giá,  
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
-* **Test:** `test_FR_SLT_32_set_slot_rent_price`
+  * **AC4 (Phí ân hạn):** Given Super Admin gửi kèm `graceFeePerDay`,  
+    When đặt giá,  
+    Then mức phí được lưu, áp cho hóa đơn tạo sau đó; không gửi thì giữ nguyên; số âm bị từ chối với HTTP 400 `VALIDATION_ERROR`.
+* **Test:** `test_FR_SLT_32_set_slot_rent_price`, `test_FR_SLT_32_set_slot_grace_fee`
 
 ---
 
 ## FR-SLT-33 — Chụp bảng giá vào hóa đơn
-* **Statement:** Hệ thống phải chụp giá niêm yết, tỷ lệ ưu đãi và điều khoản gói bảo quản vào hóa đơn lúc tạo, không thay đổi khi bảng giá thay đổi sau đó.
+* **Statement:** Hệ thống phải chụp giá niêm yết, tỷ lệ ưu đãi, điều khoản gói bảo quản và phí ân hạn mỗi ngày vào hóa đơn lúc tạo, không thay đổi khi bảng giá thay đổi sau đó.
 * **Traces:** BR-008, BR-009 · **Priority:** M
 * **Acceptance criteria:**
   * **AC1:** Given hóa đơn `H` tạo lúc slot có giá `1,500,000 VND/tháng`, gói ưu đãi `10%`, gói bảo quản bồi thường `60%`,  
@@ -638,7 +644,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
 ---
 
 ## FR-SLT-36 — Tính tổng tiền hóa đơn
-* **Statement:** Hệ thống phải tính tổng tiền hóa đơn bằng phí thuê (giá niêm yết × số tháng × (1 − tỷ lệ ưu đãi)) cộng phí bảo quản (giá gói bảo quản mỗi tháng × số tháng) cộng phí ân hạn chuyển sang nếu là hóa đơn gia hạn, và tổng tiền phiên thanh toán bằng tổng tiền các hóa đơn trong phiên.
+* **Statement:** Hệ thống phải tính tổng tiền hóa đơn bằng phí thuê (giá niêm yết × số tháng × (1 − tỷ lệ ưu đãi)) cộng phí bảo quản (giá gói bảo quản mỗi tháng × số tháng), kể cả hóa đơn gia hạn, và tổng tiền phiên thanh toán bằng tổng tiền các hóa đơn trong phiên.
 * **Traces:** BR-009, BR-013 · **Priority:** M
 * **Acceptance criteria:**
   * **AC1:** Given slot giá `1,000,000 VND/tháng`, gói 6 tháng ưu đãi `5%`, gói bảo quản `200,000 VND/tháng`,  
@@ -647,9 +653,9 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC2 (Ưu đãi không áp cho bảo quản):** Given cùng dữ liệu AC1,  
     When tính phí bảo quản,  
     Then không trừ ưu đãi `5%` của gói thuê.
-  * **AC3 (Hóa đơn gia hạn):** Given hóa đơn gia hạn `H2` của `H1`, `H1` đã phát sinh phí ân hạn `300,000 VND` (FR-EXP-10) tới lúc tạo `H2`,  
+  * **AC3 (Hóa đơn gia hạn):** Given hóa đơn gia hạn `H2` của `H1`, `H1` đã phát sinh phí ân hạn (FR-EXP-10),  
     When tính tổng tiền `H2`,  
-    Then tổng = phí thuê + phí bảo quản + `300,000 VND`, và dòng phí ân hạn hiện riêng trên hóa đơn.
+    Then tổng = phí thuê + phí bảo quản và `grace_fee_amount = 0`; phí ân hạn trừ vào kỳ chi trả (ADR-0037).
   * **AC4 (Kiểu số):** Given phép nhân với tỷ lệ ưu đãi cho ra phần thập phân,  
     When lưu số tiền,  
     Then lưu bằng `numeric`, không dùng kiểu dấu phẩy động (NFR-DAT-02).
@@ -895,7 +901,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC3:** Given người gọi là Brand Admin,  
     When truy cập báo cáo,  
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE` (FR-RPT-15).
-* **Test:** `test_FR_SLT_47_rental_sales_report`
+  * **AC4 (Phí ân hạn):** Given phí ân hạn đã phát sinh nhưng mới trừ một phần vào kỳ chi trả,  
+    When tính báo cáo,  
+    Then chỉ cộng phần đã trừ, theo lúc chốt kỳ (`confirmed_at`) (ADR-0037).
+* **Test:** `test_FR_SLT_47_rental_sales_report`, `test_FR_SLT_47_counts_only_deducted_grace_fee`
 
 ---
 
@@ -953,7 +962,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
 ---
 
 ## FR-SLT-50 — Phụ lục điều khoản cho từng phiên thanh toán
-* **Statement:** Hệ thống phải sinh phụ lục cho mỗi phiên thanh toán từ ảnh chụp giá của các hóa đơn (slot, gói thuê, gói bảo quản, mức bảo vệ tối đa, tỷ lệ phí ân hạn) và yêu cầu Brand Admin đồng ý phụ lục trước khi thanh toán, lưu vết như FR-SLT-49 (ADR-0013).
+* **Statement:** Hệ thống phải sinh phụ lục cho mỗi phiên thanh toán từ ảnh chụp giá của các hóa đơn (slot, gói thuê, gói bảo quản, mức bảo vệ tối đa, phí ân hạn mỗi ngày) và yêu cầu Brand Admin đồng ý phụ lục trước khi thanh toán, lưu vết như FR-SLT-49 (ADR-0013).
 * **Traces:** BR-008, BR-013, ADR-0013 · **Priority:** M
 * **API:** `GET /rental-checkouts/{id}/annex`, `POST /rental-checkouts/{id}/annex/accept`
 * **Acceptance criteria:**
@@ -993,7 +1002,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     Then kỳ `DRAFT` của mỗi thương hiệu có đơn được tạo nếu chưa có (một kỳ mỗi thương hiệu mỗi tháng — `uq_brand_payout_period`) và `order_count`, `amount` được tính lại từ đầu theo AC2; chạy lại nhiều lần cho cùng kết quả.
   * **AC4 (Chuyển CONFIRMED khi hết tháng):** Given kỳ `DRAFT` của một tháng đã kết thúc (giờ Việt Nam),  
     When job định kỳ chạy — kể cả lần chạy đầu tiên sau một khoảng dịch vụ tắt,  
-    Then hệ thống tính số liệu lần cuối rồi chuyển kỳ sang `CONFIRMED`, đặt `confirmed_at`, trong cùng một transaction; từ đó `order_count`, `amount` không đổi nữa.
+    Then hệ thống tính số liệu lần cuối trừ phí ân hạn (FR-REV-08) rồi chuyển kỳ sang `CONFIRMED`, đặt `confirmed_at`, trong cùng một transaction; từ đó `order_count`, `amount`, `grace_fee_amount` không đổi nữa. Nhiều tháng bị lỡ thì chốt lần lượt từ tháng cũ.
   * **AC5 (Cô lập):** Given Brand Admin của thương hiệu `A`,  
     When gọi `GET /brand-payouts` hoặc `GET /brand-payouts/{id}` với kỳ của thương hiệu `B`,  
     Then danh sách chỉ có kỳ của `A`, còn đọc trực tiếp kỳ của `B` bị từ chối `FORBIDDEN_SCOPE`.
@@ -1002,8 +1011,8 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
 ---
 
 ## FR-SLT-53 — Ghi nhận chuyển khoản chi trả doanh thu
-* **Statement:** Hệ thống phải cho phép Platform Super Admin chuyển kỳ chi trả sang PAID kèm mã giao dịch chuyển khoản, sau khi xác thực lại, và chỉ khi thương hiệu đã được xác minh pháp nhân và có tài khoản nhận doanh thu (ADR-0013).
-* **Traces:** BR-008, BR-009, ADR-0013 · **Priority:** M
+* **Statement:** Hệ thống phải cho phép Platform Super Admin chuyển kỳ chi trả sang PAID kèm mã giao dịch chuyển khoản, sau khi xác thực lại, và chỉ khi thương hiệu đã được xác minh pháp nhân và có tài khoản nhận doanh thu; kỳ có số thực nhận bằng 0 chỉ cần xác nhận (ADR-0013, ADR-0037).
+* **Traces:** BR-008, BR-009, ADR-0013, ADR-0037 · **Priority:** M
 * **API:** `POST /brand-payouts/{id}/pay`
 * **Acceptance criteria:**
   * **AC1 (Điều kiện chi trả hợp lệ):** Given kỳ chi trả ở trạng thái `CONFIRMED`, thương hiệu đã được xác minh pháp nhân (`legal_verified_at` không NULL) và có tài khoản nhận tiền, Super Admin đã xác thực lại,  
@@ -1018,7 +1027,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC4 (Kỳ không ở CONFIRMED):** Given kỳ chi trả ở `DRAFT` hoặc đã `PAID`,  
     When gọi ghi nhận chi trả,  
     Then hệ thống từ chối với HTTP 409 `RENTAL_NOT_ACTIVE` (mã dùng chung cho "trạng thái không cho phép thao tác", theo `openapi.yaml`).
-* **Test:** `test_FR_SLT_53_payout_requires_legal_verification_and_reauth`
+  * **AC5 (Thực nhận 0 đồng):** Given kỳ `CONFIRMED` có `amount = grace_fee_amount`,  
+    When Super Admin xác nhận (không cần mã giao dịch, tài khoản hay xác minh pháp nhân),  
+    Then kỳ chuyển `PAID` với `transfer_reference = 'NET_ZERO'`. Kỳ lớn hơn 0 mà thiếu `transferReference` bị từ chối với HTTP 400 `VALIDATION_ERROR`.
+* **Test:** `test_FR_SLT_53_payout_requires_legal_verification_and_reauth`, `test_FR_SLT_53_net_zero_needs_no_account`, `test_FR_SLT_53_positive_net_keeps_conditions`
 
 ---
 
@@ -1069,3 +1081,150 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     When tính lại tổng số slot đang giữ của thương hiệu `B`,  
     Then số slot đó được trừ ra, cho phép tạo phiên mới nếu tổng không vượt ngưỡng.
 * **Test:** `test_FR_SLT_56_brand_max_held_slots_limit`
+
+---
+
+## FR-SLT-57 — Ghi lần máy ngừng bán
+* **Statement:** Hệ thống phải tự ghi mỗi lần máy ngừng bán liên tục dài hơn `OUTAGE_COMPENSATION_MIN_HOURS` giờ, gộp các nguyên nhân nối tiếp hoặc chồng nhau và không tính lúc làm phiếu kiểm tra định kỳ (ADR-0037).
+* **Traces:** BR-009, ADR-0037 · **Priority:** M
+* **API:** `GET /machine-outages`
+* **Acceptance criteria:**
+  * **AC1 (Ngừng bán):** Given máy có kết nối khác `ONLINE` hoặc chế độ khác `NORMAL`,
+    When job dựng lại từ lịch sử trạng thái,
+    Then đó là ngừng bán, cùng luật với kiosk. Phiếu nạp đang mở và thương hiệu bị đình chỉ không tính. Máy có bán lại ở giữa, dù ngắn, là hai lần.
+  * **AC2 (Ngưỡng):** Given lần ngừng đúng 24 giờ,
+    When job chạy,
+    Then không ghi; dài hơn 24 giờ thì ghi `PENDING`, kể cả khi máy còn ngừng (`ended_at` NULL). Máy bán lại thì ghi `ended_at` vào chính bản ghi đó. Chạy lại hoặc chạy song song không tạo trùng.
+  * **AC3 (Kiểm tra định kỳ):** Given máy ở `MAINTENANCE` trong lúc làm phiếu `PERIODIC_INSPECTION` (từ `started_at` tới lúc đạt `PASS`; kết quả `FAIL` chưa phải là xong),
+    When dựng lần ngừng,
+    Then tách đoạn đó ra, kể cả khi máy mất kết nối đúng lúc đó; phần trước và phần sau là hai lần riêng.
+  * **AC4 (Mốc bắt đầu tính):** Given lần ngừng bắt đầu trước `machines.outage_tracked_since` (lúc triển khai, hoặc lúc tạo máy),
+    When job chạy,
+    Then không tính lần đó.
+* **Test:** `test_FR_SLT_57_*` trong `tests/unit/outage-timeline.test.ts` và `tests/integration/test_slt_outages.test.ts`
+
+---
+
+## FR-SLT-58 — Duyệt và cộng ngày bù
+* **Statement:** Hệ thống phải cho phép Platform Super Admin đồng ý hoặc từ chối bù ngày thuê cho mỗi lần ngừng bán, một lần duy nhất; đồng ý thì cộng số ngày làm tròn lên vào từng hóa đơn bị ảnh hưởng và miễn phí ân hạn của phần được bù (ADR-0037).
+* **Traces:** BR-008, BR-009, ADR-0037 · **Priority:** M
+* **API:** `GET /machine-outages/{id}`, `POST /machine-outages/{id}/approve`, `POST /machine-outages/{id}/reject`
+* **Acceptance criteria:**
+  * **AC1 (Hóa đơn được xét):** Given lần ngừng đã kết thúc,
+    When xem trước hoặc đồng ý,
+    Then chỉ tính hóa đơn `ACTIVE`, `EXPIRING`, `GRACE` có phần giao với `[starts_at, ends_at)` dài hơn ngưỡng; số ngày = làm tròn lên (phần giao / 24 giờ). Phần giao của các hóa đơn `RENEWED` nối trước được cộng vào hóa đơn còn hiệu lực rồi mới so ngưỡng và làm tròn, nên lần ngừng vắt qua lúc gia hạn không bị bù trùng. `DRAFT`, đã kết thúc và đã thanh lý không được bù.
+  * **AC2 (Cộng ngày):** Given hóa đơn được bù `d` ngày,
+    When đồng ý,
+    Then khóa máy rồi hóa đơn theo thứ tự UUID; hóa đơn gia hạn `DRAFT` bị chồng được dời trước và giữ nguyên độ dài; `ends_at` cộng `d × 24 giờ`; trạng thái tính lại theo `RENTAL_EXPIRING_DAYS`.
+  * **AC3 (Đang ân hạn):** Given hóa đơn `GRACE`,
+    When hạn mới chưa tới, Then về `ACTIVE` hoặc `EXPIRING` và xóa `grace_ends_at`;
+    When hạn mới vẫn đã qua, Then giữ `GRACE` và `grace_ends_at` dời `d` ngày. Cả hai trường hợp: khoản phí có `period_start` trước hạn mới được miễn với lý do `COMPENSATED`.
+  * **AC4 (Phí đã trừ):** Given một phần phí được miễn đã trừ vào kỳ đã chốt,
+    When xem chi tiết,
+    Then kỳ đã chốt không đổi và màn hình nêu rõ số đã trừ để Super Admin hoàn ngoài hệ thống.
+  * **AC5 (Quyết định một lần):** Given hai người quyết định cùng lúc,
+    When cả hai xử lý xong,
+    Then một người thành công, người kia nhận 409 `OUTAGE_ALREADY_DECIDED`. Máy còn ngừng thì trả 409 `RENTAL_NOT_ACTIVE`. Đồng ý cần xác thực lại; từ chối bắt buộc có lý do. Ghi AuditLog và báo từng thương hiệu được bù.
+  * **AC6 (Quyền):** Given người gọi không phải Platform Super Admin,
+    When gọi API,
+    Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`. Brand Admin chỉ thấy ngày bù trên hóa đơn của mình.
+* **Test:** `test_FR_SLT_58_*` trong `tests/integration/test_slt_outages.test.ts`
+
+---
+
+## FR-SLT-59 — Báo gỡ máy
+* **Statement:** Hệ thống phải cho phép Platform Super Admin báo gỡ máy giữa kỳ thuê, ngừng bán máy vĩnh viễn, chụp số ngày và số tiền còn lại của từng hóa đơn bị ảnh hưởng và báo thương hiệu; trong lúc chờ chọn, hóa đơn không đổi trạng thái theo thời gian và không phát sinh phí (ADR-0037).
+* **Traces:** BR-008, BR-009, BR-011, ADR-0037 · **Priority:** M
+* **API:** `POST /machines/{id}/decommission`, `GET /rental-relocations`
+* **Acceptance criteria:**
+  * **AC1 (Ngừng bán vĩnh viễn):** Given Super Admin đã xác thực lại, báo gỡ kèm lý do và ghi chú,
+    When thành công,
+    Then máy `NORMAL` qua `DRAINING` rồi `MAINTENANCE`, không bao giờ về `NORMAL` và không hủy được. Cho thuê, gia hạn, đổi slot, mở phiếu nạp, gửi yêu cầu bổ sung hay báo gỡ lần nữa trả 409 `MACHINE_DECOMMISSIONED`; vẫn tháo chai được. Máy không còn kiểm tra định kỳ.
+  * **AC2 (Máy còn việc dở):** Given máy còn phiên thuê chưa thanh toán, phiếu nạp mở, hoặc lần ngừng bán đã kết thúc mà chưa duyệt,
+    When báo gỡ, kể cả khi phiên thuê đang được tạo cùng lúc,
+    Then hệ thống từ chối với 409 `MACHINE_BUSY`.
+  * **AC3 (Lần ngừng bán đang dở):** Given máy có lần ngừng bán chưa kết thúc,
+    When báo gỡ,
+    Then bắt buộc gửi `approveOngoingOutage`. Lần ngừng được chốt bằng lúc báo gỡ rồi duyệt hoặc từ chối (lấy ghi chú làm lý do); nếu duyệt thì cộng ngày **trước** khi chụp số ngày còn lại. Không có lần ngừng đang dở mà gửi trường này thì trả 400. Từ lúc báo gỡ không tính ngừng bán nữa.
+  * **AC4 (Bản ghi):** Given hóa đơn `DRAFT` đã thanh toán, `ACTIVE`, `EXPIRING` hoặc `GRACE` trên máy, kể cả đã báo không gia hạn,
+    When báo gỡ,
+    Then mỗi hóa đơn có một bản ghi `PENDING`. Hóa đơn gia hạn `DRAFT` đi cùng hóa đơn trước nó; `LIQUIDATED` theo luồng đóng hiện có.
+  * **AC5 (Số ngày và số tiền):** Given hóa đơn đã trả `P = rent_amount + storage_amount`,
+    When chụp,
+    Then số ngày còn lại làm tròn lên (chưa bắt đầu: cả gói; `GRACE` hoặc quá hạn: 0; chuyển lần trước chưa chạy tiếp: dùng lại số đã chụp) và số tiền = `P × min(số ngày, tổng ngày) / tổng ngày`, làm tròn nửa lên tới đồng, không vượt `P`, với tổng ngày = số ngày lịch của gói + số ngày đã bù. Cộng toàn bộ hóa đơn gia hạn `DRAFT` đã trả. Không hoàn và không bù trừ phí ân hạn.
+  * **AC6 (Chờ chọn):** Given bản ghi `PENDING`,
+    When thời gian trôi qua mọi mốc,
+    Then hóa đơn không đổi trạng thái, không nhắc hạn, không bị thanh lý (kể cả thanh lý tay), không đóng qua phiếu trả hàng; phí ân hạn chỉ gồm khoảng bắt đầu trước lúc báo gỡ.
+* **Test:** `test_FR_SLT_59_*` trong `tests/unit/relocation-value.test.ts` và `tests/integration/test_slt_relocations.test.ts`
+
+---
+
+## FR-SLT-60 — Thương hiệu chọn chuyển slot hoặc hoàn tiền
+* **Statement:** Hệ thống phải cho phép Brand Admin chọn chuyển sang slot trống cùng giá thuê ở máy khác, hoặc nhận hoàn tiền, trong `RELOCATION_RESPONSE_DAYS` ngày; quá hạn thì tự chọn hoàn tiền và trả hàng tại kho; kỳ thuê đã bắt đầu chạy tiếp khi lắp chai đầu tiên ở slot mới hoặc sau `RENTAL_MAX_STOCKING_DAYS` ngày (ADR-0037).
+* **Traces:** BR-009, BR-011, BR-012, ADR-0037 · **Priority:** M
+* **API:** `GET /rental-relocations/{id}`, `POST /rental-relocations/{id}/choose`
+* **Acceptance criteria:**
+  * **AC1 (Slot chọn được):** Given hóa đơn chưa vào `GRACE` và còn ngày thuê,
+    When xem chi tiết,
+    Then chỉ hiện slot trống ở máy khác đang hoạt động, giá niêm yết bằng giá đã chụp, không kèm thông tin thương hiệu từng thuê. Không còn slot thì chỉ hoàn tiền được.
+  * **AC2 (Chuyển slot):** Given chọn slot hợp lệ,
+    When gửi,
+    Then khóa hai máy rồi hai slot theo UUID, kiểm lại, chuyển hóa đơn và hóa đơn gia hạn sang slot mới; không tính là lượt đổi slot (FR-SLT-55). Hai bên chọn cùng slot thì một bên nhận `SLOT_OCCUPIED`. Đơn cũ giữ nguyên slot cũ; phụ lục vẫn hiện slot lúc ký.
+  * **AC3 (Đã bắt đầu):** Given hóa đơn đã bắt đầu và đã chuyển slot,
+    When lắp chai đầu tiên, hoặc quá `RENTAL_MAX_STOCKING_DAYS` từ lúc chọn,
+    Then `ends_at = resumed_at + remaining_days`, trạng thái tính lại, hóa đơn gia hạn dời theo và giữ độ dài. Trước đó chưa tính thời hạn, chưa nhắc hạn, chưa tính bù ngày.
+  * **AC4 (Chưa bắt đầu):** Given hóa đơn `DRAFT`,
+    When chuyển slot,
+    Then giữ `DRAFT`; hạn chờ lắp chai (FR-SLT-42, FR-INV-33) tính lại từ lúc chọn.
+  * **AC5 (Hoàn tiền):** Given chọn hoàn tiền kèm cách nhận hàng (gửi hàng phải có địa chỉ, nền tảng chịu phí),
+    When gửi,
+    Then hóa đơn và hóa đơn gia hạn chuyển `TERMINATED` kèm lý do, bản ghi `REFUND_PENDING`; giá trị 0 thì `REFUNDED` với mã `NET_ZERO`, người thực hiện là người báo gỡ. Kho lập phiếu trả hàng theo lựa chọn này và hóa đơn giữ `TERMINATED` (FR-EXP-26).
+  * **AC6 (Quá hạn):** Given quá `respond_by` và thương hiệu không bị giữ,
+    When job chạy,
+    Then tự chọn hoàn tiền, nhận tại kho, `decided_by` NULL. Chọn sau khi đã quyết hoặc quá hạn trả 409 `RELOCATION_ALREADY_DECIDED`; chọn đúng lúc job chạy thì chỉ một bên thắng.
+  * **AC7 (Gỡ lần hai):** Given máy mới cũng bị gỡ trước khi kỳ thuê chạy tiếp,
+    When báo gỡ,
+    Then lần chuyển trước được đánh dấu đã thay thế và bản ghi mới dùng lại số ngày đã chụp.
+  * **AC8 (Cô lập):** Given người dùng thương hiệu khác hoặc tài khoản nền tảng,
+    When xem hoặc chọn thay,
+    Then hệ thống từ chối với 403 `FORBIDDEN_SCOPE` (Super Admin chỉ xem). Dữ liệu máy của slot mới chỉ mở từ lúc chuyển; dữ liệu slot cũ chỉ tới lúc chuyển.
+* **Test:** `test_FR_SLT_60_*`, `test_FR_EXP_26_return_after_refund` trong `tests/integration/test_slt_relocations.test.ts`
+
+---
+
+## FR-SLT-61 — Ghi nhận hoàn tiền thuê
+* **Statement:** Hệ thống phải cho phép Platform Super Admin ghi nhận đã hoàn tiền thuê kèm mã giao dịch, sau khi xác thực lại và cùng điều kiện với chi trả doanh thu, mỗi hóa đơn một lần (ADR-0037).
+* **Traces:** BR-008, BR-009, ADR-0037 · **Priority:** M
+* **API:** `POST /rental-relocations/{id}/refund`
+* **Acceptance criteria:**
+  * **AC1:** Given bản ghi `REFUND_PENDING`, thương hiệu đã xác minh pháp nhân và có tài khoản nhận tiền,
+    When Super Admin ghi mã giao dịch,
+    Then bản ghi chuyển `REFUNDED`, ghi AuditLog và báo Brand Admin.
+  * **AC2:** Given chưa xác minh hoặc chưa có tài khoản, Then 409 `BRAND_NOT_VERIFIED`; thương hiệu bị giữ, Then 409 `BRAND_SUSPENDED`; chưa chọn hoàn tiền, Then 409 `RENTAL_NOT_ACTIVE`; ghi lần hai hoặc hai người ghi cùng lúc, Then người sau nhận 409 `RELOCATION_ALREADY_DECIDED`.
+* **Test:** `test_FR_SLT_61_refund_conditions`
+
+---
+
+## FR-SLT-62 — Bản đồ và mức quan tâm của slot trống
+* **Statement:** Hệ thống phải hiển thị cho Brand Admin các địa điểm còn slot trống trên bản đồ và mức quan tâm của từng slot trống theo ba mức LOW, MEDIUM, HIGH, tính từ số đơn từ trước tới nay của slot so với các slot khác, không hiện số đơn, hạng, sản phẩm hay thương hiệu; chưa đủ dữ liệu hoặc hợp đồng khung hiện hành chưa phải v2.0 thì không hiện mức (ADR-0037).
+* **Traces:** BR-011, BR-012, ADR-0037 · **Priority:** M
+* **API:** `GET /slots/available` (`locationId`, `latitude`, `longitude`, `interestLevel`)
+* **Acceptance criteria:**
+  * **AC1 (Số đơn):** Given một slot,
+    When tính số đơn,
+    Then tính mọi đơn `DISPENSED` và `FORFEITED` đã trả tiền của slot từ trước tới nay, gồm cả đơn của hàng đã thanh lý; không tính đơn hoàn tiền, lỗi hay hết hạn.
+  * **AC2 (Chia mức):** Given `N` slot có giá niêm yết, khác `DISABLED`, không thuộc máy đã gỡ và có ít nhất một đơn, gồm cả slot đang thuê, xếp tăng dần theo số đơn,
+    When chia mức,
+    Then số đơn không quá giá trị ở vị trí `⌈N/3⌉` là `LOW`, không quá giá trị ở vị trí `⌈2N/3⌉` là `MEDIUM`, còn lại là `HIGH`; các slot bằng số đơn luôn cùng mức.
+  * **AC3 (Chưa có dữ liệu):** Given slot chưa có đơn, hoặc `N < INTEREST_MIN_RANKED_SLOTS`, hoặc hợp đồng khung hiện hành có số phiên bản chính nhỏ hơn 2,
+    When xem slot trống,
+    Then `interestLevel` là NULL và màn hình hiện "Chưa có dữ liệu".
+  * **AC4 (Cô lập):** Given máy có slot đang thuê của thương hiệu khác,
+    When xem danh sách slot trống,
+    Then chỉ slot còn trống có mức. Phản hồi không có số đơn, hạng, mốc chia, sản phẩm hay thương hiệu, và không lọc hay sắp xếp được theo mức.
+  * **AC5 (Bản đồ):** Given địa điểm có tọa độ (FR-MCH-03),
+    When xem trang thuê slot,
+    Then bản đồ OpenStreetMap có ghi nguồn hiện địa điểm kèm số slot trống; bấm vào thì mở các máy ở đó. Bản đồ lỗi hoặc địa điểm chưa có tọa độ thì hiện ghi chú, danh sách slot vẫn dùng được.
+* **Test:** `test_FR_SLT_62_*` trong `tests/integration/test_slt_interest_level.test.ts`, `tests/unit/interest-level.test.ts`, `SlotMap.test.tsx` và `Rentals.test.tsx` của admin-web
+
+> **Còn phải làm khi chạy với dữ liệu thật:** chỉ tính đơn phát sinh sau khi thương hiệu đồng ý hợp đồng v2.0, hoặc phiên bản mới hơn vẫn giữ điều khoản này. Bản hiện tại tính mọi đơn, chỉ dùng với dữ liệu demo.

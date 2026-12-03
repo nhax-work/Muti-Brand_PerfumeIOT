@@ -36,7 +36,8 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { useMyBrand } from '@/routes/brand-profile/api';
 import { useRentalPackages, useStoragePlans } from '@/routes/pricing/api';
 import { errorMessage } from '@/shared/api';
-import { formatVnd } from '@/shared/format';
+import { RelocationBanner } from '@/routes/rental-relocations/RelocationBanner';
+import { formatDateTime, formatVnd } from '@/shared/format';
 import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
 import { useAuth } from '@/shared/auth';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
@@ -324,6 +325,8 @@ export default function RentalDetailPage() {
           {t('ui.rentalsList')}
         </Button>
 
+        <RelocationBanner rentalId={invoice.rentalId} />
+
         {rental?.swappedFromSlotId && (
           <Alert
             type="info"
@@ -567,6 +570,51 @@ export default function RentalDetailPage() {
               </Text>
             </Descriptions.Item>
           </Descriptions>
+
+          {/* FR-SLT-58: ngày bù do máy ngừng bán */}
+          {invoice.extensions.length > 0 && (
+            <Alert
+              type="success"
+              showIcon
+              style={{ marginTop: 16 }}
+              message={t('ui.rentalExtensions')}
+              description={invoice.extensions.map((e) => (
+                <div key={e.createdAt}>
+                  {t('ui.rentalExtensionLine', {
+                    days: e.days,
+                    from: formatDateTime(e.outageStartedAt),
+                    to: formatDateTime(e.outageEndedAt),
+                    endsAt: formatDateTime(e.newEndsAt),
+                  })}
+                </div>
+              ))}
+            />
+          )}
+
+          {/* FR-EXP-11: phí ân hạn trừ vào kỳ chi trả nên tách khỏi tổng tiền hóa đơn (ADR-0037) */}
+          {invoice.graceFeePerDay !== null && invoice.graceFeePerDay !== undefined && (
+            <Descriptions bordered column={1} style={{ marginTop: 16 }}>
+              <Descriptions.Item label={t('ui.graceFeePerDay')}>
+                {Number(invoice.graceFeePerDay).toLocaleString('vi-VN')} {invoice.currency}
+              </Descriptions.Item>
+              {invoice.graceFees.days > 0 && (
+                <>
+                  <Descriptions.Item
+                    label={t('ui.graceFeeAccrued', { days: invoice.graceFees.days })}
+                  >
+                    {Number(invoice.graceFees.accrued).toLocaleString('vi-VN')} {invoice.currency}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.graceFeeDeducted')}>
+                    {Number(invoice.graceFees.deducted).toLocaleString('vi-VN')} {invoice.currency}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.graceFeeOutstanding')}>
+                    {Number(invoice.graceFees.outstanding).toLocaleString('vi-VN')}{' '}
+                    {invoice.currency}
+                  </Descriptions.Item>
+                </>
+              )}
+            </Descriptions>
+          )}
         </Card>
 
         {rental && isSetupModalOpen && (
@@ -758,13 +806,13 @@ export default function RentalDetailPage() {
               location: invoice.locationName,
             })}
           </Paragraph>
-          {Number(invoice.graceFeeAmount) > 0 && (
+          {Number(invoice.graceFees.outstanding) > 0 && (
             <Alert
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
               message={t('ui.graceFeeEstimate', {
-                amount: `${Number(invoice.graceFeeAmount).toLocaleString('vi-VN')} ${invoice.currency}`,
+                amount: `${Number(invoice.graceFees.outstanding).toLocaleString('vi-VN')} ${invoice.currency}`,
               })}
               description={t('ui.graceFeeEstimateDesc')}
             />

@@ -7,6 +7,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import type { Schema } from '@scentstation/contracts';
 import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { openRefillSessionOn } from './sales-stop.js';
@@ -80,6 +81,8 @@ export interface SlotOfferRecord {
   readonly productDescription: string | null;
   readonly productImageUrl: string | null;
   readonly productFragranceNotes: Json | null;
+  readonly productAllergenCodes: readonly Schema<'AllergenCode'>[];
+  readonly productOtherAllergens: string | null;
   readonly productStatus: string | null;
   readonly productDeletedAt: Date | null;
   /** `null` khi slot chưa hiệu chuẩn (FR-MCH-06) — lệnh xịt không có liều để gửi. */
@@ -243,6 +246,8 @@ export class OrdQueries {
         'fp.description as product_description',
         'fp.image_url as product_image_url',
         'fp.fragrance_notes as product_fragrance_notes',
+        'fp.allergen_codes as product_allergen_codes',
+        'fp.other_allergens as product_other_allergens',
         'fp.status as product_status',
         'fp.deleted_at as product_deleted_at',
         'ms.calibrated_dosage_ml',
@@ -268,6 +273,8 @@ export class OrdQueries {
       productDescription: r.product_description,
       productImageUrl: r.product_image_url,
       productFragranceNotes: r.product_fragrance_notes,
+      productAllergenCodes: (r.product_allergen_codes ?? []) as Schema<'AllergenCode'>[],
+      productOtherAllergens: r.product_other_allergens,
       productStatus: r.product_status,
       productDeletedAt: r.product_deleted_at,
       calibratedDosageMl: r.calibrated_dosage_ml,

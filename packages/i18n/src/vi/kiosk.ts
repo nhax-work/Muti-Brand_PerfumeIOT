@@ -80,6 +80,9 @@ export const kiosk = {
     'Thanh toán xong, bấm nút số {slot} trong {seconds} giây. Quá giờ không hoàn tiền.',
   // FR-ORD-40: cảnh báo dị ứng chung, hiện trước khi trả tiền vì đơn đã trả không hoàn
   allergyWarning: 'Có thể gây kích ứng nếu bạn dị ứng nước hoa. Tránh xịt vào mắt và mặt.',
+  // FR-PRD-07: thương hiệu khai; chưa khai KHÔNG có nghĩa là không có chất gây dị ứng
+  allergens: 'Chất dễ gây dị ứng đã khai',
+  allergensUnknown: 'Chưa có thông tin',
   payAmount: 'Thanh toán {price}',
   slotUnavailable: 'Tạm ngừng',
   buttonNumber: 'Nút số {slot}',

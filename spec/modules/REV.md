@@ -113,3 +113,26 @@
     When gửi request,  
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
 * **Test:** `test_FR_REV_07_liquidation_revenue_report`
+
+---
+
+## FR-REV-08 — Trừ phí ân hạn vào kỳ chi trả
+* **Statement:** Hệ thống phải, khi chốt kỳ chi trả, trừ phí ân hạn từ khoản cũ nhất tới khi hết doanh thu của kỳ, chuyển phần chưa trừ sang kỳ sau, và miễn phần còn dư của hóa đơn đã thanh lý sau khi chốt tháng hết ân hạn (ADR-0037).
+* **Traces:** BR-009, BR-013, ADR-0037 · **Priority:** M
+* **Acceptance criteria:**
+  * **AC1 (Trừ một phần):** Given ba khoản `20,000 VND` của tháng 1, doanh thu tháng 1 là `30,000`, tháng 2 không có đơn, tháng 3 là `100,000`,
+    When chốt các tháng,
+    Then tháng 1 trừ `30,000` (thực nhận `0`), không có kỳ tháng 2, tháng 3 trừ `30,000` (thực nhận `70,000`); khoản thứ hai được chia cho hai kỳ.
+  * **AC2 (Phạm vi kỳ):** Given khoản phí có `period_start` từ 00:00 ngày đầu tháng sau theo giờ Việt Nam,
+    When chốt tháng này,
+    Then khoản đó chưa bị trừ.
+  * **AC3 (Giới hạn):** Given mọi lần chốt, kể cả job chạy song song hay chạy lại,
+    When kiểm tra,
+    Then `grace_fee_amount` của kỳ bằng tổng phân bổ và không vượt doanh thu; tổng đã trừ của một khoản không vượt khoản đó; không trừ phí của thương hiệu khác.
+  * **AC4 (Kỳ DRAFT):** Given kỳ chưa chốt,
+    When xem,
+    Then chỉ hiện số dự kiến, không ghi phân bổ. Kỳ nào cũng hiện phần phí còn thiếu.
+  * **AC5 (Thanh lý):** Given hóa đơn đã thanh lý (kể cả đã `CLOSED` sau đó) còn phí chưa trừ hết,
+    When tháng chứa lúc hết ân hạn đã chốt, kể cả khi thương hiệu không có kỳ chi trả,
+    Then phần dư được miễn với lý do `LIQUIDATED`; phần đã trừ vẫn là số đã thu. Tháng đó chưa chốt thì chưa miễn, để phí của tháng trước còn được trừ vào doanh thu tháng hết ân hạn.
+* **Test:** `test_FR_REV_08_*` trong `tests/integration/test_exp_grace_fees.test.ts`

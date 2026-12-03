@@ -182,6 +182,11 @@ CREATE TYPE batch_authenticity_status AS ENUM ('NOT_SUBMITTED', 'PENDING', 'APPR
 CREATE TYPE evidence_kind AS ENUM ('VIDEO', 'IMAGE');
 CREATE TYPE footage_request_status AS ENUM ('OPEN', 'FULFILLED', 'UNAVAILABLE');
 
+-- ADR-0037
+CREATE TYPE machine_outage_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+CREATE TYPE rental_relocation_status AS ENUM ('PENDING', 'RELOCATED', 'REFUND_PENDING', 'REFUNDED');
+CREATE TYPE return_damage_report_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+
 
 -- =====================================================================================
 -- §3. BẢNG — IDENTITY VÀ BRANDS
@@ -207,6 +212,8 @@ CREATE TABLE brands (
     payout_account_key_version smallint,
     legal_verified_at          timestamptz,
     legal_verified_by          uuid,
+    suspended_at               timestamptz,
+    CONSTRAINT chk_brand_suspended_at CHECK ((status = 'ACTIVE') = (suspended_at IS NULL)),
     CONSTRAINT chk_brand_legal_verified_pair
         CHECK ((legal_verified_at IS NULL) = (legal_verified_by IS NULL)),
     CONSTRAINT chk_brand_legal_verified_has_tax_code
@@ -214,6 +221,10 @@ CREATE TABLE brands (
     CONSTRAINT chk_brand_payout_account_key
         CHECK ((payout_account_ciphertext IS NULL) = (payout_account_key_version IS NULL))
 );
+
+COMMENT ON COLUMN brands.suspended_at IS
+    'Lúc rời ACTIVE. Đổi giữa SUSPENDED và DISABLED không làm mới mốc này; về ACTIVE thì xóa, sau khi đã '
+    'dời các hạn đúng bằng thời gian bị giữ (FR-BND-11, ADR-0037 mục 3).';
 
 COMMENT ON COLUMN brands.tax_code IS
     'Mã số thuế do Brand Admin khai (FR-BND-09). Bắt buộc trước khi Super Admin xác minh pháp nhân.';
@@ -326,8 +337,19 @@ CREATE TABLE locations (
     timezone   varchar(50)  NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
     status     varchar(30)  NOT NULL DEFAULT 'ACTIVE',
     created_at timestamptz  NOT NULL DEFAULT now(),
-    updated_at timestamptz  NOT NULL DEFAULT now()
+    updated_at timestamptz  NOT NULL DEFAULT now(),
+
+    -- ADR-0037 mục 7: tọa độ trên bản đồ slot trống.
+    latitude   numeric(9,6),
+    longitude  numeric(9,6),
+    CONSTRAINT chk_location_coordinates
+        CHECK ((latitude IS NULL) = (longitude IS NULL)
+               AND latitude BETWEEN -90 AND 90
+               AND longitude BETWEEN -180 AND 180)
 );
+
+COMMENT ON COLUMN locations.latitude IS
+    'Vĩ độ để hiện trên bản đồ slot trống (FR-SLT-62). NULL cùng longitude = chưa có tọa độ.';
 
 CREATE TABLE fragrance_products (
     id                       uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -346,6 +368,8 @@ CREATE TABLE fragrance_products (
     created_at               timestamptz   NOT NULL DEFAULT now(),
     updated_at               timestamptz   NOT NULL DEFAULT now(),
     deleted_at               timestamptz,
+    allergen_codes           text[]        NOT NULL DEFAULT '{}',
+    other_allergens          varchar(500),
 
     CONSTRAINT chk_product_price_nonnegative
         CHECK (default_price >= 0),
@@ -363,6 +387,12 @@ COMMENT ON COLUMN fragrance_products.default_price IS
 COMMENT ON COLUMN fragrance_products.full_bottle_retail_price IS
     'Giá bán lẻ một chai đầy, dùng tính phí lưu kho thời gian ân hạn (FR-PRD-05, FR-EXP-10).';
 
+COMMENT ON COLUMN fragrance_products.allergen_codes IS
+    'Mã chất dễ gây dị ứng do thương hiệu chọn, thuộc enum AllergenCode của openapi.yaml (API kiểm). Cùng '
+    'other_allergens rỗng nghĩa là CHƯA KHAI, không phải là không có chất gây dị ứng (FR-PRD-07, ADR-0037).';
+COMMENT ON COLUMN fragrance_products.other_allergens IS
+    'Chất dễ gây dị ứng khác ngoài danh sách, thương hiệu tự nhập. Không lưu chuỗi rỗng (ADR-0037).';
+
 CREATE TABLE machines (
     id                    uuid                      PRIMARY KEY DEFAULT gen_random_uuid(),
     location_id           uuid                      NOT NULL REFERENCES locations (id),
@@ -379,12 +409,38 @@ CREATE TABLE machines (
     camera_label          varchar(100),
     periodic_maintenance_staff_id       uuid        REFERENCES users (id),
     periodic_maintenance_interval_days  int         NOT NULL DEFAULT 30,
-    next_periodic_maintenance_at        timestamptz,
+    next_periodic_maintenance_at        timestamptz NOT NULL DEFAULT now() + interval '30 days',
     last_periodic_maintenance_at        timestamptz,
-    last_periodic_reminder_for          timestamptz
+    last_periodic_reminder_for          timestamptz,
+    -- FK tới maintenance_tickets thêm ở dưới, sau khi bảng đó được tạo.
+    maintenance_ticket_id               uuid,
+    outage_tracked_since                timestamptz NOT NULL DEFAULT now(),
+    decommissioned_at                   timestamptz,
+    decommission_reason                 varchar(30),
+
+    CONSTRAINT chk_machine_decommission_reason
+        CHECK (decommission_reason IN ('MACHINE_REMOVED', 'LOCATION_CLOSED')),
+    CONSTRAINT chk_machine_decommission
+        CHECK ((decommissioned_at IS NULL) = (decommission_reason IS NULL)),
+    -- Máy đã báo gỡ không bao giờ bán lại.
+    CONSTRAINT chk_machine_decommissioned_not_normal
+        CHECK (decommissioned_at IS NULL OR operating_mode <> 'NORMAL')
 );
 
 CREATE INDEX idx_machines_location_status ON machines (location_id, status);
+CREATE INDEX idx_machines_periodic_due    ON machines (next_periodic_maintenance_at);
+
+COMMENT ON COLUMN machines.maintenance_ticket_id IS
+    'Phiếu đã đưa máy từ NORMAL vào bảo trì (ADR-0037 mục 1.1). NULL khi máy vào bảo trì theo đường khác '
+    'hoặc đã về NORMAL. Chỉ phiếu này đạt PASS mới tự đưa máy về NORMAL.';
+COMMENT ON COLUMN machines.next_periodic_maintenance_at IS
+    'Mốc kiểm tra định kỳ tiếp theo, bắt buộc với mọi máy (FR-MNT-18).';
+COMMENT ON COLUMN machines.outage_tracked_since IS
+    'Chỉ tính lần ngừng bán bắt đầu sau mốc này (FR-SLT-57, ADR-0037 mục 5). Không sửa.';
+COMMENT ON COLUMN machines.decommissioned_at IS
+    'Lúc báo gỡ máy (FR-SLT-59). Không hủy được; slot của máy không cho thuê, gia hạn hay lắp chai.';
+COMMENT ON COLUMN machines.last_periodic_reminder_for IS
+    'Mốc kiểm tra đã nhắc gần nhất — mỗi mốc chỉ nhắc một lần trước hạn (FR-MNT-19).';
 CREATE INDEX idx_machines_last_seen       ON machines (last_seen_at);
 
 COMMENT ON TABLE machines IS
@@ -423,7 +479,12 @@ CREATE TABLE machine_slots (
     -- ADR-0006
     monthly_rent_price        numeric(19,4),
     CONSTRAINT chk_slot_rent_price_nonnegative
-        CHECK (monthly_rent_price IS NULL OR monthly_rent_price >= 0)
+        CHECK (monthly_rent_price IS NULL OR monthly_rent_price >= 0),
+
+    -- ADR-0037 mục 4
+    grace_fee_per_day         numeric(19,4) NOT NULL DEFAULT 0,
+    CONSTRAINT chk_slot_grace_fee_nonnegative
+        CHECK (grace_fee_per_day >= 0)
 );
 
 CREATE UNIQUE INDEX uq_slot_machine_number ON machine_slots (machine_id, slot_number);
@@ -437,6 +498,8 @@ COMMENT ON COLUMN machine_slots.version IS
 COMMENT ON COLUMN machine_slots.monthly_rent_price IS
     'Giá thuê niêm yết mỗi tháng (FR-SLT-32). NULL = slot chưa mở cho thuê, không hiện trong danh '
     'sách slot trống (FR-SLT-19).';
+COMMENT ON COLUMN machine_slots.grace_fee_per_day IS
+    'Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11).';
 
 CREATE TABLE machine_status_histories (
     id                     uuid                      PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -665,7 +728,7 @@ CREATE TABLE slot_rentals (
         ),
     CONSTRAINT chk_rental_duration_positive
         CHECK (duration_months IS NULL OR duration_months > 0),
-    -- FR-SLT-36: tổng = phí thuê + phí bảo quản + phí ân hạn chuyển sang.
+    -- FR-SLT-36: tổng = phí thuê + phí bảo quản. grace_fee_amount chỉ khác 0 ở hóa đơn cũ (ADR-0037).
     CONSTRAINT chk_rental_total_amount
         CHECK (total_amount IS NULL OR total_amount = rent_amount + storage_amount + grace_fee_amount),
     -- FR-SLT-38: số hóa đơn cấp đúng lúc thanh toán thành công.
@@ -689,7 +752,12 @@ CREATE TABLE slot_rentals (
     CONSTRAINT chk_rental_swap_fields
         CHECK ((swapped_from_slot_id IS NULL) = (swapped_at IS NULL)),
     CONSTRAINT chk_rental_swap_other_slot
-        CHECK (swapped_from_slot_id IS NULL OR swapped_from_slot_id <> slot_id)
+        CHECK (swapped_from_slot_id IS NULL OR swapped_from_slot_id <> slot_id),
+
+    -- ADR-0037 mục 4: phí lưu kho ân hạn mỗi ngày.
+    grace_fee_per_day        numeric(19,4),
+    CONSTRAINT chk_rental_grace_fee_per_day_nonnegative
+        CHECK (grace_fee_per_day >= 0)
 );
 
 CREATE INDEX idx_rentals_brand   ON slot_rentals (brand_id, status, starts_at);
@@ -729,8 +797,11 @@ COMMENT ON COLUMN slot_rentals.rental_package_id IS
 COMMENT ON COLUMN slot_rentals.monthly_rent_price IS
     'Ảnh chụp giá niêm yết của slot lúc tạo hóa đơn (FR-SLT-33). Cùng với duration_months, '
     'discount_percent, storage_* , rent_amount, storage_amount, total_amount: chỉ ghi một lần.';
+COMMENT ON COLUMN slot_rentals.grace_fee_per_day IS
+    'Ảnh chụp phí lưu kho mỗi ngày của slot lúc tạo hóa đơn (FR-SLT-33). Chỉ ghi một lần. NULL = hóa đơn '
+    'tạo trước ADR-0037, không phát sinh phí.';
 COMMENT ON COLUMN slot_rentals.grace_fee_amount IS
-    'Phí ân hạn của hóa đơn cũ chuyển sang hóa đơn gia hạn (FR-EXP-12, FR-SLT-36). 0 với hóa đơn mới.';
+    'Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees.';
 COMMENT ON COLUMN slot_rentals.paid_at IS
     'Thời điểm thanh toán được xác nhận (FR-SLT-38) — ghi cùng lúc với rental_checkouts.paid_at của '
     'phiên. DRAFT + paid_at NULL = chờ thanh toán; DRAFT + paid_at khác NULL = chờ nạp hàng.';
@@ -1269,11 +1340,18 @@ CREATE TABLE alerts (
     resolved_at       timestamptz,
     resolution        text,
     created_at        timestamptz    NOT NULL DEFAULT now(),
+    escalated_at      timestamptz,
 
     CONSTRAINT chk_alert_occurrence_positive CHECK (occurrence_count > 0)
 );
 
 CREATE INDEX idx_alerts_brand ON alerts (brand_id, status, severity, created_at);
+CREATE INDEX idx_alerts_escalation
+    ON alerts (first_occurred_at)
+    WHERE escalated_at IS NULL AND status IN ('OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS');
+
+COMMENT ON COLUMN alerts.escalated_at IS
+    'Lúc nâng mức vì quá ALERT_ESCALATE_AFTER_HOURS chưa xử lý. Mỗi cảnh báo chỉ nâng một lần (FR-ALR-14).';
 
 COMMENT ON COLUMN alerts.brand_id IS
     'CHỈ có giá trị với cảnh báo mức slot, khi biết chắc một thương hiệu (vd FR-ALR-02). NULL với '
@@ -1313,6 +1391,13 @@ CREATE TABLE maintenance_tickets (
 
 CREATE UNIQUE INDEX uq_ticket_number ON maintenance_tickets (ticket_number);
 CREATE INDEX idx_tickets_machine    ON maintenance_tickets (machine_id, status, assigned_to, due_at);
+CREATE INDEX idx_tickets_unfinished_due
+    ON maintenance_tickets (due_at)
+    WHERE status <> 'CLOSED' AND post_test_result IS DISTINCT FROM 'PASS';
+
+ALTER TABLE machines
+    ADD CONSTRAINT fk_machines_maintenance_ticket
+        FOREIGN KEY (maintenance_ticket_id) REFERENCES maintenance_tickets (id);
 
 COMMENT ON COLUMN maintenance_tickets.brand_id IS
     'Hầu như luôn NULL: phiếu bảo trì là tài nguyên của nền tảng/máy, không thuộc thương hiệu nào. '
@@ -1517,6 +1602,9 @@ CREATE UNIQUE INDEX uq_machine_open_order ON orders (machine_id)
 -- Job chờ lượt tối đa (FR-ORD-34) quét đúng tập này mỗi nhịp DSP.
 CREATE INDEX idx_orders_paid_queue ON orders (paid_at)
     WHERE status = 'PAID';
+-- Đếm đơn theo slot để chia mức quan tâm.
+CREATE INDEX idx_orders_slot_counted ON orders (slot_id, status)
+    WHERE paid_at IS NOT NULL;
 
 -- Đếm lệnh khách hàng lỗi liên tiếp trên một slot (FR-ALR-04, FR-MCH-18).
 CREATE INDEX idx_commands_slot_customer ON dispense_commands (slot_id, created_at)
@@ -2137,7 +2225,12 @@ CREATE TABLE brand_payouts (
     dispute_resolved_by uuid                REFERENCES users (id),
     created_at          timestamptz         NOT NULL DEFAULT now(),
     updated_at          timestamptz         NOT NULL DEFAULT now(),
+    -- ADR-0037 mục 4: số thực nhận = amount - grace_fee_amount.
+    grace_fee_amount    numeric(19,4)       NOT NULL DEFAULT 0,
 
+    CONSTRAINT uq_brand_payout_brand UNIQUE (id, brand_id),
+    CONSTRAINT chk_payout_grace_fee_amount
+        CHECK (grace_fee_amount >= 0 AND grace_fee_amount <= amount),
     CONSTRAINT uq_brand_payout_period UNIQUE (brand_id, period_month),
     CONSTRAINT chk_payout_period_first_day
         CHECK (extract(day FROM period_month) = 1),
@@ -2169,11 +2262,203 @@ COMMENT ON TABLE brand_payouts IS
 COMMENT ON COLUMN brand_payouts.period_month IS
     'Ngày đầu tháng dương lịch của kỳ, theo giờ Việt Nam (Asia/Ho_Chi_Minh).';
 COMMENT ON COLUMN brand_payouts.amount IS
-    'DRAFT: số cộng dồn tạm, tính lại mỗi lần cập nhật. Từ CONFIRMED trở đi: số đã khóa, không đổi.';
+    'Doanh thu trước khi trừ phí ân hạn; số thực nhận = amount - grace_fee_amount (ADR-0037). DRAFT: số '
+    'cộng dồn tạm, tính lại mỗi lần cập nhật. Từ CONFIRMED trở đi: số đã khóa, không đổi.';
+COMMENT ON COLUMN brand_payouts.grace_fee_amount IS
+    'Phí ân hạn đã trừ, bằng tổng brand_payout_grace_fees của kỳ. Ghi lúc chốt; kỳ DRAFT luôn 0.';
 COMMENT ON COLUMN brand_payouts.transfer_reference IS
     'Mã giao dịch chuyển khoản Super Admin nhập khi chuyển PAID, sau khi xác thực lại (FR-SLT-53).';
 COMMENT ON COLUMN brand_payouts.dispute_note IS
     'Khiếu nại số liệu của Brand Admin trên kỳ CONFIRMED (FR-SLT-54) — mỗi kỳ một khiếu nại.';
+
+-- SLT sở hữu: mỗi khoảng 24 giờ trong ân hạn là một dòng.
+CREATE TABLE rental_grace_fees (
+    id             uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
+    slot_rental_id uuid          NOT NULL,
+    brand_id       uuid          NOT NULL,
+    period_start   timestamptz   NOT NULL,
+    amount         numeric(19,4) NOT NULL,
+    waived_at      timestamptz,
+    waived_reason  varchar(30),
+    created_at     timestamptz   NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_rental_grace_fee_period UNIQUE (slot_rental_id, period_start),
+    CONSTRAINT uq_rental_grace_fee_brand UNIQUE (id, brand_id),
+    CONSTRAINT fk_rental_grace_fee_rental_brand
+        FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals (id, brand_id),
+    CONSTRAINT chk_rental_grace_fee_amount CHECK (amount >= 0),
+    CONSTRAINT chk_rental_grace_fee_waived_reason
+        CHECK (waived_reason IN ('SUSPENDED', 'COMPENSATED', 'LIQUIDATED')),
+    CONSTRAINT chk_rental_grace_fee_waived
+        CHECK ((waived_at IS NULL) = (waived_reason IS NULL))
+);
+
+CREATE INDEX idx_rental_grace_fees_open
+    ON rental_grace_fees (brand_id, period_start) WHERE waived_at IS NULL;
+
+COMMENT ON TABLE rental_grace_fees IS
+    'Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tính từ ends_at là một dòng, ghi khi '
+    'khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees; '
+    'khoản đã miễn có dư nợ 0.';
+COMMENT ON COLUMN rental_grace_fees.waived_reason IS
+    'SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư '
+    'sau khi chốt tháng hết ân hạn của hóa đơn đã thanh lý.';
+
+-- REV sở hữu.
+CREATE TABLE brand_payout_grace_fees (
+    payout_id           uuid          NOT NULL,
+    rental_grace_fee_id uuid          NOT NULL,
+    brand_id            uuid          NOT NULL,
+    amount              numeric(19,4) NOT NULL,
+
+    PRIMARY KEY (payout_id, rental_grace_fee_id),
+    CONSTRAINT fk_payout_grace_fee_payout_brand
+        FOREIGN KEY (payout_id, brand_id) REFERENCES brand_payouts (id, brand_id),
+    CONSTRAINT fk_payout_grace_fee_fee_brand
+        FOREIGN KEY (rental_grace_fee_id, brand_id) REFERENCES rental_grace_fees (id, brand_id),
+    CONSTRAINT chk_payout_grace_fee_amount_positive CHECK (amount > 0)
+);
+
+CREATE INDEX idx_payout_grace_fees_fee ON brand_payout_grace_fees (rental_grace_fee_id);
+
+COMMENT ON TABLE brand_payout_grace_fees IS
+    'Phần phí ân hạn đã trừ vào từng kỳ chi trả (FR-REV-08). Chỉ REV ghi, lúc chốt kỳ. Một khoản phí có '
+    'thể chia cho nhiều kỳ; tổng không vượt khoản phí.';
+
+-- SLT sở hữu; chỉ đọc lịch sử trạng thái của MCH.
+CREATE TABLE machine_outages (
+    id            uuid                  PRIMARY KEY DEFAULT gen_random_uuid(),
+    machine_id    uuid                  NOT NULL REFERENCES machines (id),
+    started_at    timestamptz           NOT NULL,
+    ended_at      timestamptz,
+    status        machine_outage_status NOT NULL DEFAULT 'PENDING',
+    decided_by    uuid                  REFERENCES users (id),
+    decided_at    timestamptz,
+    decision_note text,
+    created_at    timestamptz           NOT NULL DEFAULT now(),
+    updated_at    timestamptz           NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_machine_outage_start UNIQUE (machine_id, started_at),
+    CONSTRAINT chk_outage_ended_after_start CHECK (ended_at IS NULL OR ended_at > started_at),
+    CONSTRAINT chk_outage_decision
+        CHECK ((status = 'PENDING') = (decided_at IS NULL)
+               AND (decided_at IS NULL) = (decided_by IS NULL)),
+    -- Chỉ quyết định khi máy đã bán lại, hoặc bị gỡ.
+    CONSTRAINT chk_outage_decided_after_end CHECK (status = 'PENDING' OR ended_at IS NOT NULL),
+    CONSTRAINT chk_outage_reject_reason
+        CHECK (status <> 'REJECTED' OR coalesce(btrim(decision_note), '') <> '')
+);
+
+CREATE UNIQUE INDEX uq_machine_outage_ongoing ON machine_outages (machine_id)
+    WHERE ended_at IS NULL;
+CREATE INDEX idx_machine_outages_status ON machine_outages (status, started_at);
+
+CREATE TRIGGER trg_machine_outages_set_updated_at
+    BEFORE UPDATE ON machine_outages
+    FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+
+COMMENT ON TABLE machine_outages IS
+    'Một lần máy ngừng bán dài hơn OUTAGE_COMPENSATION_MIN_HOURS (FR-SLT-57). Ngừng bán là kết nối khác '
+    'ONLINE hoặc chế độ khác NORMAL; các nguyên nhân nối tiếp hoặc chồng nhau là một lần. Không gồm đoạn '
+    'đang làm phiếu PERIODIC_INSPECTION.';
+COMMENT ON COLUMN machine_outages.ended_at IS
+    'NULL khi máy còn ngừng bán.';
+
+CREATE TABLE rental_extensions (
+    id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    outage_id        uuid        NOT NULL REFERENCES machine_outages (id),
+    slot_rental_id   uuid        NOT NULL,
+    brand_id         uuid        NOT NULL,
+    days             int         NOT NULL,
+    previous_ends_at timestamptz NOT NULL,
+    new_ends_at      timestamptz NOT NULL,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_rental_extension_outage UNIQUE (outage_id, slot_rental_id),
+    CONSTRAINT fk_rental_extension_rental_brand
+        FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals (id, brand_id),
+    CONSTRAINT chk_rental_extension_days CHECK (days > 0),
+    CONSTRAINT chk_rental_extension_later CHECK (new_ends_at > previous_ends_at)
+);
+
+CREATE INDEX idx_rental_extensions_rental ON rental_extensions (slot_rental_id);
+
+COMMENT ON TABLE rental_extensions IS
+    'Ngày bù đã cộng cho từng hóa đơn khi duyệt một lần ngừng bán (FR-SLT-58). Chỉ thêm mới.';
+
+-- SLT sở hữu: một hóa đơn bị ảnh hưởng khi gỡ máy.
+CREATE TABLE rental_relocations (
+    id               uuid                     PRIMARY KEY DEFAULT gen_random_uuid(),
+    slot_rental_id   uuid                     NOT NULL,
+    brand_id         uuid                     NOT NULL,
+    machine_id       uuid                     NOT NULL REFERENCES machines (id),
+    from_slot_id     uuid                     NOT NULL REFERENCES machine_slots (id),
+    status           rental_relocation_status NOT NULL DEFAULT 'PENDING',
+    notified_at      timestamptz              NOT NULL,
+    notified_by      uuid                     NOT NULL REFERENCES users (id),
+    respond_by       timestamptz              NOT NULL,
+    remaining_days   int                      NOT NULL,
+    remaining_value  numeric(19,4)            NOT NULL,
+    to_slot_id       uuid                     REFERENCES machine_slots (id),
+    return_method    bottle_return_method,
+    shipping_address text,
+    decided_at       timestamptz,
+    decided_by       uuid                     REFERENCES users (id),
+    resumed_at       timestamptz,
+    superseded_at    timestamptz,
+    refund_reference varchar(100),
+    refunded_by      uuid                     REFERENCES users (id),
+    refunded_at      timestamptz,
+    created_at       timestamptz              NOT NULL DEFAULT now(),
+    updated_at       timestamptz              NOT NULL DEFAULT now(),
+
+    CONSTRAINT fk_relocation_rental_brand
+        FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals (id, brand_id),
+    CONSTRAINT chk_relocation_remaining
+        CHECK (remaining_days >= 0 AND remaining_value >= 0),
+    CONSTRAINT chk_relocation_respond_by CHECK (respond_by > notified_at),
+    CONSTRAINT chk_relocation_decided
+        CHECK ((status = 'PENDING') = (decided_at IS NULL)
+               AND (decided_by IS NULL OR decided_at IS NOT NULL)),
+    CONSTRAINT chk_relocation_target
+        CHECK ((status = 'RELOCATED') = (to_slot_id IS NOT NULL)),
+    CONSTRAINT chk_relocation_return
+        CHECK ((status IN ('REFUND_PENDING', 'REFUNDED')) = (return_method IS NOT NULL)
+               AND (return_method IS DISTINCT FROM 'SHIP_TO_BRAND'
+                    OR coalesce(btrim(shipping_address), '') <> '')),
+    CONSTRAINT chk_relocation_resumed
+        CHECK ((resumed_at IS NULL AND superseded_at IS NULL)
+               OR (status = 'RELOCATED' AND num_nonnulls(resumed_at, superseded_at) = 1)),
+    CONSTRAINT chk_relocation_refunded
+        CHECK ((status = 'REFUNDED') = (refunded_at IS NOT NULL)
+               AND num_nulls(refund_reference, refunded_by, refunded_at) IN (0, 3))
+);
+
+CREATE UNIQUE INDEX uq_rental_relocation_active ON rental_relocations (slot_rental_id)
+    WHERE status = 'PENDING'
+       OR (status = 'RELOCATED' AND resumed_at IS NULL AND superseded_at IS NULL);
+CREATE INDEX idx_rental_relocations_rental ON rental_relocations (slot_rental_id, decided_at);
+CREATE INDEX idx_rental_relocations_brand ON rental_relocations (brand_id, status);
+CREATE INDEX idx_rental_relocations_due ON rental_relocations (respond_by)
+    WHERE status = 'PENDING';
+
+CREATE TRIGGER trg_rental_relocations_set_updated_at
+    BEFORE UPDATE ON rental_relocations
+    FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+
+COMMENT ON TABLE rental_relocations IS
+    'Lựa chọn của thương hiệu khi nền tảng gỡ máy giữa kỳ thuê (FR-SLT-59 ÷ 61). Hóa đơn gia hạn DRAFT đi '
+    'cùng hóa đơn trước nó nên không có bản ghi riêng.';
+COMMENT ON COLUMN rental_relocations.remaining_days IS
+    'Số ngày thuê còn lại, chụp lúc báo gỡ. Không sửa.';
+COMMENT ON COLUMN rental_relocations.remaining_value IS
+    'Số tiền hoàn nếu không chuyển slot, chụp lúc báo gỡ và gồm cả hóa đơn gia hạn đã trả. Không sửa.';
+COMMENT ON COLUMN rental_relocations.decided_by IS
+    'NULL khi hệ thống tự chọn hoàn tiền vì quá hạn trả lời.';
+COMMENT ON COLUMN rental_relocations.resumed_at IS
+    'Lúc kỳ thuê chạy tiếp ở slot mới: lắp chai đầu tiên, hoặc quá RENTAL_MAX_STOCKING_DAYS từ lúc chọn.';
+COMMENT ON COLUMN rental_relocations.superseded_at IS
+    'Máy mới cũng bị gỡ trước khi kỳ thuê chạy tiếp; lần chuyển sau thay lần này.';
 
 -- Phiếu trả hàng (FR-EXP-26 ÷ 28). Một hóa đơn tối đa một phiếu.
 CREATE TABLE bottle_returns (
@@ -2208,14 +2493,36 @@ CREATE TABLE bottle_returns (
         CHECK (return_method <> 'SHIP_TO_BRAND' OR handed_over_at IS NULL
                OR tracking_number IS NOT NULL),
     CONSTRAINT chk_bottle_return_closed_once
-        CHECK (handed_over_at IS NULL OR forfeited_at IS NULL)
+        CHECK (handed_over_at IS NULL OR forfeited_at IS NULL),
+
+    -- ADR-0037 mục 8: ảnh đóng gói và xác nhận đã nhận hàng gửi trả.
+    packing_photos   jsonb                NOT NULL DEFAULT '[]',
+    received_at      timestamptz,
+    received_by      uuid                 REFERENCES users (id),
+    CONSTRAINT chk_bottle_return_packing_photos
+        CHECK (jsonb_typeof(packing_photos) = 'array'),
+    CONSTRAINT chk_bottle_return_received
+        CHECK ((received_by IS NULL OR received_at IS NOT NULL)
+               AND (received_at IS NULL
+                    OR (return_method = 'SHIP_TO_BRAND' AND handed_over_at IS NOT NULL
+                        AND received_at >= handed_over_at)))
 );
 
 -- Job quá hạn nhận hàng (FR-EXP-28) quét đúng tập này.
 CREATE INDEX idx_bottle_returns_pending ON bottle_returns (pickup_deadline)
     WHERE handed_over_at IS NULL AND forfeited_at IS NULL;
 CREATE INDEX idx_bottle_returns_brand ON bottle_returns (brand_id, created_at);
+-- Job tự xác nhận đã nhận quét đúng tập này. Phiếu không có ảnh là phiếu bàn giao trước ADR-0037.
+CREATE INDEX idx_bottle_returns_in_transit ON bottle_returns (handed_over_at)
+    WHERE return_method = 'SHIP_TO_BRAND' AND handed_over_at IS NOT NULL
+      AND received_at IS NULL AND packing_photos <> '[]'::jsonb;
 
+COMMENT ON COLUMN bottle_returns.packing_photos IS
+    'Mảng khóa ảnh đóng gói trong MEDIA_STORAGE (FR-EXP-29). Phiếu SHIP_TO_BRAND phải có ít nhất một ảnh '
+    'trước khi bàn giao; sau bàn giao không sửa.';
+COMMENT ON COLUMN bottle_returns.received_at IS
+    'Lúc thương hiệu nhận được hàng gửi trả (FR-EXP-30). Không xác nhận thì bằng handed_over_at + '
+    'RETURN_AUTO_RECEIVE_DAYS và received_by NULL.';
 COMMENT ON TABLE bottle_returns IS
     'Phiếu trả hàng khi thương hiệu chủ động không gia hạn (ADR-0014). Lập lúc Inventory Staff tháo '
     'chai (FR-EXP-26); đóng bằng bàn giao (FR-EXP-27) hoặc quá hạn nhận → chuyển sở hữu về nền tảng '
@@ -2233,6 +2540,45 @@ ALTER TABLE bottles
 
 CREATE INDEX idx_bottles_return ON bottles (bottle_return_id)
     WHERE bottle_return_id IS NOT NULL;
+
+-- EXP sở hữu.
+CREATE TABLE bottle_return_damage_reports (
+    id               uuid                        PRIMARY KEY DEFAULT gen_random_uuid(),
+    bottle_return_id uuid                        NOT NULL,
+    bottle_id        uuid                        NOT NULL,
+    brand_id         uuid                        NOT NULL,
+    description      text                        NOT NULL,
+    evidence_url     varchar(2048)               NOT NULL,
+    status           return_damage_report_status NOT NULL DEFAULT 'PENDING',
+    decided_by       uuid                        REFERENCES users (id),
+    decided_at       timestamptz,
+    decision_note    text,
+    created_by       uuid                        NOT NULL REFERENCES users (id),
+    created_at       timestamptz                 NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_return_damage_report_bottle UNIQUE (bottle_id),
+    CONSTRAINT fk_damage_report_return_brand
+        FOREIGN KEY (bottle_return_id, brand_id) REFERENCES bottle_returns (id, brand_id),
+    CONSTRAINT fk_damage_report_bottle_brand
+        FOREIGN KEY (bottle_id, brand_id) REFERENCES bottles (id, brand_id),
+    CONSTRAINT chk_damage_report_description CHECK (btrim(description) <> ''),
+    CONSTRAINT chk_damage_report_evidence_https CHECK (evidence_url LIKE 'https://%'),
+    CONSTRAINT chk_damage_report_decision
+        CHECK ((status = 'PENDING') = (decided_at IS NULL)
+               AND (decided_at IS NULL) = (decided_by IS NULL)),
+    CONSTRAINT chk_damage_report_reject_reason
+        CHECK (status <> 'REJECTED' OR coalesce(btrim(decision_note), '') <> '')
+);
+
+CREATE INDEX idx_return_damage_reports_return ON bottle_return_damage_reports (bottle_return_id);
+CREATE INDEX idx_return_damage_reports_pending ON bottle_return_damage_reports (created_at)
+    WHERE status = 'PENDING';
+
+COMMENT ON TABLE bottle_return_damage_reports IS
+    'Thương hiệu báo chai hỏng khi vận chuyển trả hàng (FR-EXP-31). Mỗi chai chỉ báo một lần. Duyệt thì '
+    'chai sang DAMAGED và tính bồi thường trong cùng transaction.';
+COMMENT ON COLUMN bottle_return_damage_reports.evidence_url IS
+    'Link https do thương hiệu cung cấp. Máy chủ không tải link này (tránh SSRF).';
 
 DO $$
 DECLARE
@@ -2453,7 +2799,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 --
 --  10. Hóa đơn thuê slot theo gói (ADR-0006):
 --       - Các cột ảnh chụp giá trên slot_rentals (duration_months, monthly_rent_price,
---         discount_percent, storage_*, rent_amount, storage_amount, grace_fee_amount, total_amount)
+--         discount_percent, storage_*, rent_amount, storage_amount, grace_fee_amount,
+--         grace_fee_per_day, total_amount)
 --         chỉ ghi một lần lúc tạo hóa đơn (FR-SLT-33), như cột ảnh chụp trên orders ở mục 7.
 --       - rental_checkouts.hold_expires_at = lúc tạo phiên + RENTAL_CHECKOUT_HOLD_MIN; job
 --         FR-SLT-39 quét phiên chưa thanh toán quá mốc và trong CÙNG transaction: đặt

@@ -48,6 +48,9 @@ export class SltCheckoutPaymentHandler implements RentalCheckoutPaymentHandler {
       return { kind: 'REFUND_PENDING', reason: 'CHECKOUT_ALREADY_PAID' };
     }
 
+    // Khóa thương hiệu trước mọi hóa đơn: gia hạn trong ân hạn phải ghi nốt phí (ADR-0037 mục 3, 4).
+    await this.queries.isBrandHeld(event.brandId, tx);
+
     // 4. Cập nhật paid_at cho phiên và mọi slot_rentals của phiên; mỗi hóa đơn một invoice_number riêng.
     await this.queries.markCheckoutPaid(event.checkoutId, event.paidAt, tx);
 
@@ -65,8 +68,10 @@ export class SltCheckoutPaymentHandler implements RentalCheckoutPaymentHandler {
       // FR-SLT-12 AC3, FR-EXP-13 AC1: Gia hạn trong ân hạn:
       // Trong cùng transaction H1 -> RENEWED, H2 -> ACTIVE với starts_at = t, ends_at = t + duration_months, dừng tính phí ân hạn.
       if (r.previousRentalId) {
-        const h1 = await this.queries.findById({ kind: 'UNRESTRICTED' }, r.previousRentalId);
+        const h1 = await this.queries.lockRentalForActivation(r.previousRentalId, tx);
         if (h1 && h1.status === 'GRACE') {
+          // FR-EXP-13: ghi đủ các khoảng đã bắt đầu tới lúc trả tiền; sau đó không phát sinh phí nữa.
+          await this.queries.recordDueGraceFees({ rentalId: h1.id }, event.paidAt, tx);
           const duration = r.durationMonths ?? 1;
           const startsAt = event.paidAt;
           const endsAt = new Date(startsAt);

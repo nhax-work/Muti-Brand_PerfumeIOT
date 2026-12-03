@@ -19,8 +19,21 @@ import {
 } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type { BottleReturnMethod, SlotRentalStatus } from '../../shared/db/types.generated.js';
-import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
+import {
+  assertSlotsInService,
+  relocationInProgress,
+  relocationPending,
+  stockingSince,
+} from '../../shared/rentals/index.js';
+import {
+  brandNotHeld,
+  brandScopedByColumn,
+  lockBrandHold,
+  type BrandHoldPeriod,
+  type BrandScope,
+} from '../../shared/scoping/index.js';
 import type { BottleRecord } from '../inv/index.js';
+import { awaitingOutageDecision } from './outage.queries.js';
 
 export type { BottleRecord, BottleReturnMethod, SlotRentalStatus };
 export type Executor = Kysely<DB> | Transaction<DB>;
@@ -70,6 +83,8 @@ export interface SlotRentalRecord {
   readonly rentAmount: string | null;
   readonly storageAmount: string | null;
   readonly graceFeeAmount: string;
+  /** Ảnh chụp phí lưu kho ân hạn mỗi ngày; null với hóa đơn trước ADR-0037. */
+  readonly graceFeePerDay: string | null;
   readonly totalAmount: string | null;
   /** Hạn giữ chỗ của phiên thanh toán chứa hóa đơn (ADR-0008); null với hóa đơn mô hình cũ. */
   readonly holdExpiresAt: Date | null;
@@ -246,12 +261,14 @@ export interface RentalInvoiceDetailRecord {
   readonly rentAmount: string | null;
   readonly storageAmount: string | null;
   readonly graceFeeAmount: string;
+  readonly graceFeePerDay: string | null;
   readonly totalAmount: string | null;
   readonly currency: string;
   readonly holdExpiresAt: Date | null;
   readonly paidAt: Date | null;
   readonly startsAt: Date;
   readonly endsAt: Date;
+  readonly graceEndsAt: Date | null;
   readonly swappedFromSlotId: string | null;
   readonly swappedAt: Date | null;
   readonly nonRenewalRequestedAt: Date | null;
@@ -273,6 +290,7 @@ export interface AnnexItemRecord {
   readonly storageCoveragePercent: string | null;
   readonly storageCoverageCap: string | null;
   readonly storageAmount: string | null;
+  readonly graceFeePerDay: string | null;
   readonly totalAmount: string | null;
   readonly currency: string;
 }
@@ -289,6 +307,8 @@ export interface CheckoutCreateItemData {
   readonly storagePlanId: string;
   readonly durationMonths: number;
   readonly monthlyRentPrice: string;
+  /** Ảnh chụp phí lưu kho ân hạn mỗi ngày của slot (ADR-0037). */
+  readonly graceFeePerDay: string;
   readonly discountPercent: string;
   readonly storageMonthlyPrice: string;
   readonly storageCoveragePercent: string;
@@ -320,12 +340,47 @@ type SwapSlotResult =
   | { occupied: true };
 
 /** Lỗi CSDL do slot đã bị giữ: chồng lấn kỳ hạn (23P01) hoặc trùng hóa đơn hiệu lực (23505). */
-function isSlotHoldConflict(error: unknown): boolean {
+export function isSlotHoldConflict(error: unknown): boolean {
   const e = error as { code?: string; constraint?: string };
   return (
     (e.code === '23P01' && e.constraint === 'excl_slot_rental_overlap') ||
     (e.code === '23505' && e.constraint === 'uq_slot_active_rental')
   );
+}
+
+/**
+ * Slot lúc ký phiên của hóa đơn `r`: slot trước lần đổi (FR-SLT-55) hoặc trước lần chuyển đầu tiên khi gỡ
+ * máy (FR-SLT-60), tùy việc nào xảy ra trước.
+ */
+function signedSlotId(r: string): RawBuilder<string> {
+  return sql<string>`coalesce(
+    (select case when ${sql.ref(`${r}.swapped_at`)} <= rl.decided_at
+                 then ${sql.ref(`${r}.swapped_from_slot_id`)} else rl.from_slot_id end
+       from rental_relocations rl
+      where rl.slot_rental_id = ${sql.ref(`${r}.id`)} and rl.status = 'RELOCATED'
+      order by rl.decided_at limit 1),
+    ${sql.ref(`${r}.swapped_from_slot_id`)}, ${sql.ref(`${r}.slot_id`)})`;
+}
+
+/** FR-EXP-10: hóa đơn (bí danh `r`) đang phát sinh phí ân hạn. */
+function chargeableInGrace(): RawBuilder<boolean> {
+  return sql<boolean>`r.status = 'GRACE'
+         AND r.grace_fee_per_day IS NOT NULL
+         AND r.non_renewal_requested_at IS NULL`;
+}
+
+/**
+ * Đầu các khoảng 24 giờ tính từ `ends_at`, không quá `until` và trước `grace_ends_at` của hóa đơn `r`.
+ * Tính trong SQL vì timestamptz có micro giây còn `Date` chỉ có mili giây.
+ */
+function dueGracePeriods(until: Date): RawBuilder<unknown> {
+  return sql`generate_series(
+             r.ends_at,
+             least(${until}::timestamptz, r.grace_ends_at - interval '1 microsecond',
+                   -- Không phát sinh phí từ lúc báo gỡ máy (FR-SLT-59).
+                   (select rl.notified_at - interval '1 microsecond' from rental_relocations rl
+                     where rl.slot_rental_id = r.id and rl.status = 'PENDING')),
+             interval '24 hours')`;
 }
 
 @Injectable()
@@ -398,12 +453,14 @@ export class SltQueries {
         'sr.rent_amount',
         'sr.storage_amount',
         'sr.grace_fee_amount',
+        'sr.grace_fee_per_day',
         'sr.total_amount',
         'sr.currency',
         'rc.hold_expires_at',
         'sr.paid_at',
         'sr.starts_at',
         'sr.ends_at',
+        'sr.grace_ends_at',
         'sr.swapped_from_slot_id',
         'sr.swapped_at',
         'sr.non_renewal_requested_at',
@@ -436,12 +493,14 @@ export class SltQueries {
       rentAmount: row.rent_amount,
       storageAmount: row.storage_amount,
       graceFeeAmount: row.grace_fee_amount,
+      graceFeePerDay: row.grace_fee_per_day,
       totalAmount: row.total_amount,
       currency: row.currency,
       holdExpiresAt: row.hold_expires_at,
       paidAt: row.paid_at,
       startsAt: row.starts_at,
       endsAt: row.ends_at,
+      graceEndsAt: row.grace_ends_at,
       swappedFromSlotId: row.swapped_from_slot_id,
       swappedAt: row.swapped_at,
       nonRenewalRequestedAt: row.non_renewal_requested_at,
@@ -461,7 +520,7 @@ export class SltQueries {
     const rows = await executor
       .selectFrom('slot_rentals as sr')
       .innerJoin('machine_slots as ms', (join) =>
-        join.on((eb) => eb('ms.id', '=', eb.fn.coalesce('sr.swapped_from_slot_id', 'sr.slot_id'))),
+        join.on(sql<boolean>`ms.id = ${signedSlotId('sr')}`),
       )
       .innerJoin('machines as m', 'm.id', 'ms.machine_id')
       .select([
@@ -477,6 +536,7 @@ export class SltQueries {
         'sr.storage_coverage_percent',
         'sr.storage_coverage_cap',
         'sr.storage_amount',
+        'sr.grace_fee_per_day',
         'sr.total_amount',
         'sr.currency',
       ])
@@ -497,6 +557,7 @@ export class SltQueries {
       storageCoveragePercent: row.storage_coverage_percent,
       storageCoverageCap: row.storage_coverage_cap,
       storageAmount: row.storage_amount,
+      graceFeePerDay: row.grace_fee_per_day,
       totalAmount: row.total_amount,
       currency: row.currency,
     }));
@@ -608,6 +669,7 @@ export class SltQueries {
       }
 
       const slotIds = params.items.map((i) => i.slotId);
+      await assertSlotsInService(slotIds, tx);
 
       // Chống chồng lấn: Kiểm tra bất kỳ slot nào đã có rental blocking status
       const existing = await tx
@@ -660,7 +722,7 @@ export class SltQueries {
             storage_coverage_cap: item.storageCoverageCap,
             rent_amount: item.rentAmount,
             storage_amount: item.storageAmount,
-            grace_fee_amount: '0.0000',
+            grace_fee_per_day: item.graceFeePerDay,
             total_amount: item.totalAmount,
           })
           .execute();
@@ -1276,6 +1338,7 @@ export class SltQueries {
 
   private async swapSlotInTx(params: SwapSlotParams): Promise<SwapSlotResult> {
     return this.db.transaction().execute(async (tx) => {
+      await assertSlotsInService([params.targetSlotId], tx);
       const rental = await tx
         .selectFrom('slot_rentals as sr')
         .innerJoin('machine_slots as ms', 'ms.id', 'sr.slot_id')
@@ -1508,7 +1571,8 @@ export class SltQueries {
       .select('id')
       .where('status', '=', 'DRAFT')
       .where('paid_at', 'is not', null)
-      .where('paid_at', '<', cutoff)
+      .where(sql<boolean>`${stockingSince('slot_rentals.id', 'slot_rentals.paid_at')} < ${cutoff}`)
+      .where(sql<boolean>`not ${relocationPending('slot_rentals.id')}`)
       .where('previous_rental_id', 'is', null)
       .orderBy('paid_at', 'asc')
       .limit(batchSize)
@@ -1546,6 +1610,7 @@ export class SltQueries {
       .select('id')
       .where('status', '=', 'ACTIVE')
       .where('ends_at', '<=', cutoff)
+      .where(sql<boolean>`not ${relocationInProgress('slot_rentals.id')}`)
       .orderBy('ends_at', 'asc')
       .limit(batchSize)
       .execute();
@@ -1555,14 +1620,24 @@ export class SltQueries {
   /**
    * FR-EXP-05: Chuyển hóa đơn ACTIVE sang EXPIRING.
    */
-  async transitionToExpiring(rentalId: string, now: Date, executor: Executor = this.db) {
-    return executor
-      .updateTable('slot_rentals')
-      .set({ status: 'EXPIRING', updated_at: now })
-      .where('id', '=', rentalId)
-      .where('status', '=', 'ACTIVE')
-      .returningAll()
-      .executeTakeFirst();
+  async transitionToExpiring(
+    rentalId: string,
+    cutoff: Date,
+    now: Date,
+    executor: Executor = this.db,
+  ) {
+    return (
+      executor
+        .updateTable('slot_rentals')
+        .set({ status: 'EXPIRING', updated_at: now })
+        .where('id', '=', rentalId)
+        .where('status', '=', 'ACTIVE')
+        // Hạn có thể vừa được cộng ngày bù (FR-SLT-58), hoặc máy vừa bị báo gỡ (FR-SLT-59).
+        .where('ends_at', '<=', cutoff)
+        .where(sql<boolean>`not ${relocationInProgress('slot_rentals.id')}`)
+        .returningAll()
+        .executeTakeFirst()
+    );
   }
 
   /**
@@ -1589,6 +1664,7 @@ export class SltQueries {
       ])
       .where('sr.status', 'in', ['ACTIVE', 'EXPIRING'])
       .where('sr.ends_at', '<=', cutoff)
+      .where(sql<boolean>`not ${relocationInProgress('sr.id')}`)
       .orderBy('sr.ends_at', 'asc')
       .limit(batchSize)
       .execute();
@@ -1625,6 +1701,7 @@ export class SltQueries {
       .select('id')
       .where('status', 'in', ['ACTIVE', 'EXPIRING'])
       .where('ends_at', '<=', now)
+      .where(sql<boolean>`not ${relocationInProgress('slot_rentals.id')}`)
       .orderBy('ends_at', 'asc')
       .limit(batchSize)
       .execute();
@@ -1724,119 +1801,113 @@ export class SltQueries {
   }
 
   /**
-   * FR-EXP-10: Tìm các hóa đơn đang ở GRACE (chưa báo không gia hạn) để tính phí lưu kho hằng ngày.
+   * FR-EXP-10: hóa đơn ở GRACE còn thiếu ít nhất một khoảng phí đã tới hạn ghi. Chọn theo phần còn thiếu
+   * nên hóa đơn đã ghi đủ không chiếm chỗ trong lô.
    */
-  async findRentalsInGrace(batchSize: number, executor: Executor = this.db) {
-    return executor
-      .selectFrom('slot_rentals as sr')
-      .innerJoin('fragrance_products as fp', 'fp.id', 'sr.fragrance_product_id')
-      .select([
-        'sr.id',
-        'sr.brand_id',
-        'sr.slot_id',
-        'sr.grace_fee_amount',
-        'fp.full_bottle_retail_price',
-        'fp.default_price',
-      ])
-      .where('sr.status', '=', 'GRACE')
-      .where('sr.non_renewal_requested_at', 'is', null)
-      .orderBy('sr.ends_at', 'asc')
-      .limit(batchSize)
-      .execute();
-  }
-
-  /**
-   * FR-EXP-10: Đếm số chai tồn của thương hiệu gán cho slot.
-   */
-  async countActiveBottlesForSlot(
-    rentalId: string,
-    slotId: string,
-    brandId: string,
-    executor: Executor = this.db,
-  ): Promise<number> {
-    const slot = await executor
-      .selectFrom('machine_slots')
-      .select('active_bottle_id')
-      .where('id', '=', slotId)
-      .executeTakeFirst();
-
-    let count = 0;
-    if (slot?.active_bottle_id) {
-      const activeBottle = await executor
-        .selectFrom('bottles')
-        .select('id')
-        .where('id', '=', slot.active_bottle_id)
-        .where('owner', '=', 'BRAND')
-        .where('status', 'not in', ['EMPTY', 'LIQUIDATED', 'RETURNED_TO_BRAND'])
-        .executeTakeFirst();
-      if (activeBottle) count++;
-    }
-
-    const assignedBottles = await executor
-      .selectFrom('bottles')
-      .select('id')
-      .where('source_rental_id', '=', rentalId)
-      .where('owner', '=', 'BRAND')
-      .where('status', 'not in', ['EMPTY', 'LIQUIDATED', 'RETURNED_TO_BRAND'])
-      .where((eb) =>
-        slot?.active_bottle_id ? eb('id', '<>', slot.active_bottle_id) : eb.val(true),
-      )
-      .execute();
-
-    return count + assignedBottles.length;
-  }
-
-  /**
-   * FR-EXP-10: Kiểm tra xem hôm nay đã tính phí ân hạn cho hóa đơn này chưa (idempotent).
-   */
-  async hasGraceFeeAuditLog(
-    rentalId: string,
-    dateStr: string,
-    executor: Executor = this.db,
-  ): Promise<boolean> {
-    const row = await executor
-      .selectFrom('audit_logs')
-      .select('id')
-      .where('target_id', '=', rentalId)
-      .where('target_type', '=', 'SlotRental')
-      .where('action', '=', 'slt.rental.grace_fee_charged')
-      .where(sql`metadata->>'date'`, '=', dateStr)
-      .limit(1)
-      .executeTakeFirst();
-    return !!row;
-  }
-
-  /**
-   * FR-EXP-10: Cộng phí ân hạn vào hóa đơn.
-   */
-  async addGraceFee(
-    rentalId: string,
-    additionalFee: string,
+  async findRentalsMissingGraceFee(
     now: Date,
+    batchSize: number,
     executor: Executor = this.db,
-  ) {
-    const rental = await executor
-      .updateTable('slot_rentals')
-      .set(() => ({
-        grace_fee_amount: sql<string>`COALESCE(grace_fee_amount, 0) + ${additionalFee}::numeric(19,4)`,
-        total_amount: sql<string>`COALESCE(total_amount, 0) + ${additionalFee}::numeric(19,4)`,
-        updated_at: now,
-      }))
-      .where('id', '=', rentalId)
-      .returning(['id', 'checkout_id'])
-      .executeTakeFirst();
+  ): Promise<string[]> {
+    const { rows } = await sql<{ id: string }>`
+      SELECT r.id
+        FROM slot_rentals r
+       WHERE ${chargeableInGrace()}
+         AND EXISTS (
+           SELECT 1
+             FROM ${dueGracePeriods(now)} AS p (period_start)
+            WHERE NOT EXISTS (
+              SELECT 1 FROM rental_grace_fees f
+               WHERE f.slot_rental_id = r.id AND f.period_start = p.period_start))
+       ORDER BY r.ends_at
+       LIMIT ${batchSize}`.execute(executor);
+    return rows.map((r) => r.id);
+  }
 
-    if (rental?.checkout_id) {
-      await executor
-        .updateTable('rental_checkouts')
-        .set(() => ({
-          total_amount: sql<string>`total_amount + ${additionalFee}::numeric(19,4)`,
-          updated_at: now,
-        }))
-        .where('id', '=', rental.checkout_id)
-        .execute();
-    }
-    return rental;
+  /**
+   * FR-EXP-10: ghi mọi khoảng 24 giờ đã bắt đầu tính tới `until` mà chưa có trong sổ phí, kể cả khoảng bị
+   * lỡ. Khoảng bắt đầu lúc thương hiệu bị giữ được miễn ngay (FR-BND-11).
+   *
+   * Gọi khi đã khóa thương hiệu rồi khóa hóa đơn, TRƯỚC khi hóa đơn rời GRACE và trước khi xóa
+   * `brands.suspended_at`.
+   *
+   * @returns số khoảng vừa ghi
+   */
+  async recordDueGraceFees(
+    target: { readonly rentalId: string } | { readonly brandId: string },
+    until: Date,
+    tx: Executor,
+  ): Promise<number> {
+    const scope =
+      'rentalId' in target ? sql`r.id = ${target.rentalId}` : sql`r.brand_id = ${target.brandId}`;
+    const result = await sql`
+      INSERT INTO rental_grace_fees
+             (slot_rental_id, brand_id, period_start, amount, waived_at, waived_reason)
+      SELECT r.id, r.brand_id, p.period_start, r.grace_fee_per_day,
+             CASE WHEN p.period_start >= b.suspended_at THEN ${until}::timestamptz END,
+             CASE WHEN p.period_start >= b.suspended_at THEN 'SUSPENDED' END
+        FROM slot_rentals r
+        JOIN brands b ON b.id = r.brand_id
+       CROSS JOIN LATERAL ${dueGracePeriods(until)} AS p (period_start)
+       WHERE ${scope}
+         AND ${chargeableInGrace()}
+      ON CONFLICT (slot_rental_id, period_start) DO NOTHING`.execute(tx);
+    return Number(result.numAffectedRows ?? 0);
+  }
+
+  /** FR-EXP-11: phí ân hạn của một hóa đơn. Khoản đã miễn không còn dư nợ; phần đã trừ vẫn là đã thu. */
+  async graceFeeSummary(
+    rentalId: string,
+    executor: Executor = this.db,
+  ): Promise<{ days: number; accrued: string; deducted: string; outstanding: string }> {
+    const { rows } = await sql<{
+      days: string;
+      accrued: string;
+      deducted: string;
+      outstanding: string;
+    }>`
+      SELECT count(*) FILTER (WHERE waived_at IS NULL)                 AS days,
+             coalesce(sum(deducted + outstanding), 0)::numeric(19, 4) AS accrued,
+             coalesce(sum(deducted), 0)::numeric(19, 4)               AS deducted,
+             coalesce(sum(outstanding), 0)::numeric(19, 4)            AS outstanding
+        FROM (
+          SELECT f.waived_at,
+                 a.deducted,
+                 CASE WHEN f.waived_at IS NULL THEN f.amount - a.deducted ELSE 0 END AS outstanding
+            FROM rental_grace_fees f
+           CROSS JOIN LATERAL (
+             SELECT coalesce(sum(amount), 0) AS deducted
+               FROM brand_payout_grace_fees WHERE rental_grace_fee_id = f.id) a
+           WHERE f.slot_rental_id = ${rentalId}
+        ) fees`.execute(executor);
+    const row = rows[0]!;
+    return { ...row, days: Number(row.days) };
+  }
+
+  /**
+   * FR-REV-08: miễn phần còn dư của hóa đơn đã thanh lý mà kỳ ân hạn đã kết thúc trước `closedBefore`.
+   * Xét theo lúc hết ân hạn chứ không theo từng khoản: nếu ân hạn kéo sang tháng sau thì phần dư của
+   * tháng trước vẫn còn được trừ vào doanh thu của tháng sau.
+   */
+  async waiveLiquidatedGraceFees(
+    closedBefore: Date,
+    now: Date,
+    tx: Executor,
+  ): Promise<{ rentalId: string; brandId: string }[]> {
+    const { rows } = await sql<{ slot_rental_id: string; brand_id: string }>`
+      UPDATE rental_grace_fees f
+         SET waived_at = ${now}, waived_reason = 'LIQUIDATED'
+        FROM slot_rentals r
+       WHERE r.id = f.slot_rental_id
+         -- Hóa đơn có phí chỉ về CLOSED sau khi đã thanh lý.
+         AND r.status IN ('LIQUIDATED', 'CLOSED')
+         AND coalesce(r.grace_ends_at, r.ends_at) <= ${closedBefore}
+         AND f.waived_at IS NULL
+         AND f.amount > (SELECT coalesce(sum(a.amount), 0)
+                           FROM brand_payout_grace_fees a WHERE a.rental_grace_fee_id = f.id)
+      RETURNING f.slot_rental_id, f.brand_id`.execute(tx);
+    const rentals = new Map(rows.map((r) => [r.slot_rental_id, r.brand_id]));
+    return [...rentals].map(([rentalId, brandId]) => ({ rentalId, brandId }));
   }
 
   /**
@@ -1852,7 +1923,6 @@ export class SltQueries {
     readonly now: Date;
     readonly previousRentalId: string;
     readonly item: CheckoutCreateItemData & {
-      readonly graceFeeAmount: string;
       readonly fragranceProductId?: string | null;
       readonly pricePerSpray?: string | null;
     };
@@ -1882,6 +1952,8 @@ export class SltQueries {
           return { holdLimitReached: true };
         }
       }
+
+      await assertSlotsInService([params.item.slotId], tx);
 
       // Kiểm tra xem slot đã có phiên thanh toán DRAFT khác đang mở không
       const draftHold = await tx
@@ -1928,7 +2000,7 @@ export class SltQueries {
           storage_coverage_cap: params.item.storageCoverageCap,
           rent_amount: params.item.rentAmount,
           storage_amount: params.item.storageAmount,
-          grace_fee_amount: params.item.graceFeeAmount,
+          grace_fee_per_day: params.item.graceFeePerDay,
           total_amount: params.item.totalAmount,
           starts_at: params.item.startsAt,
           ends_at: params.item.endsAt,
@@ -1973,15 +2045,101 @@ export class SltQueries {
   /**
    * FR-EXP-14: Tìm các hóa đơn ở GRACE đã quá hạn ân hạn (grace_ends_at < now hoặc ends_at + 7 ngày < now).
    */
+  /** Hóa đơn đã khóa đang tạm dừng vì gỡ máy: chưa chọn, hoặc chờ chạy tiếp ở slot mới (FR-SLT-59). */
+  async isRelocationInProgress(rentalId: string, tx: Executor): Promise<boolean> {
+    const row = await tx
+      .selectFrom('slot_rentals')
+      .select(relocationInProgress('slot_rentals.id').as('paused'))
+      .where('id', '=', rentalId)
+      .executeTakeFirst();
+    return row?.paused ?? false;
+  }
+
+  /** Mốc bắt đầu tính hạn chờ lắp chai của hóa đơn DRAFT; null khi thương hiệu chưa chọn cách xử lý. */
+  async stockingStartedAt(rentalId: string, tx: Executor): Promise<Date | null> {
+    const row = await tx
+      .selectFrom('slot_rentals')
+      .select([
+        stockingSince('slot_rentals.id', 'slot_rentals.paid_at').as('since'),
+        relocationPending('slot_rentals.id').as('pending'),
+      ])
+      .where('id', '=', rentalId)
+      .executeTakeFirst();
+    return !row || row.pending ? null : row.since;
+  }
+
+  /** FR-EXP-14: hóa đơn còn lần ngừng bán chờ duyệt có thể cộng ngày cho nó (ADR-0037 mục 5.2). */
+  async hasPendingOutage(
+    rentalId: string,
+    now: Date,
+    outageMinHours: number,
+    tx: Executor,
+  ): Promise<boolean> {
+    const { rows } = await sql<{ pending: boolean }>`
+      select ${awaitingOutageDecision(sql`${rentalId}::uuid`, now, outageMinHours)} as pending`.execute(
+      tx,
+    );
+    return rows[0]!.pending;
+  }
+
+  /** Khóa chia sẻ thương hiệu trước khi khóa hóa đơn (ADR-0037 mục 3). */
+  isBrandHeld(brandId: string, tx: Executor): Promise<boolean> {
+    return lockBrandHold(brandId, tx);
+  }
+
+  /** Thương hiệu của hóa đơn — đọc không khóa, để khóa thương hiệu trước hóa đơn. */
+  async brandOfRental(rentalId: string, tx: Executor): Promise<string | null> {
+    const row = await tx
+      .selectFrom('slot_rentals')
+      .select('brand_id')
+      .where('id', '=', rentalId)
+      .executeTakeFirst();
+    return row?.brand_id ?? null;
+  }
+
+  /**
+   * Gỡ đình chỉ: dời hạn ân hạn đúng bằng phần thời gian bị giữ chồng lên kỳ ân hạn, tính từ mốc muộn hơn
+   * giữa lúc bị giữ và lúc vào ân hạn (`ends_at`). Hạn đã qua từ trước khi bị giữ thì không dời.
+   */
+  async shiftGraceDeadlines(
+    hold: BrandHoldPeriod,
+    graceDays: number,
+    tx: Executor,
+  ): Promise<{ id: string; before: Date; after: Date }[]> {
+    const { rows } = await sql<{ id: string; before: Date; after: Date }>`
+      WITH due AS (
+        SELECT id,
+               coalesce(grace_ends_at, ends_at + make_interval(days => ${graceDays})) AS deadline,
+               greatest(${hold.heldFrom}::timestamptz, ends_at)                       AS held_from
+          FROM slot_rentals
+         WHERE brand_id = ${hold.brandId} AND status = 'GRACE'
+         ORDER BY id
+           FOR UPDATE
+      )
+      UPDATE slot_rentals r
+         SET grace_ends_at = due.deadline + (${hold.releasedAt}::timestamptz - due.held_from),
+             updated_at = ${hold.releasedAt}
+        FROM due
+       WHERE r.id = due.id
+         AND due.deadline > due.held_from
+         AND ${hold.releasedAt}::timestamptz > due.held_from
+      RETURNING r.id, due.deadline AS before, r.grace_ends_at AS after`.execute(tx);
+    return rows;
+  }
+
   async findRentalsEnteringLiquidation(
     now: Date,
     batchSize: number,
+    outageMinHours: number,
     executor: Executor = this.db,
   ): Promise<string[]> {
     const rows = await executor
       .selectFrom('slot_rentals as sr')
       .select('sr.id')
       .where('sr.status', '=', 'GRACE')
+      .where(brandNotHeld('sr.brand_id'))
+      .where(sql<boolean>`not ${awaitingOutageDecision(sql.ref('sr.id'), now, outageMinHours)}`)
+      .where(sql<boolean>`not ${relocationPending('sr.id')}`)
       .where((eb) =>
         eb.or([
           eb('sr.grace_ends_at', '<=', now),
@@ -2239,6 +2397,7 @@ function toRecord(
     rentAmount: row.rent_amount,
     storageAmount: row.storage_amount,
     graceFeeAmount: row.grace_fee_amount,
+    graceFeePerDay: row.grace_fee_per_day,
     totalAmount: row.total_amount,
     holdExpiresAt: row.hold_expires_at,
     paidAt: row.paid_at,

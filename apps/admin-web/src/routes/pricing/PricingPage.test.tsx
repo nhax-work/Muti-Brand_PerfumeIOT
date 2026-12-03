@@ -96,10 +96,16 @@ describe('PricingPage — bảng giá thuê slot (FR-SLT-30 ÷ 32)', () => {
 
     fireEvent.click(within(row).getByText('Đặt giá thuê'));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('spinbutton'), { target: { value: '2000' } });
+    const inputs = within(dialog).getAllByRole('spinbutton');
+    fireEvent.change(inputs[0]!, { target: { value: '2000' } }); // giá thuê mỗi tháng
+    fireEvent.change(inputs[1]!, { target: { value: '500' } }); // phí ân hạn mỗi ngày
     fireEvent.click(within(dialog).getByText('Lưu thay đổi'));
     await waitFor(() =>
-      expect(mockSetRentPrice).toHaveBeenCalledWith({ slotId: 's-6', price: '2000' }),
+      expect(mockSetRentPrice).toHaveBeenCalledWith({
+        slotId: 's-6',
+        price: '2000',
+        graceFeePerDay: '500',
+      }),
     );
   });
 });

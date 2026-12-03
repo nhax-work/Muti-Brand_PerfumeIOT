@@ -22,6 +22,7 @@ import { CLOCK, type Clock } from '../../shared/clock.js';
 import type { DB } from '../../shared/db/index.js';
 import type { RefillRequestReason, RefillRequestStatus } from '../../shared/db/types.generated.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
+import { assertSlotsInService } from '../../shared/rentals/index.js';
 import { HOLDING_RENTAL_STATUSES, type BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
@@ -92,6 +93,7 @@ export class RfqService {
         if (rental.fragranceProductId === null) {
           throw invalidField('slotRentalId', 'rfq.productNotConfigured');
         }
+        await assertSlotsInService([rental.slotId], tx);
         if (await this.queries.slotHasOpenRequest(rental.slotId, tx)) {
           throw new AppError('REFILL_REQUEST_PENDING', 'rfq.requestPending');
         }

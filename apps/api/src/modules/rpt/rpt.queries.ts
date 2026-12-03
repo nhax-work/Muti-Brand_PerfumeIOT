@@ -12,14 +12,8 @@ import {
   HOLDING_RENTAL_STATUSES,
   type BrandScope,
 } from '../../shared/scoping/index.js';
-import type { OrderStatus, SlotStatus } from '../../shared/db/types.generated.js';
-
-/**
- * Đơn được tính vào doanh thu của thương hiệu (ADR-0013 mục 3, FR-SLT-18): khách đã nhận lượt xịt,
- * hoặc đã bỏ lượt (FR-ORD-27 vẫn ghi doanh thu). Kỳ chi trả (FR-SLT-52) phải dùng đúng tập này để
- * số trên báo cáo khớp số được chuyển trả.
- */
-export const REVENUE_ORDER_STATUSES: readonly OrderStatus[] = ['DISPENSED', 'FORFEITED'];
+import type { SlotStatus } from '../../shared/db/types.generated.js';
+import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
 
 export interface BrandSlotReportRow {
   readonly slotRentalId: string;
@@ -57,6 +51,15 @@ export interface RentalSalesAmountsRow {
   readonly storageAmount: string;
   readonly graceFeeAmount: string;
   readonly totalAmount: string;
+}
+
+/** Một hóa đơn đã thanh toán, hoặc một phần phí ân hạn đã trừ vào kỳ chi trả. */
+interface RentalSalesEntry {
+  readonly rental_id: string;
+  readonly invoices: number;
+  readonly rent_amount: string;
+  readonly storage_amount: string;
+  readonly grace_fee_amount: string;
 }
 
 export interface RentalSalesRow extends RentalSalesAmountsRow {
@@ -234,37 +237,48 @@ export class RptQueries {
   }
 
   /**
-   * FR-SLT-47: doanh thu bán gói thuê và gói bảo quản theo `paid_at` trong `[from, to)`.
+   * FR-SLT-47: doanh thu bán gói thuê và gói bảo quản theo `paid_at` trong `[from, to)`, cộng phí ân hạn
+   * đã trừ vào các kỳ chi trả chốt trong khoảng đó (ADR-0037). Phí mới phát sinh mà chưa trừ chưa phải là
+   * doanh thu nên không tính. Hóa đơn cũ có phí nằm ngay trên hóa đơn thì tính theo `paid_at` như trước.
    *
    * Chỉ hóa đơn mua theo gói (`rental_package_id` có giá trị — ADR-0006) đã thanh toán và không bị hủy.
    * Hóa đơn mô hình cũ không có ảnh chụp số tiền gói nên không thuộc báo cáo này. Tổng và từng nhóm tính
-   * trên cùng một tập hóa đơn, nên cộng các nhóm luôn bằng tổng.
+   * trên cùng một tập dòng, nên cộng các nhóm luôn bằng tổng.
    */
   async rentalSales(
     filter: RentalSalesFilter,
   ): Promise<{ totals: RentalSalesAmountsRow; items: RentalSalesRow[] }> {
     const group = RENTAL_SALES_GROUP_COLUMNS[filter.groupBy];
+    const entries = sql<RentalSalesEntry>`(
+      select id as rental_id, 1 as invoices, rent_amount, storage_amount, grace_fee_amount
+        from slot_rentals
+       where paid_at >= ${filter.from} and paid_at < ${filter.to}
+         and cancelled_at is null and status <> 'CANCELLED'
+      union all
+      select f.slot_rental_id, 0, 0, 0, a.amount
+        from brand_payout_grace_fees a
+        join brand_payouts p on p.id = a.payout_id
+        join rental_grace_fees f on f.id = a.rental_grace_fee_id
+       where p.confirmed_at >= ${filter.from} and p.confirmed_at < ${filter.to})`;
     const base = this.db
-      .selectFrom('slot_rentals as r')
+      .selectFrom(entries.as('e'))
+      .innerJoin('slot_rentals as r', 'r.id', 'e.rental_id')
       .innerJoin('rental_packages as rp', 'rp.id', 'r.rental_package_id')
       .innerJoin('storage_plans as sp', 'sp.id', 'r.storage_plan_id')
       .innerJoin('machine_slots as s', 's.id', 'r.slot_id')
       .innerJoin('machines as m', 'm.id', 's.machine_id')
       .innerJoin('locations as l', 'l.id', 'm.location_id')
-      .where('r.paid_at', 'is not', null)
-      .where('r.cancelled_at', 'is', null)
-      .where('r.status', '<>', 'CANCELLED')
-      .where('r.paid_at', '>=', filter.from)
-      .where('r.paid_at', '<', filter.to)
       .$if(filter.machineId !== undefined, (qb) => qb.where('m.id', '=', filter.machineId!))
       .$if(filter.locationId !== undefined, (qb) => qb.where('l.id', '=', filter.locationId!));
 
     const amounts = [
-      sql<string>`count(r.id)`.as('invoice_count'),
-      sql<string>`coalesce(sum(r.rent_amount), 0)::numeric(19, 4)`.as('rent_amount'),
-      sql<string>`coalesce(sum(r.storage_amount), 0)::numeric(19, 4)`.as('storage_amount'),
-      sql<string>`coalesce(sum(r.grace_fee_amount), 0)::numeric(19, 4)`.as('grace_fee_amount'),
-      sql<string>`coalesce(sum(r.total_amount), 0)::numeric(19, 4)`.as('total_amount'),
+      sql<string>`coalesce(sum(e.invoices), 0)`.as('invoice_count'),
+      sql<string>`coalesce(sum(e.rent_amount), 0)::numeric(19, 4)`.as('rent_amount'),
+      sql<string>`coalesce(sum(e.storage_amount), 0)::numeric(19, 4)`.as('storage_amount'),
+      sql<string>`coalesce(sum(e.grace_fee_amount), 0)::numeric(19, 4)`.as('grace_fee_amount'),
+      sql<string>`coalesce(sum(e.rent_amount + e.storage_amount + e.grace_fee_amount), 0)::numeric(19, 4)`.as(
+        'total_amount',
+      ),
     ] as const;
     const [totals, rows] = await Promise.all([
       base.select(amounts).executeTakeFirstOrThrow(),

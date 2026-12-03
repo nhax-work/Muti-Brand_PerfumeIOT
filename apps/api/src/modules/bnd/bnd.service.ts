@@ -14,6 +14,8 @@ import { decryptJson, encryptJson, PII_KEY_VERSION } from '../../shared/crypto/p
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import { ExpService } from '../exp/index.js';
+import { SltService } from '../slt/index.js';
 import { BndQueries, type BrandFilter, type BrandRecord, type BrandStatus } from './bnd.queries.js';
 
 type Brand = Schema<'Brand'>;
@@ -60,6 +62,7 @@ type Queries = Pick<
   | 'codeExists'
   | 'create'
   | 'update'
+  | 'lockForStatus'
   | 'setStatus'
   | 'updateLegalProfile'
   | 'verifyLegal'
@@ -68,6 +71,8 @@ type Queries = Pick<
 type Audit = Pick<AuditService, 'log'>;
 type Notifier = Pick<AlrService, 'notifyPermissionHolders' | 'notifyBrandAdmins'>;
 type Config = Pick<AppConfig, 'refundAccountEncKey'>;
+type Rentals = Pick<SltService, 'resumeAfterHold'>;
+type Returns = Pick<ExpService, 'resumeAfterHold'>;
 
 @Injectable()
 export class BndService {
@@ -77,6 +82,8 @@ export class BndService {
     @Inject(APP_CONFIG) private readonly config: Config,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(AlrService) private readonly alr: Notifier,
+    @Inject(SltService) private readonly rentals: Rentals,
+    @Inject(ExpService) private readonly returns: Returns,
   ) {}
 
   async list(filter: BrandFilter): Promise<{ items: Brand[]; total: number }> {
@@ -155,28 +162,52 @@ export class BndService {
    * FR-BND-03: Platform Super Admin đổi trạng thái thương hiệu (ACTIVE / SUSPENDED / DISABLED).
    */
   async setStatus(actor: AuthenticatedUser, id: string, status: BrandStatus): Promise<Brand> {
-    const before = await this.queries.findById(id);
-    if (!before) throw notFoundFor(actor);
-    if (before.status === status) return this.toDto(before);
+    await this.queries.transaction(async (tx) => {
+      const before = await this.queries.lockForStatus(id, tx);
+      if (!before) throw notFoundFor(actor);
+      if (before.status === status) return;
 
-    await this.queries.setStatus(id, status);
-    const updated = await this.queries.findById(id);
-    if (!updated) throw notFoundFor(actor);
-
-    const dto = this.toDto(updated);
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: actor.userId,
-      brandId: id,
-      action: 'bnd.brand.status_changed',
-      targetType: 'brand',
-      targetId: id,
-      severity: 'WARNING',
-      before: { status: before.status },
-      after: { status },
+      const now = this.clock.now();
+      // FR-BND-11: gỡ đình chỉ thì dời các hạn TRƯỚC khi xóa suspended_at, trong cùng transaction.
+      let resumed: Record<string, unknown> | undefined;
+      if (status === 'ACTIVE' && before.suspendedAt) {
+        const hold = { brandId: id, heldFrom: before.suspendedAt, releasedAt: now };
+        resumed = {
+          heldFrom: before.suspendedAt.toISOString(),
+          ...(await this.rentals.resumeAfterHold(tx, hold)),
+          ...(await this.returns.resumeAfterHold(tx, hold)),
+        };
+      }
+      await this.queries.setStatus(
+        id,
+        {
+          status,
+          // Đổi giữa SUSPENDED và DISABLED không làm mới mốc bị giữ.
+          suspendedAt: status === 'ACTIVE' ? null : (before.suspendedAt ?? now),
+          at: now,
+        },
+        tx,
+      );
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          brandId: id,
+          action: 'bnd.brand.status_changed',
+          targetType: 'brand',
+          targetId: id,
+          severity: 'WARNING',
+          before: { status: before.status },
+          after: { status },
+          ...(resumed ? { metadata: resumed } : {}),
+        },
+        tx,
+      );
     });
 
-    return dto;
+    const updated = await this.queries.findById(id);
+    if (!updated) throw notFoundFor(actor);
+    return this.toDto(updated);
   }
 
   /**

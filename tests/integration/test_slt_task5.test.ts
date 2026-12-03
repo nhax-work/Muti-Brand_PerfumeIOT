@@ -66,8 +66,8 @@ beforeAll(async () => {
     const price = i < 10 ? SAME_PRICE : DIFF_PRICE;
     await raw.query(
       `INSERT INTO machine_slots (id, machine_id, slot_number, status, monthly_rent_price,
-                                  calibrated_dosage_ml, low_stock_threshold_ml)
-       VALUES ($1, $2, $3, 'AVAILABLE', $4, 0.1200, 5.0000)`,
+                                  grace_fee_per_day, calibrated_dosage_ml, low_stock_threshold_ml)
+       VALUES ($1, $2, $3, 'AVAILABLE', $4, 20000, 0.1200, 5.0000)`,
       [slotId, fx.machineId, 6 + i, price],
     );
   }
@@ -311,14 +311,15 @@ describe('FR-SLT-50: Phụ lục thanh toán & Chữ ký điện tử', () => {
     expect(data1.content).toContain('1.000.000'); // monthly_rent_price
     expect(data1.content).toContain('100.000'); // storage_monthly_price
     expect(data1.content).toContain('3.000.000'); // coverage_cap
-    expect(data1.content).toContain('Tỷ lệ phí ân hạn: 5%'); // GRACE_FEE_RATE_DEFAULT
+    expect(data1.content).toContain('Phí lưu kho ân hạn: 20.000 VND/ngày'); // grace_fee_per_day
     expect(data1.content).toContain(Number(checkout.totalAmount).toLocaleString('vi-VN')); // tổng tiền
     expect(data1.contentHash).toMatch(/^[0-9a-f]{64}$/);
 
     // Thay đổi giá niêm yết trong danh mục sau khi tạo phiên
-    await raw.query(`UPDATE machine_slots SET monthly_rent_price = 9999999 WHERE id = $1`, [
-      vacantSlots[0],
-    ]);
+    await raw.query(
+      `UPDATE machine_slots SET monthly_rent_price = 9999999, grace_fee_per_day = 777 WHERE id = $1`,
+      [vacantSlots[0]],
+    );
     await raw.query(`UPDATE rental_packages SET discount_percent = 50.00 WHERE id = $1`, [
       packageId,
     ]);

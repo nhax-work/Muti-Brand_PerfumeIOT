@@ -1,6 +1,6 @@
 # ADR-0027 — Bảo trì định kỳ: kế hoạch theo máy tự sinh phiếu bảo trì
 
-**Ngày:** 2026-11-12 · **Trạng thái:** đề xuất · **Người quyết:** TV1
+**Ngày:** 2026-11-12 · **Trạng thái:** bị thay thế bởi ADR-0037 (2026-11-30, chưa từng được duyệt) · **Người quyết:** TV1
 
 ## Bối cảnh
 

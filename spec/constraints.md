@@ -60,15 +60,20 @@ thay cho `WEBHOOK_TO_ACTUATION_MAX_SEC` cũ.
 |---|---|---|
 | `RENTAL_EXPIRING_DAYS` | 7 | FR-EXP-05 |
 | `RENTAL_NOTICE_DAYS` | [7, 3] | FR-EXP-01, FR-EXP-02 |
-| `GRACE_FEE_RATE_DEFAULT` | 0.05 | FR-EXP-10 |
 | `RENTAL_CHECKOUT_HOLD_MIN` | 15 | FR-SLT-35, FR-SLT-39 |
 | `RENTAL_MAX_STOCKING_DAYS` | 30 | FR-SLT-42, FR-INV-33 |
 | `GRACE_PERIOD_DEFAULT_DAYS` | 7 | FR-EXP-07 |
 | `RETURN_PICKUP_MAX_DAYS` | 14 | FR-EXP-28 |
+| `RETURN_AUTO_RECEIVE_DAYS` | 7 | FR-EXP-30 |
+| `RETURN_DAMAGE_REPORT_HOURS` | 48 | FR-EXP-31 |
 | `SLOT_SWAP_WINDOW_HOURS` | 48 | FR-SLT-55 |
 | `BRAND_MAX_HELD_SLOTS` | 5 | FR-SLT-56 |
+| `OUTAGE_COMPENSATION_MIN_HOURS` | 24 | FR-SLT-57, FR-SLT-58 |
+| `RELOCATION_RESPONSE_DAYS` | 7 | FR-SLT-59, FR-SLT-60 |
+| `INTEREST_MIN_RANKED_SLOTS` | 3 | FR-SLT-62 |
 
-`GRACE_FEE_RATE_DEFAULT` cấu hình theo từng hóa đơn. Phí = tỷ lệ × giá chai × số chai tồn.
+Phí lưu kho ân hạn **không** phải hằng ngưỡng: Platform Super Admin đặt số tiền mỗi ngày cho từng slot
+(`machine_slots.grace_fee_per_day`), hóa đơn chụp lại lúc tạo (ADR-0037, FR-EXP-10).
 
 `RENTAL_CHECKOUT_HOLD_MIN` là thời gian một phiên thanh toán chưa trả tiền giữ chỗ **mọi** slot của nó;
 hết giờ thì phiên bị hủy và mọi hóa đơn `DRAFT` của phiên chuyển `CANCELLED` (ADR-0008). `RENTAL_MAX_STOCKING_DAYS` là số ngày tối đa từ lúc thanh toán tới lúc lắp chai
@@ -102,6 +107,7 @@ Theo ADR-0012. `REFUND_CLAIM_SLA_HOURS` là mục tiêu xử lý của BR-002 �
 |---|---|---|
 | `DOOR_OPEN_ALERT_MIN` | 5 | FR-ALR-03 |
 | `CONSECUTIVE_FAIL_ALERT` | 3 | FR-ALR-04 |
+| `ALERT_ESCALATE_AFTER_HOURS` | 24 | FR-ALR-14, ADR-0037 |
 | `BATCH_EXPIRY_WARN_DAYS` | 30 | FR-INV-20 |
 | `INVENTORY_TOLERANCE_PCT` | 10 | BR-005 |
 | `EMAIL_MAX_ATTEMPTS` | 5 | FR-ALR-16, ADR-0017 |
@@ -111,6 +117,17 @@ Theo ADR-0012. `REFUND_CLAIM_SLA_HOURS` là mục tiêu xử lý của BR-002 �
 | `SHIPMENT_PHOTO_MAX_EDGE_PX` | 1600 | FR-INV-22, ADR-0024 |
 | `SHIPMENT_RECEIVE_MAX_BOTTLES` | 2000 | FR-INV-26, ADR-0025 |
 | `SHIPMENT_MIN_TOTAL_VOLUME_ML` | 500 | FR-INV-22 |
+
+## Bảo trì
+
+| Hằng | Giá trị | FR |
+|---|---|---|
+| `PERIODIC_MAINTENANCE_DEFAULT_DAYS` | 30 | FR-MNT-18, ADR-0037 |
+| `PERIODIC_MAINTENANCE_REMIND_DAYS` | 3 | FR-MNT-19, ADR-0037 |
+| `MAINTENANCE_OVERDUE_REMIND_HOURS` | 24 | FR-ALR-14, ADR-0037 |
+
+`PERIODIC_MAINTENANCE_DEFAULT_DAYS` phải bằng giá trị mặc định của `periodic_maintenance_interval_days` và
+`next_periodic_maintenance_at` trong `schema.sql`.
 
 ## Bằng chứng camera an ninh
 

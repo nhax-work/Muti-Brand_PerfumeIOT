@@ -52,7 +52,7 @@ const openAlert: Alert = {
   machineId: 'm-01',
   slotId: 's-01',
   locationId: 'loc-01',
-  type: 'SLOT_LOW_STOCK',
+  type: 'LOW_STOCK',
   severity: 'WARNING',
   status: 'OPEN',
   title: 'Hết nước hoa tại slot',

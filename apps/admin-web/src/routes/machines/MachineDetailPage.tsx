@@ -23,7 +23,10 @@ import {
 
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
+import { codeLabel } from '@/shared/codes';
+import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import {
   useBrands,
@@ -41,6 +44,7 @@ import {
 } from './api';
 import { DiagnosticDispenseModal } from './components/DiagnosticDispenseModal';
 import { CameraLabelCard } from './components/CameraLabelCard';
+import { DecommissionModal } from './components/DecommissionModal';
 import { MachineCredentialsCard } from './components/MachineCredentialsCard';
 import { MachineModeModal } from './components/MachineModeModal';
 import { PeriodicMaintenanceCard } from './components/PeriodicMaintenanceCard';
@@ -68,6 +72,7 @@ export default function MachineDetailPage() {
   const { id: machineId } = useParams<{ id: string }>();
 
   const [modeModalOpen, setModeModalOpen] = useState(false);
+  const [decommissionOpen, setDecommissionOpen] = useState(false);
   const [modeModalInitialForce, setModeModalInitialForce] = useState(false);
   const { user } = useAuth();
 
@@ -282,23 +287,49 @@ export default function MachineDetailPage() {
               </div>
             </div>
 
-            <Button
-              type="primary"
-              size="large"
-              icon={<EditOutlined />}
-              onClick={() => {
-                setModeModalInitialForce(false);
-                setModeModalOpen(true);
-              }}
-              style={{
-                borderRadius: 8,
-                boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)',
-              }}
-            >
-              {t('ui.changeMode')}
-            </Button>
+            <Space wrap>
+              {isSuperAdmin && !machine.decommissionedAt && (
+                <Button danger size="large" onClick={() => setDecommissionOpen(true)}>
+                  {t('ui.decommission')}
+                </Button>
+              )}
+              <Button
+                type="primary"
+                size="large"
+                icon={<EditOutlined />}
+                onClick={() => {
+                  setModeModalInitialForce(false);
+                  setModeModalOpen(true);
+                }}
+                style={{
+                  borderRadius: 8,
+                  boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)',
+                }}
+              >
+                {t('ui.changeMode')}
+              </Button>
+            </Space>
           </div>
         </div>
+
+        {machine.decommissionedAt && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 20 }}
+            message={t('ui.decommissionedBanner', {
+              at: formatDateTime(machine.decommissionedAt),
+              reason: codeLabel(t, 'machineDecommissionReason', machine.decommissionReason),
+            })}
+          />
+        )}
+        {decommissionOpen && (
+          <DecommissionModal
+            machineId={machine.id}
+            machineName={machine.displayName}
+            onClose={() => setDecommissionOpen(false)}
+          />
+        )}
 
         {/* CẢNH BÁO MÁY ĐANG DRAINING */}
         {machine.operatingMode === 'DRAINING' && (
@@ -512,13 +543,16 @@ export default function MachineDetailPage() {
             cameraLabel={machine.cameraLabel ?? null}
           />
         )}
-        {isSuperAdmin && (
+        {isSuperAdmin && machine.nextPeriodicMaintenanceAt && (
           <PeriodicMaintenanceCard
-            key={`${machine.periodicMaintenanceStaffId ?? ''}-${machine.nextPeriodicMaintenanceAt ?? ''}`}
+            key={`${machine.periodicMaintenanceStaffId ?? ''}-${machine.nextPeriodicMaintenanceAt}`}
             machineId={machine.id}
             staffId={machine.periodicMaintenanceStaffId ?? null}
-            intervalDays={machine.periodicMaintenanceIntervalDays ?? 30}
-            nextDueAt={machine.nextPeriodicMaintenanceAt ?? null}
+            intervalDays={
+              machine.periodicMaintenanceIntervalDays ??
+              SPEC_CONSTRAINTS.PERIODIC_MAINTENANCE_DEFAULT_DAYS
+            }
+            nextDueAt={machine.nextPeriodicMaintenanceAt}
             lastDoneAt={machine.lastPeriodicMaintenanceAt ?? null}
           />
         )}

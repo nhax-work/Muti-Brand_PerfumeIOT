@@ -61,6 +61,13 @@ class ProductDetailPage extends StatelessWidget {
       ),
     ].where((n) => n.$2.isNotEmpty).toList();
 
+    final otherAllergens = product?.otherAllergens?.trim() ?? '';
+    final allergens = [
+      for (final code in product?.allergenCodes ?? const <String>[])
+        i18n.t('allergen.$code'),
+      if (otherAllergens.isNotEmpty) otherAllergens,
+    ];
+
     final gap = short ? K.sp2 : K.sp3;
 
     return Row(
@@ -189,7 +196,12 @@ class ProductDetailPage extends StatelessWidget {
                   ),
                 ],
                 SizedBox(height: gap),
-                _AllergyWarning(text: i18n.t('kiosk.allergyWarning')),
+                _AllergyWarning(
+                  text: i18n.t('kiosk.allergyWarning'),
+                  // FR-PRD-07: chưa khai thì nói rõ là chưa có thông tin.
+                  allergens:
+                      '${i18n.t('kiosk.allergens')}: ${allergens.isEmpty ? i18n.t('kiosk.allergensUnknown') : allergens.join(', ')}',
+                ),
                 SizedBox(height: gap),
                 PrimaryButton(
                   label: i18n.t('kiosk.payAmount', {'price': price}),
@@ -270,8 +282,9 @@ class _SlotTag extends StatelessWidget {
 
 /// FR-ORD-40: khối nổi bật nhất trước nút thanh toán — nền xám, vạch đen bên trái, chữ đậm.
 class _AllergyWarning extends StatelessWidget {
-  const _AllergyWarning({required this.text});
+  const _AllergyWarning({required this.text, required this.allergens});
   final String text;
+  final String allergens;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -288,9 +301,24 @@ class _AllergyWarning extends StatelessWidget {
         const Icon(Icons.warning_amber_rounded, size: 24, color: K.text),
         const SizedBox(width: K.sp2),
         Expanded(
-          child: Text(
-            text,
-            style: K.sansStyle(K.fsSmall, weight: FontWeight.w500),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                text,
+                style: K.sansStyle(K.fsSmall, weight: FontWeight.w500),
+              ),
+              // Danh sách dài thì cuộn trong khối, không đẩy nút thanh toán ra khỏi màn.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: K.fsSmall * (K.isShort(context) ? 3 : 4.5),
+                ),
+                child: SingleChildScrollView(
+                  child: Text(allergens, style: K.sansStyle(K.fsSmall)),
+                ),
+              ),
+            ],
           ),
         ),
       ],

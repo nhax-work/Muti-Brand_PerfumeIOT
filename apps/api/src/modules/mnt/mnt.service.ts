@@ -1,10 +1,19 @@
 /**
- * Service nghiệp vụ Module MNT (Bảo trì) — FR-MNT-01 ÷ 14.
+ * Service nghiệp vụ Module MNT (Bảo trì) — FR-MNT-01 ÷ 19, ADR-0036, ADR-0037 mục 1.
+ *
+ * Dữ liệu trên `machines` (chế độ, lịch kiểm tra định kỳ) thuộc MCH: MNT chỉ gọi service của MCH.
+ *
+ *   mở phiếu  ─tx─▶ IN_PROGRESS + MCH.enterForTicket ──▶ MCH.completeDraining (máy rảnh thì vào bảo trì)
+ *   PASS      ─tx─▶ RESOLVED + MCH.restoreAfterPass + kết thúc cảnh báo quá hạn của phiếu
+ *   job       ────▶ runPeriodicMaintenance (phiếu, nhắc trước hạn) · remindOverdueTickets (quá hạn)
+ *
+ * Luồng cần cả máy lẫn phiếu luôn khóa máy trước, phiếu sau.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
+import type { Transaction } from 'kysely';
 import {
   IMMUTABLE_CACHE_CONTROL,
   MEDIA_STORAGE,
@@ -14,13 +23,17 @@ import {
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
-import { DATABASE, type Database } from '../../shared/db/index.js';
+import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { AppError } from '../../shared/errors/index.js';
 import { formatVnDateTime } from '../../shared/format/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import { MachineModeService, MchService } from '../mch/index.js';
 import {
+  isFinished,
   MntQueries,
+  overdueAlertKey,
+  PERIODIC_INSPECTION,
   type CreateTicketParams,
   type MaintenanceActivityRecord,
   type MaintenanceTicketRecord,
@@ -102,12 +115,16 @@ function toActivityDto(a: MaintenanceActivityRecord): MaintenanceActivity {
 
 @Injectable()
 export class MntService {
+  private readonly logger = new Logger(MntService.name);
+
   constructor(
     @Inject(MntQueries) private readonly queries: MntQueries,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(DATABASE) private readonly db: Database,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(AlrService) private readonly alr: Pick<AlrService, 'notifyUsers'>,
+    @Inject(AlrService) private readonly alr: AlrService,
+    @Inject(MchService) private readonly machines: MchService,
+    @Inject(MachineModeService) private readonly machineMode: MachineModeService,
     @Inject(MEDIA_STORAGE) private readonly storage: MediaStorage,
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
   ) {}
@@ -148,10 +165,7 @@ export class MntService {
       throw new AppError('NOT_FOUND', 'mch.machineNotFound');
     }
 
-    const now = this.clock.now();
-    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const ticketNumber = `MNT-${dateStr}-${rand}`;
+    const ticketNumber = newTicketNumber(this.clock.now());
 
     const params: CreateTicketParams = {
       machineId: input.machineId,
@@ -195,13 +209,8 @@ export class MntService {
       throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotAssignClosed');
     }
 
-    // FR-MNT-02 AC2: Tài khoản được chọn phải tồn tại
-    const staff = await this.db
-      .selectFrom('users')
-      .select(['id', 'status'])
-      .where('id', '=', input.assignedTo)
-      .executeTakeFirst();
-    if (!staff || staff.status !== 'ACTIVE') {
+    // FR-MNT-02 AC2: người được giao phải là nhân sự nền tảng xử lý được bảo trì.
+    if (!(await this.machines.isMaintenanceStaff(input.assignedTo))) {
       throw new AppError('VALIDATION_ERROR', 'mnt.invalidStaff');
     }
 
@@ -254,66 +263,38 @@ export class MntService {
   }
 
   /**
-   * Nhân viên vận hành mở phiếu bảo trì tại máy: chuyển phiếu sang IN_PROGRESS
-   * và tự động đưa máy sang chế độ MAINTENANCE (dừng nhận đơn mới trên Kiosk).
+   * Operations Staff mở phiếu tại máy (ADR-0037 mục 1.1): phiếu sang IN_PROGRESS, máy NORMAL vào bảo trì
+   * qua DRAINING (FR-MNT-05) để khách đã trả tiền được phục vụ nốt.
    */
   async startTicket(actor: AuthenticatedUser, id: string): Promise<MaintenanceTicket> {
-    const ticket = await this.queries.findTicketById(id);
-    if (!ticket) {
-      throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
-    }
-    if (ticket.status === 'CLOSED') {
-      throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
-    }
-
-    const now = this.clock.now();
+    const { machineId } = await this.requireTicket(id);
     const updated = await this.queries.transaction(async (tx) => {
-      const nextTicket = await this.queries.startTicket(id, actor.userId, tx);
-      const machine = await tx
-        .selectFrom('machines')
-        .select(['id', 'status', 'operating_mode'])
-        .where('id', '=', ticket.machineId)
-        .forUpdate()
-        .executeTakeFirst();
-
-      if (
-        machine &&
-        (machine.operating_mode === 'NORMAL' || machine.operating_mode === 'DRAINING')
-      ) {
-        await tx
-          .updateTable('machines')
-          .set({ operating_mode: 'MAINTENANCE', updated_at: now })
-          .where('id', '=', machine.id)
-          .execute();
-        await tx
-          .insertInto('machine_status_histories')
-          .values({
-            machine_id: machine.id,
-            from_connection_status: machine.status,
-            to_connection_status: machine.status,
-            from_operating_mode: machine.operating_mode,
-            to_operating_mode: 'MAINTENANCE',
-            source: 'MAINTENANCE_TICKET',
-            changed_by: actor.userId,
-            reason: `Mở phiếu bảo trì ${ticket.ticketNumber}`,
-            occurred_at: now,
-          })
-          .execute();
+      await this.machineMode.lockMachine(tx, machineId);
+      const ticket = await this.requireLocked(tx, id);
+      if (isFinished(ticket)) {
+        throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
       }
-
-      return nextTicket;
+      if (ticket.status === 'POST_TEST') {
+        throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotStartResolved');
+      }
+      const started = await this.queries.startTicket(id, actor.userId, tx);
+      await this.machineMode.enterForTicket(tx, actor, started);
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          action: 'mnt.ticket.started',
+          targetType: 'MaintenanceTicket',
+          targetId: id,
+          before: { status: ticket.status },
+          after: { status: started.status },
+        },
+        tx,
+      );
+      return started;
     });
 
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: actor.userId,
-      action: 'mnt.ticket.started',
-      targetType: 'MaintenanceTicket',
-      targetId: id,
-      before: { status: ticket.status },
-      after: { status: updated.status },
-    });
-
+    await this.machineMode.completeDraining();
     return toTicketDto(updated);
   }
 
@@ -322,38 +303,42 @@ export class MntService {
     id: string,
     input: MaintenanceTicketResolve,
   ): Promise<MaintenanceTicket> {
-    const ticket = await this.queries.findTicketById(id);
-    if (!ticket) {
-      throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
-    }
-    if (ticket.status === 'CLOSED') {
-      throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotResolveClosed');
-    }
-
-    if (!input.diagnosis || !input.diagnosis.trim()) {
+    if (!input.diagnosis?.trim()) {
       throw new AppError('VALIDATION_ERROR', 'mnt.diagnosisRequired');
     }
-    if (!input.correctiveAction || !input.correctiveAction.trim()) {
+    if (!input.correctiveAction?.trim()) {
       throw new AppError('VALIDATION_ERROR', 'mnt.correctiveActionRequired');
     }
 
-    const updated = await this.queries.resolveTicket(
-      id,
-      actor.userId,
-      input.diagnosis.trim(),
-      input.correctiveAction.trim(),
-      input.replacementParts,
-      input.cost ?? null,
-    );
-
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: actor.userId,
-      action: 'mnt.ticket.resolved',
-      targetType: 'MaintenanceTicket',
-      targetId: id,
-      before: { status: ticket.status },
-      after: { status: updated.status, diagnosis: updated.diagnosis },
+    const updated = await this.queries.transaction(async (tx) => {
+      const ticket = await this.requireLocked(tx, id);
+      // Phiếu đã PASS mà ghi kết quả lại sẽ quay về POST_TEST. Kiểm dưới khóa phiếu vì người khác có thể
+      // vừa gửi PASS (FR-MNT-12).
+      if (isFinished(ticket)) {
+        throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotResolveClosed');
+      }
+      const resolved = await this.queries.resolveTicket(
+        id,
+        actor.userId,
+        input.diagnosis.trim(),
+        input.correctiveAction.trim(),
+        input.replacementParts,
+        input.cost ?? null,
+        tx,
+      );
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          action: 'mnt.ticket.resolved',
+          targetType: 'MaintenanceTicket',
+          targetId: id,
+          before: { status: ticket.status },
+          after: { status: resolved.status, diagnosis: resolved.diagnosis },
+        },
+        tx,
+      );
+      return resolved;
     });
 
     return toTicketDto(updated);
@@ -364,81 +349,58 @@ export class MntService {
     id: string,
     input: PostTestSubmit,
   ): Promise<MaintenanceTicket> {
-    const ticket = await this.queries.findTicketById(id);
-    if (!ticket) {
-      throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
-    }
-    if (ticket.status === 'CLOSED') {
-      throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
-    }
-
+    const { machineId } = await this.requireTicket(id);
     // FR-MNT-11 AC2: Checklist phải hoàn thành
     if (!input.checklistCompleted) {
       throw new AppError('VALIDATION_ERROR', 'mnt.checklistIncomplete');
     }
 
-    const updated = await this.queries.submitPostTest(id, actor.userId, input.result, input.notes);
-
-    if (input.result === 'PASS') {
-      const now = this.clock.now();
-      const machine = await this.db
-        .selectFrom('machines')
-        .select(['id', 'status', 'operating_mode', 'periodic_maintenance_interval_days'])
-        .where('id', '=', ticket.machineId)
-        .executeTakeFirst();
-      if (machine) {
-        const updates: Record<string, unknown> = { updated_at: now };
-        let restoredToNormal = false;
-
-        const stillUnfinished = await this.queries.hasUnfinishedPostTest(machine.id);
-        if (!stillUnfinished && machine.operating_mode === 'MAINTENANCE') {
-          updates.operating_mode = 'NORMAL';
-          restoredToNormal = true;
-        }
-
-        if (ticket.category === 'PERIODIC_INSPECTION') {
-          const intervalDays = Math.max(1, machine.periodic_maintenance_interval_days ?? 30);
-          updates.last_periodic_maintenance_at = now;
-          updates.next_periodic_maintenance_at = new Date(
-            now.getTime() + intervalDays * 86_400_000,
-          );
-          updates.last_periodic_reminder_for = null;
-        }
-
-        if (Object.keys(updates).length > 1) {
-          await this.db.updateTable('machines').set(updates).where('id', '=', machine.id).execute();
-        }
-
-        if (restoredToNormal) {
-          await this.db
-            .insertInto('machine_status_histories')
-            .values({
-              machine_id: machine.id,
-              from_connection_status: machine.status,
-              to_connection_status: machine.status,
-              from_operating_mode: 'MAINTENANCE',
-              to_operating_mode: 'NORMAL',
-              source: 'MAINTENANCE_TICKET',
-              changed_by: actor.userId,
-              reason: `Hoàn tất bảo trì ${ticket.ticketNumber}`,
-              occurred_at: now,
-            })
-            .execute();
-        }
+    const updated = await this.queries.transaction(async (tx) => {
+      await this.machineMode.lockMachine(tx, machineId);
+      const ticket = await this.requireLocked(tx, id);
+      // Gửi lại PASS cho phiếu cũ sẽ làm mới mốc PASS và mở được máy ở lần bảo trì sau (FR-MNT-12).
+      if (isFinished(ticket)) {
+        throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
       }
-    }
+      // FR-MNT-13: PASS kết thúc phiếu, nên phải có kết quả xử lý trước.
+      if (input.result === 'PASS' && !ticket.correctiveAction?.trim()) {
+        throw new AppError('VALIDATION_ERROR', 'mnt.resultRequiredBeforePass');
+      }
 
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: actor.userId,
-      action: 'mnt.ticket.post_tested',
-      targetType: 'MaintenanceTicket',
-      targetId: id,
-      before: { status: ticket.status },
-      after: {
-        status: updated.status,
-        postTestResult: updated.postTestResult,
-      },
+      const now = this.clock.now();
+      const tested = await this.queries.submitPostTest(
+        id,
+        actor.userId,
+        input.result,
+        now,
+        input.notes,
+        tx,
+      );
+      if (input.result === 'PASS') {
+        await this.machineMode.restoreAfterPass(tx, actor, tested, {
+          periodic: ticket.category === PERIODIC_INSPECTION,
+          at: now,
+        });
+        await this.alr.resolveByKey(
+          tx,
+          overdueAlertKey(id),
+          actor.userId,
+          translate(DEFAULT_LOCALE, 'mnt.overdueResolved', { ticket: ticket.ticketNumber }),
+        );
+      }
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          action: 'mnt.ticket.post_tested',
+          targetType: 'MaintenanceTicket',
+          targetId: id,
+          before: { status: ticket.status },
+          after: { status: tested.status, postTestResult: tested.postTestResult },
+        },
+        tx,
+      );
+      return tested;
     });
 
     return toTicketDto(updated);
@@ -501,98 +463,192 @@ export class MntService {
   }
 
   /**
-   * Quét các máy sắp đến hạn / quá hạn bảo trì định kỳ (trước hạn 3 ngày),
-   * gửi thông báo nhắc nhở cho nhân viên cố định phụ trách máy đó và tạo phiếu bảo trì định kỳ nếu chưa có.
+   * FR-MNT-18, FR-MNT-19: máy đến hạn kiểm tra trong `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày thì có phiếu
+   * và được nhắc một lần cho mỗi mốc. Máy chưa gán nhân viên vẫn có phiếu, và mọi người xử lý được bảo
+   * trì đều nhận thông báo. Khóa dòng máy nên nhiều job chạy song song chỉ tạo một phiếu.
+   *
+   * @returns số máy đã nhắc
    */
-  async sendPeriodicMaintenanceReminders(): Promise<number> {
+  async runPeriodicMaintenance(): Promise<number> {
+    const remindDays = this.config.constraint('PERIODIC_MAINTENANCE_REMIND_DAYS');
+    const horizon = new Date(this.clock.now().getTime() + remindDays * 24 * 60 * 60 * 1000);
+    const ids = await this.machines.listPeriodicDueMachineIds(horizon);
+    return this.countDone(ids, 'kiểm tra định kỳ của máy', (id) =>
+      this.remindPeriodic(id, horizon),
+    );
+  }
+
+  private remindPeriodic(machineId: string, horizon: Date): Promise<boolean> {
+    return this.queries.transaction(async (tx) => {
+      const machine = await this.machines.lockPeriodicDueMachine(tx, machineId, horizon);
+      if (!machine) return false;
+      const now = this.clock.now();
+      const ticket =
+        (await this.queries.findUnfinishedPeriodicTicket(machineId, tx)) ??
+        (await this.createPeriodicTicket(tx, machineId, machine.dueAt, machine.staffId, now));
+
+      const params = {
+        machine: `${machine.displayName} (${machine.serialNumber})`,
+        ticket: ticket.ticketNumber,
+        deadline: formatVnDateTime(machine.dueAt),
+      };
+      const overdue = machine.dueAt < now;
+      await this.notifyHandlers(tx, machine.staffId, {
+        brandId: null,
+        type: 'PERIODIC_MAINTENANCE_REMINDER',
+        subject: translate(
+          DEFAULT_LOCALE,
+          overdue ? 'mnt.periodicOverdueSubject' : 'mnt.periodicReminderSubject',
+          params,
+        ),
+        content: translate(DEFAULT_LOCALE, 'mnt.periodicReminderContent', params),
+        referenceId: ticket.id,
+        at: now,
+      });
+      await this.machines.markPeriodicReminded(tx, machineId);
+      return true;
+    });
+  }
+
+  private async createPeriodicTicket(
+    tx: Transaction<DB>,
+    machineId: string,
+    dueAt: Date,
+    staffId: string | null,
+    now: Date,
+  ): Promise<MaintenanceTicketRecord> {
+    const ticket = await this.queries.createTicket(
+      {
+        machineId,
+        category: PERIODIC_INSPECTION,
+        severity: 'INFO',
+        priority: 'MEDIUM',
+        dueAt,
+        description: translate(DEFAULT_LOCALE, 'mnt.periodicDescription'),
+        assignedTo: staffId,
+      },
+      null,
+      newTicketNumber(now),
+      tx,
+    );
+    await this.audit.log(
+      {
+        actorType: 'SYSTEM',
+        action: 'mnt.ticket.created',
+        targetType: 'MaintenanceTicket',
+        targetId: ticket.id,
+        after: {
+          ticketNumber: ticket.ticketNumber,
+          machineId,
+          category: ticket.category,
+          dueAt: dueAt.toISOString(),
+          assignedTo: staffId,
+        },
+      },
+      tx,
+    );
+    return ticket;
+  }
+
+  /**
+   * FR-ALR-14 (ADR-0037 mục 1.5): phiếu quá hạn chưa xong sinh cảnh báo `MAINTENANCE_OVERDUE`, rồi nhắc lại
+   * mỗi `MAINTENANCE_OVERDUE_REMIND_HOURS` giờ. Mỗi lần nhắc cộng một lần xảy ra vào cảnh báo đang mở.
+   *
+   * @returns số phiếu đã nhắc
+   */
+  async remindOverdueTickets(): Promise<number> {
     const now = this.clock.now();
-    const horizon = new Date(now.getTime() + 3 * 86_400_000);
+    const hours = this.config.constraint('MAINTENANCE_OVERDUE_REMIND_HOURS');
+    const remindedBefore = new Date(now.getTime() - hours * 60 * 60 * 1000);
+    const ids = await this.queries.listOverdueTicketIds(now, remindedBefore);
+    return this.countDone(ids, 'nhắc phiếu quá hạn', (id) =>
+      this.remindOverdue(id, remindedBefore),
+    );
+  }
 
-    const dueMachines = await this.db
-      .selectFrom('machines')
-      .select([
-        'id',
-        'display_name',
-        'serial_number',
-        'periodic_maintenance_staff_id',
-        'next_periodic_maintenance_at',
-        'last_periodic_reminder_for',
-      ])
-      .where('periodic_maintenance_staff_id', 'is not', null)
-      .where('next_periodic_maintenance_at', 'is not', null)
-      .where('operating_mode', '!=', 'DISABLED')
-      .where('next_periodic_maintenance_at', '<=', horizon)
-      .where((eb) =>
-        eb.or([
-          eb('last_periodic_reminder_for', 'is', null),
-          eb('last_periodic_reminder_for', '<', eb.ref('next_periodic_maintenance_at')),
-        ]),
-      )
-      .execute();
+  private remindOverdue(ticketId: string, remindedBefore: Date): Promise<boolean> {
+    return this.queries.transaction(async (tx) => {
+      const ticket = await this.queries.lockTicket(ticketId, tx);
+      const now = this.clock.now();
+      if (!ticket || isFinished(ticket) || !ticket.dueAt || ticket.dueAt >= now) return false;
+      // Đọc sau khi khóa phiếu: job khác vừa nhắc xong thì thôi.
+      const key = overdueAlertKey(ticketId);
+      const last = await this.alr.lastOccurrenceAt(tx, key);
+      if (last && last > remindedBefore) return false;
 
-    let reminded = 0;
-    for (const m of dueMachines) {
-      const staffId = m.periodic_maintenance_staff_id;
-      const dueAt = m.next_periodic_maintenance_at;
-      if (!staffId || !dueAt) continue;
-
-      const existingTicket = await this.db
-        .selectFrom('maintenance_tickets')
-        .select('id')
-        .where('machine_id', '=', m.id)
-        .where('category', '=', 'PERIODIC_INSPECTION')
-        .where('status', 'in', ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'POST_TEST'])
-        .executeTakeFirst();
-
-      if (!existingTicket) {
-        const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-        const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-        const ticketNumber = `MNT-${dateStr}-${rand}`;
-        const created = await this.queries.createTicket(
-          {
-            machineId: m.id,
-            category: 'PERIODIC_INSPECTION',
-            severity: 'INFO',
-            priority: 'MEDIUM',
-            dueAt,
-            description: 'Bảo trì định kỳ: kiểm tra lỗi và vệ sinh máy',
-          },
-          staffId,
-          ticketNumber,
-        );
-        await this.queries.assignTicket(
-          created.id,
-          staffId,
-          staffId,
-          'Tự động phân công bảo trì định kỳ theo lịch máy',
-        );
-      }
-
-      const dueText = formatVnDateTime(dueAt);
-      const isOverdue = dueAt.getTime() < now.getTime();
-      await this.alr.notifyUsers(
-        this.db,
+      const params = {
+        ticket: ticket.ticketNumber,
+        machine: (await this.queries.machineName(ticket.machineId, tx)) ?? ticket.machineId,
+        deadline: formatVnDateTime(ticket.dueAt),
+      };
+      const title = translate(DEFAULT_LOCALE, 'mnt.overdueTitle', params);
+      const content = translate(DEFAULT_LOCALE, 'mnt.overdueContent', params);
+      await this.alr.raiseAlert(
         {
-          brandId: null,
-          type: 'PERIODIC_MAINTENANCE_REMINDER',
-          subject: isOverdue
-            ? `Quá hạn bảo trì định kỳ: ${m.display_name} (${m.serial_number})`
-            : `Nhắc nhở bảo trì định kỳ: ${m.display_name} (${m.serial_number})`,
-          content: `Máy ${m.display_name} (${m.serial_number}) có lịch kiểm tra & vệ sinh định kỳ vào ${dueText}. Vui lòng thực hiện bảo trì và chụp ảnh bằng chứng.`,
-          referenceId: m.id,
+          machineId: ticket.machineId,
+          type: 'MAINTENANCE_OVERDUE',
+          severity: 'WARNING',
+          deduplicationKey: key,
+          title,
+          description: content,
           at: now,
         },
-        [staffId],
+        tx,
       );
-
-      await this.db
-        .updateTable('machines')
-        .set({ last_periodic_reminder_for: dueAt, updated_at: now })
-        .where('id', '=', m.id)
-        .execute();
-
-      reminded++;
-    }
-    return reminded;
+      await this.notifyHandlers(tx, ticket.assignedTo, {
+        brandId: null,
+        type: 'MAINTENANCE_OVERDUE',
+        subject: title,
+        content,
+        referenceId: ticket.id,
+        at: now,
+      });
+      return true;
+    });
   }
+
+  /** Báo người phụ trách; chưa có ai phụ trách thì báo mọi người xử lý được bảo trì. */
+  private async notifyHandlers(
+    tx: Transaction<DB>,
+    assigneeId: string | null,
+    notification: Parameters<AlrService['notifyUsers']>[1],
+  ): Promise<void> {
+    if (assigneeId) await this.alr.notifyUsers(tx, notification, [assigneeId]);
+    else await this.alr.notifyPermissionHolders(tx, notification, MAINTENANCE_HANDLE);
+  }
+
+  /** Chạy từng mục một; một mục lỗi không chặn các mục sau — nhịp job kế tiếp thử lại. */
+  private async countDone(
+    ids: readonly string[],
+    label: string,
+    run: (id: string) => Promise<boolean>,
+  ): Promise<number> {
+    let done = 0;
+    for (const id of ids) {
+      try {
+        if (await run(id)) done++;
+      } catch (e: unknown) {
+        this.logger.error(`Lỗi ${label} ${id}: ${String(e)}`);
+      }
+    }
+    return done;
+  }
+
+  private async requireTicket(id: string): Promise<MaintenanceTicketRecord> {
+    const ticket = await this.queries.findTicketById(id);
+    if (!ticket) throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
+    return ticket;
+  }
+
+  private async requireLocked(tx: Transaction<DB>, id: string): Promise<MaintenanceTicketRecord> {
+    const ticket = await this.queries.lockTicket(id, tx);
+    if (!ticket) throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
+    return ticket;
+  }
+}
+
+function newTicketNumber(now: Date): string {
+  const date = now.toISOString().slice(0, 10).replace(/-/g, '');
+  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `MNT-${date}-${random}`;
 }

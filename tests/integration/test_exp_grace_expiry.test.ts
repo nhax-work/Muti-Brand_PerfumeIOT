@@ -7,8 +7,8 @@
  *   2. FR-EXP-01, 02, 03, 04: Thông báo T-7 và T-3, gộp theo thương hiệu (FR-EXP-03), audit log EXPIRY_NOTICE_SENT
  *   3. FR-EXP-06: Chuyển sang GRACE khi ends_at <= now, mặc định 7 ngày
  *   4. FR-EXP-07: Super Admin cập nhật ngày kết thúc ân hạn (PUT /slot-rentals/:id/grace-period)
- *   5. FR-EXP-10: Tính phí lưu kho ân hạn hằng ngày (0.05 * retailPrice * bottles), idempotent theo ngày
- *   6. FR-EXP-12, FR-SLT-12: Gia hạn tự phục vụ (POST /slot-rentals/:id/renew) trong EXPIRING và GRACE, cộng dồn phí ân hạn
+ *   5. FR-EXP-10: phí lưu kho ân hạn — xem test_exp_grace_fees.test.ts (ADR-0037)
+ *   6. FR-EXP-12, FR-SLT-12: Gia hạn tự phục vụ (POST /slot-rentals/:id/renew) trong EXPIRING và GRACE, không cộng phí ân hạn
  *   7. FR-EXP-13: Thanh toán hóa đơn gia hạn trong GRACE chuyển H1 -> RENEWED, H2 -> ACTIVE ngay lập tức
  *   8. FR-EXP-25: Job GRACE bỏ qua hóa đơn đã báo không gia hạn
  */
@@ -92,6 +92,9 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
         }
         await raw.query(`DELETE FROM bottles WHERE identifier LIKE 'BTL-TEST-%'`);
         if (testRentalIds.length > 0) {
+          await raw.query(`DELETE FROM rental_grace_fees WHERE slot_rental_id = ANY($1)`, [
+            testRentalIds,
+          ]);
           await raw.query(`UPDATE slot_rentals SET previous_rental_id = NULL WHERE id = ANY($1)`, [
             testRentalIds,
           ]);
@@ -150,7 +153,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     startsAt: Date;
     endsAt: Date;
     graceEndsAt?: Date | null;
-    graceFeeAmount?: number;
+    graceFeePerDay?: number;
     nonRenewalRequestedAt?: Date | null;
     fragranceProductId?: string;
   }) {
@@ -162,7 +165,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
       [slotId, fx.machineId],
     );
 
-    const totalAmount = 1050000 + (options.graceFeeAmount ?? 0);
+    const totalAmount = 1050000;
     const checkoutId = randomUUID();
     testCheckoutIds.push(checkoutId);
 
@@ -181,7 +184,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
       await raw.query(
         `INSERT INTO slot_rentals (
            id, slot_id, brand_id, fragrance_product_id, checkout_id, status, starts_at, ends_at,
-           grace_ends_at, grace_fee_amount, currency,
+           grace_ends_at, grace_fee_per_day, currency,
            duration_months, monthly_rent_price, discount_percent, storage_monthly_price,
            storage_coverage_percent, storage_coverage_cap, rent_amount, storage_amount, total_amount,
            paid_at, invoice_number, rental_package_id, storage_plan_id, non_renewal_requested_at, created_by
@@ -202,7 +205,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
           options.startsAt,
           options.endsAt,
           options.graceEndsAt ?? null,
-          options.graceFeeAmount ?? 0,
+          options.graceFeePerDay ?? null,
           totalAmount,
           `HD-20261001-${randomUUID().slice(0, 6).toUpperCase()}`,
           packageId,
@@ -450,69 +453,19 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
   });
 
   // -------------------------------------------------------------------------------------
-  // 5. FR-EXP-10: Tính phí lưu kho ân hạn hằng ngày
+  // 6. FR-EXP-12 & FR-SLT-12: Gia hạn tự phục vụ (POST /slot-rentals/:id/renew)
   // -------------------------------------------------------------------------------------
-  it('test_FR_EXP_10_calculate_grace_storage_fee — tính 0.05 * retailPrice * activeBottles và idempotent', async () => {
+  it('test_FR_EXP_12_renewal_excludes_grace_fee — gia hạn trong GRACE không cộng phí ân hạn, hóa đơn mới chụp phí hiện hành của slot', async () => {
     const { slotId, rentalId } = await createTestRental({
       brandId: fx.brandA,
       status: 'GRACE',
       startsAt: new Date(Date.now() - 32 * 86400 * 1000),
       endsAt: new Date(Date.now() - 2 * 86400 * 1000),
       graceEndsAt: new Date(Date.now() + 5 * 86400 * 1000),
-      graceFeeAmount: 0,
-      fragranceProductId: fx.products[0],
+      graceFeePerDay: 15000,
     });
-
-    const bottleId = randomUUID();
-    await raw.query(
-      `INSERT INTO bottles (id, brand_id, owner, batch_id, fragrance_product_id, identifier,
-                            status, initial_volume_ml, current_estimated_ml,
-                            opened_at, installed_at, expires_at)
-       VALUES ($1, $2, 'BRAND', (SELECT id FROM inventory_batches WHERE brand_id = $2 LIMIT 1),
-               $3, $4, 'INSTALLED', 50, 45, NOW() - INTERVAL '10 days', NOW() - INTERVAL '10 days', NOW() + INTERVAL '1 year')`,
-      [bottleId, fx.brandA, fx.products[0], `BTL-TEST-${randomUUID().slice(0, 8)}`],
-    );
-
-    // Gán chai active của brand A vào slot này
-    await raw.query(`UPDATE machine_slots SET active_bottle_id = $1 WHERE id = $2`, [
-      bottleId,
-      slotId,
-    ]);
-
-    // Chạy job tính phí:
-    // fx.products[0] có full_bottle_retail_price = 2,400,000 VND
-    // Số chai active = 1 -> Phí = 0.05 * 2,400,000 * 1 = 120,000 VND
-    await sltJobs.calculateDailyGraceFees();
-
-    const check = await raw.query(`SELECT grace_fee_amount FROM slot_rentals WHERE id = $1`, [
-      rentalId,
-    ]);
-    expect(Number(check.rows[0].grace_fee_amount)).toBe(120000);
-
-    // Chạy lại lần nữa trong cùng ngày -> Idempotent, không cộng thêm
-    await sltJobs.calculateDailyGraceFees();
-    const checkAgain = await raw.query(`SELECT grace_fee_amount FROM slot_rentals WHERE id = $1`, [
-      rentalId,
-    ]);
-    expect(Number(checkAgain.rows[0].grace_fee_amount)).toBe(120000);
-
-    // Cleanup chai và active_bottle_id
-    await raw.query(`UPDATE machine_slots SET active_bottle_id = NULL WHERE id = $1`, [slotId]);
-    await raw.query(`DELETE FROM bottles WHERE id = $1`, [bottleId]);
-  });
-
-  // -------------------------------------------------------------------------------------
-  // 6. FR-EXP-12 & FR-SLT-12: Gia hạn tự phục vụ (POST /slot-rentals/:id/renew)
-  // -------------------------------------------------------------------------------------
-  it('test_FR_SLT_12_renew_in_grace_adds_grace_fee_to_checkout — gia hạn trong GRACE cộng gộp phí ân hạn', async () => {
-    const { rentalId } = await createTestRental({
-      brandId: fx.brandA,
-      status: 'GRACE',
-      startsAt: new Date(Date.now() - 32 * 86400 * 1000),
-      endsAt: new Date(Date.now() - 2 * 86400 * 1000),
-      graceEndsAt: new Date(Date.now() + 5 * 86400 * 1000),
-      graceFeeAmount: 45000,
-    });
+    await raw.query(`UPDATE machine_slots SET grace_fee_per_day = 18000 WHERE id = $1`, [slotId]);
+    await sltJobs.recordGraceFees();
 
     const res = await brandA('POST', `/slot-rentals/${rentalId}/renew`, {
       payload: {
@@ -525,18 +478,26 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     const checkout = res.json();
     testCheckoutIds.push(checkout.id);
 
-    // Tổng tiền checkout = rent (1,000,000) + storage (50,000) + grace fee (45,000) = 1,095,000 VND
-    expect(Number(checkout.totalAmount)).toBe(1095000);
+    // Tổng tiền checkout = rent (1,000,000) + storage (50,000)
+    expect(Number(checkout.totalAmount)).toBe(1050000);
 
     // Kiểm tra hóa đơn H2 được tạo với previous_rental_id = H1
     const h2 = await raw.query(
-      `SELECT id, status, previous_rental_id, grace_fee_amount, total_amount 
+      `SELECT id, status, previous_rental_id, grace_fee_amount, grace_fee_per_day
        FROM slot_rentals WHERE checkout_id = $1`,
       [checkout.id],
     );
     expect(h2.rows.length).toBe(1);
     expect(h2.rows[0].previous_rental_id).toBe(rentalId);
-    expect(Number(h2.rows[0].grace_fee_amount)).toBe(45000);
+    expect(Number(h2.rows[0].grace_fee_amount)).toBe(0);
+    expect(Number(h2.rows[0].grace_fee_per_day)).toBe(18000);
+    // Hóa đơn đã thanh toán trước đó giữ nguyên mức đã chụp.
+    const h1 = await raw.query(
+      `SELECT grace_fee_per_day, total_amount FROM slot_rentals WHERE id = $1`,
+      [rentalId],
+    );
+    expect(Number(h1.rows[0].grace_fee_per_day)).toBe(15000);
+    expect(Number(h1.rows[0].total_amount)).toBe(1050000);
     testRentalIds.push(h2.rows[0].id);
   });
 
@@ -550,7 +511,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
       startsAt: new Date(Date.now() - 33 * 86400 * 1000),
       endsAt: new Date(Date.now() - 3 * 86400 * 1000),
       graceEndsAt: new Date(Date.now() + 4 * 86400 * 1000),
-      graceFeeAmount: 30000,
+      graceFeePerDay: 15000,
     });
 
     // Tạo checkout gia hạn
@@ -604,6 +565,13 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     // Kiểm tra H1 đã chuyển thành RENEWED và H2 đã chuyển thành ACTIVE ngay lập tức
     const h1Check = await raw.query(`SELECT status FROM slot_rentals WHERE id = $1`, [h1Id]);
     expect(h1Check.rows[0].status).toBe('RENEWED');
+
+    // Job chưa chạy lần nào: đủ các khoảng đã bắt đầu được ghi trước khi RENEWED, sau đó không thêm nữa.
+    await sltJobs.recordGraceFees();
+    const fees = await raw.query(`SELECT amount FROM rental_grace_fees WHERE slot_rental_id = $1`, [
+      h1Id,
+    ]);
+    expect(fees.rows.map((r) => Number(r.amount))).toEqual([15000, 15000, 15000, 15000]);
 
     const h2Check = await raw.query(
       `SELECT status, starts_at, ends_at FROM slot_rentals WHERE id = $1`,

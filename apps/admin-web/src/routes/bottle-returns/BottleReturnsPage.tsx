@@ -25,6 +25,7 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import {
@@ -36,6 +37,7 @@ import {
   useCreateBottleReturn,
   useHandOverBottleReturn,
 } from './api';
+import { ReturnShipmentSection } from './ReturnShipmentSection';
 
 export default function BottleReturnsPage() {
   const { t } = useI18n();
@@ -137,6 +139,11 @@ export default function BottleReturnsPage() {
     }
   };
 
+  // FR-EXP-29: máy chủ từ chối bàn giao khi thiếu ảnh; báo trước cho kho.
+  const missingPackingPhoto =
+    handoverTarget?.returnMethod === 'SHIP_TO_BRAND' &&
+    handoverTarget.packingPhotoUrls.length === 0;
+
   const renderStatusTag = (record: BottleReturn) => {
     if (record.handedOverAt) {
       return <Tag color="green">{t('ui.statusHandedOver')}</Tag>;
@@ -219,7 +226,14 @@ export default function BottleReturnsPage() {
       title: t('ui.returnStatus'),
       key: 'status',
       width: 150,
-      render: (_, record) => renderStatusTag(record),
+      render: (_, record) => (
+        <Space direction="vertical" size={4}>
+          {renderStatusTag(record)}
+          {record.hasPendingDamageReport && (
+            <Tag color="orange">{t('ui.returnHasPendingDamage')}</Tag>
+          )}
+        </Space>
+      ),
     },
     {
       title: t('ui.actions'),
@@ -420,10 +434,16 @@ export default function BottleReturnsPage() {
                   title: t('ui.returnBottleStatus'),
                   dataIndex: 'status',
                   key: 'status',
-                  render: (s: string) => <Tag color="cyan">{s}</Tag>,
+                  render: (s: string) => (
+                    <Tag color={s === 'DAMAGED' ? 'red' : 'cyan'}>
+                      {codeLabel(t, 'bottleStatus', s)}
+                    </Tag>
+                  ),
                 },
               ]}
             />
+
+            <ReturnShipmentSection key={detailData.id} bottleReturn={detailData} />
 
             {!detailData.handedOverAt && !detailData.forfeitedAt && (
               <div style={{ marginTop: 24, textAlign: 'right' }}>
@@ -527,6 +547,14 @@ export default function BottleReturnsPage() {
           layout="vertical"
           onFinish={(values) => void handleHandoverSubmit(values)}
         >
+          {missingPackingPhoto && (
+            <Alert
+              message={t('ui.packingPhotosRequired')}
+              type="error"
+              showIcon
+              style={{ marginBottom: 16 }}
+            />
+          )}
           {handoverTarget?.returnMethod === 'SHIP_TO_BRAND' && (
             <Alert
               message={t('ui.returnTrackingRequiredTitle')}
@@ -561,7 +589,12 @@ export default function BottleReturnsPage() {
           <div style={{ textAlign: 'right', marginTop: 16 }}>
             <Space>
               <Button onClick={() => setIsHandoverModalOpen(false)}>{t('ui.cancel')}</Button>
-              <Button type="primary" htmlType="submit" loading={handoverMutation.isPending}>
+              <Button
+                type="primary"
+                htmlType="submit"
+                loading={handoverMutation.isPending}
+                disabled={missingPackingPhoto}
+              >
                 {t('ui.handoverReturn')}
               </Button>
             </Space>

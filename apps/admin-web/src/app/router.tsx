@@ -132,6 +132,20 @@ export const router = createBrowserRouter([
           })),
       },
       {
+        path: '/rental-relocations',
+        lazy: () =>
+          import('@/routes/rental-relocations/RentalRelocationsPage').then((m) => ({
+            Component: m.default,
+          })),
+      },
+      {
+        path: '/machine-outages',
+        lazy: () =>
+          import('@/routes/machine-outages/MachineOutagesPage').then((m) => ({
+            Component: m.default,
+          })),
+      },
+      {
         path: '/storage-compensations',
         lazy: () =>
           import('@/routes/storage-compensations/StorageCompensationsPage').then((m) => ({

@@ -41,7 +41,11 @@ export class R2MediaStorage implements MediaStorage {
         CacheControl: object.cacheControl,
       }),
     );
-    return `${this.publicBaseUrl}/${object.key}`;
+    return this.publicUrl(object.key);
+  }
+
+  publicUrl(key: string): string {
+    return `${this.publicBaseUrl}/${key}`;
   }
 
   async delete(key: string): Promise<void> {

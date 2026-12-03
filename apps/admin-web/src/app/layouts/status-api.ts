@@ -6,7 +6,7 @@ export type MachineSalesStop = components['schemas']['MachineSalesStop'];
 export type BellNotification = components['schemas']['Notification'];
 
 /**
- * Nhịp hỏi lại của chuông và banner đầu trang (ADR-0028). Cả hai là số tổng hợp rẻ; 30 giây đủ để
+ * Nhịp hỏi lại của chuông và banner đầu trang (ADR-0028). Cả hai là số tổng hợp rẻ; 10 giây đủ để
  * người đang mở trang thấy máy dừng bán hay thông báo mới mà không cần tải lại.
  */
 const POLL_MS = 10_000;

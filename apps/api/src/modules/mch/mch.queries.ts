@@ -12,9 +12,24 @@ import type {
   MachineOperatingMode,
   SlotStatus,
 } from '../../shared/db/types.generated.js';
+import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
 import { HOLDING_RENTAL_STATUSES, OCCUPYING_RENTAL_STATUSES } from '../../shared/scoping/index.js';
+import type { SlotOrderCount } from './interest-level.js';
 
 type Executor = Kysely<DB>;
+
+/** Quyền xử lý phiếu bảo trì — cùng mã với `MAINTENANCE_HANDLE` của MNT (MCH không import MNT). */
+const MAINTENANCE_PERMISSION = 'maintenance.handle';
+
+/** Máy đến hạn kiểm tra định kỳ (FR-MNT-19). */
+export interface PeriodicDueMachine {
+  readonly id: string;
+  readonly displayName: string;
+  readonly serialNumber: string;
+  readonly dueAt: Date;
+  /** Nhân viên phụ trách; null khi chưa gán hoặc người đó không còn xử lý được phiếu bảo trì. */
+  readonly staffId: string | null;
+}
 
 export interface LocationRecord {
   readonly id: string;
@@ -22,6 +37,9 @@ export interface LocationRecord {
   readonly name: string;
   readonly address: string | null;
   readonly timezone: string;
+  /** Tọa độ trên bản đồ; cùng null khi chưa có (FR-SLT-62). */
+  readonly latitude: number | null;
+  readonly longitude: number | null;
   readonly status: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -46,9 +64,12 @@ export interface MachineRecord {
   readonly simulatorEnabled: boolean;
   /** Nhãn camera an ninh quay máy (ADR-0032, FR-MCH-20). */
   readonly cameraLabel: string | null;
+  /** Lúc báo gỡ máy và lý do; cùng null khi máy còn hoạt động (FR-SLT-59). */
+  readonly decommissionedAt: Date | null;
+  readonly decommissionReason: string | null;
   readonly periodicMaintenanceStaffId: string | null;
   readonly periodicMaintenanceIntervalDays: number;
-  readonly nextPeriodicMaintenanceAt: Date | null;
+  readonly nextPeriodicMaintenanceAt: Date;
   readonly lastPeriodicMaintenanceAt: Date | null;
   readonly slotCount: number;
   readonly drainingOrdersCount?: number;
@@ -78,6 +99,8 @@ export interface MachineSlotRecord {
   readonly currentRentalId: string | null;
   /** Giá thuê niêm yết mỗi tháng (FR-SLT-32). NULL = chưa mở cho thuê. */
   readonly monthlyRentPrice: string | null;
+  /** Phí lưu kho ân hạn mỗi ngày (ADR-0037). */
+  readonly graceFeePerDay: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -98,7 +121,10 @@ export interface AvailableSlotRecord {
   readonly machineSlotCount: number;
   readonly locationId: string;
   readonly locationName: string;
+  readonly latitude: number | null;
+  readonly longitude: number | null;
   readonly monthlyRentPrice: string;
+  readonly graceFeePerDay: string;
 }
 
 export interface MachineStatusHistoryFilter {
@@ -172,6 +198,8 @@ export class MchQueries {
         name: r.name,
         address: r.address,
         timezone: r.timezone,
+        latitude: r.latitude === null ? null : Number(r.latitude),
+        longitude: r.longitude === null ? null : Number(r.longitude),
         status: r.status,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
@@ -194,6 +222,8 @@ export class MchQueries {
       name: row.name,
       address: row.address,
       timezone: row.timezone,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
       status: row.status,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -214,6 +244,8 @@ export class MchQueries {
       name: row.name,
       address: row.address,
       timezone: row.timezone,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
       status: row.status,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -225,6 +257,8 @@ export class MchQueries {
     name: string;
     address?: string | null;
     timezone?: string;
+    latitude?: number | null;
+    longitude?: number | null;
   }): Promise<LocationRecord> {
     const row = await this.db
       .insertInto('locations')
@@ -233,6 +267,8 @@ export class MchQueries {
         name: data.name,
         address: data.address ?? null,
         timezone: data.timezone ?? 'Asia/Ho_Chi_Minh',
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
         status: 'ACTIVE',
       })
       .returningAll()
@@ -244,6 +280,8 @@ export class MchQueries {
       name: row.name,
       address: row.address,
       timezone: row.timezone,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
       status: row.status,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -256,6 +294,8 @@ export class MchQueries {
       name?: string;
       address?: string | null;
       timezone?: string;
+      latitude?: number | null;
+      longitude?: number | null;
       status?: string;
     },
   ): Promise<LocationRecord | null> {
@@ -265,6 +305,8 @@ export class MchQueries {
         ...(data.name !== undefined ? { name: data.name } : {}),
         ...(data.address !== undefined ? { address: data.address } : {}),
         ...(data.timezone !== undefined ? { timezone: data.timezone } : {}),
+        ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
+        ...(data.longitude !== undefined ? { longitude: data.longitude } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
         updated_at: new Date(),
       })
@@ -279,6 +321,8 @@ export class MchQueries {
       name: row.name,
       address: row.address,
       timezone: row.timezone,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
       status: row.status,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -332,6 +376,8 @@ export class MchQueries {
         configurationVersion: r.configuration_version,
         simulatorEnabled: r.simulator_enabled,
         cameraLabel: r.camera_label,
+        decommissionedAt: r.decommissioned_at,
+        decommissionReason: r.decommission_reason,
         periodicMaintenanceStaffId: r.periodic_maintenance_staff_id,
         periodicMaintenanceIntervalDays: r.periodic_maintenance_interval_days,
         nextPeriodicMaintenanceAt: r.next_periodic_maintenance_at,
@@ -371,6 +417,8 @@ export class MchQueries {
       configurationVersion: row.configuration_version,
       simulatorEnabled: row.simulator_enabled,
       cameraLabel: row.camera_label,
+      decommissionedAt: row.decommissioned_at,
+      decommissionReason: row.decommission_reason,
       periodicMaintenanceStaffId: row.periodic_maintenance_staff_id,
       periodicMaintenanceIntervalDays: row.periodic_maintenance_interval_days,
       nextPeriodicMaintenanceAt: row.next_periodic_maintenance_at,
@@ -401,6 +449,8 @@ export class MchQueries {
       configurationVersion: row.configuration_version,
       simulatorEnabled: row.simulator_enabled,
       cameraLabel: row.camera_label,
+      decommissionedAt: row.decommissioned_at,
+      decommissionReason: row.decommission_reason,
       periodicMaintenanceStaffId: row.periodic_maintenance_staff_id,
       periodicMaintenanceIntervalDays: row.periodic_maintenance_interval_days,
       nextPeriodicMaintenanceAt: row.next_periodic_maintenance_at,
@@ -460,6 +510,8 @@ export class MchQueries {
         configurationVersion: machine.configuration_version,
         simulatorEnabled: machine.simulator_enabled,
         cameraLabel: machine.camera_label,
+        decommissionedAt: machine.decommissioned_at,
+        decommissionReason: machine.decommission_reason,
         periodicMaintenanceStaffId: machine.periodic_maintenance_staff_id,
         periodicMaintenanceIntervalDays: machine.periodic_maintenance_interval_days,
         nextPeriodicMaintenanceAt: machine.next_periodic_maintenance_at,
@@ -515,16 +567,21 @@ export class MchQueries {
     });
   }
 
-  async isActiveUser(userId: string): Promise<boolean> {
-    const row = await this.db
-      .selectFrom('users')
-      .select(['id', 'status'])
-      .where('id', '=', userId)
+  /** FR-MNT-02, FR-MNT-18: tài khoản nền tảng đang hoạt động có quyền xử lý phiếu bảo trì. */
+  async isMaintenanceStaff(userId: string, executor: Executor = this.db): Promise<boolean> {
+    const row = await executor
+      .selectFrom('users as u')
+      .select('u.id')
+      .where('u.id', '=', userId)
+      .where(isMaintenanceStaff('u'))
       .executeTakeFirst();
-    return Boolean(row && row.status === 'ACTIVE');
+    return row !== undefined;
   }
 
-  /** Cập nhật cấu hình bảo trì định kỳ cho máy (nhân viên cố định, chu kỳ, mốc tiếp theo). */
+  /**
+   * Đặt lịch kiểm tra định kỳ (FR-MNT-18). `nextDueAt = null` là giữ mốc hiện tại. Xóa mốc đã nhắc để
+   * người phụ trách mới được báo nếu máy sắp đến hạn.
+   */
   async setPeriodicMaintenance(
     id: string,
     input: { staffId: string | null; intervalDays: number; nextDueAt: Date | null },
@@ -533,7 +590,7 @@ export class MchQueries {
         before: {
           staffId: string | null;
           intervalDays: number;
-          nextDueAt: string | null;
+          nextDueAt: string;
         };
       }
     | undefined
@@ -556,7 +613,7 @@ export class MchQueries {
         .set({
           periodic_maintenance_staff_id: input.staffId,
           periodic_maintenance_interval_days: input.intervalDays,
-          next_periodic_maintenance_at: input.nextDueAt,
+          next_periodic_maintenance_at: input.nextDueAt ?? current.next_periodic_maintenance_at,
           last_periodic_reminder_for: null,
           updated_at: new Date(),
         })
@@ -567,57 +624,190 @@ export class MchQueries {
         before: {
           staffId: current.periodic_maintenance_staff_id,
           intervalDays: current.periodic_maintenance_interval_days,
-          nextDueAt: current.next_periodic_maintenance_at?.toISOString() ?? null,
+          nextDueAt: current.next_periodic_maintenance_at.toISOString(),
         },
       };
     });
+  }
+
+  /** Máy đến hạn trước `horizon` mà mốc đó chưa được nhắc (FR-MNT-19). Bỏ qua máy DISABLED. */
+  async listPeriodicDueMachineIds(horizon: Date): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('machines as m')
+      .select('m.id')
+      .where(periodicDue(horizon))
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
+  /** Khóa máy và kiểm lại dưới khóa; `null` khi job khác vừa nhắc xong hoặc máy không còn đến hạn. */
+  async lockPeriodicDueMachine(
+    id: string,
+    horizon: Date,
+    tx: Executor,
+  ): Promise<PeriodicDueMachine | null> {
+    const row = await tx
+      .selectFrom('machines as m')
+      .select([
+        'm.id',
+        'm.display_name',
+        'm.serial_number',
+        'm.next_periodic_maintenance_at',
+        'm.periodic_maintenance_staff_id',
+      ])
+      .where('m.id', '=', id)
+      .where(periodicDue(horizon))
+      .forUpdate()
+      .executeTakeFirst();
+    if (!row) return null;
+    const staffId = row.periodic_maintenance_staff_id;
+    return {
+      id: row.id,
+      displayName: row.display_name,
+      serialNumber: row.serial_number,
+      dueAt: row.next_periodic_maintenance_at,
+      staffId: staffId && (await this.isMaintenanceStaff(staffId, tx)) ? staffId : null,
+    };
+  }
+
+  /**
+   * Chép mốc ngay trong CSDL: `timestamptz` chính xác tới micro giây, còn `Date` chỉ tới mili giây. Đi
+   * vòng qua JS thì hai mốc không bao giờ bằng nhau và job nhắc lại ở mọi nhịp.
+   */
+  async markPeriodicReminded(id: string, tx: Executor): Promise<void> {
+    await tx
+      .updateTable('machines')
+      .set((eb) => ({ last_periodic_reminder_for: eb.ref('next_periodic_maintenance_at') }))
+      .where('id', '=', id)
+      .execute();
+  }
+
+  /** Kiểm tra định kỳ đạt PASS: mốc tiếp theo tính từ lúc hoàn thành (FR-MNT-18). */
+  async recordPeriodicDone(id: string, at: Date, tx: Executor): Promise<void> {
+    await tx
+      .updateTable('machines')
+      .set({
+        last_periodic_maintenance_at: at,
+        next_periodic_maintenance_at: sql<Date>`${at}::timestamptz
+          + make_interval(days => periodic_maintenance_interval_days)`,
+        last_periodic_reminder_for: null,
+        updated_at: at,
+      })
+      .where('id', '=', id)
+      .execute();
   }
 
   transaction<T>(work: (tx: Transaction<DB>) => Promise<T>): Promise<T> {
     return this.db.transaction().execute(work);
   }
 
+  /** Khóa dòng máy, đọc chế độ và phiếu đang giữ máy trong bảo trì. */
+  async lockMachineMode(
+    id: string,
+    tx: Executor,
+  ): Promise<{
+    readonly operatingMode: MachineOperatingMode;
+    readonly maintenanceTicketId: string | null;
+    readonly decommissionedAt: Date | null;
+  } | null> {
+    const row = await tx
+      .selectFrom('machines')
+      .select(['operating_mode', 'maintenance_ticket_id', 'decommissioned_at'])
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirst();
+    return row
+      ? {
+          operatingMode: row.operating_mode,
+          maintenanceTicketId: row.maintenance_ticket_id,
+          decommissionedAt: row.decommissioned_at,
+        }
+      : null;
+  }
+
   /**
    * Khóa máy, đổi chế độ và ghi lịch sử nguồn OPERATOR (FR-MCH-13). Khóa cùng dòng `machines` mà ORD
    * khóa khi tạo đơn, nên không đơn nào chen vào giữa lúc đổi chế độ (ADR-0015).
    *
+   * Luôn ghi lại phiếu đang giữ máy trong bảo trì, kể cả khi chế độ không đổi: người vận hành đổi chế
+   * độ thì không còn phiếu nào được tự đưa máy về NORMAL (ADR-0037 mục 1.1).
+   *
    * @param next chế độ đích, tính từ chế độ hiện tại đọc SAU khi khóa
+   * @param change.at lấy từ CLOCK sau khi khóa dòng máy, cùng đồng hồ với mốc PASS (FR-MNT-12)
+   * @param change.ticketId phiếu đưa máy từ NORMAL vào bảo trì; null với mọi đường khác
    * @returns chế độ trước và sau, hoặc `null` nếu không có máy. Trùng nhau là không đổi gì.
    */
   async changeMode(
     id: string,
     next: (current: MachineOperatingMode) => MachineOperatingMode,
-    reason: string | null,
-    actorId: string,
+    change: {
+      readonly reason: string | null;
+      readonly actorId: string;
+      readonly at: Date;
+      readonly ticketId: string | null;
+    },
     tx: Executor,
   ): Promise<{ before: MachineOperatingMode; after: MachineOperatingMode } | null> {
-    const current = await tx
-      .selectFrom('machines')
-      .select('operating_mode')
-      .where('id', '=', id)
-      .forUpdate()
-      .executeTakeFirst();
+    const current = await this.lockMachineMode(id, tx);
     if (!current) return null;
-    const mode = next(current.operating_mode);
-    if (current.operating_mode === mode) return { before: mode, after: mode };
+    const before = current.operatingMode;
+    const after = next(before);
+    if (before === after && current.maintenanceTicketId === change.ticketId) {
+      return { before, after };
+    }
 
     await tx
       .updateTable('machines')
-      .set({ operating_mode: mode, updated_at: new Date() })
+      .set({
+        operating_mode: after,
+        maintenance_ticket_id: change.ticketId,
+        updated_at: change.at,
+      })
       .where('id', '=', id)
       .execute();
+    if (before === after) return { before, after };
+
     await tx
       .insertInto('machine_status_histories')
       .values({
         machine_id: id,
-        from_operating_mode: current.operating_mode,
-        to_operating_mode: mode,
-        reason,
+        from_operating_mode: before,
+        to_operating_mode: after,
+        reason: change.reason,
         source: 'OPERATOR',
-        changed_by: actorId,
+        changed_by: change.actorId,
+        occurred_at: change.at,
       })
       .execute();
-    return { before: current.operating_mode, after: mode };
+    return { before, after };
+  }
+
+  /** Khóa nhiều máy theo thứ tự UUID, để hai thao tác trên cùng hai máy không chờ chéo nhau. */
+  async lockMachines(
+    ids: readonly string[],
+    tx: Executor,
+  ): Promise<{ id: string; displayName: string; decommissionedAt: Date | null }[]> {
+    const rows = await tx
+      .selectFrom('machines')
+      .select(['id', 'display_name', 'decommissioned_at'])
+      .where('id', 'in', [...ids])
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    return rows.map((r) => ({
+      id: r.id,
+      displayName: r.display_name,
+      decommissionedAt: r.decommissioned_at,
+    }));
+  }
+
+  /** FR-SLT-59: ghi lúc báo gỡ. Máy phải đã rời NORMAL (`chk_machine_decommissioned_not_normal`). */
+  async markDecommissioned(id: string, reason: string, at: Date, tx: Executor): Promise<void> {
+    await tx
+      .updateTable('machines')
+      .set({ decommissioned_at: at, decommission_reason: reason, updated_at: at })
+      .where('id', '=', id)
+      .execute();
   }
 
   /**
@@ -721,6 +911,7 @@ export class MchQueries {
       .where('s.status', '<>', 'DISABLED')
       .where('s.monthly_rent_price', 'is not', null)
       .where('m.operating_mode', '<>', 'DISABLED')
+      .where('m.decommissioned_at', 'is', null)
       .where('l.status', '=', 'ACTIVE')
       .where((eb) =>
         eb.not(
@@ -755,7 +946,10 @@ export class MchQueries {
             .as('machine_slot_count'),
         'l.id as location_id',
         'l.name as location_name',
+        'l.latitude',
+        'l.longitude',
         's.monthly_rent_price',
+        's.grace_fee_per_day',
       ])
       .orderBy('l.name', 'asc')
       .orderBy('m.display_name', 'asc')
@@ -773,11 +967,44 @@ export class MchQueries {
         machineSlotCount: Number(r.machine_slot_count),
         locationId: r.location_id,
         locationName: r.location_name,
+        latitude: r.latitude === null ? null : Number(r.latitude),
+        longitude: r.longitude === null ? null : Number(r.longitude),
         // Câu WHERE đã loại slot chưa có giá.
         monthlyRentPrice: r.monthly_rent_price as string,
+        graceFeePerDay: r.grace_fee_per_day,
       })),
       total: Number(countRow.total),
     };
+  }
+
+  /**
+   * FR-SLT-62: số đơn từ trước tới nay của mọi slot đang có giá niêm yết, kể cả slot đang thuê. Cùng tập đơn
+   * với doanh thu, gồm cả đơn của hàng đã thanh lý. Chỉ dùng để chia mức, không bao giờ trả ra ngoài.
+   */
+  async slotOrderCounts(): Promise<SlotOrderCount[]> {
+    const rows = await this.db
+      .selectFrom('orders as o')
+      .innerJoin('machine_slots as s', 's.id', 'o.slot_id')
+      .innerJoin('machines as m', 'm.id', 's.machine_id')
+      .select(['o.slot_id', sql<string>`count(*)`.as('orders')])
+      .where(sql<boolean>`o.status = any(${sql.val(REVENUE_ORDER_STATUSES)}::order_status[])`)
+      .where('o.paid_at', 'is not', null)
+      .where('s.monthly_rent_price', 'is not', null)
+      .where('s.status', '<>', 'DISABLED')
+      .where('m.decommissioned_at', 'is', null)
+      .groupBy('o.slot_id')
+      .execute();
+    return rows.map((r) => ({ slotId: r.slot_id, orders: Number(r.orders) }));
+  }
+
+  /** Phiên bản hợp đồng khung hiện hành — mức quan tâm chỉ hiện từ v2.0 (ADR-0037 mục 7). */
+  async currentAgreementVersion(): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('agreement_versions')
+      .select('version')
+      .where('is_current', '=', true)
+      .executeTakeFirst();
+    return row?.version ?? null;
   }
 
   async updateSlotConfig(
@@ -986,6 +1213,7 @@ export class MchQueries {
     version: number;
     current_rental_id?: string | null;
     monthly_rent_price: string | null;
+    grace_fee_per_day: string;
     created_at: Date;
     updated_at: Date;
   }): MachineSlotRecord {
@@ -1003,23 +1231,68 @@ export class MchQueries {
       version: r.version,
       currentRentalId: r.current_rental_id ?? null,
       monthlyRentPrice: r.monthly_rent_price,
+      graceFeePerDay: r.grace_fee_per_day,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
   }
 
+  /** FR-MNT-12: máy còn phiếu chưa xong — chưa đóng và chưa đạt PASS, ở bất kỳ trạng thái nào. */
   async hasUnfinishedPostTest(machineId: string, executor: Executor = this.db): Promise<boolean> {
     const row = await executor
       .selectFrom('maintenance_tickets')
       .select('id')
       .where('machine_id', '=', machineId)
-      .where('status', 'in', ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PART', 'POST_TEST'])
-      .where((eb) =>
-        eb.or([eb('post_test_result', 'is', null), eb('post_test_result', '!=', 'PASS')]),
-      )
+      .where('status', '<>', 'CLOSED')
+      .where('post_test_result', 'is distinct from', 'PASS')
+      .limit(1)
       .executeTakeFirst();
-    return Boolean(row);
+    return row !== undefined;
   }
+
+  /**
+   * FR-MNT-12 (ADR-0037 mục 1.3): từ lần về NORMAL gần nhất, máy đã vào MAINTENANCE mà chưa có phiếu nào
+   * đạt PASS sau lần vào MAINTENANCE gần nhất. Xét theo lịch sử chế độ nên đi vòng qua DISABLED vẫn bị
+   * chặn; máy mới chỉ DRAINING thì không cần PASS.
+   */
+  async lacksPassSinceMaintenance(machineId: string, executor: Executor): Promise<boolean> {
+    const { rows } = await sql<{ lacks: boolean }>`
+      SELECT h.entered IS NOT NULL
+             AND (h.restored IS NULL OR h.entered > h.restored)
+             AND NOT EXISTS (
+               SELECT 1 FROM maintenance_tickets t
+                WHERE t.machine_id = ${machineId}
+                  AND t.post_test_result = 'PASS'
+                  AND t.post_tested_at > h.entered
+             ) AS lacks
+        FROM (
+          SELECT max(occurred_at) FILTER (WHERE to_operating_mode = 'MAINTENANCE') AS entered,
+                 max(occurred_at) FILTER (WHERE to_operating_mode = 'NORMAL')      AS restored
+            FROM machine_status_histories
+           WHERE machine_id = ${machineId}
+        ) h`.execute(executor);
+    return rows[0]?.lacks === true;
+  }
+}
+
+/** Người xử lý được phiếu bảo trì: tài khoản nền tảng đang hoạt động, có quyền qua bất kỳ vai trò nào. */
+function isMaintenanceStaff(alias: string) {
+  const u = sql.ref(alias);
+  return sql<boolean>`(${u}.status = 'ACTIVE' AND ${u}.brand_id IS NULL AND EXISTS (
+    SELECT 1
+      FROM user_roles ur
+      JOIN role_permissions rp ON rp.role_id = ur.role_id
+      JOIN permissions p ON p.id = rp.permission_id
+     WHERE ur.user_id = ${u}.id AND p.code = ${MAINTENANCE_PERMISSION}
+  ))`;
+}
+
+/** Điều kiện "máy `m` đến hạn kiểm tra định kỳ và chưa nhắc cho mốc này". */
+function periodicDue(horizon: Date) {
+  return sql<boolean>`(m.operating_mode <> 'DISABLED'
+    AND m.decommissioned_at IS NULL
+    AND m.next_periodic_maintenance_at <= ${horizon}
+    AND m.last_periodic_reminder_for IS DISTINCT FROM m.next_periodic_maintenance_at)`;
 }
 
 function toCredentialRecord(row: {

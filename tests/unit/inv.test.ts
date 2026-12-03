@@ -339,6 +339,10 @@ class FakeInvQueries {
     return this.rentals.get(slotId) ?? null;
   }
 
+  async isBrandHeld() {
+    return false;
+  }
+
   async lockBottleForInstall(id: string) {
     const b = this.bottles.get(id);
     if (!b) return null;
@@ -446,6 +450,7 @@ function makeBottle(overrides: Partial<BottleRecord> = {}): BottleRecord {
 
 function makeSlot(overrides: Partial<SlotForRefill> = {}): SlotForRefill {
   return {
+    machineDecommissioned: false,
     id: SLOT_1,
     machineId: MACHINE_1,
     slotStatus: 'AVAILABLE',

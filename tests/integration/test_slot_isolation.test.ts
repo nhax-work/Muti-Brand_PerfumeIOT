@@ -31,6 +31,7 @@ import { asUser, createTestApp, login, reauth } from './helpers/app.js';
 import { openRawClient, openTestDb, type TestDb } from './helpers/db.js';
 import {
   cleanupIsolationFixture,
+  passMaintenance,
   seedIsolationFixture,
   TEST_PASSWORD,
   type IsolationFixture,
@@ -198,10 +199,12 @@ describe('endpoint cấp máy', () => {
     expect((await brandB('GET', `/machines/${fx.machineId}/status-history`)).statusCode).toBe(403);
 
     // Trả máy về NORMAL để không ảnh hưởng các test sau trong cùng file.
-    await platform('PUT', `/machines/${fx.machineId}/mode`, {
+    await passMaintenance(raw, fx);
+    const restored = await platform('PUT', `/machines/${fx.machineId}/mode`, {
       payload: { operatingMode: 'NORMAL', reason: 'khôi phục sau test' },
       headers: { 'x-reauth-token': await reauth(app, platformToken, TEST_PASSWORD) },
     });
+    expect(restored.statusCode, restored.body).toBe(200);
   });
 });
 
@@ -238,12 +241,16 @@ describe('slot trống chào thuê', () => {
       expect(slot['slotId']).toBe(fx.slots[2]);
       expect(slot['monthlyRentPrice']).toBe('1200000.0000');
       expect(slot['machineSlotCount']).toBe(fx.slots.length);
-      // Đúng tám trường: vị trí, số slot của máy, giá niêm yết — không hơn. Thêm trường nào cũng là
+      // Vị trí, tọa độ, số slot của máy, giá, phí ân hạn và mức quan tâm (ngoại lệ ADR-0037) — không hơn. Thêm trường nào cũng là
       // một đường rò mới; machineSlotCount chỉ là con số của máy, không nói slot nào của ai.
       expect(Object.keys(slot).sort()).toEqual(
         [
+          'graceFeePerDay',
+          'interestLevel',
+          'latitude',
           'locationId',
           'locationName',
+          'longitude',
           'machineDisplayName',
           'machineId',
           'machineSlotCount',

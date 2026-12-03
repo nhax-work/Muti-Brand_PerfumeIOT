@@ -35,6 +35,7 @@ import {
   type QueuedNotification,
   type UserNotification,
 } from './alr.queries.js';
+import { lowStockAlert, slotEmptyAlert } from './stock-alerts.js';
 
 export type Notification = Schema<'Notification'>;
 export type Alert = Schema<'Alert'>;
@@ -47,12 +48,22 @@ export const ALERT_HANDLE = 'alert.handle';
 const BRAND_MANAGE = 'brand.manage';
 /**
  * Loại cảnh báo KHÔNG báo Brand Admin (FR-ALR-10): quá hạn xử lý phiếu khiếu nại là việc nội bộ
- * của nền tảng; dừng bán bắt buộc đã có thông báo MACHINE_MAINTENANCE riêng (ADR-0015).
+ * của nền tảng, phiếu bảo trì quá hạn cũng vậy (ADR-0037); dừng bán bắt buộc đã có thông báo
+ * MACHINE_MAINTENANCE riêng (ADR-0015).
  */
 const ALERT_TYPES_NOT_FOR_BRANDS: ReadonlySet<string> = new Set([
   'REFUND_CLAIM_SLA_BREACHED',
   'FORCED_MAINTENANCE',
+  'MAINTENANCE_OVERDUE',
 ]);
+
+/** FR-ALR-14: mỗi lần quá hạn tăng một bậc; CRITICAL là cao nhất nên chỉ gửi thông báo. */
+const NEXT_SEVERITY: Record<AlertSeverity, AlertSeverity> = {
+  INFO: 'WARNING',
+  WARNING: 'HIGH',
+  HIGH: 'CRITICAL',
+  CRITICAL: 'CRITICAL',
+};
 
 /** Số email mỗi nhịp job — đủ cho một đợt chốt kỳ chi trả mà không giữ nhịp quá lâu. */
 const DISPATCH_BATCH = 50;
@@ -539,8 +550,10 @@ export class AlrService implements BrandSignupListener {
             type: 'DOOR_OPEN_TOO_LONG',
             severity: 'HIGH',
             deduplicationKey: `door-open:${machineId}`,
-            title: 'Cửa máy mở quá 5 phút',
-            description: 'Thiết bị ghi nhận cửa mở liên tục quá 5 phút ngoài phiên nạp và bảo trì.',
+            title: translate(DEFAULT_LOCALE, 'alr.doorOpenAlertTitle', { minutes: alertMin }),
+            description: translate(DEFAULT_LOCALE, 'alr.doorOpenAlertContent', {
+              minutes: alertMin,
+            }),
             firstOccurredAt: effectiveOpenSince,
             lastOccurredAt: now,
           },
@@ -553,42 +566,125 @@ export class AlrService implements BrandSignupListener {
   }
 
   /**
-   * Quét và sinh cảnh báo slot sắp hết / rỗng (FR-ALR-02).
+   * Quét slot sắp hết / rỗng theo ngưỡng của từng slot (FR-ALR-02) — lớp dự phòng khi lượng hoặc
+   * ngưỡng đổi mà không qua lượt xịt (điều chỉnh tồn, sửa ngưỡng, lắp chai còn ít). Còn cảnh báo chưa
+   * xử lý thì giữ nguyên (FR-ALR-07) — 'IGNORE', để số lần xảy ra không tăng theo mỗi nhịp quét.
+   *
+   * @returns số cảnh báo tạo mới
    */
   async sweepLowStockAlerts(): Promise<number> {
-    const LOW_STOCK_THRESHOLD_ML = 10;
-    const slots = await this.queries.listLowStockSlots(
-      LOW_STOCK_THRESHOLD_ML,
-      this.queries.database,
-    );
+    const slots = await this.queries.listLowStockSlots(this.queries.database);
     const now = this.clock.now();
+    let created = 0;
     for (const s of slots) {
-      const isEmpty = s.status === 'EMPTY' || s.currentEstimatedMl <= 0;
-      const type = isEmpty ? 'SLOT_EMPTY' : 'SLOT_LOW_STOCK';
-      const severity: AlertSeverity = isEmpty ? 'HIGH' : 'WARNING';
-      const dedupKey = isEmpty ? `slot-empty:${s.slotId}` : `slot-low-stock:${s.slotId}`;
-      const title = isEmpty ? 'Slot rỗng nước hoa' : 'Slot sắp hết nước hoa';
-      const description = isEmpty
-        ? 'Slot đã hết hoàn toàn nước hoa (0ml)'
-        : `Dung tích slot còn ${s.currentEstimatedMl.toFixed(1)}ml`;
-
-      await this.queries.insertOrUpdateAlert(
+      const isNew = await this.queries.insertOrUpdateAlert(
         {
           brandId: s.brandId,
           machineId: s.machineId,
           slotId: s.slotId,
-          type,
-          severity,
-          deduplicationKey: dedupKey,
-          title,
-          description,
+          ...(s.empty ? slotEmptyAlert(s) : lowStockAlert(s)),
           firstOccurredAt: now,
           lastOccurredAt: now,
         },
         this.queries.database,
+        'IGNORE',
+      );
+      if (isNew) created++;
+    }
+    return created;
+  }
+
+  /** Lần xảy ra gần nhất của cảnh báo theo khóa — để module khác giãn cách lần nhắc lại. */
+  lastOccurrenceAt(tx: Executor, deduplicationKey: string): Promise<Date | null> {
+    return this.queries.lastOccurrenceAt(deduplicationKey, tx);
+  }
+
+  /**
+   * Nguyên nhân đã hết thì kết thúc cảnh báo chưa xử lý, trong `tx` của người gọi. Người kết thúc là
+   * người vừa xử lý xong nguyên nhân.
+   */
+  async resolveByKey(
+    tx: Executor,
+    deduplicationKey: string,
+    actorId: string,
+    resolution: string,
+  ): Promise<void> {
+    const resolved = await this.queries.resolveByDeduplicationKey(
+      deduplicationKey,
+      actorId,
+      resolution,
+      this.clock.now(),
+      tx,
+    );
+    for (const { id } of resolved) {
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId,
+          action: 'alr.alert.resolved',
+          targetType: 'Alert',
+          targetId: id,
+          after: { status: 'RESOLVED', resolution, resolvedBy: actorId },
+        },
+        tx,
       );
     }
-    return slots.length;
+  }
+
+  /**
+   * FR-ALR-14 (ADR-0037 mục 1.5): cảnh báo chưa xử lý quá `ALERT_ESCALATE_AFTER_HOURS` thì tăng một bậc
+   * và báo Platform Super Admin, đúng một lần cho mỗi cảnh báo.
+   *
+   * @returns số cảnh báo đã nâng mức
+   */
+  async escalateOverdueAlerts(): Promise<number> {
+    const hours = this.config.constraint('ALERT_ESCALATE_AFTER_HOURS');
+    const cutoff = new Date(this.clock.now().getTime() - hours * 60 * 60 * 1000);
+    let escalated = 0;
+    for (const id of await this.queries.listAlertIdsToEscalate(cutoff, this.queries.database)) {
+      const done = await this.queries.transaction(async (tx) => {
+        const alert = await this.queries.lockAlertToEscalate(id, tx);
+        if (!alert) return false;
+        const now = this.clock.now();
+        const severity = NEXT_SEVERITY[alert.severity];
+        await this.queries.markEscalated(id, severity, now, tx);
+        await this.audit.log(
+          {
+            actorType: 'SYSTEM',
+            brandId: alert.brandId ?? undefined,
+            action: 'alr.alert.escalated',
+            targetType: 'Alert',
+            targetId: id,
+            severity: 'WARNING',
+            before: { severity: alert.severity },
+            after: { severity },
+            metadata: { afterHours: hours },
+          },
+          tx,
+        );
+        const params = {
+          title: alert.title,
+          machine: await this.queries.machineName(alert.machineId, tx),
+          severity: translate(DEFAULT_LOCALE, `alertSeverity.${severity}`),
+          hours,
+        };
+        await this.notifyUsers(
+          tx,
+          {
+            brandId: alert.brandId,
+            type: 'ALERT_ESCALATED',
+            subject: translate(DEFAULT_LOCALE, 'alr.alertEscalatedSubject', params),
+            content: translate(DEFAULT_LOCALE, 'alr.alertEscalatedContent', params),
+            referenceId: id,
+            at: now,
+          },
+          await this.queries.activeSuperAdminIds(tx),
+        );
+        return true;
+      });
+      if (done) escalated++;
+    }
+    return escalated;
   }
 
   /**

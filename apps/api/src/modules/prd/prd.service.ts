@@ -10,6 +10,7 @@ import { AuditService } from '../../shared/audit/index.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import type { AllergenCode } from './allergens.js';
 import { PrdQueries, type ProductFilter, type ProductRecord } from './prd.queries.js';
 
 type Product = Schema<'Product'>;
@@ -24,6 +25,8 @@ export interface CreateProductInput {
   readonly currency?: string;
   readonly fullBottleRetailPrice?: string;
   readonly fullBottleVolumeMl: number;
+  readonly allergenCodes?: readonly AllergenCode[];
+  readonly otherAllergens?: string | null;
 }
 
 export interface UpdateProductInput {
@@ -35,6 +38,8 @@ export interface UpdateProductInput {
   readonly currency?: string;
   readonly fullBottleRetailPrice?: string | null;
   readonly fullBottleVolumeMl?: number | null;
+  readonly allergenCodes?: readonly AllergenCode[];
+  readonly otherAllergens?: string | null;
 }
 
 type Queries = Pick<
@@ -89,6 +94,8 @@ export class PrdService {
       currency: input.currency ?? 'VND',
       fullBottleRetailPrice: input.fullBottleRetailPrice,
       fullBottleVolumeMl: input.fullBottleVolumeMl,
+      allergenCodes: input.allergenCodes ?? [],
+      otherAllergens: input.otherAllergens?.trim() || null,
     });
 
     const created = await this.queries.findById({ kind: 'BRAND', brandId: actor.brandId }, id);
@@ -122,7 +129,13 @@ export class PrdService {
 
     if (input.fullBottleVolumeMl !== undefined) validateBottleVolume(input.fullBottleVolumeMl);
 
-    await this.queries.update(id, input);
+    await this.queries.update(id, {
+      ...input,
+      // Bỏ trống trường thì giữ nguyên; gửi null hay chuỗi trắng là xóa (ADR-0037 mục 2).
+      ...(input.otherAllergens !== undefined
+        ? { otherAllergens: input.otherAllergens?.trim() || null }
+        : {}),
+    });
     const updated = await this.queries.findById(scope, id);
     if (!updated) throw notFoundFor(actor);
 
@@ -195,5 +208,7 @@ export function toDto(record: ProductRecord): Product {
     fullBottleRetailPrice: record.fullBottleRetailPrice,
     fullBottleVolumeMl: record.fullBottleVolumeMl,
     status: record.status,
+    allergenCodes: [...record.allergenCodes],
+    otherAllergens: record.otherAllergens,
   };
 }

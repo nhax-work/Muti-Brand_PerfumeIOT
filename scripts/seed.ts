@@ -11,10 +11,11 @@
  * id cố định). Chỉ dùng ở máy dev — không chạy trên môi trường có dữ liệu thật.
  */
 
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { hash } from 'argon2';
 import pg from 'pg';
 import 'dotenv/config';
+import { seedAgreementV2 } from './lib/agreement-v2.js';
 
 const { Client } = pg;
 
@@ -208,7 +209,7 @@ async function main(): Promise<void> {
     // Danh mục gói trước: hóa đơn seed chụp giá từ gói thuê, gói bảo quản và giá niêm yết slot.
     await seedRentalCatalog(client);
     await seedRentalsAndBottles(client);
-    await seedAgreementVersions(client);
+    await seedAgreementV2(client, ID.userSuperAdmin);
     await seedNotifications(client);
 
     await client.query('COMMIT');
@@ -301,9 +302,12 @@ async function seedUsers(client: pg.Client, passwordHash: string): Promise<void>
 
 async function seedLocationAndMachine(client: pg.Client): Promise<void> {
   await client.query(
-    `INSERT INTO locations (id, code, name, address)
-     VALUES ($1, 'HCM_Q1_VINCOM', 'Vincom Đồng Khởi', '72 Lê Thánh Tôn, Quận 1, TP.HCM')
-     ON CONFLICT (id) DO NOTHING`,
+    `INSERT INTO locations (id, code, name, address, latitude, longitude)
+     VALUES ($1, 'HCM_Q1_VINCOM', 'Vincom Đồng Khởi', '72 Lê Thánh Tôn, Quận 1, TP.HCM',
+             10.778100, 106.701800)
+     ON CONFLICT (id) DO UPDATE
+       SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude
+     WHERE locations.latitude IS NULL`,
     [ID.location],
   );
 
@@ -342,9 +346,12 @@ async function seedLocationAndMachine(client: pg.Client): Promise<void> {
   const machM003 = '55555555-5555-4555-8555-000000000003';
 
   await client.query(
-    `INSERT INTO locations (id, code, name, address)
-     VALUES ($1, 'HCM_BTH_LANDMARK81', 'Vincom Landmark 81', '208 Nguyễn Hữu Cảnh, Quận Bình Thạnh, TP.HCM')
-     ON CONFLICT (id) DO NOTHING`,
+    `INSERT INTO locations (id, code, name, address, latitude, longitude)
+     VALUES ($1, 'HCM_BTH_LANDMARK81', 'Vincom Landmark 81', '208 Nguyễn Hữu Cảnh, Quận Bình Thạnh, TP.HCM',
+             10.795100, 106.721900)
+     ON CONFLICT (id) DO UPDATE
+       SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude
+     WHERE locations.latitude IS NULL`,
     [locLandmark],
   );
 
@@ -367,9 +374,12 @@ async function seedLocationAndMachine(client: pg.Client): Promise<void> {
     await client.query(
       `INSERT INTO machine_slots (id, machine_id, slot_number, calibrated_dosage_ml,
                                   low_stock_threshold_ml, estimated_remaining_ml,
-                                  estimated_remaining_sprays, monthly_rent_price, status)
-       VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, '1800000.0000', 'AVAILABLE')
-       ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price`,
+                                  estimated_remaining_sprays, monthly_rent_price,
+                                  grace_fee_per_day, status)
+       VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, '1800000.0000', '30000.0000', 'AVAILABLE')
+       ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price,
+             grace_fee_per_day = greatest(machine_slots.grace_fee_per_day,
+                                          EXCLUDED.grace_fee_per_day)`,
       [m002Slots[i], machM002, i + 1],
     );
   }
@@ -384,9 +394,12 @@ async function seedLocationAndMachine(client: pg.Client): Promise<void> {
     await client.query(
       `INSERT INTO machine_slots (id, machine_id, slot_number, calibrated_dosage_ml,
                                   low_stock_threshold_ml, estimated_remaining_ml,
-                                  estimated_remaining_sprays, monthly_rent_price, status)
-       VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, '1500000.0000', 'AVAILABLE')
-       ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price`,
+                                  estimated_remaining_sprays, monthly_rent_price,
+                                  grace_fee_per_day, status)
+       VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, '1500000.0000', '25000.0000', 'AVAILABLE')
+       ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price,
+             grace_fee_per_day = greatest(machine_slots.grace_fee_per_day,
+                                          EXCLUDED.grace_fee_per_day)`,
       [m003Slots[i], machM003, i + 1],
     );
   }
@@ -427,6 +440,13 @@ async function seedRentalCatalog(client: pg.Client): Promise<void> {
       [name, description, monthlyPrice, coverage, cap],
     );
   }
+
+  // ADR-0037: phí lưu kho ân hạn mỗi ngày — chỉ đặt khi chưa có, không ghi đè mức Super Admin đã sửa.
+  await client.query(
+    `UPDATE machine_slots SET grace_fee_per_day = '25000.0000'
+      WHERE id = ANY($1::uuid[]) AND grace_fee_per_day = 0`,
+    [ID.slots],
+  );
 
   // Bốn slot mẫu đang được thuê nên chưa hiện trong danh sách slot trống; giá có sẵn để khi một
   // hóa đơn kết thúc thì slot quay lại thị trường ngay (FR-SLT-19).
@@ -607,6 +627,7 @@ async function seedInventory(client: pg.Client): Promise<void> {
 /** Ảnh chụp giá của một hóa đơn seed — đúng công thức SltService (FR-SLT-33, FR-SLT-36). */
 interface RentalSnapshot {
   readonly monthlyRentPrice: string;
+  readonly graceFeePerDay: string;
   readonly rentAmount: string;
   readonly storageAmount: string;
   readonly totalAmount: string;
@@ -642,8 +663,8 @@ async function seedRentalsAndBottles(client: pg.Client): Promise<void> {
 
   const snapshots = new Map<string, RentalSnapshot>();
   for (const plan of SLOT_PLAN) {
-    const slot = await client.query<{ monthly_rent_price: string }>(
-      `SELECT monthly_rent_price FROM machine_slots WHERE id = $1`,
+    const slot = await client.query<{ monthly_rent_price: string; grace_fee_per_day: string }>(
+      `SELECT monthly_rent_price, grace_fee_per_day FROM machine_slots WHERE id = $1`,
       [ID.slots[plan.slot]],
     );
     const monthlyRent = Number(slot.rows[0]?.monthly_rent_price);
@@ -652,6 +673,7 @@ async function seedRentalsAndBottles(client: pg.Client): Promise<void> {
     const store = Number(storage.monthly_price) * duration;
     snapshots.set(ID.rentals[plan.rental], {
       monthlyRentPrice: monthlyRent.toFixed(4),
+      graceFeePerDay: slot.rows[0]?.grace_fee_per_day ?? '0.0000',
       rentAmount: rent.toFixed(4),
       storageAmount: store.toFixed(4),
       totalAmount: (rent + store).toFixed(4),
@@ -683,12 +705,13 @@ async function seedRentalsAndBottles(client: pg.Client): Promise<void> {
                                  invoice_number, rental_package_id, storage_plan_id, duration_months,
                                  monthly_rent_price, discount_percent, storage_monthly_price,
                                  storage_coverage_percent, storage_coverage_cap, rent_amount,
-                                 storage_amount, total_amount, paid_at, checkout_id)
+                                 storage_amount, total_amount, paid_at, checkout_id,
+                                 grace_fee_per_day)
        VALUES ($1, $2, $3, $4, now(), 'ACTIVE',
                now() - interval '30 days', now() - interval '30 days' + interval '12 months',
                $5, 'VND', $6,
                $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-               now() - interval '31 days', $19)
+               now() - interval '31 days', $19, $20)
        ON CONFLICT (id) DO UPDATE SET
            fixed_fee = 0, revenue_share_percent = 0,
            invoice_number = EXCLUDED.invoice_number,
@@ -704,7 +727,8 @@ async function seedRentalsAndBottles(client: pg.Client): Promise<void> {
            storage_amount = EXCLUDED.storage_amount,
            total_amount = EXCLUDED.total_amount,
            paid_at = EXCLUDED.paid_at,
-           checkout_id = EXCLUDED.checkout_id
+           checkout_id = EXCLUDED.checkout_id,
+           grace_fee_per_day = EXCLUDED.grace_fee_per_day
          WHERE slot_rentals.rental_package_id IS NULL`,
       [
         ID.rentals[plan.rental],
@@ -726,7 +750,14 @@ async function seedRentalsAndBottles(client: pg.Client): Promise<void> {
         snap.storageAmount,
         snap.totalAmount,
         CHECKOUT_OF[plan.brand]?.id,
+        snap.graceFeePerDay,
       ],
+    );
+    // DB demo seed trước ADR-0037: điền ảnh chụp phí cho hóa đơn mẫu đang trống.
+    await client.query(
+      `UPDATE slot_rentals SET grace_fee_per_day = $2
+        WHERE id = $1 AND grace_fee_per_day IS NULL`,
+      [ID.rentals[plan.rental], snap.graceFeePerDay],
     );
 
     await client.query(
@@ -882,36 +913,6 @@ Hệ thống Quản trị ScentStation`,
       ],
     );
   }
-}
-
-async function seedAgreementVersions(client: pg.Client): Promise<void> {
-  const content = `HỢP ĐỒNG KHUNG CUNG CẤP DỊCH VỤ THUÊ SLOT MÁY TRẢI NGHIỆM NƯỚC HOA SCENTSTATION
-
-Phiên bản: v1.0
-Áp dụng cho: Mọi thương hiệu đối tác tham gia thuê slot trên hệ sinh thái ScentStation.
-
-ĐIỀU 1: ĐỐI TƯỢNG VÀ PHẠM VI DỊCH VỤ
-Nền tảng ScentStation cung cấp hệ thống máy kiosk trải nghiệm nước hoa thông minh đặt tại các địa điểm thương mại. Thương hiệu thuê vị trí slot trên máy để trưng bày và cho khách hàng trải nghiệm sản phẩm nước hoa dạng xịt định lượng tự động.
-
-ĐIỀU 2: QUYỀN VÀ NGHĨA VỤ CỦA THƯƠNG HIỆU
-1. Thương hiệu chịu trách nhiệm về chất lượng, nguồn gốc xuất xứ và độ an toàn của sản phẩm nước hoa nạp vào slot.
-2. Thương hiệu thanh toán đầy đủ phí thuê slot và phí dịch vụ bảo quản hàng hóa theo từng phiên thanh toán.
-3. Thương hiệu có quyền đổi slot cùng máy trong vòng 48 giờ sau khi thanh toán nếu slot chưa được lắp chai.
-
-ĐIỀU 3: BẢO VỆ DỮ LIỆU VÀ CÔ LẬP
-Hệ thống bảo đảm dữ liệu doanh thu, lượt xịt và cấu hình slot của từng thương hiệu được cô lập hoàn toàn, không thể bị truy cập bởi các thương hiệu khác cùng đặt máy.`;
-
-  const hash = createHash('sha256').update(content, 'utf8').digest('hex');
-
-  await client.query(
-    `INSERT INTO agreement_versions (id, version, title, content, content_hash, is_current, published_at, created_by)
-     VALUES ('cccccccc-cccc-4ccc-8ccc-000000000001', 'v1.0', 'Hợp đồng khung cung cấp dịch vụ ScentStation', $1, $2, true, now(), $3)
-     ON CONFLICT (version) DO UPDATE
-     SET content = EXCLUDED.content,
-         content_hash = EXCLUDED.content_hash,
-         is_current = true`,
-    [content, hash, ID.userSuperAdmin],
-  );
 }
 
 await main();

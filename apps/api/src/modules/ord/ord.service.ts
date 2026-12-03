@@ -139,6 +139,8 @@ export class OrdService {
                   string,
                   unknown
                 > | null,
+                allergenCodes: [...offer.productAllergenCodes],
+                otherAllergens: offer.productOtherAllergens,
               },
               pricePerSpray: offer.pricePerSpray,
               currency: offer.currency ?? DEFAULT_CURRENCY,

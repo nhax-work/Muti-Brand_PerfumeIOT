@@ -17,6 +17,7 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { catalogs } from '@scentstation/i18n';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
@@ -26,6 +27,7 @@ import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo, withParams } from '@/shared/return-to';
 import {
+  type AllergenCode,
   type Product,
   type ProductStatus,
   useDeleteProductImage,
@@ -44,7 +46,13 @@ interface ProductForm {
   defaultPrice: number;
   fullBottleRetailPrice?: number | null;
   fullBottleVolumeMl: number;
+  allergenCodes?: AllergenCode[];
+  otherAllergens?: string | null;
 }
+
+/** Tập mã lấy từ catalog — `tests/contract/allergens.test.ts` giữ khớp với openapi.yaml. */
+const ALLERGEN_CODES = Object.keys(catalogs.vi.allergen) as AllergenCode[];
+const OTHER_ALLERGENS_MAX_LENGTH = 500;
 
 /**
  * Danh mục sản phẩm (FR-PRD-01 ÷ 03). Brand Admin tạo, sửa, ngừng kinh doanh sản phẩm của thương
@@ -90,6 +98,8 @@ export default function ProductsPage() {
           ? Number(product.fullBottleRetailPrice)
           : null,
         fullBottleVolumeMl: product.fullBottleVolumeMl ?? undefined,
+        allergenCodes: product.allergenCodes,
+        otherAllergens: product.otherAllergens,
       });
     }
   };
@@ -112,6 +122,8 @@ export default function ProductsPage() {
           fullBottleRetailPrice:
             v.fullBottleRetailPrice != null ? String(v.fullBottleRetailPrice) : undefined,
           fullBottleVolumeMl: v.fullBottleVolumeMl,
+          allergenCodes: v.allergenCodes ?? [],
+          otherAllergens: v.otherAllergens?.trim() || null,
         },
       });
     } catch (error) {
@@ -329,6 +341,28 @@ export default function ProductsPage() {
             </Form.Item>
             <Form.Item name="description" label={t('ui.pricingDescription')}>
               <Input.TextArea rows={3} />
+            </Form.Item>
+            <Form.Item
+              name="allergenCodes"
+              label={t('ui.productAllergens')}
+              extra={t('ui.productAllergensHint')}
+            >
+              <Select
+                mode="multiple"
+                allowClear
+                optionFilterProp="label"
+                placeholder={t('ui.productAllergensPlaceholder')}
+                options={ALLERGEN_CODES.map((code) => ({
+                  value: code,
+                  label: t(`allergen.${code}`),
+                }))}
+              />
+            </Form.Item>
+            <Form.Item name="otherAllergens" label={t('ui.productOtherAllergens')}>
+              <Input
+                maxLength={OTHER_ALLERGENS_MAX_LENGTH}
+                placeholder={t('ui.productOtherAllergensPlaceholder')}
+              />
             </Form.Item>
             <Form.Item label={t('ui.productImage')}>
               <ProductImageField

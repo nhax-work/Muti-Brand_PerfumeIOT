@@ -9,6 +9,7 @@
  * `tests/contract/i18n-parity.test.ts` bắt.
  */
 
+import { allergen } from '../vi/allergen.js';
 import type { vi } from '../vi/index.js';
 
 /**
@@ -24,6 +25,9 @@ export const en: SameKeysAs<typeof vi> = {
   common: {
     internalError: 'Something went wrong. Please try again later.',
     notFound: 'Resource not found',
+    machineDecommissioned:
+      'This machine is being removed, so its slots can no longer be rented, renewed or stocked',
+    brandSuspended: 'This action is on hold because the brand is suspended or disabled',
     outOfScope: 'This resource is outside your brand slot scope',
     routeNotFound: 'The requested endpoint does not exist',
     unauthenticated: 'Sign in to perform this action',
@@ -77,6 +81,7 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   mch: {
+    coordinatesTogether: 'Enter both latitude and longitude, or leave both empty',
     locationNotFound: 'Location not found',
     locationCodeTaken: 'Location code "{code}" is already in use',
     locationInactive: 'The location does not exist or is no longer active',
@@ -113,9 +118,15 @@ export const en: SameKeysAs<typeof vi> = {
     cannotAssignClosed: 'Cannot assign a closed alert.',
     cannotResolveClosed: 'Cannot resolve a closed alert.',
     machineOfflineAlertTitle: 'Machine offline',
+    doorOpenAlertTitle: 'Machine door open for over {minutes} minutes',
+    doorOpenAlertContent:
+      'The device reported the door open for over {minutes} minutes outside refill and maintenance sessions.',
     alertAssignedSubject: 'An alert has been assigned to you: {title}',
     alertAssignedContent:
       'You have been assigned a {severity} alert at machine {machine}: {title}.',
+    alertEscalatedSubject: 'Overdue alert: {title}',
+    alertEscalatedContent:
+      'The alert "{title}" at machine {machine} is still open after {hours} hours. Current severity: {severity}.',
     alertForBrandSubject: 'Alert at machine {machine}: {title}',
     alertForBrandContent:
       'A {severity} alert was raised at machine {machine}: {title}. ' +
@@ -289,6 +300,9 @@ export const en: SameKeysAs<typeof vi> = {
       'transferred to the payout account the brand declared.',
   },
 
+  // Tên quốc tế, giống bản tiếng Việt (ADR-0037 mục 2).
+  allergen,
+
   prd: {
     bottleVolumeInvalid: 'Bottle volume must be greater than 0 ml',
     brandAccountOnly: 'Only brand-scoped accounts can create products',
@@ -401,6 +415,82 @@ export const en: SameKeysAs<typeof vi> = {
     productChangedContent:
       '{brand} changed the product of slot {slot} on {machine} from {from} to {to}. Stop preparing ' +
       '{from} bottles for this slot; the refill worklist now follows the new product.',
+    decommissionBusy:
+      'This machine still has an unpaid rental checkout or an open refill session. Try again when it is done.',
+    decommissionOutagePending:
+      'This machine has a finished outage awaiting a decision. Approve or reject it first.',
+    noOngoingOutage: 'This machine has no ongoing outage, so there is nothing to approve or reject',
+    ongoingOutageDecisionRequired:
+      'This machine has an ongoing outage. Choose whether to approve extra days.',
+    machineDecommissionedSubject: 'Machine {machine} is being removed — please choose an option',
+    machineDecommissionedContent:
+      'Machine {machine} is being removed. Affected invoices: {invoices}. Please choose to move slots or get a refund before {respondBy}. After that, the system chooses a refund with warehouse pickup.',
+    terminatedByDecommission: 'Ended because machine {machine} was removed',
+    relocationNotAllowed: 'This invoice cannot be moved; only a refund is available',
+    relocationSlotNotAllowed:
+      'This slot is not available. Choose a slot on another working machine.',
+    relocationAlreadyDecided:
+      'A choice was already made for this invoice, or the deadline has passed',
+    relocationAlreadyRefunded: 'This refund has already been recorded',
+    relocationNotRefundable: 'The brand has not chosen a refund for this invoice',
+    rentalAwaitingRelocation: 'This invoice is on hold because its machine is being removed',
+    relocationAutoRefundSubject: 'Refund chosen automatically for invoice {invoiceNumber}',
+    relocationAutoRefundContent:
+      'The deadline to choose an option for machine {machine} has passed. The system chose a refund for invoice {invoiceNumber} with warehouse pickup.',
+    relocationDecidedSubject: 'Decision for {brand}, slot {slot} on {machine}',
+    relocationMovedContent:
+      '{brand} is moving to another slot. Remove the bottle from slot {slot} on {machine} so it can be installed in the new slot.',
+    relocationRefundContent:
+      'The {brand} rental of slot {slot} on {machine} has ended and will be refunded. Remove the bottle and create a return for rental {rentalId}.',
+    relocationResumedSubject: 'Rental {invoiceNumber} has resumed',
+    relocationResumedContent:
+      'Rental {invoiceNumber} has resumed in its new slot. New end date: {endsAt}.',
+    relocationRefundedSubject: 'Invoice {invoiceNumber} has been refunded',
+    relocationRefundedContent:
+      'The platform transferred {amount} {currency} for invoice {invoiceNumber}. The transaction reference is under Machine removals.',
+    outageAlreadyDecided: 'This outage has already been approved or rejected',
+    outageNotEnded: 'The machine has not resumed selling yet, so no decision can be made',
+    outageCompensatedSubject: 'Rental days added because machine {machine} stopped selling',
+    outageCompensatedContent:
+      'Machine {machine} stopped selling for an extended period. Rental days added: {rentals}.',
+    outageCompensatedLine: '{invoiceNumber} +{days} day(s), now ends {endsAt}',
+  },
+
+  machineDecommissionReason: {
+    MACHINE_REMOVED: 'Machine removed',
+    LOCATION_CLOSED: 'Location closed',
+  },
+
+  returnDamageReportStatus: {
+    PENDING: 'Awaiting decision',
+    APPROVED: 'Approved',
+    REJECTED: 'Rejected',
+  },
+
+  returnDamageNoCompensationReason: {
+    BOTTLE_EXPIRED: 'the bottle had expired when reported',
+    NO_COVERAGE: 'the invoice has no storage plan',
+    NO_RETAIL_PRICE: 'the product has no retail price',
+    COVERAGE_USED_UP: 'the coverage limit of the invoice is used up',
+  },
+
+  slotInterestLevel: {
+    LOW: 'Low',
+    MEDIUM: 'Medium',
+    HIGH: 'High',
+  },
+
+  rentalRelocationStatus: {
+    PENDING: 'Awaiting choice',
+    RELOCATED: 'Moved',
+    REFUND_PENDING: 'Refund pending',
+    REFUNDED: 'Refunded',
+  },
+
+  machineOutageStatus: {
+    PENDING: 'Awaiting decision',
+    APPROVED: 'Days added',
+    REJECTED: 'Rejected',
   },
 
   storageCompensationStatus: {
@@ -498,11 +588,14 @@ export const en: SameKeysAs<typeof vi> = {
       'The platform has answered your dispute about the {period} payout figures. See the details under Payouts.',
     payoutConfirmedSubject: 'Payout figures for {period} are locked',
     payoutConfirmedContent:
-      'Your spray revenue for {period} is locked: {orderCount} order(s), {amount} {currency} in total. ' +
+      'Your figures for {period} are locked: {orderCount} order(s), revenue {amount} {currency}, grace fees {graceFee} {currency}, net {net} {currency}. ' +
       'If anything looks wrong, you can dispute it once under Payouts.',
     payoutPaidSubject: 'Revenue for {period} has been transferred',
     payoutPaidContent:
       'The platform has transferred your spray revenue for {period}. The transaction reference is under Payouts.',
+    payoutNetZeroSubject: 'Payout for {period} is closed',
+    payoutNetZeroContent:
+      'Nothing is due for {period}: grace fees of {graceFee} {currency} used up revenue of {amount} {currency}.',
   },
 
   usr: {
@@ -791,6 +884,11 @@ export const en: SameKeysAs<typeof vi> = {
     rentFee: 'Rental Fee',
     storageFee: 'Storage Fee',
     graceFee: 'Grace Fee',
+    graceFeePerDay: 'Grace fee per day',
+    graceFeePerDayShort: 'Grace: {price}/day',
+    graceFeeAccrued: 'Grace fees accrued ({days} days)',
+    graceFeeDeducted: 'Deducted from payouts',
+    graceFeeOutstanding: 'Still to be deducted',
     totalFee: 'Total Fee',
     cancelCheckout: 'Cancel Checkout',
     cancelCheckoutConfirm:
@@ -879,7 +977,7 @@ export const en: SameKeysAs<typeof vi> = {
     pricingSetRentPrice: 'Set rent',
     pricingCloseForRent: 'Close for rent',
     pricingRentPriceHint:
-      'Only slots with a rent price are offered to brands. "Close for rent" hides the slot from that list; existing invoices are not affected.',
+      'Only slots with a rent price are offered to brands. The grace fee is charged for each day after the rental ends without renewal and is deducted from payouts. "Close for rent" hides the slot from that list; existing invoices are not affected.',
     mySlots: 'My slots',
     mySlotsIntro:
       'How each slot your brand rents is doing: selling or paused, sprays left and revenue for the period.',
@@ -914,8 +1012,13 @@ export const en: SameKeysAs<typeof vi> = {
     productDefaultPriceHint:
       'Applies to every slot selling this product. New kiosk orders use the new price once changed.',
     productRetailPrice: 'Full-bottle retail price',
-    productRetailPriceHint:
-      'Used to calculate storage fees after the rental ends and compensation if a bottle is damaged.',
+    productRetailPriceHint: 'Only used to calculate compensation if a bottle is damaged.',
+    productAllergens: 'Allergens',
+    productAllergensPlaceholder: 'Choose the allergens in this product',
+    productOtherAllergens: 'Other allergens',
+    productOtherAllergensPlaceholder: 'Allergens not in the list above',
+    productAllergensHint:
+      'Optional, shown on the kiosk before payment. If both fields are empty, the kiosk shows "No information available".',
     productVolumeMl: 'Bottle volume',
     productImageUrl: 'Product image (URL)',
     productActive: 'Active',
@@ -943,8 +1046,10 @@ export const en: SameKeysAs<typeof vi> = {
     brandDisabled: 'Disabled',
     brandSuspend: 'Suspend',
     brandActivate: 'Reactivate',
-    brandSuspendConfirm: 'Suspend this brand? All of its slots stop selling immediately.',
-    brandActivateConfirm: 'Reactivate this brand? Configured slots will take orders again.',
+    brandSuspendConfirm:
+      'Suspend this brand? All slots stop selling immediately. Payouts, compensation, bottle installation and return handover are on hold, and goods will not be liquidated.',
+    brandActivateConfirm:
+      'Reactivate this brand? Configured slots will take orders again. Grace and pickup deadlines are extended by the time on hold.',
     brandSaved: 'Brand saved',
     brandProfile: 'Brand profile',
     brandProfileEdit: 'Display information',
@@ -1022,6 +1127,21 @@ export const en: SameKeysAs<typeof vi> = {
     locationCode: 'Location code',
     locationTimezone: 'Time zone',
     locationSaved: 'Location saved',
+    locationEdit: 'Edit location',
+    locationCoordinates: 'Coordinates',
+    locationLatitude: 'Latitude',
+    locationLongitude: 'Longitude',
+    locationCoordinatesHint:
+      'Used to show the location on the map of free slots. Enter both or leave both empty.',
+    rentMapTitle: 'Map of locations with free slots',
+    rentMapPin: '{location}: {count} free slot(s)',
+    rentMapFailed: 'The map could not be loaded. You can still choose a slot from the list below.',
+    rentMapMissing:
+      '{count} location(s) have no coordinates, so they are not on the map; their slots are still in the list.',
+    slotInterest: 'Interest: {level}',
+    slotInterestNone: 'No data yet',
+    slotInterestHint:
+      'Interest compares all past orders of this slot with other slots in the system, in three levels.',
     machineRegister: 'Register machine',
     machineRegistered: 'Machine registered. Open its detail page to issue a connection key.',
     machineSerialHint: 'Must match the serial number installed in the machine.',
@@ -1341,11 +1461,20 @@ export const en: SameKeysAs<typeof vi> = {
     orderNoDispenseCommand: 'This order has no dispense command yet',
     brandPayouts: 'Payouts',
     payoutHint:
-      "Each brand's monthly spray revenue (Vietnam time), counting orders that were sprayed or forfeited by the customer. A period is locked after the month ends.",
+      "Each brand's monthly spray revenue (Vietnam time), counting orders that were sprayed or forfeited by the customer. A period is locked after the month ends; grace fees are deducted then, and any shortfall moves to the next period.",
     payoutPeriod: 'Period',
     payoutBrand: 'Brand',
     payoutOrderCount: 'Orders',
-    payoutAmount: 'Amount',
+    payoutAmount: 'Revenue',
+    payoutGraceFee: 'Grace fees deducted',
+    payoutGraceFeeEstimate: 'Estimated grace fees',
+    payoutNet: 'Net payout',
+    payoutNetEstimate: 'Estimated net payout',
+    payoutOutstanding: 'Shortfall, deducted next period',
+    payoutCloseNetZero: 'Confirm zero payout',
+    payoutCloseNetZeroHint:
+      'Grace fees used up all revenue for this period, so no transfer is needed. You will be asked to re-enter your password.',
+    payoutClosedNetZero: 'Zero payout confirmed',
     payoutConfirmedAt: 'Locked at',
     payoutPaidAt: 'Transferred at',
     payoutTransferReference: 'Transaction reference',
@@ -1392,6 +1521,93 @@ export const en: SameKeysAs<typeof vi> = {
     closeRentalSuccess: 'Rental closed and slot released successfully',
     reauthPasswordLabel: 'Re-authentication password',
     reauthPasswordPlaceholder: 'Enter Super Admin password...',
+    // FR-SLT-59..61
+    rentalRelocations: 'Machine removals',
+    rentalRelocationsHint:
+      'When a machine is removed, each affected invoice can be moved to another slot at the same rent or refunded for the remaining time. If no choice is made in time, the system chooses a refund with warehouse pickup.',
+    noRentalRelocations: 'No affected invoices',
+    relocationDetail: 'Machine removal details',
+    relocationReason: 'Reason',
+    relocationNotifiedAt: 'Announced at',
+    relocationRespondBy: 'Choose before',
+    relocationDays: 'Days left',
+    relocationValue: 'Refund value',
+    relocationNewSlot: 'New slot',
+    relocationResumedAt: 'Rental resumed at',
+    relocationNotResumed:
+      'Not yet. It resumes when the first bottle is installed or the stocking period ends.',
+    relocationAutoDecided: 'Chosen automatically',
+    relocationChoose: 'Choose an option',
+    relocationChoiceMove: 'Move to another slot',
+    relocationChoiceRefund: 'Get a refund',
+    relocationNoSlots: 'No matching slot is free, so only a refund is available.',
+    relocationOnlyRefund:
+      'This invoice is in its grace period or has no days left, so only a refund is available.',
+    relocationMoveHint:
+      'You keep {days} day(s). They start counting when the first bottle is installed in the new slot, or after the stocking period.',
+    relocationPickSlot: 'Select a free slot at the same rent',
+    relocationRefundHint:
+      'The invoice ends now and the platform will transfer {amount}. Choose how to get your goods back; the platform pays for shipping.',
+    relocationAddress: 'Delivery address',
+    relocationConfirm: 'This choice cannot be changed. Continue?',
+    relocationSubmit: 'Submit choice',
+    relocationChosen: 'Your choice has been saved',
+    relocationRecordRefund: 'Record refund',
+    relocationRecordRefundHint:
+      'Record only after {amount} has actually been transferred. The brand must be legally verified and have a payout account. You will be asked to re-enter your password.',
+    relocationRefundDone: 'Refund recorded',
+    relocationBannerPending:
+      'Machine {machine} is being removed. Choose to move slots or get a refund before {respondBy}.',
+    relocationBannerWaiting:
+      'Moved because machine {machine} is being removed. The rental resumes when the first bottle is installed in the new slot.',
+    relocationBannerResumed:
+      'Moved because machine {machine} was removed. The rental resumed at {resumedAt}.',
+    relocationBannerRefund: 'Ended with a refund because machine {machine} was removed.',
+    relocationChooseNow: 'Choose now',
+    decommission: 'Remove machine',
+    decommissionTitle: 'Remove {machine}',
+    decommissionWarning:
+      'This cannot be undone. The machine serves customers who have already paid and then stops selling for good. Brands have {days} days to choose a new slot or a refund.',
+    decommissionNotePlaceholder: 'Why this machine is being removed',
+    decommissionOutage: 'Not selling since {startedAt}. Add extra days before removal?',
+    decommissionOutageLine: '{brand}, slot #{slot}: +{days} day(s)',
+    decommissionOutageApprove: 'Approve the extra days',
+    decommissionOutageReject: 'Reject, using the note above as the reason',
+    decommissionConfirm: 'I understand this cannot be undone',
+    decommissionDone: 'Machine removal announced to affected brands',
+    decommissionedBanner: 'Removal announced at {at} ({reason}). This machine will not sell again.',
+    machineOutages: 'Machine outages',
+    machineOutagesHint:
+      'The system records every period in which a machine stopped selling for more than {hours} hours, excluding periodic inspections. Approving adds rental days to every affected invoice.',
+    noMachineOutages: 'No outages',
+    outageMachine: 'Machine',
+    outageStartedAt: 'Stopped at',
+    outageEndedAt: 'Selling again at',
+    outageOngoing: 'Still stopped',
+    outageDuration: 'Duration',
+    outageHours: '{hours} hours',
+    outageDetail: 'Outage details',
+    outageCauses: 'What happened',
+    outageDecidedBy: 'Decided by',
+    outageNote: 'Note',
+    outageNotePlaceholder: 'Note (required when rejecting)',
+    outageApprove: 'Approve',
+    outageReject: 'Reject',
+    outageApproved: 'Rental days added',
+    outageRejected: 'Compensation rejected',
+    outageWaitForEnd: 'The machine has not resumed selling, so no decision can be made yet.',
+    outageDecisionHint:
+      'This applies to the whole outage and can only be done once. Until you decide, affected goods are not liquidated. Approving asks for your password again.',
+    outageDays: 'Days added',
+    outageEndsAtChange: 'End date',
+    outageRentalsPreview: 'Invoices that would be extended',
+    outageRentalsDone: 'Extended invoices',
+    outageNoRentals: 'No invoice qualifies for extra days',
+    outageDeductedFee:
+      '{brand} was already charged {amount} in grace fees for these days. Locked payouts do not change; refund it outside the system.',
+    rentalExtensions: 'Days added for machine outages',
+    rentalExtensionLine:
+      '+{days} day(s) for the outage from {from} to {to}. New end date: {endsAt}',
     storageCompensations: 'Goods compensation',
     storageCompensationsSubtitle:
       "Bottles damaged while held by the platform are compensated under the invoice's storage plan, within the remaining cap.",
@@ -1470,7 +1686,7 @@ export const en: SameKeysAs<typeof vi> = {
     rankingEmpty: 'No kiosk interactions in this period',
     rentalSales: 'Package sales',
     rentalSalesHint:
-      'Rental and storage package revenue from invoices paid in the period (by payment time). Unpaid and cancelled invoices are excluded.',
+      'Rental and storage package revenue from invoices paid in the period (by payment time). Unpaid and cancelled invoices are excluded. Grace fees only include amounts deducted from payouts locked in the period.',
     rentalSalesByPackage: 'Rental package',
     rentalSalesByPlan: 'Storage plan',
     rentalSalesByMachine: 'Machine',
@@ -1541,10 +1757,15 @@ export const en: SameKeysAs<typeof vi> = {
     assignedStaffId: 'Assigned Staff ID',
     checklistRequirement:
       'Rule: The machine may only return to NORMAL mode after the post-maintenance checklist achieves PASS.',
-    checklistConfirmError: 'Please confirm that inspection has been completed',
+    checklistConfirmError: 'Complete and tick every inspection step',
     ticketDueAt: 'Due Date',
     ticketAssign: 'Assign',
     ticketAssignTitle: 'Assign Operations Staff to Ticket',
+    ticketStart: 'Start at machine',
+    ticketStartConfirmTitle: 'Start the ticket and stop sales for maintenance?',
+    ticketStartConfirm:
+      'If the machine is selling, it stops taking new orders, serves customers who have already paid, then enters maintenance. A machine in any other mode stays as it is.',
+    ticketStarted: 'Maintenance ticket started',
     ticketResolve: 'Resolve',
     ticketResolveTitle: 'Record Maintenance Resolution',
     ticketPostTest: 'Post-Maintenance Checklist',
@@ -1557,7 +1778,31 @@ export const en: SameKeysAs<typeof vi> = {
     ticketCost: 'Repair Cost (VND)',
     ticketPostTestPass: 'Pass (PASS - Machine allowed to restore NORMAL)',
     ticketPostTestFail: 'Fail (FAIL - Further action required)',
-    checklistConfirm: 'I confirm that all inspection steps have been completed per procedure.',
+    ticketChecklistSteps: 'Inspection steps',
+    ticketCheckPower: 'Power and network connection are stable',
+    ticketCheckDry: 'The compartment is dry and the door is closed',
+    ticketCheckSpray: 'Pressure checked and test spray passed',
+    ticketCheckClean: 'Spray nozzles and surrounding area cleaned',
+    ticketEvidence: 'Photo evidence',
+    ticketEvidenceOptional: 'Evidence photos (optional)',
+    ticketEvidenceAdd: 'Add photo',
+    ticketEvidenceUpload: 'Upload evidence photo',
+    ticketEvidenceUploaded: 'Evidence photo uploaded',
+    ticketEvidenceEmpty: 'No evidence photos yet.',
+    ticketEvidenceResolveNote: 'Maintenance resolution evidence photo',
+    ticketEvidencePostTestNote: 'Post-maintenance inspection evidence photo',
+    ticketEvidencePartial:
+      'The result was saved, but some photos could not be uploaded ({reason}). Upload them again from the ticket details.',
+    machineRefilling: 'Maintenance (refilling)',
+    periodicTitle: 'Periodic inspection',
+    periodicStaff: 'Responsible staff',
+    periodicStaffPlaceholder: 'Unassigned — all maintenance staff are notified',
+    periodicInterval: 'Interval (days)',
+    periodicNext: 'Next inspection',
+    periodicSaved: 'Periodic inspection schedule saved',
+    periodicHint:
+      'The system creates an inspection and cleaning ticket and reminds the responsible staff {days} days in advance.',
+    periodicLastDone: 'Last inspection: {at}.',
     noTicketsFound: 'No maintenance tickets found.',
 
     auditLogs: 'Audit Logs',
@@ -1614,6 +1859,37 @@ export const en: SameKeysAs<typeof vi> = {
     createBottleReturn: 'Create Return Ticket',
     createBottleReturnTitle: 'Uninstall & Create Return Ticket',
     selectSlotRental: 'Select ended slot rental',
+    packingPhotos: 'Packing photos',
+    packingPhotosRequired:
+      'No photos yet. At least one is required before handing over to the courier.',
+    packingPhotosNone: 'This return has no packing photos.',
+    packingPhotoUpload: 'Add photo ({count}/{max})',
+    packingPhotoAdded: 'Packing photo added',
+    returnInTransit:
+      'The goods are on their way. The brand confirms when they arrive; {days} days after handover the system marks them as received. If they have not arrived, tell the platform before then.',
+    returnConfirmReceipt: 'Confirm receipt',
+    returnReceiptConfirmTitle:
+      'After confirming, you have {hours} hours to report damaged bottles. Did you receive everything?',
+    returnReceiptConfirmed: 'Receipt confirmed',
+    returnReceivedAt: 'Received by the brand at {at}',
+    returnAutoReceivedAt: 'Marked as received by the system at {at}',
+    returnHasPendingDamage: 'Damage report pending',
+    damageReports: 'Damage in transit',
+    noDamageReports: 'No reports',
+    damageWindowEnded: 'The reporting period ended at {until}.',
+    damageReportNew: 'Report a damaged bottle',
+    damageReportHint:
+      'Each bottle can be reported once, before {until}. Keep the evidence link accessible until the report is closed.',
+    damageDescription: 'Condition of the bottle',
+    damageEvidence: 'Evidence link',
+    damageReportSubmit: 'Send report',
+    damageReportSent: 'Damage report sent',
+    damageReportedAt: 'Reported at {at}',
+    damageApprove: 'Approve',
+    damageApprovedDone: 'Report approved',
+    damageRejectedDone: 'Report rejected',
+    damageCompensation: 'Compensation {amount} — {status}',
+    damageNoCompensation: 'No compensation: {reason}',
     slotRentalId: 'Rental Invoice ID',
     returnMethod: 'Return Method',
     readyAt: 'Ready At',
@@ -1680,8 +1956,9 @@ export const en: SameKeysAs<typeof vi> = {
     emailValue: 'Email: {email}',
     renewIntro:
       'Renew slot #{slotNumber} at {location}. After choosing the packages you will go to the payment page.',
-    graceFeeEstimate: 'Estimated grace-period storage fee: {amount}',
-    graceFeeEstimateDesc: 'This fee is added to the renewal checkout as required.',
+    graceFeeEstimate: 'Grace fees accrued so far: {amount}',
+    graceFeeEstimateDesc:
+      'This is deducted from your revenue payouts, not added to the renewal invoice. No more fees accrue once you renew.',
     rentalBrandColumn: 'Brand',
     checkoutInvoiceLine: '{slot} • Total: {amount}',
     checkoutCancelledDesc:
@@ -2044,6 +2321,8 @@ export const en: SameKeysAs<typeof vi> = {
       'After paying, press button {slot} within {seconds} seconds. No refund after that.',
     allergyWarning:
       'May irritate skin if you are allergic to perfume. Keep away from eyes and face.',
+    allergens: 'Declared allergens',
+    allergensUnknown: 'No information available',
     payAmount: 'Pay {price}',
     slotUnavailable: 'Unavailable',
     buttonNumber: 'Button {slot}',
@@ -2103,6 +2382,7 @@ export const en: SameKeysAs<typeof vi> = {
     productNotOwned: 'The product does not belong to your brand',
     shipmentNotFound: 'Shipment declaration not found',
     shipmentAlreadyProcessed: 'This declaration has already been received or cancelled',
+    bottleNotInHandedOverReturn: 'This bottle is not part of the handed-over return',
     shipmentPhotoFileRequired: 'Choose an image file to upload',
     shipmentPhotoTooLarge: 'The image is larger than {maxMb} MB',
     shipmentPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
@@ -2166,9 +2446,12 @@ export const en: SameKeysAs<typeof vi> = {
     lowStockAlertTitle: 'Slot {slot} is running low',
     lowStockAlertContent:
       'Slot {slot} has {remainingMl} ml left (about {sprays} sprays), below the {thresholdMl} ml threshold.',
+    lowStockAlertUncalibrated:
+      'Slot {slot} has {remainingMl} ml left, below the {thresholdMl} ml threshold.',
     slotEmptyAlertTitle: 'Slot {slot} is empty',
     slotEmptyAlertContent:
       'Slot {slot} has {remainingMl} ml left, not enough for one {dosageMl} ml spray — the slot has stopped selling.',
+    slotEmptyAlertUncalibrated: 'The bottle in slot {slot} is empty, {remainingMl} ml left.',
     shipmentReceivedSubject: 'The warehouse received your goods: {product}',
     shipmentReceivedContent:
       'The warehouse received all {received} bottles of {product} from your shipment declaration.',
@@ -2281,13 +2564,41 @@ export const en: SameKeysAs<typeof vi> = {
     checklistIncomplete: 'Post-maintenance checklist is incomplete',
     postTestIncomplete:
       'Machine has an active ticket with incomplete post-maintenance checklist (PASS required to restore NORMAL)',
-    ticketClosed: 'Maintenance ticket is closed',
+    postTestRequired:
+      'The machine has been in maintenance, but no ticket has passed the checklist since then. Create a ticket, record the result and complete the checklist (PASS) before returning the machine to NORMAL',
+    ticketClosed: 'The maintenance ticket is already completed or closed',
+    cannotStartResolved:
+      'The result has already been recorded. Complete the checklist instead of starting the ticket again',
+    resultRequiredBeforePass: 'Record the result before completing the checklist',
     evidenceFileRequired: 'Please select an evidence image file',
     evidenceFileTooLarge: 'Evidence image file exceeds maximum allowed size',
     evidenceUnsupported: 'Unsupported evidence image format (JPEG, PNG, WebP only)',
+    activityAssigned: 'Assigned to {staff}',
+    activityStarted: 'Maintenance ticket started at the machine',
+    activityEvidence: 'Maintenance evidence photo uploaded',
+    modeReasonStarted: 'Maintenance ticket {ticket} started',
+    modeReasonPassed: 'Maintenance ticket {ticket} passed the checklist',
+    periodicDescription: 'Periodic inspection: check for faults and clean the machine',
+    periodicReminderSubject: 'Periodic inspection due soon: {machine}',
+    periodicOverdueSubject: 'Periodic inspection overdue: {machine}',
+    periodicReminderContent:
+      'Machine {machine} is due for periodic inspection at {deadline} (ticket {ticket}). Please inspect and clean the machine, and take evidence photos.',
+    overdueTitle: 'Maintenance ticket {ticket} is overdue',
+    overdueContent:
+      'Ticket {ticket} at machine {machine} is past its deadline ({deadline}) and has not been completed.',
+    overdueResolved: 'Ticket {ticket} passed the checklist',
     ticketAssignedSubject: 'Maintenance ticket {ticket} has been assigned to you',
     ticketAssignedContent:
       'You have been assigned maintenance ticket {ticket} at machine {machine}, priority {priority}. Deadline: {deadline}.',
+  },
+
+  maintenanceActivity: {
+    CREATED: 'Ticket created',
+    ASSIGNED: 'Assigned',
+    STARTED: 'Started at the machine',
+    RESOLVED: 'Result recorded',
+    POST_TEST: 'Post-maintenance check',
+    EVIDENCE_UPLOADED: 'Evidence photo uploaded',
   },
 
   ticketStatus: {
@@ -2316,6 +2627,40 @@ export const en: SameKeysAs<typeof vi> = {
     bottlesRequired: 'At least one bottle is required to create a return ticket',
     bottleNotFound: 'Perfume bottle not found in system',
     bottleNotOwnedByBrand: 'Perfume bottle is not owned by the renting brand',
+    packingPhotoFileRequired: 'Choose an image file to upload',
+    packingPhotoTooLarge: 'The image is larger than {maxMb} MB',
+    packingPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
+    packingPhotoLimit: 'A return can have at most {max} packing photos',
+    packingPhotoNotAllowed:
+      'Packing photos can only be added to shipments that have not been handed over',
+    packingPhotoRequired:
+      'At least one packing photo is required before handing the parcel to the courier',
+    returnNotAwaitingReceipt: 'This return is not waiting for receipt confirmation',
+    returnNotReceived: 'Confirm that you received the goods before reporting damage',
+    returnAutoReceivedSubject: 'Return marked as received ({invoiceNumber})',
+    returnAutoReceivedContent:
+      'Receipt of the goods for invoice {invoiceNumber} was not confirmed in time, so the system marked them as received. Report any damaged bottle before {reportUntil}.',
+    damageWindowClosed:
+      'More than {hours} hours have passed since receipt, so damage can no longer be reported',
+    damageBottleNotReturned:
+      'This bottle was already recorded as damaged or is no longer a returned item',
+    damageAlreadyReported: 'Damage to this bottle has already been reported',
+    damageAlreadyDecided: 'This report has already been approved or rejected',
+    damageSelfReview:
+      'The person who handed over the goods cannot decide on damage reports for that return',
+    damageEvidenceUrlInvalid:
+      'The evidence link must start with https:// and contain no username or password',
+    damageReportedSubject: 'Damage in transit reported ({invoiceNumber})',
+    damageReportedContent:
+      'A damaged bottle was reported for the return of invoice {invoiceNumber}. Check the evidence and packing photos, then approve or reject it.',
+    damageApprovedSubject: 'Damage report approved for bottle {bottle}',
+    damageApprovedContent:
+      'The damage-in-transit report for bottle {bottle} was approved. The compensation, or the reason there is none, is shown in the return.',
+    damageRejectedSubject: 'Damage report rejected for bottle {bottle}',
+    damageRejectedContent:
+      'The damage-in-transit report for bottle {bottle} was rejected. The reason is shown in the return.',
+    rentalAwaitingRelocation:
+      'The brand has not yet chosen an option for the machine removal, so a return cannot be created',
     returnAlreadyClosed: 'Bottle return ticket is already handed over or forfeited',
     trackingNumberRequiredForShipping: 'Tracking number is required when shipping to brand',
     bottleReturnReadySubject: '[ScentStation] Returned goods are ready ({invoiceNumber})',

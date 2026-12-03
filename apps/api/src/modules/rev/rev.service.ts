@@ -3,11 +3,12 @@
  * doanh thu tách hai nguồn (FR-REV-04).
  *
  * Vòng đời kỳ:
- *   job refreshPayouts ─tx─▶ DRAFT cộng dồn lại từ đầu; tháng đã hết → CONFIRMED (khóa số)
+ *   job refreshPayouts ─tx─▶ DRAFT cộng dồn lại từ đầu; tháng đã hết → trừ phí ân hạn rồi CONFIRMED
  *   Brand Admin dispute ─▶ khiếu nại trên kỳ CONFIRMED (mỗi kỳ một lần)
  *   Super Admin dispute-response ─▶ trả lời khiếu nại
  *   Super Admin pay (xác thực lại) ─▶ PAID kèm mã giao dịch — chỉ khi đã xác minh pháp nhân, có tài
- *                                      khoản nhận tiền và không còn khiếu nại chưa trả lời
+ *                                      khoản nhận tiền và không còn khiếu nại chưa trả lời; kỳ thực
+ *                                      nhận 0 đồng không cần tài khoản
  *
  * CSDL giữ cùng các bất biến bằng CHECK (`chk_payout_paid`, `chk_payout_dispute_on_confirmed`,
  * `chk_payout_paid_dispute_resolved`…); service kiểm trước để trả đúng mã lỗi cho người dùng.
@@ -22,9 +23,10 @@ import { CLOCK, type Clock } from '../../shared/clock.js';
 import type { DB } from '../../shared/db/index.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import { formatAmount } from '../../shared/format/index.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import { assertBrandNotHeld, type BrandScope } from '../../shared/scoping/index.js';
 import { AlrService, type NotificationChannel } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import { SltService } from '../slt/index.js';
 import {
   RevQueries,
   type ConfirmedPayout,
@@ -41,6 +43,8 @@ const DEFAULT_CURRENCY = 'VND';
 /** Việt Nam không có giờ mùa hè — lệch cố định UTC+7. */
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const ZERO = '0.0000';
+/** Mã ghi vào kỳ không có tiền phải chuyển (ADR-0037 mục 4). */
+const NET_ZERO_REFERENCE = 'NET_ZERO';
 
 export interface SettlementQuery {
   readonly brandId?: string | undefined;
@@ -54,6 +58,7 @@ export class RevService {
 
   constructor(
     @Inject(RevQueries) private readonly queries: RevQueries,
+    @Inject(SltService) private readonly rentals: SltService,
     @Inject(AlrService) private readonly alr: AlrService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -64,18 +69,22 @@ export class RevService {
   // -----------------------------------------------------------------------------------
 
   /**
-   * Tính lại kỳ DRAFT rồi chốt kỳ của tháng đã hết, trong một transaction. Quét theo dữ liệu nên chạy
-   * trễ hay chạy bù sau downtime đều cho cùng kết quả.
+   * Tính lại kỳ DRAFT, chốt lần lượt từng kỳ của tháng đã hết kèm trừ phí ân hạn, rồi miễn phần phí còn
+   * dư của hóa đơn đã thanh lý — trong một transaction. Quét theo dữ liệu nên chạy trễ hay chạy bù sau
+   * downtime đều cho cùng kết quả.
    */
   async refreshPayouts(): Promise<{ readonly refreshed: number; readonly confirmed: number }> {
     const now = this.clock.now();
     const result = await this.queries.transaction(async (tx) => {
       const refreshed = await this.queries.refreshDraftPayouts(tx);
-      const confirmedPayouts = await this.queries.confirmEndedPeriods(now, tx);
-      for (const payout of confirmedPayouts) {
+      const ended = await this.queries.lockEndedDrafts(now, tx);
+      for (const payoutId of ended) {
+        const payout = await this.queries.confirmPayout(payoutId, now, tx);
         await this.notifyBrandAdmins(tx, payout, 'PAYOUT_CONFIRMED', 'rev.payoutConfirmed', now);
       }
-      return { refreshed, confirmed: confirmedPayouts.length };
+      // Tới đây mọi tháng trước tháng này đã chốt, kể cả với thương hiệu không có kỳ chi trả.
+      await this.rentals.waiveLiquidatedGraceFees(tx, vnMonthStart(now), now);
+      return { refreshed, confirmed: ended.length };
     });
     if (result.confirmed > 0)
       this.logger.log(`Đã chốt ${result.confirmed} kỳ chi trả sang CONFIRMED`);
@@ -100,8 +109,11 @@ export class RevService {
     return toPayoutDto(payout);
   }
 
-  /** FR-SLT-53, FR-SLT-54 AC2: Super Admin ghi nhận đã chuyển khoản. Xác thực lại ở controller. */
-  async pay(actor: AuthenticatedUser, id: string, transferReference: string): Promise<BrandPayout> {
+  /**
+   * FR-SLT-53, FR-SLT-54 AC2: Super Admin ghi nhận đã chuyển khoản. Xác thực lại ở controller. Kỳ thực
+   * nhận 0 đồng vẫn phải xác nhận nhưng không cần tài khoản hay mã giao dịch (ADR-0037 mục 4).
+   */
+  async pay(actor: AuthenticatedUser, id: string, reference?: string): Promise<BrandPayout> {
     const updated = await this.queries.transaction(async (tx) => {
       const payout = await this.queries.lockPayout({ kind: 'UNRESTRICTED' }, id, tx);
       if (!payout) throw notFoundFor(actor);
@@ -111,9 +123,15 @@ export class RevService {
       if (payout.disputedAt !== null && payout.disputeResolvedAt === null) {
         throw new AppError('RENTAL_NOT_ACTIVE', 'rev.payoutDisputeOpen');
       }
-      const readiness = await this.queries.brandPayoutReadiness(payout.brandId, tx);
-      if (!readiness?.verified || !readiness.hasPayoutAccount) {
-        throw new AppError('BRAND_NOT_VERIFIED', 'rev.brandNotVerified');
+      await assertBrandNotHeld(payout.brandId, tx);
+      const netZero = Number(payout.netAmount) === 0;
+      const transferReference = netZero ? NET_ZERO_REFERENCE : reference;
+      if (!transferReference) throw invalidField('transferReference', 'validation.required');
+      if (!netZero) {
+        const readiness = await this.queries.brandPayoutReadiness(payout.brandId, tx);
+        if (!readiness?.verified || !readiness.hasPayoutAccount) {
+          throw new AppError('BRAND_NOT_VERIFIED', 'rev.brandNotVerified');
+        }
       }
 
       const now = this.clock.now();
@@ -129,11 +147,22 @@ export class RevService {
           severity: 'HIGH',
           before: { status: payout.status },
           after: { status: 'PAID', transferReference },
-          metadata: { periodMonth: payout.periodMonth, amount: payout.amount },
+          metadata: {
+            periodMonth: payout.periodMonth,
+            amount: payout.amount,
+            graceFeeAmount: payout.graceFeeAmount,
+            netAmount: payout.netAmount,
+          },
         },
         tx,
       );
-      await this.notifyBrandAdmins(tx, payout, 'PAYOUT_PAID', 'rev.payoutPaid', now);
+      await this.notifyBrandAdmins(
+        tx,
+        payout,
+        'PAYOUT_PAID',
+        netZero ? 'rev.payoutNetZero' : 'rev.payoutPaid',
+        now,
+      );
       return this.queries.lockPayout({ kind: 'UNRESTRICTED' }, id, tx);
     });
     return toPayoutDto(updated!);
@@ -251,7 +280,7 @@ export class RevService {
         amountDue: sumMoney(lines.map((l) => l.sprayRevenue)),
         fixedFee: ZERO,
         revenueShareAmount: ZERO,
-        graceFee: ZERO,
+        graceFee: sumMoney(lines.map((l) => l.graceFee)),
       },
     };
   }
@@ -293,7 +322,8 @@ export class RevService {
     tx: Kysely<DB>,
     payout: ConfirmedPayout,
     type: string,
-    keyPrefix: 'rev.payoutConfirmed' | 'rev.payoutPaid' | 'rev.payoutDisputeAnswered',
+    keyPrefix:
+      'rev.payoutConfirmed' | 'rev.payoutPaid' | 'rev.payoutNetZero' | 'rev.payoutDisputeAnswered',
     at: Date,
     channels: readonly NotificationChannel[] = ['IN_APP', 'EMAIL'],
   ): Promise<void> {
@@ -301,6 +331,8 @@ export class RevService {
       period: payout.periodMonth.slice(0, 7),
       orderCount: payout.orderCount,
       amount: formatAmount(payout.amount),
+      graceFee: formatAmount(payout.graceFeeAmount),
+      net: formatAmount(payout.netAmount),
       currency: payout.currency,
     };
     await this.alr.notifyBrandAdmins(
@@ -327,6 +359,9 @@ function toPayoutDto(p: PayoutRecord): BrandPayout {
     currency: p.currency as BrandPayout['currency'],
     orderCount: p.orderCount,
     amount: p.amount,
+    graceFeeAmount: p.graceFeeAmount,
+    netAmount: p.netAmount,
+    outstandingGraceFee: p.outstandingGraceFee,
     confirmedAt: p.confirmedAt?.toISOString() ?? null,
     paidAt: p.paidAt?.toISOString() ?? null,
     transferReference: p.transferReference,
@@ -348,7 +383,7 @@ function toSettlementLine(l: SettlementLineRecord): Settlement['lines'][number] 
     amountDue: l.sprayRevenue,
     fixedFee: ZERO,
     revenueShareAmount: ZERO,
-    graceFee: ZERO,
+    graceFee: l.graceFee,
   };
 }
 

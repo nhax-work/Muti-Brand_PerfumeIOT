@@ -98,6 +98,68 @@ export const slt = {
   productChangedContent:
     '{brand} đổi sản phẩm của slot {slot} trên {machine} từ {from} sang {to}. Không chuẩn bị chai ' +
     '{from} cho slot này nữa; việc cần nạp đã cập nhật theo sản phẩm mới.',
+  decommissionBusy:
+    'Máy còn phiên thuê chưa thanh toán hoặc phiếu nạp đang mở. Đợi xử lý xong rồi báo gỡ.',
+  decommissionOutagePending:
+    'Máy còn lần ngừng bán đã kết thúc nhưng chưa duyệt. Duyệt hoặc từ chối trước khi báo gỡ.',
+  noOngoingOutage: 'Máy không có lần ngừng bán đang dở nên không cần chọn duyệt hay từ chối',
+  ongoingOutageDecisionRequired:
+    'Máy đang có lần ngừng bán chưa kết thúc. Hãy chọn đồng ý hay từ chối bù ngày.',
+  machineDecommissionedSubject: 'Máy {machine} sắp được gỡ — vui lòng chọn cách xử lý',
+  machineDecommissionedContent:
+    'Máy {machine} sắp được gỡ. Hóa đơn bị ảnh hưởng: {invoices}. Vui lòng chọn chuyển slot hoặc hoàn tiền trước {respondBy}. Quá hạn, hệ thống sẽ chọn hoàn tiền và trả hàng tại kho.',
+  terminatedByDecommission: 'Kết thúc do gỡ máy {machine}',
+  relocationNotAllowed: 'Hóa đơn này không chuyển slot được, chỉ chọn được hoàn tiền',
+  relocationSlotNotAllowed:
+    'Slot này không chuyển tới được. Hãy chọn slot ở máy khác đang hoạt động.',
+  relocationAlreadyDecided: 'Lựa chọn cho hóa đơn này đã được quyết định hoặc đã quá hạn',
+  relocationAlreadyRefunded: 'Khoản hoàn tiền này đã được ghi nhận',
+  relocationNotRefundable: 'Thương hiệu chưa chọn hoàn tiền cho hóa đơn này',
+  rentalAwaitingRelocation: 'Hóa đơn đang chờ xử lý do gỡ máy nên chưa thực hiện được',
+  relocationAutoRefundSubject: 'Đã tự chọn hoàn tiền cho hóa đơn {invoiceNumber}',
+  relocationAutoRefundContent:
+    'Đã quá hạn chọn cách xử lý khi gỡ máy {machine}. Hệ thống chọn hoàn tiền cho hóa đơn {invoiceNumber} và trả hàng tại kho.',
+  relocationDecidedSubject: '{brand} đã có cách xử lý cho slot {slot} trên {machine}',
+  relocationMovedContent:
+    '{brand} chuyển sang slot khác. Tháo chai của slot {slot} trên {machine} về kho để lắp lại ở slot mới.',
+  relocationRefundContent:
+    'Hóa đơn của {brand} ở slot {slot} trên {machine} kết thúc và được hoàn tiền. Tháo chai rồi lập phiếu trả hàng cho mã hợp đồng thuê {rentalId}.',
+  relocationResumedSubject: 'Kỳ thuê của hóa đơn {invoiceNumber} đã chạy tiếp',
+  relocationResumedContent:
+    'Kỳ thuê của hóa đơn {invoiceNumber} đã chạy tiếp ở slot mới. Hạn mới: {endsAt}.',
+  relocationRefundedSubject: 'Đã hoàn tiền hóa đơn {invoiceNumber}',
+  relocationRefundedContent:
+    'Nền tảng đã chuyển {amount} {currency} cho hóa đơn {invoiceNumber}. Mã giao dịch có trong mục Gỡ máy.',
+  outageAlreadyDecided: 'Lần ngừng bán này đã được duyệt hoặc từ chối',
+  outageNotEnded: 'Máy chưa bán lại nên chưa quyết định được',
+  outageCompensatedSubject: 'Đã cộng ngày thuê vì máy {machine} ngừng bán',
+  outageCompensatedContent:
+    'Máy {machine} đã ngừng bán nhiều giờ liên tục. Ngày thuê được cộng: {rentals}.',
+  outageCompensatedLine: '{invoiceNumber} thêm {days} ngày, hạn mới {endsAt}',
+} as const;
+
+export const slotInterestLevel = {
+  LOW: 'Thấp',
+  MEDIUM: 'Trung bình',
+  HIGH: 'Cao',
+} as const;
+
+export const machineDecommissionReason = {
+  MACHINE_REMOVED: 'Gỡ máy',
+  LOCATION_CLOSED: 'Đóng địa điểm',
+} as const;
+
+export const rentalRelocationStatus = {
+  PENDING: 'Chờ chọn',
+  RELOCATED: 'Đã chuyển slot',
+  REFUND_PENDING: 'Chờ hoàn tiền',
+  REFUNDED: 'Đã hoàn tiền',
+} as const;
+
+export const machineOutageStatus = {
+  PENDING: 'Chờ duyệt',
+  APPROVED: 'Đã cộng ngày',
+  REJECTED: 'Đã từ chối',
 } as const;
 
 export const storageCompensationStatus = {

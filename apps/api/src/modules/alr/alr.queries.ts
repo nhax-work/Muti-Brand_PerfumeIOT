@@ -131,6 +131,29 @@ export interface EmailToDispatch {
   readonly deliveryAttempts: number;
 }
 
+export interface LowStockSlot {
+  readonly slotId: string;
+  readonly slotNumber: number;
+  readonly machineId: string;
+  readonly brandId: string;
+  readonly remainingMl: number;
+  readonly thresholdMl: number;
+  readonly dosageMl: number | null;
+  readonly sprays: number | null;
+  /** Rỗng; ngược lại là sắp hết. */
+  readonly empty: boolean;
+}
+
+/** Cảnh báo chưa xử lý (FR-ALR-14). */
+const UNRESOLVED_ALERT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS'] as const;
+
+/** Chai `b` đang lắp ở slot `ms` không đủ một lượt xịt. Slot chưa hiệu chuẩn thì chỉ xét hết sạch. */
+const SLOT_STOCK_EMPTY = sql<boolean>`(
+  b.status = 'EMPTY'
+  OR b.current_estimated_ml <= 0
+  OR b.current_estimated_ml < coalesce(ms.calibrated_dosage_ml, 0)
+)`;
+
 @Injectable()
 export class AlrQueries {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
@@ -619,6 +642,96 @@ export class AlrQueries {
     await tx.updateTable('alerts').set({ status: 'CLOSED' }).where('id', '=', id).execute();
   }
 
+  /** Lần xảy ra gần nhất của cảnh báo theo khóa, kể cả cảnh báo đã xử lý. */
+  async lastOccurrenceAt(deduplicationKey: string, tx: Executor): Promise<Date | null> {
+    const row = await tx
+      .selectFrom('alerts')
+      .select((eb) => eb.fn.max('last_occurred_at').as('at'))
+      .where('deduplication_key', '=', deduplicationKey)
+      .executeTakeFirst();
+    return row?.at ?? null;
+  }
+
+  /** Kết thúc cảnh báo chưa xử lý theo khóa khi nguyên nhân đã hết. */
+  async resolveByDeduplicationKey(
+    deduplicationKey: string,
+    resolvedBy: string,
+    resolution: string,
+    at: Date,
+    tx: Executor,
+  ): Promise<{ readonly id: string }[]> {
+    return tx
+      .updateTable('alerts')
+      .set({ status: 'RESOLVED', resolved_by: resolvedBy, resolved_at: at, resolution })
+      .where('deduplication_key', '=', deduplicationKey)
+      .where('status', 'in', [...UNRESOLVED_ALERT_STATUSES])
+      .returning('id')
+      .execute();
+  }
+
+  /** Cảnh báo chưa xử lý phát sinh trước `cutoff` mà chưa từng nâng mức (FR-ALR-14). */
+  async listAlertIdsToEscalate(cutoff: Date, executor: Executor): Promise<string[]> {
+    const rows = await executor
+      .selectFrom('alerts')
+      .select('id')
+      .where('escalated_at', 'is', null)
+      .where('status', 'in', [...UNRESOLVED_ALERT_STATUSES])
+      .where('first_occurred_at', '<=', cutoff)
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
+  /** Khóa cảnh báo và kiểm lại dưới khóa; `null` khi vừa được xử lý hoặc job khác vừa nâng mức. */
+  async lockAlertToEscalate(
+    id: string,
+    tx: Executor,
+  ): Promise<{
+    readonly brandId: string | null;
+    readonly machineId: string;
+    readonly title: string;
+    readonly severity: AlertSeverity;
+  } | null> {
+    const row = await tx
+      .selectFrom('alerts')
+      .select(['brand_id', 'machine_id', 'title', 'severity'])
+      .where('id', '=', id)
+      .where('escalated_at', 'is', null)
+      .where('status', 'in', [...UNRESOLVED_ALERT_STATUSES])
+      .forUpdate()
+      .executeTakeFirst();
+    return row
+      ? {
+          brandId: row.brand_id,
+          machineId: row.machine_id,
+          title: row.title,
+          severity: row.severity,
+        }
+      : null;
+  }
+
+  async markEscalated(id: string, severity: AlertSeverity, at: Date, tx: Executor): Promise<void> {
+    await tx
+      .updateTable('alerts')
+      .set({ severity, escalated_at: at })
+      .where('id', '=', id)
+      .execute();
+  }
+
+  /** Platform Super Admin đang hoạt động. */
+  async activeSuperAdminIds(executor: Executor): Promise<string[]> {
+    const rows = await executor
+      .selectFrom('users as u')
+      .innerJoin('user_roles as ur', 'ur.user_id', 'u.id')
+      .innerJoin('roles as r', 'r.id', 'ur.role_id')
+      .select('u.id')
+      .distinct()
+      .where('r.code', '=', 'PLATFORM_SUPER_ADMIN')
+      .where('u.status', '=', 'ACTIVE')
+      .where('u.brand_id', 'is', null)
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
   async insertOrUpdateAlert(
     data: {
       readonly brandId?: string | null;
@@ -873,44 +986,48 @@ export class AlrQueries {
   }
 
   /**
-   * Quét các slot sắp hết hoặc rỗng (FR-ALR-02)
+   * Slot đang lắp chai sắp hết hoặc rỗng (FR-ALR-02), cùng điều kiện với lúc trừ liều (ADR-0019):
+   *   - rỗng: chai EMPTY, hết sạch, hoặc không đủ một liều đã hiệu chuẩn (FR-INV-12);
+   *   - sắp hết: lượng còn lại **nhỏ hơn** ngưỡng của chính slot. Slot chưa đặt ngưỡng thì không xét
+   *     (FR-INV-11).
    */
-  async listLowStockSlots(
-    lowStockThresholdMl: number,
-    executor: Executor,
-  ): Promise<
-    {
-      slotId: string;
-      machineId: string;
-      brandId: string;
-      status: string;
-      currentEstimatedMl: number;
-    }[]
-  > {
+  async listLowStockSlots(executor: Executor): Promise<LowStockSlot[]> {
     const rows = await executor
       .selectFrom('machine_slots as ms')
       .innerJoin('bottles as b', 'b.id', 'ms.active_bottle_id')
       .select([
-        'ms.id as slotId',
-        'ms.machine_id as machineId',
-        'b.brand_id as brandId',
-        'b.status as status',
-        'b.current_estimated_ml as currentEstimatedMl',
+        'ms.id',
+        'ms.slot_number',
+        'ms.machine_id',
+        'ms.calibrated_dosage_ml',
+        'ms.low_stock_threshold_ml',
+        'b.brand_id',
+        'b.current_estimated_ml',
       ])
+      .select(
+        sql<
+          number | null
+        >`floor(b.current_estimated_ml / nullif(ms.calibrated_dosage_ml, 0))::int`.as('sprays'),
+      )
+      .select(SLOT_STOCK_EMPTY.as('empty'))
       .where((eb) =>
         eb.or([
-          eb('b.status', '=', 'EMPTY'),
-          eb('b.current_estimated_ml', '<=', sql<string>`${lowStockThresholdMl}`),
+          SLOT_STOCK_EMPTY,
+          eb('b.current_estimated_ml', '<', eb.ref('ms.low_stock_threshold_ml')),
         ]),
       )
       .execute();
 
     return rows.map((r) => ({
-      slotId: r.slotId,
-      machineId: r.machineId,
-      brandId: r.brandId,
-      status: r.status,
-      currentEstimatedMl: Number(r.currentEstimatedMl),
+      slotId: r.id,
+      slotNumber: r.slot_number,
+      machineId: r.machine_id,
+      brandId: r.brand_id,
+      remainingMl: Number(r.current_estimated_ml),
+      thresholdMl: Number(r.low_stock_threshold_ml ?? 0),
+      dosageMl: Number(r.calibrated_dosage_ml ?? 0) || null,
+      sprays: r.sprays,
+      empty: r.empty,
     }));
   }
 

@@ -15,6 +15,7 @@ import { openRawClient } from './helpers/db.js';
 import { kioskFlow, useTestSigningKey } from './helpers/kiosk-flow.js';
 import {
   cleanupIsolationFixture,
+  passMaintenance,
   releaseOpenOrders,
   seedIsolationFixture,
   seedPlatformStaff,
@@ -164,7 +165,9 @@ describe('Yêu cầu bảo trì qua DRAINING (FR-MNT-05, 06, FR-MCH-09)', () => 
     expect(blocked.statusCode).toBe(409);
     expect(blocked.json()).toMatchObject({ code: 'MACHINE_IN_MAINTENANCE' });
 
-    await setMode({ operatingMode: 'NORMAL' });
+    await passMaintenance(client, fx);
+    const restored = await setMode({ operatingMode: 'NORMAL' });
+    expect(restored.statusCode, restored.body).toBe(200);
     const ok = await kioskOrder(0);
     expect(ok.statusCode, ok.body).toBe(201);
   });

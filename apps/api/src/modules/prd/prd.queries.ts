@@ -5,6 +5,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DATABASE, type Database } from '../../shared/db/index.js';
 import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
+import type { AllergenCode } from './allergens.js';
 
 export type ProductStatus = 'ACTIVE' | 'DISCONTINUED';
 
@@ -21,6 +22,8 @@ export interface ProductRecord {
   readonly fullBottleRetailPrice: string | null;
   readonly fullBottleVolumeMl: number | null;
   readonly status: ProductStatus;
+  readonly allergenCodes: readonly AllergenCode[];
+  readonly otherAllergens: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -42,6 +45,8 @@ export interface CreateProductData {
   readonly currency?: string;
   readonly fullBottleRetailPrice?: string;
   readonly fullBottleVolumeMl?: number;
+  readonly allergenCodes: readonly AllergenCode[];
+  readonly otherAllergens: string | null;
 }
 
 export interface UpdateProductData {
@@ -53,6 +58,8 @@ export interface UpdateProductData {
   readonly currency?: string;
   readonly fullBottleRetailPrice?: string | null;
   readonly fullBottleVolumeMl?: number | null;
+  readonly allergenCodes?: readonly AllergenCode[];
+  readonly otherAllergens?: string | null;
 }
 
 /** Trạng thái hóa đơn còn giữ slot và bán theo giá sản phẩm (ADR-0023). */
@@ -133,6 +140,8 @@ export class PrdQueries {
         full_bottle_volume_ml:
           input.fullBottleVolumeMl !== undefined ? String(input.fullBottleVolumeMl) : null,
         status: 'ACTIVE',
+        allergen_codes: [...input.allergenCodes],
+        other_allergens: input.otherAllergens,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -161,6 +170,9 @@ export class PrdQueries {
       values['full_bottle_volume_ml'] =
         input.fullBottleVolumeMl !== null ? String(input.fullBottleVolumeMl) : null;
     }
+
+    if (input.allergenCodes !== undefined) values['allergen_codes'] = [...input.allergenCodes];
+    if (input.otherAllergens !== undefined) values['other_allergens'] = input.otherAllergens;
 
     await this.db.transaction().execute(async (tx) => {
       await tx.updateTable('fragrance_products').set(values).where('id', '=', id).execute();
@@ -198,6 +210,8 @@ function toRecord(row: {
   full_bottle_retail_price: string | number | null;
   full_bottle_volume_ml: string | number | null;
   status: string;
+  allergen_codes: string[];
+  other_allergens: string | null;
   created_at: Date;
   updated_at: Date;
 }): ProductRecord {
@@ -216,6 +230,8 @@ function toRecord(row: {
     fullBottleVolumeMl:
       row.full_bottle_volume_ml !== null ? Number(row.full_bottle_volume_ml) : null,
     status: row.status as ProductStatus,
+    allergenCodes: row.allergen_codes as AllergenCode[],
+    otherAllergens: row.other_allergens,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };

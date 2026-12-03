@@ -70,6 +70,8 @@ class FakeMchQueries {
       name: data.name,
       address: data.address ?? null,
       timezone: data.timezone ?? 'Asia/Ho_Chi_Minh',
+      latitude: null,
+      longitude: null,
       status: 'ACTIVE',
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -132,9 +134,11 @@ class FakeMchQueries {
       configurationVersion: 1,
       simulatorEnabled: false,
       cameraLabel: null,
+      decommissionedAt: null,
+      decommissionReason: null,
       periodicMaintenanceStaffId: null,
       periodicMaintenanceIntervalDays: 30,
-      nextPeriodicMaintenanceAt: null,
+      nextPeriodicMaintenanceAt: new Date(),
       lastPeriodicMaintenanceAt: null,
       slotCount: data.slotCount,
       createdAt: new Date(),
@@ -156,6 +160,7 @@ class FakeMchQueries {
         status: 'AVAILABLE',
         version: 1,
         monthlyRentPrice: '1000000.0000',
+        graceFeePerDay: '0.0000',
         currentRentalId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -203,6 +208,10 @@ class FakeMchQueries {
     return this.slots.get(id) ?? null;
   }
 
+  async currentAgreementVersion() {
+    return null;
+  }
+
   async listAvailableSlots(filter: AvailableSlotFilter) {
     const items = [...this.slots.values()]
       // Khớp MchQueries.listAvailableSlots (FR-SLT-19): có giá niêm yết, chưa xóa, không bị thuê.
@@ -224,6 +233,8 @@ class FakeMchQueries {
         ).length,
         locationId: machine.locationId,
         locationName: this.locations.get(machine.locationId)!.name,
+        latitude: null,
+        longitude: null,
         monthlyRentPrice: slot.monthlyRentPrice as string,
       }));
     return { items, total: items.length };
@@ -296,7 +307,9 @@ describe('MchService (Machine, Slot, Location)', () => {
   beforeEach(() => {
     queries = new FakeMchQueries();
     audit = new FakeAudit();
-    service = new MchService(queries as unknown as MchQueries, audit);
+    service = new MchService(queries as unknown as MchQueries, audit, {
+      constraint: () => 3 as never,
+    });
   });
 
   describe('Location CRUD & Soft Delete', () => {
@@ -565,8 +578,12 @@ describe('MchService (Machine, Slot, Location)', () => {
       expect(total).toBe(4);
       expect(Object.keys(items[0]!).sort()).toEqual(
         [
+          'graceFeePerDay',
+          'interestLevel',
+          'latitude',
           'locationId',
           'locationName',
+          'longitude',
           'machineDisplayName',
           'machineId',
           'machineSlotCount',

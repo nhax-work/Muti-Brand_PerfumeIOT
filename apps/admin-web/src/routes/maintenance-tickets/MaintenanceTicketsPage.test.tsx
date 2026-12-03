@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
@@ -36,7 +36,7 @@ const mockTickets: MaintenanceTicket[] = [
     category: 'Cảm biến nắp máy',
     severity: 'CRITICAL',
     priority: 'CRITICAL',
-    status: 'RESOLVED',
+    status: 'POST_TEST',
     assignedTo: 'user-tech-1',
     dueAt: '2026-10-26T18:00:00Z',
     diagnosis: 'Hỏng công tắc hành trình',
@@ -54,6 +54,8 @@ const mockMutation = () => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
   isPending: false,
 });
+const mockPostTest = vi.fn().mockResolvedValue({});
+const mockStart = vi.fn().mockResolvedValue({});
 
 vi.mock('./api', () => ({
   useMaintenanceTickets: () => ({
@@ -71,7 +73,7 @@ vi.mock('./api', () => ({
         id: 'act-1',
         ticketId: 'ticket-1',
         actorId: 'admin-1',
-        activityType: 'TICKET_CREATED',
+        activityType: 'CREATED',
         notes: 'Khởi tạo từ cảnh báo',
         metadata: null,
         createdAt: '2026-10-26T08:00:00Z',
@@ -82,7 +84,8 @@ vi.mock('./api', () => ({
   useCreateMaintenanceTicket: () => mockMutation(),
   useAssignMaintenanceTicket: () => mockMutation(),
   useResolveMaintenanceTicket: () => mockMutation(),
-  useSubmitPostTest: () => mockMutation(),
+  useStartMaintenanceTicket: () => ({ mutateAsync: mockStart, isPending: false }),
+  useSubmitPostTest: () => ({ mutateAsync: mockPostTest, isPending: false }),
   useUploadMaintenanceEvidence: () => mockMutation(),
 }));
 
@@ -117,10 +120,52 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
     expect(screen.getByText('Cảm biến nắp máy')).toBeTruthy();
   });
 
-  it('phiếu RESOLVED chưa PASS có nút Checklist sau bảo trì', () => {
+  it('test_FR_MNT_11_post_maintenance_checklist: phiếu POST_TEST phải tích đủ 4 bước mới gửi được', async () => {
     renderScreen(<MaintenanceTicketsPage />);
+    fireEvent.click(screen.getByText('Checklist sau bảo trì'));
 
-    expect(screen.getByText('Checklist sau bảo trì')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog');
+    const steps = within(dialog).getAllByRole('checkbox');
+    expect(steps).toHaveLength(4);
+    fireEvent.click(within(dialog).getAllByRole('radio')[0]!);
+    const submit = within(dialog).getByRole('button', { name: 'OK' });
+
+    steps.slice(0, 3).forEach((step) => fireEvent.click(step));
+    fireEvent.click(submit);
+    expect(
+      await within(dialog).findByText('Cần hoàn thành và tích đủ các bước kiểm tra'),
+    ).toBeTruthy();
+    expect(mockPostTest).not.toHaveBeenCalled();
+
+    fireEvent.click(steps[3]!);
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(mockPostTest).toHaveBeenCalledWith({
+        id: 'ticket-2',
+        body: { checklistCompleted: true, result: 'PASS', notes: undefined },
+      }),
+    );
+  });
+
+  it('test_FR_MNT_05_start_ticket_from_web: hỏi xác nhận rồi mới mở phiếu, chỉ với phiếu chưa xử lý', async () => {
+    renderScreen(<MaintenanceTicketsPage />);
+    // Phiếu OPEN có nút, phiếu POST_TEST thì không.
+    const buttons = screen.getAllByRole('button', { name: /Mở phiếu tại máy/ });
+    expect(buttons).toHaveLength(1);
+
+    fireEvent.click(buttons[0]!);
+    expect(await screen.findByText('Mở phiếu và dừng bán để bảo trì?')).toBeTruthy();
+    expect(mockStart).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Mở phiếu tại máy/ }).at(-1)!);
+    await waitFor(() => expect(mockStart).toHaveBeenCalledWith('ticket-1'));
+  });
+
+  it('test_FR_MNT_14_activity_labels: nhật ký hiện nhãn tiếng Việt thay cho mã', async () => {
+    renderScreen(<MaintenanceTicketsPage />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Chi tiết/ })[0]!);
+    expect(await screen.findByText('Tạo phiếu')).toBeTruthy();
+    expect(screen.queryByText('CREATED')).toBeNull();
   });
 
   it('mở modal tạo phiếu mới khi bấm nút Tạo phiếu bảo trì', () => {

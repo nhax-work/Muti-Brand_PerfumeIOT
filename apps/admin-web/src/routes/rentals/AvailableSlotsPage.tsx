@@ -25,7 +25,8 @@ import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useAvailableSlots, useCreateCheckout, useRentalQuote, type AvailableSlot } from './api';
 import { RentMachineCard } from './RentMachineCard';
-import { groupByMachine } from './rentMachines';
+import { groupByMachine, machineCardId, mapLocations, type MapLocation } from './rentMachines';
+import { SlotMap } from './SlotMap';
 
 const { Title, Text } = Typography;
 
@@ -179,6 +180,7 @@ export default function AvailableSlotsPage() {
 
   const slots = useMemo(() => data?.items ?? [], [data]);
   const machines = useMemo(() => groupByMachine(slots), [slots]);
+  const mapped = useMemo(() => mapLocations(slots), [slots]);
   const slotById = useMemo(() => new Map(slots.map((s) => [s.slotId, s])), [slots]);
   const selectedIds = useMemo(() => new Set(selectedConfigs.keys()), [selectedConfigs]);
 
@@ -191,6 +193,15 @@ export default function AvailableSlotsPage() {
     if (next.has(machineId)) next.delete(machineId);
     else next.add(machineId);
     setExpandedIds(next);
+  };
+
+  /** Bấm một địa điểm trên bản đồ: mở các máy ở đó và cuộn tới máy đầu tiên. */
+  const handleSelectLocation = (location: MapLocation) => {
+    setExpandedIds(new Set(location.machineIds));
+    requestAnimationFrame(() => {
+      const card = document.getElementById(machineCardId(location.machineIds[0] ?? ''));
+      card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   const handleToggleSlot = (slot: AvailableSlot, checked = !selectedConfigs.has(slot.slotId)) => {
@@ -349,6 +360,12 @@ export default function AvailableSlotsPage() {
           <Row gutter={[24, 24]} align="top">
             <Col xs={24} xl={16}>
               <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                <SlotMap
+                  locations={mapped.locations}
+                  missingCount={mapped.missingCount}
+                  onSelect={handleSelectLocation}
+                />
+                <Text type="secondary">{t('ui.slotInterestHint')}</Text>
                 <Text type="secondary">
                   {t('ui.rentMachinesCount', { count: machines.length, slots: slots.length })}
                 </Text>

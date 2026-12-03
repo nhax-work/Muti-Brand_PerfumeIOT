@@ -8,10 +8,31 @@ export const mnt = {
   checklistIncomplete: 'Checklist kiểm tra sau bảo trì chưa hoàn thành',
   postTestIncomplete:
     'Máy còn phiếu bảo trì chưa hoàn tất checklist sau bảo trì (yêu cầu PASS để trở lại NORMAL)',
-  ticketClosed: 'Phiếu bảo trì đã đóng',
+  postTestRequired:
+    'Máy đã vào bảo trì nhưng chưa có phiếu nào đạt checklist sau lần đó. Tạo phiếu, ghi kết quả xử lý và hoàn tất checklist (PASS) trước khi đưa máy về NORMAL',
+  ticketClosed: 'Phiếu bảo trì đã hoàn tất hoặc đã đóng',
+  cannotStartResolved: 'Phiếu đã ghi kết quả xử lý, hãy hoàn tất checklist thay vì mở lại',
+  resultRequiredBeforePass: 'Cần ghi kết quả xử lý trước khi hoàn tất checklist',
   evidenceFileRequired: 'Vui lòng chọn tệp ảnh bằng chứng',
   evidenceFileTooLarge: 'Kích thước ảnh bằng chứng vượt quá giới hạn cho phép',
   evidenceUnsupported: 'Định dạng ảnh bằng chứng không được hỗ trợ (chỉ nhận JPEG, PNG, WebP)',
+  activityAssigned: 'Phân công cho nhân viên {staff}',
+  activityStarted: 'Mở phiếu bảo trì tại máy',
+  activityEvidence: 'Tải lên ảnh bằng chứng bảo trì',
+  // ADR-0037 mục 1: lý do trong lịch sử chế độ máy
+  modeReasonStarted: 'Mở phiếu bảo trì {ticket}',
+  modeReasonPassed: 'Phiếu bảo trì {ticket} đạt checklist',
+  // FR-MNT-18, FR-MNT-19: kiểm tra định kỳ
+  periodicDescription: 'Kiểm tra định kỳ: kiểm tra lỗi và vệ sinh máy',
+  periodicReminderSubject: 'Sắp đến hạn kiểm tra định kỳ: {machine}',
+  periodicOverdueSubject: 'Quá hạn kiểm tra định kỳ: {machine}',
+  periodicReminderContent:
+    'Máy {machine} đến hạn kiểm tra định kỳ lúc {deadline} (phiếu {ticket}). Vui lòng kiểm tra, vệ sinh máy và chụp ảnh bằng chứng.',
+  // FR-ALR-14: phiếu quá hạn
+  overdueTitle: 'Phiếu bảo trì {ticket} quá hạn',
+  overdueContent:
+    'Phiếu {ticket} tại máy {machine} đã quá hạn xử lý ({deadline}) mà chưa hoàn tất.',
+  overdueResolved: 'Phiếu {ticket} đã đạt checklist',
   // ADR-0029: phân công phiếu bảo trì
   ticketAssignedSubject: 'Bạn được giao phiếu bảo trì {ticket}',
   ticketAssignedContent:
@@ -27,6 +48,16 @@ export const ticketStatus = {
   RESOLVED: 'Đã xử lý',
   CLOSED: 'Đã đóng',
   REOPENED: 'Mở lại',
+} as const;
+
+/** Loại thao tác trong nhật ký phiếu (`maintenance_activities.activity_type`). */
+export const maintenanceActivity = {
+  CREATED: 'Tạo phiếu',
+  ASSIGNED: 'Phân công',
+  STARTED: 'Mở phiếu tại máy',
+  RESOLVED: 'Ghi kết quả xử lý',
+  POST_TEST: 'Kiểm tra sau bảo trì',
+  EVIDENCE_UPLOADED: 'Tải ảnh bằng chứng',
 } as const;
 
 export const ticketPriority = {

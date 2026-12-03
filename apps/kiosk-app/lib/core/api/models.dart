@@ -76,6 +76,8 @@ class KioskProduct {
     this.description,
     this.imageUrl,
     this.fragranceNotes,
+    this.allergenCodes = const [],
+    this.otherAllergens,
   });
 
   factory KioskProduct.fromJson(Map<String, dynamic> json) => KioskProduct(
@@ -84,6 +86,11 @@ class KioskProduct {
     description: json['description'] as String?,
     imageUrl: json['imageUrl'] as String?,
     fragranceNotes: json['fragranceNotes'] as Map<String, dynamic>?,
+    allergenCodes: [
+      for (final code in json['allergenCodes'] as List? ?? const [])
+        code as String,
+    ],
+    otherAllergens: json['otherAllergens'] as String?,
   );
 
   final String id;
@@ -93,6 +100,11 @@ class KioskProduct {
 
   /// Tầng hương do thương hiệu nhập: `{top, heart, base}`, mỗi tầng là mảng hoặc chuỗi.
   final Map<String, dynamic>? fragranceNotes;
+
+  /// Mã chất dễ gây dị ứng đã khai; tên lấy ở vùng `allergen` của catalog chữ. Cùng
+  /// [otherAllergens] trống nghĩa là chưa khai, không phải là không có (FR-PRD-07).
+  final List<String> allergenCodes;
+  final String? otherAllergens;
 }
 
 /// Phần của `Order` mà kiosk dùng.

@@ -134,6 +134,8 @@ describe('ORD — danh mục kiosk', () => {
     productDescription: null,
     productImageUrl: null,
     productFragranceNotes: null,
+    productAllergenCodes: [],
+    productOtherAllergens: null,
     productStatus: 'ACTIVE',
     productDeletedAt: null,
     calibratedDosageMl: '0.1200',

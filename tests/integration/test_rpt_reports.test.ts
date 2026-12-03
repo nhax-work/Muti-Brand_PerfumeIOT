@@ -316,6 +316,55 @@ describe('Doanh thu bán gói (FR-SLT-47)', () => {
     ]);
   });
 
+  it('test_FR_SLT_47_counts_only_deducted_grace_fee — chỉ cộng phí ân hạn đã trừ vào kỳ chốt trong khoảng', async () => {
+    const base = await expectedFor([vacant[0]!, vacant[1]!]);
+    const { rows } = await raw.query<{ id: string; brand_id: string }>(
+      `SELECT id, brand_id FROM slot_rentals WHERE slot_id = $1 AND paid_at IS NOT NULL`,
+      [vacant[0]],
+    );
+    const rental = rows[0]!;
+    const addFee = async (day: number, confirmedAt: string | null) => {
+      const fee = await raw.query<{ id: string }>(
+        `INSERT INTO rental_grace_fees (slot_rental_id, brand_id, period_start, amount)
+         VALUES ($1, $2, '2024-01-01T00:00:00Z'::timestamptz + make_interval(days => $3), 20000)
+         RETURNING id`,
+        [rental.id, rental.brand_id, day],
+      );
+      if (confirmedAt === null) return;
+      const payout = await raw.query<{ id: string }>(
+        `INSERT INTO brand_payouts (brand_id, period_month, status, order_count, amount,
+                                    grace_fee_amount, confirmed_at)
+         VALUES ($1, make_date(2020, $2 + 1, 1), 'CONFIRMED', 1, 50000, 15000, $3)
+         RETURNING id`,
+        [rental.brand_id, day, confirmedAt],
+      );
+      await raw.query(
+        `INSERT INTO brand_payout_grace_fees (payout_id, rental_grace_fee_id, brand_id, amount)
+         VALUES ($1, $2, $3, 15000)`,
+        [payout.rows[0]!.id, fee.rows[0]!.id, rental.brand_id],
+      );
+    };
+    await addFee(0, new Date().toISOString()); // trừ 15.000 trong khoảng xem
+    await addFee(1, '2020-03-01T00:00:00Z'); // trừ ngoài khoảng xem
+    await addFee(2, null); // mới phát sinh, chưa trừ
+
+    const res = await superAdmin('GET', salesUrl({ machineId: fx.machineId, groupBy: 'PACKAGE' }));
+    const report = res.json<RentalSales>();
+    expect(report.totals).toMatchObject({
+      invoiceCount: base.invoiceCount,
+      rentAmount: base.rentAmount,
+      graceFeeAmount: '15000.0000',
+    });
+    expect(Number(report.totals.totalAmount)).toBe(Number(base.totalAmount) + 15_000);
+    expect(report.items.find((i) => i.key === pkg3)).toMatchObject({
+      invoiceCount: 1,
+      graceFeeAmount: '15000.0000',
+    });
+    await raw.query(`DELETE FROM brand_payout_grace_fees WHERE brand_id = $1`, [rental.brand_id]);
+    await raw.query(`DELETE FROM rental_grace_fees WHERE brand_id = $1`, [rental.brand_id]);
+    await raw.query(`DELETE FROM brand_payouts WHERE brand_id = $1`, [rental.brand_id]);
+  });
+
   it('test_FR_SLT_47_rental_sales_report — Brand Admin bị FORBIDDEN_SCOPE; khoảng thời gian ngược bị từ chối (AC3)', async () => {
     const res = await brandA('GET', salesUrl({}));
     expect(res.statusCode).toBe(403);

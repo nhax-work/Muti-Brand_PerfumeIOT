@@ -67,6 +67,8 @@ class FakePrdQueries {
       fullBottleRetailPrice: input.fullBottleRetailPrice ?? null,
       fullBottleVolumeMl: input.fullBottleVolumeMl ?? null,
       status: 'ACTIVE',
+      allergenCodes: input.allergenCodes,
+      otherAllergens: input.otherAllergens,
       createdAt: new Date('2026-09-20T10:00:00Z'),
       updatedAt: new Date('2026-09-20T10:00:00Z'),
     });
@@ -90,6 +92,8 @@ class FakePrdQueries {
           : p.fullBottleRetailPrice,
       fullBottleVolumeMl:
         input.fullBottleVolumeMl !== undefined ? input.fullBottleVolumeMl : p.fullBottleVolumeMl,
+      allergenCodes: input.allergenCodes ?? p.allergenCodes,
+      otherAllergens: input.otherAllergens !== undefined ? input.otherAllergens : p.otherAllergens,
       updatedAt: new Date('2026-09-20T11:00:00Z'),
     });
   }

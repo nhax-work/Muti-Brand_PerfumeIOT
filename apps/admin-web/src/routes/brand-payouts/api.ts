@@ -41,12 +41,12 @@ export function usePayBrandPayout() {
   const requestReauth = useReauth();
   const invalidate = useInvalidatePayouts();
   return useMutation({
-    mutationFn: async (input: { id: string; transferReference: string }) => {
+    mutationFn: async (input: { id: string; transferReference?: string }) => {
       const reauthToken = await requestReauth();
       return unwrap(
         api.POST('/brand-payouts/{id}/pay', {
           params: { path: { id: input.id }, header: { 'X-Reauth-Token': reauthToken } },
-          body: { transferReference: input.transferReference },
+          body: input.transferReference ? { transferReference: input.transferReference } : {},
         }),
       );
     },

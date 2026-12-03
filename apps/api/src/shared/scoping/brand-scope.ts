@@ -109,6 +109,9 @@ export const OCCUPYING_RENTAL_STATUSES = ['ACTIVE', 'EXPIRING', 'GRACE', 'LIQUID
  * của nó từng được thương hiệu thuê VÀ mốc thời gian của bản ghi rơi vào đúng kỳ hạn hợp đồng
  * (FR-AUTH-07 AC2, AC3).
  *
+ * Hóa đơn chuyển slot khi gỡ máy (FR-SLT-60) chỉ mở dữ liệu slot mới từ lúc chuyển, vì trước đó slot
+ * phục vụ thương hiệu khác; dữ liệu slot cũ vẫn xem được tới lúc chuyển.
+ *
  * @param slotColumn cột slot_id của bảng đang truy vấn, ví dụ `'sr.slot_id'`
  * @param timeColumn cột mốc thời gian của bản ghi, ví dụ `'sr.measured_at'`
  */
@@ -120,14 +123,28 @@ export function brandScopedBySlotAndTime(
   if (scope.kind === 'UNRESTRICTED') {
     return sql<SqlBool>`true`;
   }
-  return sql<SqlBool>`exists (
+  return sql<SqlBool>`(exists (
     select 1
       from slot_rentals sr_scope
      where sr_scope.slot_id = ${sql.ref(slotColumn)}
        and sr_scope.brand_id = ${scope.brandId}
-       and ${sql.ref(timeColumn)} >= sr_scope.starts_at
+       and ${sql.ref(timeColumn)} >= greatest(sr_scope.starts_at, (
+             select max(rl_to.decided_at) from rental_relocations rl_to
+              where rl_to.slot_rental_id = sr_scope.id and rl_to.status = 'RELOCATED'))
        and ${sql.ref(timeColumn)} < coalesce(sr_scope.grace_ends_at, sr_scope.ends_at)
-  )`;
+  ) or exists (
+    select 1
+      from rental_relocations rl_from
+      join slot_rentals sr_from on sr_from.id = rl_from.slot_rental_id
+     where rl_from.from_slot_id = ${sql.ref(slotColumn)}
+       and rl_from.brand_id = ${scope.brandId}
+       and rl_from.status = 'RELOCATED'
+       and ${sql.ref(timeColumn)} < rl_from.decided_at
+       and ${sql.ref(timeColumn)} >= greatest(sr_from.starts_at, (
+             select max(rl_prev.decided_at) from rental_relocations rl_prev
+              where rl_prev.slot_rental_id = rl_from.slot_rental_id
+                and rl_prev.status = 'RELOCATED' and rl_prev.decided_at < rl_from.decided_at))
+  ))`;
 }
 
 /**

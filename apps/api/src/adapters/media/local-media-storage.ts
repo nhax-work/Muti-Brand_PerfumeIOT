@@ -20,7 +20,11 @@ export class LocalMediaStorage implements MediaStorage {
     const target = this.resolve(object.key);
     await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, object.body);
-    return `${this.publicBaseUrl}/${object.key}`;
+    return this.publicUrl(object.key);
+  }
+
+  publicUrl(key: string): string {
+    return `${this.publicBaseUrl}/${key}`;
   }
 
   async delete(key: string): Promise<void> {

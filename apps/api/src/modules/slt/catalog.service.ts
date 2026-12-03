@@ -155,13 +155,16 @@ export class CatalogService {
   // Giá niêm yết slot (FR-SLT-32)
   // -----------------------------------------------------------------------------------
 
-  /** `null` đóng slot khỏi danh sách cho thuê (FR-SLT-19 AC3). Không đổi hóa đơn đã có (FR-SLT-33). */
+  /**
+   * `monthlyRentPrice = null` đóng slot khỏi danh sách cho thuê (FR-SLT-19 AC3); không gửi
+   * `graceFeePerDay` thì giữ nguyên phí ân hạn (ADR-0037). Không đổi hóa đơn đã có (FR-SLT-33).
+   */
   async setSlotRentPrice(
     actor: AuthenticatedUser,
     slotId: string,
-    monthlyRentPrice: string | null,
+    pricing: { readonly monthlyRentPrice: string | null; readonly graceFeePerDay?: string },
   ): Promise<MachineSlot> {
-    const changed = await this.queries.setSlotRentPrice(slotId, monthlyRentPrice);
+    const changed = await this.queries.setSlotRentPrice(slotId, pricing);
     if (!changed) throw notFoundFor(actor);
     await this.audit.log({
       actorType: 'USER',
@@ -169,8 +172,8 @@ export class CatalogService {
       action: 'slt.slot.rent_price_set',
       targetType: 'MachineSlot',
       targetId: slotId,
-      before: { monthlyRentPrice: changed.before },
-      after: { monthlyRentPrice },
+      before: changed.before,
+      after: changed.after,
     });
     return this.machines.getSlot(slotId);
   }

@@ -8,9 +8,18 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
+import type { Kysely } from 'kysely';
 import { AuditService } from '../../shared/audit/index.js';
+import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
+import type { DB } from '../../shared/db/index.js';
 import { AppError, invalidField } from '../../shared/errors/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import {
+  agreementMajor,
+  INTEREST_MIN_AGREEMENT_MAJOR,
+  interestLevels,
+  type InterestLevel,
+} from './interest-level.js';
 import {
   MchQueries,
   type AvailableSlotFilter,
@@ -23,6 +32,7 @@ import {
   type MachineFilter,
   type MachineRecord,
   type MachineSlotRecord,
+  type PeriodicDueMachine,
 } from './mch.queries.js';
 
 export type LocationDto = Schema<'Location'>;
@@ -49,6 +59,8 @@ function toLocationDto(r: LocationRecord): LocationDto {
     name: r.name,
     address: r.address,
     timezone: r.timezone,
+    latitude: r.latitude,
+    longitude: r.longitude,
     status: r.status as 'ACTIVE' | 'INACTIVE',
   };
 }
@@ -66,9 +78,11 @@ function toMachineDto(r: MachineRecord): MachineDto {
     configurationVersion: r.configurationVersion,
     slotCount: r.slotCount,
     cameraLabel: r.cameraLabel,
+    decommissionedAt: r.decommissionedAt?.toISOString() ?? null,
+    decommissionReason: r.decommissionReason as MachineDto['decommissionReason'],
     periodicMaintenanceStaffId: r.periodicMaintenanceStaffId,
     periodicMaintenanceIntervalDays: r.periodicMaintenanceIntervalDays,
-    nextPeriodicMaintenanceAt: r.nextPeriodicMaintenanceAt?.toISOString() ?? null,
+    nextPeriodicMaintenanceAt: r.nextPeriodicMaintenanceAt.toISOString(),
     lastPeriodicMaintenanceAt: r.lastPeriodicMaintenanceAt?.toISOString() ?? null,
     ...(r.drainingOrdersCount !== undefined ? { drainingOrdersCount: r.drainingOrdersCount } : {}),
   };
@@ -87,10 +101,14 @@ function toSlotDto(r: MachineSlotRecord): MachineSlotDto {
     activeBottleId: r.activeBottleId,
     currentRentalId: r.currentRentalId,
     monthlyRentPrice: r.monthlyRentPrice,
+    graceFeePerDay: r.graceFeePerDay,
   };
 }
 
-function toAvailableSlotDto(r: AvailableSlotRecord): AvailableSlotDto {
+function toAvailableSlotDto(
+  r: AvailableSlotRecord,
+  interestLevel: InterestLevel | null,
+): AvailableSlotDto {
   return {
     slotId: r.slotId,
     machineId: r.machineId,
@@ -99,7 +117,11 @@ function toAvailableSlotDto(r: AvailableSlotRecord): AvailableSlotDto {
     machineSlotCount: r.machineSlotCount,
     locationId: r.locationId,
     locationName: r.locationName,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    interestLevel,
     monthlyRentPrice: r.monthlyRentPrice,
+    graceFeePerDay: r.graceFeePerDay,
   };
 }
 
@@ -147,6 +169,7 @@ export class MchService {
   constructor(
     @Inject(MchQueries) private readonly queries: MchQueries,
     @Inject(AuditService) private readonly audit: Audit,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
   ) {}
 
   // =========================================================================
@@ -177,6 +200,8 @@ export class MchService {
       name: input.name,
       address: input.address ?? null,
       timezone: input.timezone ?? 'Asia/Ho_Chi_Minh',
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
     });
     return toLocationDto(created);
   }
@@ -194,6 +219,8 @@ export class MchService {
       name: input.name,
       address: input.address,
       timezone: input.timezone,
+      latitude: input.latitude,
+      longitude: input.longitude,
       status: input.status,
     });
     if (!updated) {
@@ -304,50 +331,61 @@ export class MchService {
     return this.getMachine(id);
   }
 
-  /** Cấu hình nhân viên bảo trì định kỳ cố định, chu kỳ và mốc bảo trì tiếp theo cho máy. */
+  /** FR-MNT-18: nhân viên phụ trách, chu kỳ và mốc kiểm tra định kỳ tiếp theo của máy. */
   async setPeriodicMaintenance(
     actor: AuthenticatedUser,
     id: string,
     input: { staffId: string | null; intervalDays: number; nextDueAt?: string | null | undefined },
   ): Promise<MachineDto> {
-    if (input.staffId) {
-      const valid = await this.queries.isActiveUser(input.staffId);
-      if (!valid) {
-        throw new AppError('VALIDATION_ERROR', 'mnt.invalidStaff');
-      }
+    if (input.staffId && !(await this.queries.isMaintenanceStaff(input.staffId))) {
+      throw new AppError('VALIDATION_ERROR', 'mnt.invalidStaff');
     }
-
-    const nextDueAtDate =
-      input.nextDueAt !== undefined
-        ? input.nextDueAt
-          ? new Date(input.nextDueAt)
-          : null
-        : input.staffId
-          ? new Date(Date.now() + input.intervalDays * 86_400_000)
-          : null;
 
     const changed = await this.queries.setPeriodicMaintenance(id, {
       staffId: input.staffId,
       intervalDays: input.intervalDays,
-      nextDueAt: nextDueAtDate,
+      nextDueAt: input.nextDueAt ? new Date(input.nextDueAt) : null,
     });
     if (!changed) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
 
+    const machine = await this.getMachine(id);
     await this.audit.log({
       actorType: 'USER',
       actorId: actor.userId,
       action: 'mch.machine.periodic_maintenance_updated',
-      targetType: 'Machine',
+      targetType: 'machine',
       targetId: id,
       before: changed.before,
       after: {
         staffId: input.staffId,
         intervalDays: input.intervalDays,
-        nextDueAt: nextDueAtDate?.toISOString() ?? null,
+        nextDueAt: machine.nextPeriodicMaintenanceAt,
       },
     });
+    return machine;
+  }
 
-    return this.getMachine(id);
+  /** FR-MNT-02, FR-MNT-18: người được giao phiếu phải là nhân sự nền tảng xử lý được bảo trì. */
+  isMaintenanceStaff(userId: string): Promise<boolean> {
+    return this.queries.isMaintenanceStaff(userId);
+  }
+
+  // Lịch kiểm tra định kỳ — MNT điều phối, MCH giữ dữ liệu trên `machines` (ADR-0037 mục 1.1, QT3).
+
+  listPeriodicDueMachineIds(horizon: Date): Promise<string[]> {
+    return this.queries.listPeriodicDueMachineIds(horizon);
+  }
+
+  lockPeriodicDueMachine(
+    tx: Kysely<DB>,
+    id: string,
+    horizon: Date,
+  ): Promise<PeriodicDueMachine | null> {
+    return this.queries.lockPeriodicDueMachine(id, horizon, tx);
+  }
+
+  markPeriodicReminded(tx: Kysely<DB>, id: string): Promise<void> {
+    return this.queries.markPeriodicReminded(id, tx);
   }
 
   async updateMachine(
@@ -627,8 +665,24 @@ export class MchService {
   async listAvailableSlots(
     filter: AvailableSlotFilter,
   ): Promise<{ items: AvailableSlotDto[]; total: number }> {
-    const { items, total } = await this.queries.listAvailableSlots(filter);
-    return { items: items.map(toAvailableSlotDto), total };
+    const [{ items, total }, levels] = await Promise.all([
+      this.queries.listAvailableSlots(filter),
+      this.interestLevels(),
+    ]);
+    return { items: items.map((s) => toAvailableSlotDto(s, levels.get(s.slotId) ?? null)), total };
+  }
+
+  /**
+   * FR-SLT-62: mức quan tâm chia trên mọi slot có giá, kể cả slot đang thuê; nơi gọi chỉ được lấy mức của
+   * slot còn trống (ngoại lệ có giới hạn của BR-012). Hợp đồng hiện hành trước v2.0 thì tắt.
+   */
+  private async interestLevels(): Promise<Map<string, InterestLevel>> {
+    const version = await this.queries.currentAgreementVersion();
+    if (agreementMajor(version) < INTEREST_MIN_AGREEMENT_MAJOR) return new Map();
+    return interestLevels(
+      await this.queries.slotOrderCounts(),
+      this.config.constraint('INTEREST_MIN_RANKED_SLOTS'),
+    );
   }
 
   private async changeSlotStatus(

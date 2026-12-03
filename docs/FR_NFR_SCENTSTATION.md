@@ -38,6 +38,8 @@ BR trả lời câu hỏi *tại sao xây dựng hệ thống này*. Mỗi BR m�
 | **BR-012** | Bảo đảm thương hiệu chia sẻ chung một máy hoàn toàn không biết đến sự tồn tại, danh tính hay số liệu kinh doanh của nhau | Không có màn hình, báo cáo hay chỉ số nào trong hệ thống cho phép thương hiệu xác định thương hiệu khác đang thuê slot trên cùng máy, hoặc suy ra doanh thu và lượt bán của họ |
 | **BR-013** | Bảo đảm nền tảng thu hồi được giá trị của hàng tồn khi thương hiệu ngừng hợp tác, thông qua cơ chế ân hạn có tính phí và thanh lý hàng tồn | 100% hàng tồn tại slot hết hạn được xử lý theo quy trình ân hạn hoặc thanh lý, không có hàng tồn ở trạng thái không xác định chủ sở hữu |
 
+**Ngoại lệ duy nhất của BR-012 (ADR-0037):** hệ thống hiện mức quan tâm của slot còn trống (FR-SLT-62) theo ba mức, không kèm số đơn, sản phẩm hay thương hiệu. Nếu slot mới có một bên từng thuê, người xem có thể đoán được bên đó bán chạy hay không; chia ba mức làm giảm chứ không loại bỏ rủi ro này. Hợp đồng v2.0 có điều khoản để thương hiệu đồng ý, và chỉ khi đó hệ thống mới hiện mức.
+
 **Giới hạn của BR-012 cần nêu trong báo cáo:** BR-012 chỉ kiểm soát được trong phạm vi hệ thống. Bất kỳ ai cũng có thể đến trước máy và nhìn thấy sản phẩm của các thương hiệu khác trên màn hình kiosk, vì đó là thông tin công khai với khách hàng. Đây là giới hạn cố hữu của mô hình chia sẻ thiết bị vật lý, không phải khiếm khuyết thiết kế.
 
 ---
@@ -67,8 +69,8 @@ BR trả lời câu hỏi *tại sao xây dựng hệ thống này*. Mỗi BR m�
 | T−7 ngày | Hệ thống thông báo cho Brand Admin, kèm lời mời gia hạn |
 | T−3 ngày | Hệ thống thông báo lần hai |
 | T (ngày hết hạn) | Hóa đơn chưa gia hạn và chưa báo không gia hạn chuyển sang thời gian ân hạn, dài mặc định `GRACE_PERIOD_DEFAULT_DAYS` ngày; Platform Super Admin sửa được cho từng hóa đơn |
-| Trong ân hạn | Slot vẫn bán bình thường, doanh thu vẫn thuộc thương hiệu. Nền tảng tính phí lưu kho = tỷ lệ phần trăm × giá chai × số chai còn tồn |
-| Gia hạn thành công | Thương hiệu mua gói thuê mới cho chính slot đó; phí ân hạn đã phát sinh được cộng vào hóa đơn gia hạn |
+| Trong ân hạn | Slot vẫn bán bình thường, doanh thu vẫn thuộc thương hiệu. Mỗi 24 giờ phát sinh một khoản phí cố định theo mức đã chụp trên hóa đơn, trừ vào kỳ chi trả (ADR-0037) |
+| Gia hạn thành công | Thương hiệu mua gói thuê mới cho chính slot đó; không phát sinh phí ân hạn mới, phí đã phát sinh vẫn trừ vào kỳ chi trả |
 | Hết ân hạn, không gia hạn | Toàn bộ hàng tồn chuyển sang sở hữu nền tảng, đánh dấu là hàng thanh lý |
 | Sau thanh lý | Slot tiếp tục bán; toàn bộ doanh thu thuộc nền tảng |
 
@@ -136,9 +138,10 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-BND-05 | Hệ thống phải tự động lọc mọi truy vấn dữ liệu của người dùng thuộc thương hiệu theo tập hóa đơn thuê slot của thương hiệu đó | BR-003, BR-012 | M |
 | FR-BND-06 | Hệ thống phải cho phép Brand Admin quản lý tên hiển thị, logo, mô tả và thông tin liên hệ của thương hiệu mình | BR-003 | M |
 | FR-BND-07 | Hệ thống phải cho phép Platform Super Admin xem dữ liệu tổng hợp của tất cả thương hiệu | BR-003, BR-009 | M |
-| FR-BND-08 | Hệ thống phải không tiết lộ cho người dùng thuộc một thương hiệu bất kỳ thông tin nào về thương hiệu khác, bao gồm tên, sản phẩm và sự tồn tại của hóa đơn thuê trên cùng máy | BR-012 | M |
+| FR-BND-08 | Hệ thống phải không tiết lộ cho người dùng thuộc một thương hiệu bất kỳ thông tin nào về thương hiệu khác, bao gồm tên, sản phẩm và sự tồn tại của hóa đơn thuê trên cùng máy; trừ mức quan tâm của slot còn trống theo FR-SLT-62 | BR-012 | M |
 | FR-BND-09 | Hệ thống phải cho phép Brand Admin khai báo mã số thuế, giấy phép kinh doanh và tài khoản doanh nghiệp nhận doanh thu của thương hiệu mình; tài khoản nhận doanh thu được lưu mã hóa (ADR-0013) | BR-009 | M |
 | FR-BND-10 | Hệ thống phải cho phép Platform Super Admin ghi nhận đã xác minh pháp nhân của thương hiệu, kèm người và thời điểm xác minh (ADR-0013) | BR-008, BR-009 | M |
+| FR-BND-11 | Hệ thống phải, khi thương hiệu không ở trạng thái ACTIVE, giữ tiền và hàng của thương hiệu đó (không chi trả, không lắp chai, không bàn giao, không thanh lý); khi về ACTIVE thì dời các hạn đúng bằng thời gian bị giữ (ADR-0037) | BR-009, BR-011, BR-013 | M |
 
 ## A3. FR-USR — Người dùng và vai trò
 
@@ -156,12 +159,13 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 
 | Mã | Yêu cầu | BR | Ưu tiên |
 |---|---|---|---|
-| FR-PRD-01 | Hệ thống phải cho phép Brand Admin tạo sản phẩm nước hoa với tên, mô tả, hình ảnh, tầng hương và trạng thái kinh doanh | BR-007, BR-011 | M |
-| FR-PRD-02 | Hệ thống phải cho phép Brand Admin cập nhật và ngừng kinh doanh sản phẩm của thương hiệu mình | BR-011 | M |
+| FR-PRD-01 | Hệ thống phải cho phép Brand Admin tạo sản phẩm nước hoa với tên, mô tả, hình ảnh, tầng hương, trạng thái kinh doanh và các chất dễ gây dị ứng (không bắt buộc, ADR-0037) | BR-007, BR-011 | M |
+| FR-PRD-02 | Hệ thống phải cho phép Brand Admin cập nhật (kể cả các chất dễ gây dị ứng) và ngừng kinh doanh sản phẩm của thương hiệu mình | BR-011 | M |
 | FR-PRD-03 | Hệ thống phải liên kết mỗi sản phẩm với đúng một thương hiệu sở hữu | BR-003 | M |
 | FR-PRD-04 | Hệ thống phải lưu giá mỗi lượt xịt của sản phẩm và áp dụng cho slot khi gán sản phẩm (ADR-0023, gộp vào FR-SLT-08) | BR-009 | S |
-| FR-PRD-05 | Hệ thống phải cho phép Brand Admin ghi nhận giá bán lẻ và dung tích của chai đầy đủ, phục vụ tính phí lưu kho khi ân hạn | BR-013 | M |
+| FR-PRD-05 | Hệ thống phải cho phép Brand Admin ghi nhận giá bán lẻ và dung tích của chai đầy đủ, chỉ dùng để tính bồi thường (ADR-0037) | BR-013 | M |
 | FR-PRD-06 | Hệ thống phải cho phép Brand Admin tạo chiến dịch khuyến mãi hoặc giá tạm thời theo khoảng thời gian | BR-007 | W |
+| FR-PRD-07 | Hệ thống phải hiển thị trên kiosk, trước khi khách thanh toán, các chất dễ gây dị ứng mà thương hiệu đã khai, hoặc "Chưa có thông tin" khi chưa khai (ADR-0037) | BR-001, BR-010 | M |
 
 ## A5. FR-MCH — Máy và slot
 
@@ -169,7 +173,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 |---|---|---|---|
 | FR-MCH-01 | Hệ thống phải cho phép Platform Super Admin đăng ký máy mới với số sê-ri và định danh thiết bị duy nhất | BR-004 | M |
 | FR-MCH-02 | Hệ thống phải cấp cho mỗi máy một bộ thông tin xác thực riêng để kết nối MQTT | BR-004, BR-010 | M |
-| FR-MCH-03 | Hệ thống phải cho phép Platform Super Admin tạo và quản lý địa điểm với tên và địa chỉ | BR-004 | M |
+| FR-MCH-03 | Hệ thống phải cho phép Platform Super Admin tạo và quản lý địa điểm với tên, địa chỉ và tọa độ; tọa độ không bắt buộc nhưng phải có đủ vĩ độ và kinh độ | BR-004 | M |
 | FR-MCH-04 | Hệ thống phải cho phép Platform Super Admin gán mỗi máy cho một địa điểm | BR-004 | M |
 | FR-MCH-05 | Hệ thống phải cho phép Platform Super Admin cấu hình số lượng slot và mã slot cho từng máy | BR-004 | M |
 | FR-MCH-06 | Hệ thống phải cho phép cấu hình liều lượng xịt và ngưỡng cảnh báo sắp hết cho từng slot | BR-005 | M |
@@ -213,7 +217,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-SLT-16 | Hệ thống phải hiển thị cho Platform Super Admin tỷ lệ lấp đầy slot theo máy và theo địa điểm | BR-009 | S |
 | FR-SLT-17 | Hệ thống phải tạo bảng đối soát doanh thu theo kỳ tháng dương lịch (giờ Việt Nam) cho mỗi thương hiệu, gộp toàn bộ hóa đơn của thương hiệu trong kỳ, có dòng chi tiết theo từng slot | BR-009 | M |
 | FR-SLT-18 | Hệ thống phải tính trong bảng đối soát: số đơn hàng, doanh thu lượt xịt thuộc thương hiệu và số tiền nền tảng phải chuyển trả, chỉ gồm đơn có chủ sở hữu doanh thu BRAND ở trạng thái DISPENSED hoặc FORFEITED; không trừ phí cổng thanh toán hay khoản đã hoàn cho khách (ADR-0013) | BR-009 | M |
-| FR-SLT-19 | Hệ thống phải cho phép Brand Admin xem danh sách slot đang trống đã có giá thuê niêm yết, theo máy và địa điểm, kèm giá niêm yết theo tháng, không kèm thông tin thương hiệu đã từng thuê trước đó | BR-011, BR-012 | M |
+| FR-SLT-19 | Hệ thống phải cho phép Brand Admin xem danh sách slot đang trống đã có giá thuê niêm yết, theo máy và địa điểm, kèm giá niêm yết theo tháng, không kèm thông tin thương hiệu đã từng thuê trước đó, trừ mức quan tâm của slot còn trống theo FR-SLT-62 | BR-011, BR-012 | M |
 | FR-SLT-20 | ~~Hệ thống phải cho phép Brand Admin gửi yêu cầu thuê một hoặc nhiều slot trống, kèm kỳ hạn mong muốn~~ — bãi bỏ theo ADR-0006; thay bằng FR-SLT-35 | BR-011 | X |
 | FR-SLT-21 | ~~Hệ thống phải quản lý trạng thái yêu cầu thuê theo tập: REQUESTED, APPROVED, REJECTED, CONVERTED, CANCELLED~~ — bãi bỏ theo ADR-0006 | BR-011 | X |
 | FR-SLT-22 | ~~Hệ thống phải cho phép Platform Super Admin duyệt hoặc từ chối yêu cầu thuê, kèm lý do bắt buộc khi từ chối~~ — bãi bỏ theo ADR-0006; không còn bước duyệt tay | BR-009, BR-011 | X |
@@ -226,11 +230,11 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-SLT-29 | Hệ thống phải từ chối tạo đơn hàng tại slot chưa được gán sản phẩm hoặc chưa đặt giá lượt xịt | BR-002, BR-011 | M |
 | FR-SLT-30 | Hệ thống phải cho phép Platform Super Admin quản lý danh mục gói thuê gồm tên, thời hạn theo tháng, tỷ lệ ưu đãi và trạng thái mở bán | BR-009, BR-011 | M |
 | FR-SLT-31 | Hệ thống phải cho phép Platform Super Admin quản lý danh mục gói bảo quản gồm tên, mô tả quyền lợi, giá mỗi tháng, tỷ lệ bồi thường theo giá bán lẻ chai, hạn mức bồi thường và trạng thái mở bán | BR-005, BR-009 | M |
-| FR-SLT-32 | Hệ thống phải cho phép Platform Super Admin đặt giá thuê niêm yết theo tháng cho từng slot | BR-009 | M |
-| FR-SLT-33 | Hệ thống phải chụp giá niêm yết, tỷ lệ ưu đãi và điều khoản gói bảo quản vào hóa đơn lúc tạo, không thay đổi khi bảng giá thay đổi sau đó | BR-008, BR-009 | M |
+| FR-SLT-32 | Hệ thống phải cho phép Platform Super Admin đặt giá thuê niêm yết theo tháng và phí ân hạn mỗi ngày cho từng slot (ADR-0037) | BR-009 | M |
+| FR-SLT-33 | Hệ thống phải chụp giá niêm yết, tỷ lệ ưu đãi, điều khoản gói bảo quản và phí ân hạn mỗi ngày vào hóa đơn lúc tạo, không thay đổi khi bảng giá thay đổi sau đó | BR-008, BR-009 | M |
 | FR-SLT-34 | Hệ thống phải hiển thị cho Brand Admin các gói thuê và gói bảo quản đang mở bán cho slot đã chọn, kèm số tiền của từng lựa chọn sau ưu đãi | BR-011 | M |
 | FR-SLT-35 | Hệ thống phải cho phép Brand Admin chọn một hoặc nhiều slot trống, mỗi slot một gói thuê và đúng một gói bảo quản, để tạo trong một phiên thanh toán một hóa đơn DRAFT cho mỗi slot, giữ chỗ mọi slot trong `RENTAL_CHECKOUT_HOLD_MIN` phút | BR-011 | M |
-| FR-SLT-36 | Hệ thống phải tính tổng tiền hóa đơn bằng phí thuê (giá niêm yết × số tháng × (1 − tỷ lệ ưu đãi)) cộng phí bảo quản (giá gói bảo quản mỗi tháng × số tháng) cộng phí ân hạn chuyển sang nếu là hóa đơn gia hạn, và tổng tiền phiên thanh toán bằng tổng tiền các hóa đơn trong phiên | BR-009, BR-013 | M |
+| FR-SLT-36 | Hệ thống phải tính tổng tiền hóa đơn bằng phí thuê (giá niêm yết × số tháng × (1 − tỷ lệ ưu đãi)) cộng phí bảo quản (giá gói bảo quản mỗi tháng × số tháng), kể cả hóa đơn gia hạn, và tổng tiền phiên thanh toán bằng tổng tiền các hóa đơn trong phiên (ADR-0037) | BR-009, BR-013 | M |
 | FR-SLT-37 | Hệ thống phải cho phép Brand Admin thanh toán một lần toàn bộ các hóa đơn trong một phiên thanh toán qua cổng thanh toán, và bảo đảm mỗi phiên có tối đa một thanh toán đang chờ | BR-009, BR-011 | M |
 | FR-SLT-38 | Hệ thống phải xác nhận thanh toán phiên thanh toán thuê slot qua webhook của cổng thanh toán theo đúng quy tắc của FR-ORD-13 đến FR-ORD-15, và khi thành công thì ghi nhận thời điểm thanh toán cho phiên và mọi hóa đơn trong phiên, và cấp cho mỗi hóa đơn một số hóa đơn duy nhất | BR-008, BR-009 | M |
 | FR-SLT-39 | Hệ thống phải tự động hủy phiên thanh toán chưa thanh toán khi hết thời gian giữ chỗ, chuyển mọi hóa đơn DRAFT của phiên sang CANCELLED, và giải phóng mọi slot của phiên | BR-011 | M |
@@ -238,19 +242,25 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-SLT-41 | Hệ thống phải cho phép Brand Admin xem danh sách hóa đơn của thương hiệu mình kèm trạng thái: chờ thanh toán, chờ nạp hàng, đang hiệu lực, sắp hết hạn, ân hạn, đã thanh lý, đã kết thúc hoặc đã hủy | BR-011 | M |
 | FR-SLT-42 | Hệ thống phải tự động kích hoạt hóa đơn đã thanh toán khi quá `RENTAL_MAX_STOCKING_DAYS` ngày kể từ lúc thanh toán mà chưa lắp chai, với ngày bắt đầu là thời điểm kích hoạt | BR-009 | M |
 | FR-SLT-43 | Hệ thống phải thông báo cho Brand Admin khi hóa đơn được thanh toán thành công và khi hóa đơn bắt đầu hiệu lực, kèm ngày kết thúc | BR-011 | M |
-| FR-SLT-44 | Hệ thống phải tính số tiền bồi thường khi chai của thương hiệu chuyển sang DAMAGED trong lúc nền tảng đang giữ, kể cả lúc chờ thương hiệu nhận hàng trả về, bằng tỷ lệ bồi thường của gói bảo quản áp dụng nhân giá trị chai đã được chứng minh, không vượt hạn mức còn lại (ADR-0013, ADR-0014) | BR-005, BR-008 | M |
+| FR-SLT-44 | Hệ thống phải tính số tiền bồi thường khi chai của thương hiệu chuyển sang DAMAGED trong lúc nền tảng đang giữ, kể cả lúc chờ thương hiệu nhận hàng trả về, bằng tỷ lệ bồi thường của gói bảo quản áp dụng nhân giá trị chai đã được chứng minh, không vượt hạn mức còn lại; phạm vi tính tới lúc hàng trả được vận chuyển tới thương hiệu (ADR-0037) | BR-005, BR-008 | M |
 | FR-SLT-45 | Hệ thống phải cho phép Platform Super Admin ghi nhận đã chi trả bồi thường kèm mã giao dịch, sau khi xác thực lại mật khẩu | BR-008 | M |
 | FR-SLT-46 | Hệ thống phải cho phép Brand Admin xem các khoản bồi thường của thương hiệu mình và trạng thái chi trả | BR-005, BR-012 | M |
 | FR-SLT-47 | Hệ thống phải cho phép Platform Super Admin xem doanh thu bán gói thuê và gói bảo quản theo khoảng thời gian, gói, máy và địa điểm | BR-009 | M |
 | FR-SLT-48 | Hệ thống phải cho phép Platform Super Admin quản lý các phiên bản hợp đồng khung, mỗi thời điểm có đúng một phiên bản hiện hành (ADR-0013) | BR-008, BR-013 | M |
 | FR-SLT-49 | Hệ thống phải từ chối tạo phiên thanh toán thuê slot khi thương hiệu chưa đồng ý phiên bản hợp đồng khung hiện hành, và lưu phiên bản, người đồng ý, thời điểm, địa chỉ IP và mã băm nội dung cho mỗi lần đồng ý (ADR-0013) | BR-008, BR-013 | M |
-| FR-SLT-50 | Hệ thống phải sinh phụ lục cho mỗi phiên thanh toán từ ảnh chụp giá của các hóa đơn (slot, gói thuê, gói bảo quản, mức bảo vệ tối đa, tỷ lệ phí ân hạn) và yêu cầu Brand Admin đồng ý phụ lục trước khi thanh toán, lưu vết như FR-SLT-49 (ADR-0013) | BR-008, BR-013 | M |
+| FR-SLT-50 | Hệ thống phải sinh phụ lục cho mỗi phiên thanh toán từ ảnh chụp giá của các hóa đơn (slot, gói thuê, gói bảo quản, mức bảo vệ tối đa, phí ân hạn mỗi ngày) và yêu cầu Brand Admin đồng ý phụ lục trước khi thanh toán, lưu vết như FR-SLT-49 (ADR-0013, ADR-0037) | BR-008, BR-013 | M |
 | FR-SLT-51 | Hệ thống phải xác nhận việc đồng ý hợp đồng khung và phụ lục bằng mã OTP gửi qua email (ADR-0013) | BR-008 | S |
 | FR-SLT-52 | Hệ thống phải quản lý kỳ chi trả doanh thu hằng tháng cho mỗi thương hiệu theo các trạng thái DRAFT (đang cộng dồn), CONFIRMED (khóa số liệu sau khi hết tháng), PAID (đã chuyển khoản) (ADR-0013) | BR-009 | M |
-| FR-SLT-53 | Hệ thống phải cho phép Platform Super Admin chuyển kỳ chi trả sang PAID kèm mã giao dịch chuyển khoản, sau khi xác thực lại, và chỉ khi thương hiệu đã được xác minh pháp nhân và có tài khoản nhận doanh thu (ADR-0013) | BR-008, BR-009 | M |
+| FR-SLT-53 | Hệ thống phải cho phép Platform Super Admin chuyển kỳ chi trả sang PAID kèm mã giao dịch chuyển khoản, sau khi xác thực lại, và chỉ khi thương hiệu đã được xác minh pháp nhân và có tài khoản nhận doanh thu; kỳ có số thực nhận bằng 0 chỉ cần xác nhận (ADR-0013, ADR-0037) | BR-008, BR-009 | M |
 | FR-SLT-54 | Hệ thống phải cho phép Brand Admin gửi khiếu nại số liệu trên kỳ chi trả CONFIRMED, và từ chối chuyển kỳ sang PAID khi khiếu nại chưa được Platform Super Admin trả lời (ADR-0013) | BR-008, BR-009 | M |
 | FR-SLT-55 | Hệ thống phải cho phép Brand Admin đổi hóa đơn đã thanh toán sang một slot trống khác có cùng giá thuê niêm yết, trong `SLOT_SWAP_WINDOW_HOURS` giờ kể từ lúc thanh toán và khi chưa lắp chai đầu tiên, tối đa một lần mỗi hóa đơn, không hoàn tiền và giữ nguyên số hóa đơn, gói thuê, gói bảo quản (ADR-0014) | BR-011 | M |
 | FR-SLT-56 | Hệ thống phải từ chối tạo phiên thanh toán khi tổng số slot chưa thanh toán mà thương hiệu đang giữ chỗ, cộng dồn trên mọi phiên đang mở, vượt `BRAND_MAX_HELD_SLOTS` (ADR-0014) | BR-011 | M |
+| FR-SLT-57 | Hệ thống phải tự ghi mỗi lần máy ngừng bán liên tục dài hơn `OUTAGE_COMPENSATION_MIN_HOURS` giờ, gộp các nguyên nhân nối tiếp hoặc chồng nhau và không tính lúc làm phiếu kiểm tra định kỳ (ADR-0037) | BR-009 | M |
+| FR-SLT-58 | Hệ thống phải cho phép Platform Super Admin đồng ý hoặc từ chối bù ngày thuê cho mỗi lần ngừng bán, một lần duy nhất; đồng ý thì cộng số ngày làm tròn lên vào từng hóa đơn bị ảnh hưởng và miễn phí ân hạn của phần được bù (ADR-0037) | BR-008, BR-009 | M |
+| FR-SLT-59 | Hệ thống phải cho phép Platform Super Admin báo gỡ máy giữa kỳ thuê, ngừng bán máy vĩnh viễn, chụp số ngày và số tiền còn lại của từng hóa đơn bị ảnh hưởng và báo thương hiệu; trong lúc chờ chọn, hóa đơn không đổi trạng thái theo thời gian và không phát sinh phí (ADR-0037) | BR-008, BR-009, BR-011 | M |
+| FR-SLT-60 | Hệ thống phải cho phép Brand Admin chọn chuyển sang slot trống cùng giá thuê ở máy khác, hoặc nhận hoàn tiền, trong `RELOCATION_RESPONSE_DAYS` ngày; quá hạn thì tự chọn hoàn tiền và trả hàng tại kho; kỳ thuê đã bắt đầu chạy tiếp khi lắp chai đầu tiên ở slot mới hoặc sau `RENTAL_MAX_STOCKING_DAYS` ngày (ADR-0037) | BR-009, BR-011, BR-012 | M |
+| FR-SLT-61 | Hệ thống phải cho phép Platform Super Admin ghi nhận đã hoàn tiền thuê kèm mã giao dịch, sau khi xác thực lại và cùng điều kiện với chi trả doanh thu, mỗi hóa đơn một lần (ADR-0037) | BR-008, BR-009 | M |
+| FR-SLT-62 | Hệ thống phải hiển thị cho Brand Admin các địa điểm còn slot trống trên bản đồ và mức quan tâm của từng slot trống theo ba mức LOW, MEDIUM, HIGH, tính từ số đơn từ trước tới nay của slot so với các slot khác, không hiện số đơn, hạng, sản phẩm hay thương hiệu; chưa đủ dữ liệu hoặc hợp đồng khung hiện hành chưa phải v2.0 thì không hiện mức (ADR-0037) | BR-011, BR-012 | M |
 
 ## A7. FR-EXP — Ân hạn, gia hạn và thanh lý hàng tồn
 
@@ -265,9 +275,9 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-EXP-07 | Hệ thống phải đặt ngày kết thúc ân hạn mặc định bằng ngày hết hạn cộng `GRACE_PERIOD_DEFAULT_DAYS` ngày khi hóa đơn vào GRACE, và cho phép Platform Super Admin sửa ngày đó cho từng hóa đơn (ADR-0014) | BR-013 | M |
 | FR-EXP-08 | Hệ thống phải cho phép slot tiếp tục tiếp nhận đơn hàng trong thời gian ân hạn | BR-013 | M |
 | FR-EXP-09 | Hệ thống phải ghi nhận doanh thu phát sinh trong thời gian ân hạn thuộc về thương hiệu | BR-013 | M |
-| FR-EXP-10 | Hệ thống phải tính phí lưu kho trong thời gian ân hạn bằng tỷ lệ phần trăm cấu hình được nhân với giá chai và số chai còn tồn của thương hiệu tại slot đó | BR-013 | S |
-| FR-EXP-11 | Hệ thống phải hiển thị cho Brand Admin số tiền phí ân hạn đang phát sinh và ngày kết thúc ân hạn | BR-013 | S |
-| FR-EXP-12 | Hệ thống phải cộng phí ân hạn đã phát sinh vào hóa đơn gia hạn của slot tương ứng | BR-009, BR-013 | S |
+| FR-EXP-10 | Hệ thống phải ghi một khoản phí lưu kho cố định cho mỗi 24 giờ ân hạn của hóa đơn, theo mức đã chụp trên hóa đơn và không phụ thuộc số chai (ADR-0037) | BR-013 | S |
+| FR-EXP-11 | Hệ thống phải hiển thị cho Brand Admin số phí ân hạn đã phát sinh, đã trừ, còn phải trừ và ngày kết thúc ân hạn | BR-013 | S |
+| FR-EXP-12 | Hệ thống phải trừ phí ân hạn vào kỳ chi trả doanh thu của thương hiệu, không cộng vào hóa đơn gia hạn (ADR-0037) | BR-009, BR-013 | S |
 | FR-EXP-13 | Hệ thống phải chuyển hóa đơn sang trạng thái RENEWED và dừng tính phí ân hạn khi thương hiệu gia hạn thành công, tức là khi hóa đơn gia hạn đã thanh toán bắt đầu hiệu lực | BR-013 | M |
 | FR-EXP-14 | Hệ thống phải chuyển hóa đơn sang trạng thái LIQUIDATED khi hết thời gian ân hạn mà chưa gia hạn | BR-013 | M |
 | FR-EXP-15 | Hệ thống phải chuyển quyền sở hữu toàn bộ chai còn tồn của thương hiệu tại slot đó sang nền tảng khi hóa đơn chuyển sang LIQUIDATED | BR-013 | M |
@@ -284,6 +294,9 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-EXP-26 | Hệ thống phải lập phiếu trả hàng khi Inventory Staff tháo chai của hóa đơn đã báo không gia hạn, ghi lượng còn lại ước tính của từng chai, chuyển chai sang RETURNED_TO_BRAND, chuyển hóa đơn sang CLOSED và thông báo cho Brand Admin kèm danh sách chai (ADR-0014, ADR-0019) | BR-005, BR-013 | M |
 | FR-EXP-27 | Hệ thống phải cho phép Inventory Staff ghi nhận bàn giao hàng trả về gồm người nhận, thời điểm và mã vận đơn nếu gửi (ADR-0014) | BR-008, BR-013 | M |
 | FR-EXP-28 | Hệ thống phải chuyển quyền sở hữu hàng trả về sang nền tảng như thanh lý (FR-EXP-15, 16) khi quá `RETURN_PICKUP_MAX_DAYS` ngày kể từ lúc hàng sẵn sàng mà thương hiệu chưa nhận, và thông báo cho Brand Admin 3 ngày trước hạn đó (ADR-0014) | BR-013 | M |
+| FR-EXP-29 | Hệ thống phải yêu cầu ít nhất một ảnh đóng gói trước khi bàn giao phiếu trả hàng gửi qua vận chuyển, và không cho sửa ảnh sau khi bàn giao (ADR-0037) | BR-008, BR-013 | M |
+| FR-EXP-30 | Hệ thống phải cho phép Brand Admin xác nhận đã nhận hàng gửi trả, và tự ghi đã nhận đúng `RETURN_AUTO_RECEIVE_DAYS` ngày sau khi bàn giao nếu chưa xác nhận (ADR-0037) | BR-008, BR-013 | M |
+| FR-EXP-31 | Hệ thống phải cho phép Brand Admin báo chai hỏng khi vận chuyển trong `RETURN_DAMAGE_REPORT_HOURS` giờ kể từ lúc nhận hàng, mỗi chai một lần; Platform Super Admin không phải người bàn giao duyệt hoặc từ chối, và duyệt thì tính bồi thường theo gói của hóa đơn trên phiếu (ADR-0037) | BR-008, BR-013 | M |
 
 ## A8. FR-REV — Phân tách doanh thu
 
@@ -296,6 +309,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-REV-05 | Hệ thống phải chỉ tính vào bảng quyết toán của thương hiệu các đơn hàng có chủ sở hữu doanh thu là BRAND | BR-009 | M |
 | FR-REV-06 | Hệ thống phải không hiển thị cho Brand Admin các đơn hàng có chủ sở hữu doanh thu là PLATFORM | BR-012, BR-013 | M |
 | FR-REV-07 | Hệ thống phải cho phép Platform Super Admin xem báo cáo doanh thu hàng thanh lý theo slot, máy và khoảng thời gian | BR-013 | S |
+| FR-REV-08 | Hệ thống phải, khi chốt kỳ chi trả, trừ phí ân hạn từ khoản cũ nhất tới khi hết doanh thu của kỳ, chuyển phần chưa trừ sang kỳ sau, và miễn phần còn dư của hóa đơn đã thanh lý sau khi chốt tháng hết ân hạn (ADR-0037) | BR-009, BR-013 | M |
 
 ## A9. FR-INV — Tồn kho và nạp nước hoa
 
@@ -470,7 +484,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ALR-11 | Hệ thống phải cho phép Operations Staff tiếp nhận, phân công và đóng cảnh báo | BR-006 | M |
 | FR-ALR-12 | Hệ thống phải lưu người xử lý, thời điểm tiếp nhận, nội dung xử lý và thời điểm hoàn thành của mỗi cảnh báo | BR-006, BR-008 | M |
 | FR-ALR-13 | Hệ thống phải tự động tạo phiếu bảo trì cho các loại cảnh báo được cấu hình là nghiêm trọng | BR-006 | S |
-| FR-ALR-14 | Hệ thống phải nâng mức cảnh báo khi quá thời hạn xử lý quy định | BR-006 | S |
+| FR-ALR-14 | Hệ thống phải nâng mức cảnh báo và báo Platform Super Admin khi cảnh báo quá `ALERT_ESCALATE_AFTER_HOURS` giờ chưa xử lý; phiếu bảo trì quá hạn phải sinh cảnh báo và được nhắc lại (ADR-0037) | BR-006 | S |
 | FR-ALR-15 | Hệ thống phải gửi cảnh báo vận hành qua kênh ngoài như email hoặc Zalo cho người chịu trách nhiệm (phần thông báo về tiền và hàng tách sang FR-ALR-16) | BR-006 | W |
 | FR-ALR-16 | Hệ thống phải gửi email cho Brand Admin, và lưu trạng thái gửi làm bằng chứng, các thông báo: thanh toán thuê slot thành công, hóa đơn bắt đầu hiệu lực, sắp hết hạn, vào ân hạn, sắp thanh lý, đã thanh lý, hàng trả về sẵn sàng và kỳ chi trả doanh thu (ADR-0013) | BR-009, BR-013 | M |
 
@@ -489,12 +503,14 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MNT-09 | Hệ thống phải cho phép Operations Staff thực hiện lượt xịt chẩn đoán trên slot được chọn sau khi xác thực lại | BR-006 | M |
 | FR-MNT-10 | Hệ thống phải cho phép Operations Staff ghi kết quả chẩn đoán, nguyên nhân, biện pháp xử lý và linh kiện đã thay | BR-006, BR-008 | M |
 | FR-MNT-11 | Hệ thống phải cung cấp checklist kiểm tra sau bảo trì mà Operations Staff phải hoàn thành | BR-006, BR-010 | M |
-| FR-MNT-12 | Hệ thống phải từ chối đưa máy trở lại chế độ NORMAL khi checklist kiểm tra sau bảo trì chưa hoàn thành | BR-006, BR-010 | M |
+| FR-MNT-12 | Hệ thống phải từ chối đưa máy trở lại chế độ NORMAL khi máy còn phiếu bảo trì chưa xong, hoặc khi máy đã vào MAINTENANCE mà chưa có phiếu nào đạt checklist sau lần vào gần nhất (ADR-0037) | BR-006, BR-010 | M |
 | FR-MNT-13 | Hệ thống phải từ chối đóng phiếu bảo trì khi chưa ghi nhận kết quả xử lý | BR-006 | M |
 | FR-MNT-14 | Hệ thống phải lưu lịch sử bảo trì của từng máy | BR-006, BR-008 | M |
 | FR-MNT-15 | Hệ thống phải cho phép đính kèm ghi chú và hình ảnh vào phiếu bảo trì | BR-006 | S |
 | FR-MNT-16 | Hệ thống phải tính thời gian từ khi phát sinh sự cố đến khi tiếp nhận và đến khi xử lý xong | BR-006 | S |
 | FR-MNT-17 | Hệ thống phải cho phép Operations Staff ép máy chuyển thẳng sang MAINTENANCE kèm lý do bắt buộc trong trường hợp khẩn cấp; đơn bị ảnh hưởng đi theo FR-ORD-19 (ADR-0015) | BR-006, BR-010 | M |
+| FR-MNT-18 | Hệ thống phải duy trì lịch kiểm tra định kỳ cho mọi máy, kể cả máy chưa gán nhân viên phụ trách, với chu kỳ mặc định `PERIODIC_MAINTENANCE_DEFAULT_DAYS` ngày (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
+| FR-MNT-19 | Hệ thống phải tự tạo phiếu kiểm tra định kỳ và nhắc người phụ trách trước hạn `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày, mỗi mốc một lần và không tạo phiếu trùng (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
 
 ## A16. FR-RPT — Dashboard và báo cáo
 
@@ -510,7 +526,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-RPT-08 | Hệ thống phải cho phép Brand Admin xem báo cáo doanh thu và lượt xịt theo từng slot mình thuê | BR-007, BR-009 | M |
 | FR-RPT-09 | Hệ thống phải cho phép Platform Super Admin xem báo cáo doanh thu theo máy, địa điểm, slot và thương hiệu | BR-009 | M |
 | FR-RPT-10 | Hệ thống phải giới hạn phạm vi dữ liệu trong mọi báo cáo của người dùng thuộc thương hiệu theo tập hóa đơn thuê slot của thương hiệu đó | BR-003, BR-012 | M |
-| FR-RPT-11 | Hệ thống phải không hiển thị cho Brand Admin bất kỳ chỉ số tổng hợp mức máy nào cho phép suy ra số liệu của thương hiệu khác | BR-012 | M |
+| FR-RPT-11 | Hệ thống phải không hiển thị cho Brand Admin bất kỳ chỉ số tổng hợp mức máy nào cho phép suy ra số liệu của thương hiệu khác, trừ mức quan tâm của slot còn trống theo FR-SLT-62 | BR-012 | M |
 | FR-RPT-12 | Hệ thống phải chỉ hiển thị cho Brand Admin các slot thuộc hóa đơn của thương hiệu mình khi xem sơ đồ máy; các slot còn lại hiển thị là không khả dụng mà không kèm thông tin | BR-012 | M |
 | FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy | BR-006 | S |
 | FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV | BR-007 | S |
@@ -682,10 +698,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 293 |
+| **M — Must** (phạm vi MVP 13 tuần) | 307 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **318** |
+| **Tổng FR** (không tính mức X) | **332** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -781,3 +797,45 @@ dữ liệu do chính máy gửi về không đủ để bác khiếu nại "ch�
 nạp. Thêm FR-ORD-38, 39, FR-INV-38, 39 (mức M) và FR-MCH-20 (mức S). Thống kê: M +4, S +1; ORD +2, INV +2,
 MCH +1. Bảy hằng `CAMERA_*` đã thêm vào `spec/constraints.md`; sáu mã lỗi mới ở `spec/errors.md`. Module
 mới EVD (`spec/PROJECT.md`). Contract áp cùng migration `1791800060000_adr-0032-bang-chung-camera.sql`.
+
+**Ghi chú bổ sung (2026-11-30).** Áp mục 1 của
+`spec/decisions/0037-hoan-thien-theo-nhan-xet-review-1.md` (đã duyệt 2026-11-30; thay ADR-0027, sửa
+ADR-0036): mở phiếu đưa máy qua DRAINING, siết điều kiện về NORMAL, kiểm tra định kỳ cho mọi máy, phiếu
+quá hạn và nâng mức cảnh báo. Viết lại FR-MNT-12, FR-ALR-14; bổ sung tiêu chí cho FR-MNT-05, 11, 13; thêm
+FR-MNT-18, 19. Thống kê: M +2, MNT 17 → 19. Bốn hằng mới ở `spec/constraints.md`; không có mã lỗi mới.
+Contract áp cùng migration `1791800180000_adr-0037-bao-tri.sql`. Các mục khác của ADR-0037 cập nhật cùng PR
+của từng mục.
+
+**Ghi chú bổ sung (2026-12-01).** Áp mục 2 của ADR-0037: thương hiệu khai chất dễ gây dị ứng, kiosk hiển thị
+trước khi thanh toán. Bổ sung FR-PRD-01, 02; thêm FR-PRD-07. Thống kê: M +1, PRD 6 → 7. Không có hằng hay mã
+lỗi mới. Contract áp cùng migration `1791800300000_adr-0037-di-ung.sql`.
+
+**Ghi chú bổ sung (2026-12-01, 2).** Áp mục 3 của ADR-0037: giữ tiền và hàng khi thương hiệu bị đình chỉ hoặc
+vô hiệu hóa, dời hạn khi gỡ. Thêm FR-BND-11. Thống kê: M +1, BND +1. Thêm mã lỗi `BRAND_SUSPENDED`. Contract
+áp cùng migration `1791800360000_adr-0037-dinh-chi.sql`. Phần phí ân hạn, gỡ máy và duyệt hàng hỏng cập nhật
+cùng các mục 4, 6, 8.
+
+**Ghi chú bổ sung (2026-12-01, 3).** Áp mục 4 của ADR-0037: phí ân hạn là số tiền cố định mỗi ngày theo từng
+slot, ghi vào sổ riêng và trừ vào kỳ chi trả thay vì cộng vào hóa đơn gia hạn. Sửa FR-PRD-05, FR-SLT-32, 33, 36,
+50, 53 và FR-EXP-10 ÷ 12; thêm FR-REV-08. Bỏ ngưỡng `GRACE_FEE_RATE_DEFAULT`. Thanh lý tay cũng bị chặn khi
+thương hiệu bị giữ (FR-BND-11). Thống kê: M +1, REV +1. Contract áp cùng migration
+`1791800420000_adr-0037-phi-an-han.sql`. Dữ liệu mẫu phải nạp lại, không chạy song song hai cách tính.
+
+**Ghi chú bổ sung (2026-12-01, 4).** Áp mục 5 của ADR-0037: bù ngày thuê khi máy ngừng bán quá 24 giờ. Thêm
+FR-SLT-57, 58; bổ sung FR-EXP-14 (chờ duyệt thì chưa thanh lý). Thống kê: M +2, SLT +2. Thêm ngưỡng
+`OUTAGE_COMPENSATION_MIN_HOURS` và mã lỗi `OUTAGE_ALREADY_DECIDED`. Contract áp cùng migration
+`1791800480000_adr-0037-bu-ngay.sql`.
+
+**Ghi chú bổ sung (2026-12-01, 5).** Áp mục 6 của ADR-0037: gỡ máy giữa kỳ thuê. Thêm FR-SLT-59 ÷ 61; bổ sung
+FR-EXP-26 (phiếu trả hàng cho hóa đơn `TERMINATED` đã chọn hoàn tiền) và FR-BND-11 (dời hạn chọn, chặn hoàn
+tiền). Thống kê: M +3, SLT +3. Thêm ngưỡng `RELOCATION_RESPONSE_DAYS`, mã lỗi `MACHINE_DECOMMISSIONED` và
+`RELOCATION_ALREADY_DECIDED`. Contract áp cùng migration `1791800540000_adr-0037-go-may.sql`.
+
+**Ghi chú bổ sung (2026-12-01, 6).** Áp mục 8 của ADR-0037: hàng trả hỏng khi vận chuyển. Thêm FR-EXP-29 ÷ 31; bổ
+sung FR-EXP-27 (cần ảnh đóng gói) và FR-SLT-44 (bồi thường tới lúc vận chuyển trả hàng). Thống kê: M +3,
+EXP +3. Thêm ngưỡng `RETURN_AUTO_RECEIVE_DAYS`, `RETURN_DAMAGE_REPORT_HOURS` và ba mã lỗi `RETURN_*`.
+Contract áp cùng migration `1791800600000_adr-0037-hang-tra-hong.sql`.
+
+**Ghi chú bổ sung (2026-12-01, 7).** Áp mục 7 của ADR-0037: bản đồ và mức quan tâm. Thêm FR-SLT-62; bổ sung
+FR-MCH-03 (tọa độ địa điểm) và ngoại lệ có giới hạn ở BR-012, FR-BND-08, FR-SLT-19, FR-RPT-11. Thống kê: M +1,
+SLT +1. Thêm ngưỡng `INTEREST_MIN_RANKED_SLOTS`. Contract áp cùng migration `1791800660000_adr-0037-ban-do.sql`.

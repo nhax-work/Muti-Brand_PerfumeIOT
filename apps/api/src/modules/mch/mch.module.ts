@@ -26,6 +26,6 @@ import { SalesStopsService } from './sales-stops.service.js';
     MachineSalesStopsController,
   ],
   providers: [MchQueries, MchService, MachineModeService, SalesStopsService],
-  exports: [MchService, MchQueries],
+  exports: [MchService, MchQueries, MachineModeService],
 })
 export class MchModule {}
