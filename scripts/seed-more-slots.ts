@@ -49,9 +49,12 @@ async function main(): Promise<void> {
 
     // 1. Thêm địa điểm Landmark 81
     await client.query(
-      `INSERT INTO locations (id, code, name, address)
-       VALUES ($1, 'HCM_BTH_LANDMARK81', 'Vincom Landmark 81', '208 Nguyễn Hữu Cảnh, Quận Bình Thạnh, TP.HCM')
-       ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO locations (id, code, name, address, latitude, longitude)
+       VALUES ($1, 'HCM_BTH_LANDMARK81', 'Vincom Landmark 81', '208 Nguyễn Hữu Cảnh, Quận Bình Thạnh, TP.HCM',
+               10.795100, 106.721900)
+       ON CONFLICT (id) DO UPDATE
+         SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude
+       WHERE locations.latitude IS NULL`,
       [EXTRA_IDS.locationLandmark],
     );
 
@@ -95,9 +98,12 @@ async function main(): Promise<void> {
       await client.query(
         `INSERT INTO machine_slots (id, machine_id, slot_number, calibrated_dosage_ml,
                                     low_stock_threshold_ml, estimated_remaining_ml,
-                                    estimated_remaining_sprays, monthly_rent_price, status)
-         VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, $4, 'AVAILABLE')
-         ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price`,
+                                    estimated_remaining_sprays, monthly_rent_price,
+                                  grace_fee_per_day, status)
+         VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, $4, '25000.0000', 'AVAILABLE')
+         ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price,
+             grace_fee_per_day = greatest(machine_slots.grace_fee_per_day,
+                                          EXCLUDED.grace_fee_per_day)`,
         [EXTRA_IDS.m002Slots[i], EXTRA_IDS.machineM002, i + 1, pricesM002[i]],
       );
     }
@@ -108,9 +114,12 @@ async function main(): Promise<void> {
       await client.query(
         `INSERT INTO machine_slots (id, machine_id, slot_number, calibrated_dosage_ml,
                                     low_stock_threshold_ml, estimated_remaining_ml,
-                                    estimated_remaining_sprays, monthly_rent_price, status)
-         VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, $4, 'AVAILABLE')
-         ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price`,
+                                    estimated_remaining_sprays, monthly_rent_price,
+                                  grace_fee_per_day, status)
+         VALUES ($1, $2, $3, 0.1200, 5.0000, 50.0000, 0, $4, '25000.0000', 'AVAILABLE')
+         ON CONFLICT (id) DO UPDATE SET monthly_rent_price = EXCLUDED.monthly_rent_price,
+             grace_fee_per_day = greatest(machine_slots.grace_fee_per_day,
+                                          EXCLUDED.grace_fee_per_day)`,
         [EXTRA_IDS.m003Slots[i], EXTRA_IDS.machineM003, i + 1, pricesM003[i]],
       );
     }

@@ -19,7 +19,7 @@ class _AlertsTabState extends State<AlertsTab> {
   String _statusFilter = 'OPEN';
   List<Map<String, dynamic>> _alerts = [];
   List<Map<String, dynamic>> _periodicReminders = [];
-  List<Map<String, dynamic>> _dueMachines = [];
+  List<Map<String, dynamic>> _periodicTickets = [];
   List<SalesStopItem> _salesStops = [];
   Map<String, String> _machineNames = {};
 
@@ -49,27 +49,33 @@ class _AlertsTabState extends State<AlertsTab> {
         api.get('/machine-sales-stops'),
         api.get('/machines', query: {'page': 1, 'pageSize': 200}),
         api.get('/notifications', query: {'page': 1, 'pageSize': 20}),
+        if (userId != null)
+          api.get('/maintenance-tickets', query: {
+            'page': 1,
+            'pageSize': 100,
+            'assignedTo': userId,
+          }),
       ]);
       final alertRes = results[0] as Map<String, dynamic>;
       final stopsRes = results[1] as Map<String, dynamic>;
       final machinesRes = results[2] as Map<String, dynamic>;
       final notifRes = results[3] as Map<String, dynamic>;
+      final ticketRes = results.length > 4 ? results[4] as Map<String, dynamic> : null;
 
       final mMap = <String, String>{};
-      final dueList = <Map<String, dynamic>>[];
-      final now = DateTime.now();
-      final horizon = now.add(const Duration(days: 3));
-
       for (final m in (machinesRes['items'] as List? ?? [])) {
         final mm = m as Map<String, dynamic>;
         mMap[mm['id'] as String] = '${mm['displayName']} (${mm['serialNumber']})';
-        if (userId != null &&
-            mm['periodicMaintenanceStaffId'] == userId &&
-            mm['nextPeriodicMaintenanceAt'] is String) {
-          final dueAt = DateTime.tryParse(mm['nextPeriodicMaintenanceAt'] as String);
-          if (dueAt != null && !dueAt.isAfter(horizon)) {
-            dueList.add(mm);
-          }
+      }
+
+      // Máy chủ tự tạo phiếu kiểm tra định kỳ trước hạn (FR-MNT-19), app chỉ hiện phiếu chưa xong.
+      final periodicTickets = <Map<String, dynamic>>[];
+      for (final t in (ticketRes?['items'] as List? ?? [])) {
+        final tm = t as Map<String, dynamic>;
+        if (tm['category'] == 'PERIODIC_INSPECTION' &&
+            tm['postTestResult'] != 'PASS' &&
+            tm['status'] != 'CLOSED') {
+          periodicTickets.add(tm);
         }
       }
 
@@ -85,7 +91,7 @@ class _AlertsTabState extends State<AlertsTab> {
       setState(() {
         _alerts = List<Map<String, dynamic>>.from(alertRes['items'] as List? ?? []);
         _periodicReminders = reminders;
-        _dueMachines = dueList;
+        _periodicTickets = periodicTickets;
         _salesStops = (stopsRes['items'] as List? ?? [])
             .map((e) => SalesStopItem.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -170,7 +176,7 @@ class _AlertsTabState extends State<AlertsTab> {
         padding: const EdgeInsets.all(14),
         children: [
           SalesStopsBanner(items: _salesStops),
-          if (_periodicReminders.isNotEmpty || _dueMachines.isNotEmpty) ...[
+          if (_periodicReminders.isNotEmpty || _periodicTickets.isNotEmpty) ...[
             Card(
               color: const Color(0xFFEFF6FF),
               shape: RoundedRectangleBorder(
@@ -226,7 +232,7 @@ class _AlertsTabState extends State<AlertsTab> {
                           ],
                         ),
                       ),
-                    for (final m in _dueMachines)
+                    for (final t in _periodicTickets)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Row(
@@ -235,7 +241,7 @@ class _AlertsTabState extends State<AlertsTab> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '${m['displayName']} (${m['serialNumber']}) · Hạn: ${formatDateTime(m['nextPeriodicMaintenanceAt'] as String?)}',
+                                '${t['ticketNumber']} · ${_machineNames[t['machineId']] ?? t['machineId']} · Hạn: ${formatDateTime(t['dueAt'] as String?)}',
                                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                               ),
                             ),

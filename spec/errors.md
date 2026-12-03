@@ -58,6 +58,13 @@ Thêm ngày 2026-10-14 theo ADR-0013.
 |---|---|---|
 | `EMAIL_NOT_VERIFIED` | 403 | Tài khoản tự đăng ký chưa xác minh email mà tạo phiên thanh toán thuê slot (FR-USR-07) |
 | `AGREEMENT_NOT_ACCEPTED` | 403 | Tạo phiên thanh toán khi chưa đồng ý hợp đồng khung hiện hành, hoặc thanh toán khi chưa đồng ý phụ lục (FR-SLT-49, 50) |
+| `BRAND_SUSPENDED` | 409 | Chi trả doanh thu, bồi thường hay hoàn tiền thuê, lắp chai hoặc bàn giao hàng trả khi thương hiệu không ở trạng thái ACTIVE (FR-BND-11, ADR-0037) |
+| `OUTAGE_ALREADY_DECIDED` | 409 | Lần ngừng bán này đã được duyệt hoặc từ chối |
+| `MACHINE_DECOMMISSIONED` | 409 | Cho thuê, gia hạn, lắp chai, mở bán lại hoặc báo gỡ lần nữa với máy đã báo gỡ (FR-SLT-59) |
+| `RELOCATION_ALREADY_DECIDED` | 409 | Chọn cách xử lý khi gỡ máy sau khi đã quyết hoặc đã quá hạn; ghi nhận hoàn tiền lần hai |
+| `RETURN_PACKING_PHOTO_REQUIRED` | 409 | Bàn giao phiếu SHIP_TO_BRAND khi chưa có ảnh đóng gói (FR-EXP-29) |
+| `RETURN_DAMAGE_WINDOW_CLOSED` | 409 | Báo hỏng sau khi quá `RETURN_DAMAGE_REPORT_HOURS` kể từ lúc nhận hàng (FR-EXP-31) |
+| `RETURN_DAMAGE_ALREADY_DECIDED` | 409 | Duyệt hoặc từ chối lần hai một báo cáo hỏng (FR-EXP-31) |
 | `BRAND_NOT_VERIFIED` | 409 | Chuyển kỳ chi trả sang PAID khi thương hiệu chưa được xác minh pháp nhân hoặc chưa có tài khoản nhận doanh thu (FR-SLT-53) |
 
 ## Đơn hàng và thanh toán

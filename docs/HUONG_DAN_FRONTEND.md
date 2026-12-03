@@ -146,6 +146,21 @@ trang, và thêm `roles` tương ứng ở `app/navigation.tsx`.
 - Ngưỡng thời gian đọc từ `shared/config/constraints.generated.ts`, sinh bởi
   `npm run spec:generate` — không sửa tay, không hardcode (spec/PROJECT.md Mục 3).
 
+### Kiosk Android (`apps/kiosk-app`, Flutter — ADR-0033)
+
+Bản cài trên màn hình Android gắn ở máy; hành vi từng màn chép từ `apps/kiosk` (bản tham chiếu). Năm
+quy tắc ở Mục 3 vẫn áp dụng, theo cách của Flutter:
+
+- **Chuỗi** chỉ lấy qua `context.t('kiosk.xxx')`, đọc từ `assets/i18n/{vi,en}.json` do
+  `npm run kiosk-app:i18n` sinh từ `packages/i18n`. Thêm khóa ở `packages/i18n` rồi chạy lại lệnh —
+  `tests/contract/kiosk-app-i18n.test.ts` báo đỏ nếu quên.
+- **Ngưỡng** đọc từ `lib/generated/constraints.g.dart` (`npm run spec:generate`).
+- **API**: model viết tay trong `lib/core/api/models.dart` theo `openapi.yaml`, chỉ endpoint `/kiosk/*`.
+- **Test** đặt tên `test_FR_<MODULE>_<số>_...`; `scripts/check-traceability.mjs` quét cả `.dart`.
+- **Số serial máy** nhập ở màn cài đặt ẩn (giữ logo 5 giây), hoặc đặt sẵn bằng `--dart-define`.
+
+Chi tiết cài đặt và chạy: `apps/kiosk-app/README.md`.
+
 ## 5. Lệnh
 
 | Lệnh | Làm gì |

@@ -1,5 +1,6 @@
 /**
- * SQL của module REV: `brand_payouts` (kỳ chi trả, FR-SLT-52..54), bảng đối soát (FR-SLT-17, 18) và
+ * SQL của module REV: `brand_payouts` (kỳ chi trả, FR-SLT-52..54), `brand_payout_grace_fees` (phí ân hạn
+ * đã trừ vào kỳ, FR-REV-08), bảng đối soát (FR-SLT-17, 18) và
  * doanh thu tách hai nguồn (FR-REV-04). Chỉ module rev được import file này (QT3, ADR-0003).
  *
  * Mọi con số tiền đều tính trên CÙNG một tập đơn — `countedOrders` — để kỳ chi trả, bảng đối soát và
@@ -11,7 +12,7 @@ import { sql, type Kysely, type RawBuilder, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type { BrandPayoutStatus } from '../../shared/db/types.generated.js';
 import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
-import { REVENUE_ORDER_STATUSES } from '../rpt/index.js';
+import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
 
 type Executor = Kysely<DB>;
 
@@ -21,7 +22,14 @@ export const PAYOUT_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 /** Kỳ vừa chốt số — phần đủ để soạn thông báo. */
 export type ConfirmedPayout = Pick<
   PayoutRecord,
-  'id' | 'brandId' | 'periodMonth' | 'currency' | 'orderCount' | 'amount'
+  | 'id'
+  | 'brandId'
+  | 'periodMonth'
+  | 'currency'
+  | 'orderCount'
+  | 'amount'
+  | 'graceFeeAmount'
+  | 'netAmount'
 >;
 
 export interface PayoutRecord {
@@ -32,7 +40,13 @@ export interface PayoutRecord {
   readonly status: BrandPayoutStatus;
   readonly currency: string;
   readonly orderCount: number;
+  /** Doanh thu trước khi trừ phí ân hạn. */
   readonly amount: string;
+  /** Phí ân hạn trừ vào kỳ; kỳ DRAFT là số dự kiến, chưa phân bổ (FR-REV-08). */
+  readonly graceFeeAmount: string;
+  readonly netAmount: string;
+  /** Phí tới hết tháng của kỳ mà hiện chưa trừ được. */
+  readonly outstandingGraceFee: string;
   readonly confirmedAt: Date | null;
   readonly paidAt: Date | null;
   readonly transferReference: string | null;
@@ -56,6 +70,8 @@ export interface SettlementLineRecord {
   readonly machineId: string;
   readonly orderCount: number;
   readonly sprayRevenue: string;
+  /** Phí ân hạn phát sinh trong khoảng, không gồm phần được miễn. */
+  readonly graceFee: string;
 }
 
 export interface RevenueSplitRecord {
@@ -78,6 +94,33 @@ function countedOrders(alias: string): RawBuilder<boolean> {
 function vnMonthOf(at: RawBuilder<unknown>): RawBuilder<string> {
   return sql<string>`date_trunc('month', ${at} at time zone ${PAYOUT_TIME_ZONE})::date`;
 }
+
+/** Mốc kết thúc (không gồm) của tháng `month` theo giờ Việt Nam. */
+function vnMonthEnd(month: RawBuilder<unknown>): RawBuilder<Date> {
+  return sql<Date>`((${month} + interval '1 month') at time zone ${PAYOUT_TIME_ZONE})`;
+}
+
+/** Phần của khoản phí `f` đã trừ vào các kỳ đã chốt. */
+const DEDUCTED = sql`(select coalesce(sum(a.amount), 0)
+                       from brand_payout_grace_fees a where a.rental_grace_fee_id = f.id)`;
+
+/**
+ * Phí ân hạn của kỳ `bp`. Kỳ DRAFT tính số sẽ trừ nếu chốt ngay với doanh thu hiện có; kỳ đã chốt dùng số
+ * đã khóa. `outstanding` luôn là dư nợ hiện tại.
+ */
+const PAYOUT_FEES = sql<{ grace_fee: string; net: string; outstanding: string }>`lateral (
+  select fee.grace_fee,
+         (bp.amount - fee.grace_fee)::numeric(19, 4) as net,
+         (open.amount - case when bp.status = 'DRAFT' then fee.grace_fee else 0 end)::numeric(19, 4)
+           as outstanding
+    from (select coalesce(sum(f.amount - ${DEDUCTED}), 0)::numeric(19, 4) as amount
+            from rental_grace_fees f
+           where f.brand_id = bp.brand_id
+             and f.waived_at is null
+             and f.period_start < ${vnMonthEnd(sql`bp.period_month`)}) open
+   cross join lateral (
+     select (case when bp.status = 'DRAFT' then least(bp.amount, open.amount)
+                  else bp.grace_fee_amount end)::numeric(19, 4) as grace_fee) fee)`;
 
 const PAYOUT_COLUMNS = [
   'bp.id',
@@ -134,27 +177,84 @@ export class RevQueries {
   }
 
   /**
-   * Chốt mọi kỳ DRAFT của tháng đã kết thúc (giờ Việt Nam) tính tới `now`. Gọi ngay sau
-   * `refreshDraftPayouts` trong cùng transaction để số được khóa là số vừa tính lại.
+   * Khóa mọi kỳ DRAFT của tháng đã kết thúc (giờ Việt Nam) tính tới `now`, tháng cũ trước. Gọi ngay sau
+   * `refreshDraftPayouts` trong cùng transaction để số được chốt là số vừa tính lại.
    */
-  /** @returns các kỳ vừa chốt — để báo Brand Admin trong cùng transaction (FR-ALR-16 sự kiện 8) */
-  async confirmEndedPeriods(now: Date, executor: Executor): Promise<ConfirmedPayout[]> {
-    const rows = await executor
-      .updateTable('brand_payouts')
-      .set({ status: 'CONFIRMED', confirmed_at: now })
+  async lockEndedDrafts(now: Date, tx: Executor): Promise<string[]> {
+    const rows = await tx
+      .selectFrom('brand_payouts')
+      .select('id')
       .where('status', '=', 'DRAFT')
       .where(sql<boolean>`period_month < ${vnMonthOf(sql`${now}::timestamptz`)}`)
-      .returning(['id', 'brand_id', 'currency', 'order_count', 'amount'])
-      .returning(sql<string>`to_char(period_month, 'YYYY-MM-DD')`.as('period_month'))
+      .orderBy('period_month')
+      .orderBy('brand_id')
+      .forUpdate()
       .execute();
-    return rows.map((r) => ({
-      id: r.id,
-      brandId: r.brand_id,
-      periodMonth: r.period_month,
-      currency: r.currency,
-      orderCount: Number(r.order_count),
-      amount: String(r.amount),
-    }));
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * FR-REV-08: trừ phí ân hạn rồi chốt một kỳ. Lấy phí phát sinh trước cuối tháng của kỳ, chưa miễn và
+   * chưa trừ hết, cũ trước, tới khi hết doanh thu; khoản cuối có thể chỉ trừ một phần.
+   *
+   * Phải gọi lần lượt từ tháng cũ: kỳ sau chỉ thấy phần kỳ trước chưa trừ.
+   */
+  async confirmPayout(payoutId: string, now: Date, tx: Executor): Promise<ConfirmedPayout> {
+    // Khóa ở câu lệnh riêng để câu phân bổ phía sau đọc được số mới nhất sau khi chờ khóa.
+    await sql`
+      select f.id
+        from rental_grace_fees f
+        join brand_payouts p on p.brand_id = f.brand_id
+       where p.id = ${payoutId}
+         and f.waived_at is null
+         and f.period_start < ${vnMonthEnd(sql`p.period_month`)}
+       order by f.id
+         for update of f`.execute(tx);
+    await sql`
+      insert into brand_payout_grace_fees (payout_id, rental_grace_fee_id, brand_id, amount)
+      select due.payout_id, due.id, due.brand_id, least(due.remaining, due.revenue - due.before)
+        from (
+          select o.*,
+                 coalesce(sum(o.remaining) over (
+                   order by o.period_start, o.id
+                   rows between unbounded preceding and 1 preceding), 0) as before
+            from (
+              select f.id, f.brand_id, f.period_start, f.amount - ${DEDUCTED} as remaining,
+                     p.id as payout_id, p.amount as revenue
+                from rental_grace_fees f
+                join brand_payouts p on p.brand_id = f.brand_id
+               where p.id = ${payoutId}
+                 and f.waived_at is null
+                 and f.period_start < ${vnMonthEnd(sql`p.period_month`)}) o
+           where o.remaining > 0) due
+       where due.before < due.revenue`.execute(tx);
+    const row = await tx
+      .updateTable('brand_payouts')
+      .set((eb) => ({
+        status: 'CONFIRMED',
+        confirmed_at: now,
+        grace_fee_amount: eb
+          .selectFrom('brand_payout_grace_fees as a')
+          .select((sub) => sub.fn.coalesce(sub.fn.sum<string>('a.amount'), sql<string>`0`).as('s'))
+          .where('a.payout_id', '=', payoutId),
+      }))
+      .where('id', '=', payoutId)
+      .returning(['id', 'brand_id', 'currency', 'order_count', 'amount', 'grace_fee_amount'])
+      .returning([
+        sql<string>`to_char(period_month, 'YYYY-MM-DD')`.as('period_month'),
+        sql<string>`(amount - grace_fee_amount)::numeric(19, 4)`.as('net'),
+      ])
+      .executeTakeFirstOrThrow();
+    return {
+      id: row.id,
+      brandId: row.brand_id,
+      periodMonth: row.period_month,
+      currency: row.currency,
+      orderCount: Number(row.order_count),
+      amount: row.amount,
+      graceFeeAmount: row.grace_fee_amount,
+      netAmount: row.net,
+    };
   }
 
   // -----------------------------------------------------------------------------------
@@ -177,7 +277,9 @@ export class RevQueries {
     const [count, rows] = await Promise.all([
       base.select((eb) => eb.fn.countAll<string>().as('total')).executeTakeFirstOrThrow(),
       base
+        .innerJoin(PAYOUT_FEES.as('fees'), (join) => join.onTrue())
         .select(PAYOUT_COLUMNS)
+        .select(['fees.grace_fee', 'fees.net', 'fees.outstanding'])
         .select(sql<string>`to_char(bp.period_month, 'YYYY-MM-DD')`.as('period_month'))
         .orderBy('bp.period_month', 'desc')
         .orderBy('bp.brand_id')
@@ -191,7 +293,9 @@ export class RevQueries {
   async findPayout(scope: BrandScope, id: string): Promise<PayoutRecord | null> {
     const row = await this.db
       .selectFrom('brand_payouts as bp')
+      .innerJoin(PAYOUT_FEES.as('fees'), (join) => join.onTrue())
       .select(PAYOUT_COLUMNS)
+      .select(['fees.grace_fee', 'fees.net', 'fees.outstanding'])
       .select(sql<string>`to_char(bp.period_month, 'YYYY-MM-DD')`.as('period_month'))
       .where('bp.id', '=', id)
       .where(brandScopedByColumn(scope, 'bp.brand_id'))
@@ -207,11 +311,13 @@ export class RevQueries {
   ): Promise<PayoutRecord | null> {
     const row = await executor
       .selectFrom('brand_payouts as bp')
+      .innerJoin(PAYOUT_FEES.as('fees'), (join) => join.onTrue())
       .select(PAYOUT_COLUMNS)
+      .select(['fees.grace_fee', 'fees.net', 'fees.outstanding'])
       .select(sql<string>`to_char(bp.period_month, 'YYYY-MM-DD')`.as('period_month'))
       .where('bp.id', '=', id)
       .where(brandScopedByColumn(scope, 'bp.brand_id'))
-      .forUpdate()
+      .forUpdate('bp')
       .executeTakeFirst();
     return row ? toPayoutRecord(row) : null;
   }
@@ -310,8 +416,8 @@ export class RevQueries {
   // -----------------------------------------------------------------------------------
 
   /**
-   * Một dòng cho mỗi hóa đơn của thương hiệu có đơn được tính trong kỳ. Ngày đầu/cuối là ngày theo
-   * giờ Việt Nam, cả hai đều bao gồm.
+   * Một dòng cho mỗi hóa đơn của thương hiệu có đơn được tính hoặc có phí ân hạn phát sinh trong kỳ. Ngày
+   * đầu/cuối là ngày theo giờ Việt Nam, cả hai đều bao gồm.
    *
    * Lọc đơn bằng `o.brand_id = :brand AND o.revenue_owner = 'BRAND'` (FR-REV-05) — đơn bán hàng thanh
    * lý mang brand_id cũ nhưng tiền thuộc nền tảng.
@@ -321,31 +427,48 @@ export class RevQueries {
     periodStart: string,
     periodEnd: string,
   ): Promise<SettlementLineRecord[]> {
-    const rows = await this.db
-      .selectFrom('orders as o')
-      .innerJoin('machine_slots as s', 's.id', 'o.slot_id')
-      .select(['o.slot_rental_id', 'o.slot_id', 's.machine_id', 's.slot_number'])
-      .select(sql<string>`count(*)`.as('order_count'))
-      .select(sql<string>`sum(o.amount)::numeric(19, 4)`.as('spray_revenue'))
-      .where('o.brand_id', '=', brandId)
-      .where('o.revenue_owner', '=', 'BRAND')
-      .where(countedOrders('o'))
-      .where(
-        sql<boolean>`o.paid_at >= (${periodStart}::date)::timestamp at time zone ${PAYOUT_TIME_ZONE}`,
+    const from = sql`(${periodStart}::date)::timestamp at time zone ${PAYOUT_TIME_ZONE}`;
+    const to = sql`(${periodEnd}::date + 1)::timestamp at time zone ${PAYOUT_TIME_ZONE}`;
+    const { rows } = await sql<{
+      slot_rental_id: string;
+      slot_id: string;
+      machine_id: string;
+      order_count: string;
+      spray_revenue: string;
+      grace_fee: string;
+    }>`
+      with revenue as (
+        select o.slot_rental_id, o.slot_id, count(*) as order_count, sum(o.amount) as spray_revenue
+          from orders o
+         where o.brand_id = ${brandId}
+           and o.revenue_owner = 'BRAND'
+           and ${countedOrders('o')}
+           and o.paid_at >= ${from} and o.paid_at < ${to}
+         group by 1, 2
+      ), fees as (
+        select f.slot_rental_id, r.slot_id, sum(f.amount) as grace_fee
+          from rental_grace_fees f
+          join slot_rentals r on r.id = f.slot_rental_id
+         where f.brand_id = ${brandId}
+           and f.waived_at is null
+           and f.period_start >= ${from} and f.period_start < ${to}
+         group by 1, 2
       )
-      .where(
-        sql<boolean>`o.paid_at < (${periodEnd}::date + 1)::timestamp at time zone ${PAYOUT_TIME_ZONE}`,
-      )
-      .groupBy(['o.slot_rental_id', 'o.slot_id', 's.machine_id', 's.slot_number'])
-      .orderBy('s.machine_id')
-      .orderBy('s.slot_number')
-      .execute();
+      select slot_rental_id, slot_id, s.machine_id,
+             coalesce(revenue.order_count, 0)                    as order_count,
+             coalesce(revenue.spray_revenue, 0)::numeric(19, 4) as spray_revenue,
+             coalesce(fees.grace_fee, 0)::numeric(19, 4)        as grace_fee
+        from revenue
+        full join fees using (slot_rental_id, slot_id)
+        join machine_slots s on s.id = slot_id
+       order by s.machine_id, s.slot_number`.execute(this.db);
     return rows.map((r) => ({
       rentalId: r.slot_rental_id,
       slotId: r.slot_id,
       machineId: r.machine_id,
       orderCount: Number(r.order_count),
       sprayRevenue: r.spray_revenue,
+      graceFee: r.grace_fee,
     }));
   }
 
@@ -389,6 +512,9 @@ interface PayoutRow {
   readonly currency: string;
   readonly order_count: number;
   readonly amount: string;
+  readonly grace_fee: string;
+  readonly net: string;
+  readonly outstanding: string;
   readonly confirmed_at: Date | null;
   readonly paid_at: Date | null;
   readonly transfer_reference: string | null;
@@ -408,6 +534,9 @@ function toPayoutRecord(r: PayoutRow): PayoutRecord {
     currency: r.currency,
     orderCount: r.order_count,
     amount: r.amount,
+    graceFeeAmount: r.grace_fee,
+    netAmount: r.net,
+    outstandingGraceFee: r.outstanding,
     confirmedAt: r.confirmed_at,
     paidAt: r.paid_at,
     transferReference: r.transfer_reference,

@@ -22,9 +22,11 @@ import type {
   ShipmentPhotoKind,
   SlotStatus,
 } from '../../shared/db/types.generated.js';
+import { stockingSince } from '../../shared/rentals/index.js';
 import {
   brandScopedByColumn,
   HOLDING_RENTAL_STATUSES,
+  lockBrandHold,
   type BrandScope,
 } from '../../shared/scoping/index.js';
 
@@ -150,6 +152,8 @@ export interface RefillWorklistRow {
 
 /** Slot cùng máy và chai đang lắp — đọc khi mở/đóng phiếu nạp. */
 export interface SlotForRefill {
+  /** Máy đã báo gỡ: không lắp chai nữa, vẫn tháo được (FR-SLT-59). */
+  readonly machineDecommissioned: boolean;
   readonly id: string;
   readonly machineId: string;
   readonly slotStatus: SlotStatus;
@@ -650,7 +654,12 @@ export class InvQueries {
             eb('status', '=', 'DRAFT'),
             eb('paid_at', 'is not', null),
             eb('cancelled_at', 'is', null),
-            eb(sql<Date>`paid_at + make_interval(days => ${stockingDays})`, '>', now),
+            eb(
+              sql<Date>`${stockingSince('slot_rentals.id', 'slot_rentals.paid_at')}
+                + make_interval(days => ${stockingDays})`,
+              '>',
+              now,
+            ),
           ]),
         ]),
       )
@@ -1185,6 +1194,10 @@ export class InvQueries {
            ORDER BY bt.expires_at ASC NULLS LAST, bt.identifier
            LIMIT 1
         ) sb ON true
+       -- FR-BND-11: thương hiệu bị giữ thì chưa lắp được; chỉ giữ dòng có phiếu đang mở để hủy.
+       WHERE (b.status = 'ACTIVE' OR rs.id IS NOT NULL)
+         -- FR-SLT-59: máy đã báo gỡ thì không lắp chai nữa.
+         AND m.decommissioned_at IS NULL
        ORDER BY m.display_name, s.slot_number`.execute(this.db);
     return result.rows;
   }
@@ -1223,12 +1236,12 @@ export class InvQueries {
       .where('id', '=', slotId)
       .executeTakeFirst();
     if (!slot) return null;
-    await tx
+    const machine = await tx
       .selectFrom('machines')
-      .select('id')
+      .select('decommissioned_at')
       .where('id', '=', slot.machine_id)
       .forUpdate()
-      .execute();
+      .executeTakeFirstOrThrow();
     const locked = await tx
       .selectFrom('machine_slots')
       .select([
@@ -1243,6 +1256,7 @@ export class InvQueries {
       .forUpdate()
       .executeTakeFirstOrThrow();
     return {
+      machineDecommissioned: machine.decommissioned_at !== null,
       id: locked.id,
       machineId: locked.machine_id,
       slotStatus: locked.status,
@@ -1289,6 +1303,11 @@ export class InvQueries {
    * ADR-0006: slot chỉ nhận chai khi có hóa đơn đã thanh toán — đang hiệu lực, hoặc `DRAFT` đã có
    * `paid_at` (chờ nạp hàng). `DRAFT` chưa thanh toán là đang giữ chỗ trong lúc mua, KHÔNG nhận chai.
    */
+  /** Khóa chia sẻ thương hiệu trước khi lắp chai — thương hiệu bị giữ thì không lắp (FR-BND-11). */
+  isBrandHeld(brandId: string, tx: Executor): Promise<boolean> {
+    return lockBrandHold(brandId, tx);
+  }
+
   async findStockableRental(slotId: string, executor: Executor): Promise<StockableRental | null> {
     const row = await executor
       .selectFrom('slot_rentals')

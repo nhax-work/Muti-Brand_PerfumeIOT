@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **50 bảng**, **33 kiểu enum**.
+Tổng: **56 bảng**, **36 kiểu enum**.
 
 ---
 
@@ -40,6 +40,7 @@ Tổng: **50 bảng**, **33 kiểu enum**.
 | `kiosk_interaction_type` | `PRODUCT_IMPRESSION` · `PRODUCT_SELECTED` |
 | `machine_connection_status` | `ONLINE` · `UNSTABLE` · `OFFLINE` |
 | `machine_operating_mode` | `NORMAL` · `DRAINING` · `MAINTENANCE` · `DISABLED` |
+| `machine_outage_status` | `PENDING` · `APPROVED` · `REJECTED` |
 | `notification_status` | `PENDING` · `SENT` · `FAILED` · `READ` |
 | `order_status` | `CREATED` · `PENDING_PAYMENT` · `PAID` · `DISPENSE_REQUESTED` · `DISPENSED` · `FAILED` · `EXPIRED` · `REFUND_PENDING` · `REFUNDED` · `FORFEITED` |
 | `payment_status` | `PENDING` · `SUCCEEDED` · `FAILED` · `CANCELLED` · `EXPIRED` · `REFUND_PENDING` · `PARTIALLY_REFUNDED` · `REFUNDED` |
@@ -47,6 +48,8 @@ Tổng: **50 bảng**, **33 kiểu enum**.
 | `refill_request_status` | `SUBMITTED` · `ACCEPTED` · `REJECTED` · `SCHEDULED` · `COMPLETED` · `CANCELLED` |
 | `refill_status` | `STARTED` · `COMPLETED` · `CANCELLED` |
 | `refund_claim_status` | `OPEN` · `REFUNDED` · `REJECTED` · `EXPIRED` |
+| `rental_relocation_status` | `PENDING` · `RELOCATED` · `REFUND_PENDING` · `REFUNDED` |
+| `return_damage_report_status` | `PENDING` · `APPROVED` · `REJECTED` |
 | `revenue_owner_type` | `BRAND` · `PLATFORM` |
 | `shipment_declaration_status` | `DECLARED` · `RECEIVED` · `DISCREPANCY` · `CANCELLED` |
 | `shipment_photo_kind` | `BEFORE_PACKING` · `PACKED` |
@@ -84,12 +87,14 @@ Thương hiệu, tài khoản, vai trò và phiên đăng nhập. Vai trò là d
 | `payout_account_key_version` | `smallint` | có |  | Phiên bản khóa đã mã hóa payout_account_ciphertext — để xoay khóa mà vẫn đọc được bản cũ. |
 | `legal_verified_at` | `timestamp with time zone` | có |  | Super Admin ghi nhận đã xác minh pháp nhân (FR-BND-10). NULL thì kỳ chi trả không chuyển được sang PAID (BRAND_NOT_VERIFIED, FR-SLT-53). Không chặn việc thuê slot. |
 | `legal_verified_by` | `uuid` | có |  |  |
+| `suspended_at` | `timestamp with time zone` | có |  | Lúc rời ACTIVE. Đổi giữa SUSPENDED và DISABLED không làm mới mốc này; về ACTIVE thì xóa, sau khi đã dời các hạn đúng bằng thời gian bị giữ (FR-BND-11, ADR-0037 mục 3). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_brand_legal_verified_has_tax_code` — `CHECK (((legal_verified_at IS NULL) OR (tax_code IS NOT NULL)))`
 - `chk_brand_legal_verified_pair` — `CHECK (((legal_verified_at IS NULL) = (legal_verified_by IS NULL)))`
 - `chk_brand_payout_account_key` — `CHECK (((payout_account_ciphertext IS NULL) = (payout_account_key_version IS NULL)))`
+- `chk_brand_suspended_at` — `CHECK (((status = 'ACTIVE'::brand_status) = (suspended_at IS NULL)))`
 
 **Khóa ngoại**
 
@@ -303,6 +308,12 @@ Mã đặt lại mật khẩu gửi qua email (FR-AUTH-13, ADR-0030). Mỗi tài
 | `status` | `character varying(30)` | — | `'ACTIVE'::character varying` |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `latitude` | `numeric(9,6)` | có |  | Vĩ độ để hiện trên bản đồ slot trống (FR-SLT-62). NULL cùng longitude = chưa có tọa độ. |
+| `longitude` | `numeric(9,6)` | có |  |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_location_coordinates` — `CHECK ((((latitude IS NULL) = (longitude IS NULL)) AND ((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric)) AND ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric))))`
 
 **Index**
 
@@ -329,6 +340,8 @@ Mã đặt lại mật khẩu gửi qua email (FR-AUTH-13, ADR-0030). Mỗi tài
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `deleted_at` | `timestamp with time zone` | có |  |  |
+| `allergen_codes` | `text[]` | — | `'{}'::text[]` | Mã chất dễ gây dị ứng do thương hiệu chọn, thuộc enum AllergenCode của openapi.yaml (API kiểm). Cùng other_allergens rỗng nghĩa là CHƯA KHAI, không phải là không có chất gây dị ứng (FR-PRD-07, ADR-0037). |
+| `other_allergens` | `character varying(500)` | có |  | Chất dễ gây dị ứng khác ngoài danh sách, thương hiệu tự nhập. Không lưu chuỗi rỗng (ADR-0037). |
 
 **Ràng buộc kiểm tra**
 
@@ -365,15 +378,33 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `camera_label` | `character varying(100)` | có |  | Nhãn camera an ninh quay máy này (ADR-0032, FR-MCH-20) — để người đi lấy hình biết tua đầu ghi nào. |
+| `periodic_maintenance_staff_id` | `uuid` | có |  |  |
+| `periodic_maintenance_interval_days` | `integer` | — | `30` |  |
+| `next_periodic_maintenance_at` | `timestamp with time zone` | — | `(now() + '30 days'::interval)` | Mốc kiểm tra định kỳ tiếp theo, bắt buộc với mọi máy (FR-MNT-18). |
+| `last_periodic_maintenance_at` | `timestamp with time zone` | có |  |  |
+| `last_periodic_reminder_for` | `timestamp with time zone` | có |  | Mốc kiểm tra đã nhắc gần nhất — mỗi mốc chỉ nhắc một lần trước hạn (FR-MNT-19). |
+| `maintenance_ticket_id` | `uuid` | có |  | Phiếu đã đưa máy từ NORMAL vào bảo trì (ADR-0037 mục 1.1). NULL khi máy vào bảo trì theo đường khác hoặc đã về NORMAL. Chỉ phiếu này đạt PASS mới tự đưa máy về NORMAL. |
+| `outage_tracked_since` | `timestamp with time zone` | — | `now()` | Chỉ tính lần ngừng bán bắt đầu sau mốc này (FR-SLT-57, ADR-0037 mục 5). Không sửa. |
+| `decommissioned_at` | `timestamp with time zone` | có |  | Lúc báo gỡ máy (FR-SLT-59). Không hủy được; slot của máy không cho thuê, gia hạn hay lắp chai. |
+| `decommission_reason` | `character varying(30)` | có |  |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_machine_decommission` — `CHECK (((decommissioned_at IS NULL) = (decommission_reason IS NULL)))`
+- `chk_machine_decommission_reason` — `CHECK (((decommission_reason)::text = ANY ((ARRAY['MACHINE_REMOVED'::character varying, 'LOCATION_CLOSED'::character varying])::text[])))`
+- `chk_machine_decommissioned_not_normal` — `CHECK (((decommissioned_at IS NULL) OR (operating_mode <> 'NORMAL'::machine_operating_mode)))`
 
 **Khóa ngoại**
 
+- `fk_machines_maintenance_ticket` — `FOREIGN KEY (maintenance_ticket_id) REFERENCES maintenance_tickets(id)`
 - `machines_location_id_fkey` — `FOREIGN KEY (location_id) REFERENCES locations(id)`
+- `machines_periodic_maintenance_staff_id_fkey` — `FOREIGN KEY (periodic_maintenance_staff_id) REFERENCES users(id)`
 
 **Index**
 
 - `idx_machines_last_seen` — `USING btree (last_seen_at)`
 - `idx_machines_location_status` — `USING btree (location_id, status)`
+- `idx_machines_periodic_due` — `USING btree (next_periodic_maintenance_at)`
 - `machines_pkey` (UNIQUE) — `USING btree (id)`
 - `machines_serial_number_key` (UNIQUE) — `USING btree (serial_number)`
 
@@ -394,9 +425,11 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `monthly_rent_price` | `numeric(19,4)` | có |  | Giá thuê niêm yết mỗi tháng (FR-SLT-32). NULL = slot chưa mở cho thuê, không hiện trong danh sách slot trống (FR-SLT-19). |
+| `grace_fee_per_day` | `numeric(19,4)` | — | `0` | Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11). |
 
 **Ràng buộc kiểm tra**
 
+- `chk_slot_grace_fee_nonnegative` — `CHECK ((grace_fee_per_day >= (0)::numeric))`
 - `chk_slot_number_positive` — `CHECK ((slot_number > 0))`
 - `chk_slot_remaining_ml_nonnegative` — `CHECK ((estimated_remaining_ml >= (0)::numeric))`
 - `chk_slot_remaining_sprays_nonnegative` — `CHECK ((estimated_remaining_sprays >= 0))`
@@ -604,7 +637,7 @@ Hóa đơn thuê slot: một lần thương hiệu mua gói thuê một slot (AD
 | `storage_coverage_cap` | `numeric(19,4)` | có |  |  |
 | `rent_amount` | `numeric(19,4)` | có |  |  |
 | `storage_amount` | `numeric(19,4)` | có |  |  |
-| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn của hóa đơn cũ chuyển sang hóa đơn gia hạn (FR-EXP-12, FR-SLT-36). 0 với hóa đơn mới. |
+| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees. |
 | `total_amount` | `numeric(19,4)` | có |  |  |
 | `paid_at` | `timestamp with time zone` | có |  | Thời điểm thanh toán được xác nhận (FR-SLT-38) — ghi cùng lúc với rental_checkouts.paid_at của phiên. DRAFT + paid_at NULL = chờ thanh toán; DRAFT + paid_at khác NULL = chờ nạp hàng. |
 | `cancelled_at` | `timestamp with time zone` | có |  |  |
@@ -614,6 +647,7 @@ Hóa đơn thuê slot: một lần thương hiệu mua gói thuê một slot (AD
 | `return_method` | `bottle_return_method` | có |  | Cách nhận hàng trả về, chọn lúc báo không gia hạn (FR-EXP-23). |
 | `swapped_from_slot_id` | `uuid` | có |  | Slot cũ khi hóa đơn đã đổi slot (FR-SLT-55). Khác NULL nghĩa là đã dùng lượt đổi duy nhất. |
 | `swapped_at` | `timestamp with time zone` | có |  |  |
+| `grace_fee_per_day` | `numeric(19,4)` | có |  | Ảnh chụp phí lưu kho mỗi ngày của slot lúc tạo hóa đơn (FR-SLT-33). Chỉ ghi một lần. NULL = hóa đơn tạo trước ADR-0037, không phát sinh phí. |
 
 **Ràng buộc kiểm tra**
 
@@ -622,6 +656,7 @@ Hóa đơn thuê slot: một lần thương hiệu mua gói thuê một slot (AD
 - `chk_rental_cancelled_unpaid` — `CHECK ((((status)::text <> 'CANCELLED'::text) OR (paid_at IS NULL)))`
 - `chk_rental_duration_positive` — `CHECK (((duration_months IS NULL) OR (duration_months > 0)))`
 - `chk_rental_fee_nonnegative` — `CHECK ((fixed_fee >= (0)::numeric))`
+- `chk_rental_grace_fee_per_day_nonnegative` — `CHECK ((grace_fee_per_day >= (0)::numeric))`
 - `chk_rental_invoice_on_payment` — `CHECK (((paid_at IS NULL) = (invoice_number IS NULL)))`
 - `chk_rental_non_renewal_fields` — `CHECK ((num_nulls(non_renewal_requested_at, non_renewal_requested_by, return_method) = ANY (ARRAY[0, 3])))`
 - `chk_rental_package_snapshot_complete` — `CHECK (((rental_package_id IS NULL) OR (num_nulls(storage_plan_id, duration_months, monthly_rent_price, discount_percent, storage_monthly_price, storage_coverage_percent, storage_coverage_cap, rent_amount, storage_amount, total_amount, checkout_id) = 0)))`
@@ -739,7 +774,7 @@ Kỳ chi trả doanh thu lượt xịt hằng tháng cho một thương hiệu (
 | `status` | `brand_payout_status` | — | `'DRAFT'::brand_payout_status` |  |
 | `currency` | `character(3)` | — | `'VND'::bpchar` |  |
 | `order_count` | `integer` | — | `0` |  |
-| `amount` | `numeric(19,4)` | — | `0` | DRAFT: số cộng dồn tạm, tính lại mỗi lần cập nhật. Từ CONFIRMED trở đi: số đã khóa, không đổi. |
+| `amount` | `numeric(19,4)` | — | `0` | Doanh thu trước khi trừ phí ân hạn; số thực nhận = amount - grace_fee_amount (ADR-0037). DRAFT: số cộng dồn tạm, tính lại mỗi lần cập nhật. Từ CONFIRMED trở đi: số đã khóa, không đổi. |
 | `confirmed_at` | `timestamp with time zone` | có |  |  |
 | `paid_at` | `timestamp with time zone` | có |  |  |
 | `paid_by` | `uuid` | có |  |  |
@@ -752,6 +787,7 @@ Kỳ chi trả doanh thu lượt xịt hằng tháng cho một thương hiệu (
 | `dispute_resolved_by` | `uuid` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn đã trừ, bằng tổng brand_payout_grace_fees của kỳ. Ghi lúc chốt; kỳ DRAFT luôn 0. |
 
 **Ràng buộc kiểm tra**
 
@@ -760,6 +796,7 @@ Kỳ chi trả doanh thu lượt xịt hằng tháng cho một thương hiệu (
 - `chk_payout_dispute_fields` — `CHECK (((num_nulls(dispute_note, disputed_at, disputed_by) = ANY (ARRAY[0, 3])) AND (num_nulls(dispute_response, dispute_resolved_at, dispute_resolved_by) = ANY (ARRAY[0, 3]))))`
 - `chk_payout_dispute_on_confirmed` — `CHECK (((disputed_at IS NULL) OR (status <> 'DRAFT'::brand_payout_status)))`
 - `chk_payout_dispute_resolution_after_dispute` — `CHECK (((dispute_resolved_at IS NULL) OR (disputed_at IS NOT NULL)))`
+- `chk_payout_grace_fee_amount` — `CHECK (((grace_fee_amount >= (0)::numeric) AND (grace_fee_amount <= amount)))`
 - `chk_payout_paid` — `CHECK ((((status = 'PAID'::brand_payout_status) = (paid_at IS NOT NULL)) AND ((status <> 'PAID'::brand_payout_status) OR ((paid_by IS NOT NULL) AND (transfer_reference IS NOT NULL)))))`
 - `chk_payout_paid_dispute_resolved` — `CHECK (((status <> 'PAID'::brand_payout_status) OR (disputed_at IS NULL) OR (dispute_resolved_at IS NOT NULL)))`
 - `chk_payout_period_first_day` — `CHECK ((EXTRACT(day FROM period_month) = (1)::numeric))`
@@ -775,6 +812,7 @@ Kỳ chi trả doanh thu lượt xịt hằng tháng cho một thương hiệu (
 
 - `brand_payouts_pkey` (UNIQUE) — `USING btree (id)`
 - `idx_brand_payouts_status` — `USING btree (status, period_month)`
+- `uq_brand_payout_brand` (UNIQUE) — `USING btree (id, brand_id)`
 - `uq_brand_payout_period` (UNIQUE) — `USING btree (brand_id, period_month)`
 
 ## Nhóm Inventory
@@ -1069,12 +1107,17 @@ Phiếu trả hàng khi thương hiệu chủ động không gia hạn (ADR-0014
 | `created_by` | `uuid` | — |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `packing_photos` | `jsonb` | — | `'[]'::jsonb` | Mảng khóa ảnh đóng gói trong MEDIA_STORAGE (FR-EXP-29). Phiếu SHIP_TO_BRAND phải có ít nhất một ảnh trước khi bàn giao; sau bàn giao không sửa. |
+| `received_at` | `timestamp with time zone` | có |  | Lúc thương hiệu nhận được hàng gửi trả (FR-EXP-30). Không xác nhận thì bằng handed_over_at + RETURN_AUTO_RECEIVE_DAYS và received_by NULL. |
+| `received_by` | `uuid` | có |  |  |
 
 **Ràng buộc kiểm tra**
 
 - `chk_bottle_return_closed_once` — `CHECK (((handed_over_at IS NULL) OR (forfeited_at IS NULL)))`
 - `chk_bottle_return_deadline` — `CHECK ((pickup_deadline > ready_at))`
 - `chk_bottle_return_handover_fields` — `CHECK ((num_nulls(handed_over_at, handed_over_by, recipient_name) = ANY (ARRAY[0, 3])))`
+- `chk_bottle_return_packing_photos` — `CHECK ((jsonb_typeof(packing_photos) = 'array'::text))`
+- `chk_bottle_return_received` — `CHECK ((((received_by IS NULL) OR (received_at IS NOT NULL)) AND ((received_at IS NULL) OR ((return_method = 'SHIP_TO_BRAND'::bottle_return_method) AND (handed_over_at IS NOT NULL) AND (received_at >= handed_over_at)))))`
 - `chk_bottle_return_ship_address` — `CHECK (((return_method <> 'SHIP_TO_BRAND'::bottle_return_method) OR (shipping_address IS NOT NULL)))`
 - `chk_bottle_return_shipped_has_tracking` — `CHECK (((return_method <> 'SHIP_TO_BRAND'::bottle_return_method) OR (handed_over_at IS NULL) OR (tracking_number IS NOT NULL)))`
 
@@ -1083,12 +1126,14 @@ Phiếu trả hàng khi thương hiệu chủ động không gia hạn (ADR-0014
 - `bottle_returns_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
 - `bottle_returns_created_by_fkey` — `FOREIGN KEY (created_by) REFERENCES users(id)`
 - `bottle_returns_handed_over_by_fkey` — `FOREIGN KEY (handed_over_by) REFERENCES users(id)`
+- `bottle_returns_received_by_fkey` — `FOREIGN KEY (received_by) REFERENCES users(id)`
 - `fk_bottle_return_rental_same_brand` — `FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals(id, brand_id)` — *ràng buộc cùng thương hiệu*
 
 **Index**
 
 - `bottle_returns_pkey` (UNIQUE) — `USING btree (id)`
 - `idx_bottle_returns_brand` — `USING btree (brand_id, created_at)`
+- `idx_bottle_returns_in_transit` — `USING btree (handed_over_at) WHERE ((return_method = 'SHIP_TO_BRAND'::bottle_return_method) AND (handed_over_at IS NOT NULL) AND (received_at IS NULL) AND (packing_photos <> '[]'::jsonb))`
 - `idx_bottle_returns_pending` — `USING btree (pickup_deadline) WHERE ((handed_over_at IS NULL) AND (forfeited_at IS NULL))`
 - `uq_bottle_return_id_brand` (UNIQUE) — `USING btree (id, brand_id)`
 - `uq_bottle_return_rental` (UNIQUE) — `USING btree (slot_rental_id)`
@@ -1146,6 +1191,7 @@ Phiếu trả hàng khi thương hiệu chủ động không gia hạn (ADR-0014
 - `idx_orders_paid_queue` — `USING btree (paid_at) WHERE (status = 'PAID'::order_status)`
 - `idx_orders_rental` — `USING btree (slot_rental_id)`
 - `idx_orders_slot` — `USING btree (slot_id)`
+- `idx_orders_slot_counted` — `USING btree (slot_id, status) WHERE (paid_at IS NOT NULL)`
 - `orders_idempotency_key_key` (UNIQUE) — `USING btree (idempotency_key)`
 - `orders_payment_reference_key` (UNIQUE) — `USING btree (payment_reference)`
 - `orders_pkey` (UNIQUE) — `USING btree (id)`
@@ -1524,6 +1570,7 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 | `resolved_at` | `timestamp with time zone` | có |  |  |
 | `resolution` | `text` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `escalated_at` | `timestamp with time zone` | có |  | Lúc nâng mức vì quá ALERT_ESCALATE_AFTER_HOURS chưa xử lý. Mỗi cảnh báo chỉ nâng một lần (FR-ALR-14). |
 
 **Ràng buộc kiểm tra**
 
@@ -1542,6 +1589,7 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 
 - `alerts_pkey` (UNIQUE) — `USING btree (id)`
 - `idx_alerts_brand` — `USING btree (brand_id, status, severity, created_at)`
+- `idx_alerts_escalation` — `USING btree (first_occurred_at) WHERE ((escalated_at IS NULL) AND (status = ANY (ARRAY['OPEN'::alert_status, 'ACKNOWLEDGED'::alert_status, 'IN_PROGRESS'::alert_status])))`
 - `idx_alerts_machine` — `USING btree (machine_id)`
 - `uq_alert_dedup_unresolved` (UNIQUE) — `USING btree (deduplication_key) WHERE (status = ANY (ARRAY['OPEN'::alert_status, 'ACKNOWLEDGED'::alert_status, 'IN_PROGRESS'::alert_status]))`
 
@@ -1590,6 +1638,7 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 **Index**
 
 - `idx_tickets_machine` — `USING btree (machine_id, status, assigned_to, due_at)`
+- `idx_tickets_unfinished_due` — `USING btree (due_at) WHERE ((status <> 'CLOSED'::ticket_status) AND ((post_test_result)::text IS DISTINCT FROM 'PASS'::text))`
 - `maintenance_tickets_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_ticket_number` (UNIQUE) — `USING btree (ticket_number)`
 
@@ -1807,4 +1856,230 @@ Telemetry theo FR-IOT-04, lưu lịch sử phục vụ báo cáo và phân tích
 
 - `idx_sensor_readings` — `USING btree (machine_id, slot_id, measured_at)`
 - `sensor_readings_pkey` (UNIQUE) — `USING btree (id)`
+
+## Bảng chưa xếp nhóm
+
+Những bảng sau có trong CSDL nhưng chưa được xếp vào nhóm nào trong `scripts/gen-data-dictionary.ts`. Bổ sung vào `GROUPS` rồi sinh lại.
+
+### `bottle_return_damage_reports`
+
+Thương hiệu báo chai hỏng khi vận chuyển trả hàng (FR-EXP-31). Mỗi chai chỉ báo một lần. Duyệt thì chai sang DAMAGED và tính bồi thường trong cùng transaction.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `bottle_return_id` | `uuid` | — |  |  |
+| `bottle_id` | `uuid` | — |  |  |
+| `brand_id` | `uuid` | — |  |  |
+| `description` | `text` | — |  |  |
+| `evidence_url` | `character varying(2048)` | — |  | Link https do thương hiệu cung cấp. Máy chủ không tải link này (tránh SSRF). |
+| `status` | `return_damage_report_status` | — | `'PENDING'::return_damage_report_status` |  |
+| `decided_by` | `uuid` | có |  |  |
+| `decided_at` | `timestamp with time zone` | có |  |  |
+| `decision_note` | `text` | có |  |  |
+| `created_by` | `uuid` | — |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_damage_report_decision` — `CHECK ((((status = 'PENDING'::return_damage_report_status) = (decided_at IS NULL)) AND ((decided_at IS NULL) = (decided_by IS NULL))))`
+- `chk_damage_report_description` — `CHECK ((btrim(description) <> ''::text))`
+- `chk_damage_report_evidence_https` — `CHECK (((evidence_url)::text ~~ 'https://%'::text))`
+- `chk_damage_report_reject_reason` — `CHECK (((status <> 'REJECTED'::return_damage_report_status) OR (COALESCE(btrim(decision_note), ''::text) <> ''::text)))`
+
+**Khóa ngoại**
+
+- `bottle_return_damage_reports_created_by_fkey` — `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `bottle_return_damage_reports_decided_by_fkey` — `FOREIGN KEY (decided_by) REFERENCES users(id)`
+- `fk_damage_report_bottle_brand` — `FOREIGN KEY (bottle_id, brand_id) REFERENCES bottles(id, brand_id)`
+- `fk_damage_report_return_brand` — `FOREIGN KEY (bottle_return_id, brand_id) REFERENCES bottle_returns(id, brand_id)`
+
+**Index**
+
+- `bottle_return_damage_reports_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_return_damage_reports_pending` — `USING btree (created_at) WHERE (status = 'PENDING'::return_damage_report_status)`
+- `idx_return_damage_reports_return` — `USING btree (bottle_return_id)`
+- `uq_return_damage_report_bottle` (UNIQUE) — `USING btree (bottle_id)`
+
+### `brand_payout_grace_fees`
+
+Phần phí ân hạn đã trừ vào từng kỳ chi trả (FR-REV-08). Chỉ REV ghi, lúc chốt kỳ. Một khoản phí có thể chia cho nhiều kỳ; tổng không vượt khoản phí.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `payout_id` | `uuid` | — |  |  |
+| `rental_grace_fee_id` | `uuid` | — |  |  |
+| `brand_id` | `uuid` | — |  |  |
+| `amount` | `numeric(19,4)` | — |  |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_payout_grace_fee_amount_positive` — `CHECK ((amount > (0)::numeric))`
+
+**Khóa ngoại**
+
+- `fk_payout_grace_fee_fee_brand` — `FOREIGN KEY (rental_grace_fee_id, brand_id) REFERENCES rental_grace_fees(id, brand_id)`
+- `fk_payout_grace_fee_payout_brand` — `FOREIGN KEY (payout_id, brand_id) REFERENCES brand_payouts(id, brand_id)`
+
+**Index**
+
+- `brand_payout_grace_fees_pkey` (UNIQUE) — `USING btree (payout_id, rental_grace_fee_id)`
+- `idx_payout_grace_fees_fee` — `USING btree (rental_grace_fee_id)`
+
+### `machine_outages`
+
+Một lần máy ngừng bán dài hơn OUTAGE_COMPENSATION_MIN_HOURS (FR-SLT-57). Ngừng bán là kết nối khác ONLINE hoặc chế độ khác NORMAL; các nguyên nhân nối tiếp hoặc chồng nhau là một lần. Không gồm đoạn đang làm phiếu PERIODIC_INSPECTION.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `machine_id` | `uuid` | — |  |  |
+| `started_at` | `timestamp with time zone` | — |  |  |
+| `ended_at` | `timestamp with time zone` | có |  | NULL khi máy còn ngừng bán. |
+| `status` | `machine_outage_status` | — | `'PENDING'::machine_outage_status` |  |
+| `decided_by` | `uuid` | có |  |  |
+| `decided_at` | `timestamp with time zone` | có |  |  |
+| `decision_note` | `text` | có |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `updated_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_outage_decided_after_end` — `CHECK (((status = 'PENDING'::machine_outage_status) OR (ended_at IS NOT NULL)))`
+- `chk_outage_decision` — `CHECK ((((status = 'PENDING'::machine_outage_status) = (decided_at IS NULL)) AND ((decided_at IS NULL) = (decided_by IS NULL))))`
+- `chk_outage_ended_after_start` — `CHECK (((ended_at IS NULL) OR (ended_at > started_at)))`
+- `chk_outage_reject_reason` — `CHECK (((status <> 'REJECTED'::machine_outage_status) OR (COALESCE(btrim(decision_note), ''::text) <> ''::text)))`
+
+**Khóa ngoại**
+
+- `machine_outages_decided_by_fkey` — `FOREIGN KEY (decided_by) REFERENCES users(id)`
+- `machine_outages_machine_id_fkey` — `FOREIGN KEY (machine_id) REFERENCES machines(id)`
+
+**Index**
+
+- `idx_machine_outages_status` — `USING btree (status, started_at)`
+- `machine_outages_pkey` (UNIQUE) — `USING btree (id)`
+- `uq_machine_outage_ongoing` (UNIQUE) — `USING btree (machine_id) WHERE (ended_at IS NULL)`
+- `uq_machine_outage_start` (UNIQUE) — `USING btree (machine_id, started_at)`
+
+### `rental_extensions`
+
+Ngày bù đã cộng cho từng hóa đơn khi duyệt một lần ngừng bán (FR-SLT-58). Chỉ thêm mới.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `outage_id` | `uuid` | — |  |  |
+| `slot_rental_id` | `uuid` | — |  |  |
+| `brand_id` | `uuid` | — |  |  |
+| `days` | `integer` | — |  |  |
+| `previous_ends_at` | `timestamp with time zone` | — |  |  |
+| `new_ends_at` | `timestamp with time zone` | — |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_rental_extension_days` — `CHECK ((days > 0))`
+- `chk_rental_extension_later` — `CHECK ((new_ends_at > previous_ends_at))`
+
+**Khóa ngoại**
+
+- `fk_rental_extension_rental_brand` — `FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals(id, brand_id)`
+- `rental_extensions_outage_id_fkey` — `FOREIGN KEY (outage_id) REFERENCES machine_outages(id)`
+
+**Index**
+
+- `idx_rental_extensions_rental` — `USING btree (slot_rental_id)`
+- `rental_extensions_pkey` (UNIQUE) — `USING btree (id)`
+- `uq_rental_extension_outage` (UNIQUE) — `USING btree (outage_id, slot_rental_id)`
+
+### `rental_grace_fees`
+
+Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tính từ ends_at là một dòng, ghi khi khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees; khoản đã miễn có dư nợ 0.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `slot_rental_id` | `uuid` | — |  |  |
+| `brand_id` | `uuid` | — |  |  |
+| `period_start` | `timestamp with time zone` | — |  |  |
+| `amount` | `numeric(19,4)` | — |  |  |
+| `waived_at` | `timestamp with time zone` | có |  |  |
+| `waived_reason` | `character varying(30)` | có |  | SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư sau khi chốt tháng hết ân hạn của hóa đơn đã thanh lý. |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_rental_grace_fee_amount` — `CHECK ((amount >= (0)::numeric))`
+- `chk_rental_grace_fee_waived` — `CHECK (((waived_at IS NULL) = (waived_reason IS NULL)))`
+- `chk_rental_grace_fee_waived_reason` — `CHECK (((waived_reason)::text = ANY ((ARRAY['SUSPENDED'::character varying, 'COMPENSATED'::character varying, 'LIQUIDATED'::character varying])::text[])))`
+
+**Khóa ngoại**
+
+- `fk_rental_grace_fee_rental_brand` — `FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals(id, brand_id)`
+
+**Index**
+
+- `idx_rental_grace_fees_open` — `USING btree (brand_id, period_start) WHERE (waived_at IS NULL)`
+- `rental_grace_fees_pkey` (UNIQUE) — `USING btree (id)`
+- `uq_rental_grace_fee_brand` (UNIQUE) — `USING btree (id, brand_id)`
+- `uq_rental_grace_fee_period` (UNIQUE) — `USING btree (slot_rental_id, period_start)`
+
+### `rental_relocations`
+
+Lựa chọn của thương hiệu khi nền tảng gỡ máy giữa kỳ thuê (FR-SLT-59 ÷ 61). Hóa đơn gia hạn DRAFT đi cùng hóa đơn trước nó nên không có bản ghi riêng.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `slot_rental_id` | `uuid` | — |  |  |
+| `brand_id` | `uuid` | — |  |  |
+| `machine_id` | `uuid` | — |  |  |
+| `from_slot_id` | `uuid` | — |  |  |
+| `status` | `rental_relocation_status` | — | `'PENDING'::rental_relocation_status` |  |
+| `notified_at` | `timestamp with time zone` | — |  |  |
+| `notified_by` | `uuid` | — |  |  |
+| `respond_by` | `timestamp with time zone` | — |  |  |
+| `remaining_days` | `integer` | — |  | Số ngày thuê còn lại, chụp lúc báo gỡ. Không sửa. |
+| `remaining_value` | `numeric(19,4)` | — |  | Số tiền hoàn nếu không chuyển slot, chụp lúc báo gỡ và gồm cả hóa đơn gia hạn đã trả. Không sửa. |
+| `to_slot_id` | `uuid` | có |  |  |
+| `return_method` | `bottle_return_method` | có |  |  |
+| `shipping_address` | `text` | có |  |  |
+| `decided_at` | `timestamp with time zone` | có |  |  |
+| `decided_by` | `uuid` | có |  | NULL khi hệ thống tự chọn hoàn tiền vì quá hạn trả lời. |
+| `resumed_at` | `timestamp with time zone` | có |  | Lúc kỳ thuê chạy tiếp ở slot mới: lắp chai đầu tiên, hoặc quá RENTAL_MAX_STOCKING_DAYS từ lúc chọn. |
+| `superseded_at` | `timestamp with time zone` | có |  | Máy mới cũng bị gỡ trước khi kỳ thuê chạy tiếp; lần chuyển sau thay lần này. |
+| `refund_reference` | `character varying(100)` | có |  |  |
+| `refunded_by` | `uuid` | có |  |  |
+| `refunded_at` | `timestamp with time zone` | có |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `updated_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_relocation_decided` — `CHECK ((((status = 'PENDING'::rental_relocation_status) = (decided_at IS NULL)) AND ((decided_by IS NULL) OR (decided_at IS NOT NULL))))`
+- `chk_relocation_refunded` — `CHECK ((((status = 'REFUNDED'::rental_relocation_status) = (refunded_at IS NOT NULL)) AND (num_nulls(refund_reference, refunded_by, refunded_at) = ANY (ARRAY[0, 3]))))`
+- `chk_relocation_remaining` — `CHECK (((remaining_days >= 0) AND (remaining_value >= (0)::numeric)))`
+- `chk_relocation_respond_by` — `CHECK ((respond_by > notified_at))`
+- `chk_relocation_resumed` — `CHECK ((((resumed_at IS NULL) AND (superseded_at IS NULL)) OR ((status = 'RELOCATED'::rental_relocation_status) AND (num_nonnulls(resumed_at, superseded_at) = 1))))`
+- `chk_relocation_return` — `CHECK ((((status = ANY (ARRAY['REFUND_PENDING'::rental_relocation_status, 'REFUNDED'::rental_relocation_status])) = (return_method IS NOT NULL)) AND ((return_method IS DISTINCT FROM 'SHIP_TO_BRAND'::bottle_return_method) OR (COALESCE(btrim(shipping_address), ''::text) <> ''::text))))`
+- `chk_relocation_target` — `CHECK (((status = 'RELOCATED'::rental_relocation_status) = (to_slot_id IS NOT NULL)))`
+
+**Khóa ngoại**
+
+- `fk_relocation_rental_brand` — `FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals(id, brand_id)`
+- `rental_relocations_decided_by_fkey` — `FOREIGN KEY (decided_by) REFERENCES users(id)`
+- `rental_relocations_from_slot_id_fkey` — `FOREIGN KEY (from_slot_id) REFERENCES machine_slots(id)`
+- `rental_relocations_machine_id_fkey` — `FOREIGN KEY (machine_id) REFERENCES machines(id)`
+- `rental_relocations_notified_by_fkey` — `FOREIGN KEY (notified_by) REFERENCES users(id)`
+- `rental_relocations_refunded_by_fkey` — `FOREIGN KEY (refunded_by) REFERENCES users(id)`
+- `rental_relocations_to_slot_id_fkey` — `FOREIGN KEY (to_slot_id) REFERENCES machine_slots(id)`
+
+**Index**
+
+- `idx_rental_relocations_brand` — `USING btree (brand_id, status)`
+- `idx_rental_relocations_due` — `USING btree (respond_by) WHERE (status = 'PENDING'::rental_relocation_status)`
+- `idx_rental_relocations_rental` — `USING btree (slot_rental_id, decided_at)`
+- `rental_relocations_pkey` (UNIQUE) — `USING btree (id)`
+- `uq_rental_relocation_active` (UNIQUE) — `USING btree (slot_rental_id) WHERE ((status = 'PENDING'::rental_relocation_status) OR ((status = 'RELOCATED'::rental_relocation_status) AND (resumed_at IS NULL) AND (superseded_at IS NULL)))`
 

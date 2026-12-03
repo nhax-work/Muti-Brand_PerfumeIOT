@@ -38,7 +38,7 @@
 ---
 
 ## FR-BND-08 — Không tiết lộ thông tin thương hiệu khác
-* **Statement:** Hệ thống phải không tiết lộ cho người dùng thuộc một thương hiệu bất kỳ thông tin nào về thương hiệu khác, bao gồm tên, sản phẩm và sự tồn tại của hóa đơn thuê trên cùng máy.
+* **Statement:** Hệ thống phải không tiết lộ cho người dùng thuộc một thương hiệu bất kỳ thông tin nào về thương hiệu khác, bao gồm tên, sản phẩm và sự tồn tại của hóa đơn thuê trên cùng máy; trừ mức quan tâm của slot còn trống theo FR-SLT-62.
 * **Traces:** BR-012 · **Priority:** M
 * **Cơ chế:** `notFoundFor(principal)` ở `apps/api/src/shared/errors` — mọi chỗ tra tài nguyên theo id mà không thấy đều gọi hàm này, không tự chọn 403 hay 404.
 * **Acceptance criteria:**
@@ -96,3 +96,18 @@ Chưa viết. Không thuộc task Auth · RBAC · cô lập dữ liệu mức sl
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
 * **Test:** `tests/unit/bnd.test.ts` — các test `test_FR_BND_10_*`
 
+## FR-BND-11 — Giữ tiền và hàng khi thương hiệu không ACTIVE
+
+**Tuyên bố:** Hệ thống phải, khi thương hiệu không ở trạng thái ACTIVE, giữ tiền và hàng của thương hiệu đó (không chi trả, không lắp chai, không bàn giao, không thanh lý); khi về ACTIVE thì dời các hạn đúng bằng thời gian bị giữ (ADR-0037 mục 3).
+
+**Dấu vết:** BR-009, BR-011, BR-013 · **Ưu tiên:** M · **API:** `PUT /brands/{id}/status`
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho thương hiệu SUSPENDED hoặc DISABLED, Khi chi trả doanh thu, chi bồi thường, hoàn tiền thuê khi gỡ máy (FR-SLT-61), mở hoặc đóng phiếu nạp, bàn giao hàng trả, Thì hệ thống từ chối với 409 `BRAND_SUSPENDED`. Vẫn chốt kỳ chi trả, nhận hàng, tháo chai và ghi nhận chai hỏng được.
+- AC2: Cho thương hiệu bị giữ, Khi thanh lý tay thì từ chối với 409 `BRAND_SUSPENDED`; Khi job thanh lý hết ân hạn (FR-EXP-14) hoặc job chuyển sở hữu hàng trả quá hạn (FR-EXP-28) chạy, Thì bỏ qua thương hiệu đó. Thời hạn thuê vẫn chạy.
+- AC3: Cho thương hiệu rời ACTIVE, Khi đổi qua lại giữa SUSPENDED và DISABLED, Thì `suspended_at` giữ mốc đầu tiên.
+- AC4: Cho thương hiệu về ACTIVE, Khi đổi trạng thái, Thì trong cùng transaction: `grace_ends_at` của hóa đơn GRACE dời bằng thời gian tính từ mốc muộn hơn giữa `suspended_at` và `ends_at`; `pickup_deadline` của phiếu trả hàng còn mở dời bằng thời gian tính từ mốc muộn hơn giữa `suspended_at` và `ready_at`. `respond_by` của bản ghi gỡ máy còn `PENDING` dời bằng thời gian tính từ mốc muộn hơn giữa `suspended_at` và `notified_at`. Hạn đã qua trước khi bị giữ không dời. Tiếp theo, mọi khoảng phí ân hạn bắt đầu lúc bị giữ được ghi và miễn (FR-EXP-10 AC5). Sau đó mới xóa `suspended_at`.
+- AC5: Cho thao tác tiền hoặc hàng, hay job, chạy cùng lúc với việc đình chỉ, Khi cả hai hoàn tất, Thì thao tác xong trước khi đình chỉ có hiệu lực, hoặc bị từ chối hay bỏ qua.
+
+**Kiểm tra:** `test_FR_BND_11_*` trong `tests/integration/test_bnd_suspension.test.ts`

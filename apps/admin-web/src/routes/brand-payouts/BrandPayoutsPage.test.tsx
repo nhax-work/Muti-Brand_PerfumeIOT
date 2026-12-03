@@ -32,6 +32,9 @@ const CONFIRMED = {
   status: 'CONFIRMED',
   orderCount: 400,
   amount: '10000000.0000',
+  graceFeeAmount: '60000.0000',
+  netAmount: '9940000.0000',
+  outstandingGraceFee: '0.0000',
 };
 const DISPUTED = {
   ...BASE,
@@ -40,8 +43,23 @@ const DISPUTED = {
   status: 'CONFIRMED',
   orderCount: 12,
   amount: '420000.0000',
+  graceFeeAmount: '0.0000',
+  netAmount: '420000.0000',
+  outstandingGraceFee: '0.0000',
   disputeNote: 'Thiếu đơn',
   disputedAt: '2026-09-02T00:00:00Z',
+};
+
+const NET_ZERO = {
+  ...BASE,
+  id: 'p-3',
+  periodMonth: '2026-07-01',
+  status: 'CONFIRMED',
+  orderCount: 2,
+  amount: '70000.0000',
+  graceFeeAmount: '70000.0000',
+  netAmount: '0.0000',
+  outstandingGraceFee: '30000.0000',
 };
 
 const mockPay = vi
@@ -55,7 +73,7 @@ vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
   useBrandPayouts: () => ({
     isLoading: false,
-    data: { items: [CONFIRMED, DISPUTED], meta: { page: 1, pageSize: 20, total: 2 } },
+    data: { items: [CONFIRMED, DISPUTED, NET_ZERO], meta: { page: 1, pageSize: 20, total: 3 } },
   }),
   useBrandNames: () => ({ data: { items: [{ id: 'b-1', name: 'Maison Aurore' }] } }),
   usePayBrandPayout: () => ({ mutateAsync: mockPay, isPending: false }),
@@ -85,6 +103,15 @@ describe('BrandPayoutsPage (FR-SLT-52..54)', () => {
     await waitFor(() =>
       expect(mockPay).toHaveBeenCalledWith({ id: 'p-1', transferReference: 'FT1' }),
     );
+  });
+
+  it('Super Admin: kỳ thực nhận 0 đồng không hỏi mã giao dịch, hiện phần phí còn thiếu', async () => {
+    renderScreen(<BrandPayoutsPage />);
+    fireEvent.click(screen.getAllByText('Chi tiết')[2]!);
+    expect(await screen.findByText('Phí còn thiếu, trừ ở kỳ sau')).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Mã giao dịch')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận kỳ thực nhận 0 đồng' }));
+    await waitFor(() => expect(mockPay).toHaveBeenCalledWith({ id: 'p-3' }));
   });
 
   it('Super Admin: kỳ còn khiếu nại chỉ cho trả lời, không cho chuyển khoản', async () => {

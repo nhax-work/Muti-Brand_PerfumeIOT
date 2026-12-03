@@ -188,16 +188,18 @@
 
 ## FR-ALR-14 — Nâng mức khi quá hạn
 
-**Tuyên bố:** Hệ thống phải nâng mức cảnh báo khi quá thời hạn xử lý quy định.
+**Tuyên bố:** Hệ thống phải nâng mức cảnh báo và báo Platform Super Admin khi cảnh báo quá `ALERT_ESCALATE_AFTER_HOURS` giờ chưa xử lý; phiếu bảo trì quá hạn phải sinh cảnh báo và được nhắc lại (ADR-0037).
 
 **Dấu vết:** BR-006 · **Ưu tiên:** S
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho cảnh báo chưa được xử lý và đã vượt thời hạn xử lý quy định, Khi hệ thống kiểm tra SLA, Thì mức cảnh báo được nâng lên.
-- AC2: Cho cảnh báo chưa vượt thời hạn xử lý, Khi hệ thống kiểm tra SLA, Thì mức cảnh báo không bị nâng vì điều kiện quá hạn.
+- AC1: Cho cảnh báo ở `OPEN`, `ACKNOWLEDGED` hoặc `IN_PROGRESS` quá `ALERT_ESCALATE_AFTER_HOURS` giờ tính từ `first_occurred_at`, Khi job chạy, Thì mức cảnh báo tăng một bậc và Platform Super Admin được báo, đúng một lần cho mỗi cảnh báo. Cảnh báo đã `CRITICAL` chỉ gửi thông báo.
+- AC2: Cho cảnh báo chưa vượt thời hạn hoặc đã xử lý, Khi job chạy, Thì mức cảnh báo không đổi.
+- AC3: Cho phiếu bảo trì quá `due_at` mà chưa xong, Khi job chạy, Thì hệ thống sinh cảnh báo `MAINTENANCE_OVERDUE` (một cảnh báo cho mỗi phiếu, không báo thương hiệu) và nhắc người phụ trách mỗi `MAINTENANCE_OVERDUE_REMIND_HOURS` giờ. Chưa có người phụ trách thì nhắc mọi người có quyền xử lý bảo trì.
+- AC4: Cho phiếu quá hạn, Khi phiếu đạt `PASS`, Thì cảnh báo của phiếu tự kết thúc.
 
-**Kiểm tra:** `test_FR_ALR_14_escalate_overdue`
+**Kiểm tra:** `test_FR_ALR_14_escalate_overdue`, `test_FR_ALR_14_overdue_ticket`, `test_FR_ALR_14_overdue_internal`
 
 ## FR-ALR-15 — Cảnh báo vận hành qua kênh ngoài
 **Tuyên bố:** Hệ thống phải gửi cảnh báo vận hành qua kênh ngoài như email hoặc Zalo cho người chịu trách nhiệm (phần thông báo về tiền và hàng tách sang FR-ALR-16) (ADR-0013).

@@ -1,12 +1,13 @@
 # FR-MNT — Bảo trì
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A15 · 17 FR  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A15 · 19 FR  
 > Trạng thái AC: **hoàn thành** (FR-MNT-05, 06 soát lại và FR-MNT-17 thêm ngày 2026-10-17 theo ADR-0015 — dừng bán an toàn & chế độ DRAINING)  
 > Phụ trách: Hoàng (TV4) / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
 
 Đọc kèm: `spec/glossary.md`, `spec/errors.md`, `spec/constraints.md`,
-`spec/decisions/0015-dung-ban-an-toan-va-bao-ve-khach-tai-may.md`
+`spec/decisions/0015-dung-ban-an-toan-va-bao-ve-khach-tai-may.md`,
+`spec/decisions/0037-hoan-thien-theo-nhan-xet-review-1.md` (mục 1)
 
 ## FR-MNT-01 — Tạo phiếu bảo trì thủ công
 
@@ -74,6 +75,9 @@
 - AC1 (Chuyển sang DRAINING): Cho Operations Staff gửi yêu cầu chuyển máy `M` sang bảo trì mềm, Khi gọi `PUT /machines/{id}/mode` với `mode = 'DRAINING'`, Thì máy chuyển `operating_mode = 'DRAINING'`, kiosk dừng nhận đơn mới và hiển thị thông báo máy chuẩn bị bảo trì.
 - AC2 (Tự chuyển MAINTENANCE khi cạn đơn): Cho máy đang ở `DRAINING`, Khi không còn lệnh xịt khách hàng nào đang gửi/chờ kết quả, không còn đơn nào ở `CREATED`/`PENDING_PAYMENT`, và không còn đơn `PAID` nào trong hàng đợi chờ lượt, Thì hệ thống tự động cập nhật `operating_mode = 'MAINTENANCE'`, sinh thông báo cho các Brand Admin có slot trên máy (FR-MNT-07) và ghi AuditLog.
 - AC3 (Chuyển thẳng nếu máy rảnh): Cho máy `M` đang không có đơn hàng dở dang hay lệnh xịt nào, Khi yêu cầu đưa vào bảo trì, Thì máy có thể tự động chuyển ngay từ `DRAINING` sang `MAINTENANCE`.
+- AC4 (Mở phiếu tại máy, ADR-0037): Cho máy `NORMAL`, Khi mở phiếu qua `POST /maintenance-tickets/{id}/start`, Thì máy đi theo đúng luồng DRAINING ở trên và hệ thống ghi nhớ phiếu này (`machines.maintenance_ticket_id`). Máy ở chế độ khác thì giữ nguyên và không ghi nhớ phiếu.
+- AC5 (Phiếu không mở được): Cho phiếu đã ghi kết quả xử lý, đã đạt `PASS` hoặc đã đóng, Khi mở phiếu, Thì hệ thống từ chối (409).
+- AC6 (Đường khác): Cho máy đang giữ một phiếu, Khi Operations Staff đổi chế độ máy hoặc ép bảo trì, Thì hệ thống bỏ ghi nhớ phiếu đó.
 
 **Kiểm tra:** `test_FR_MNT_05_enter_maintenance`
 
@@ -154,19 +158,23 @@
 
 - AC1: Cho Operations Staff đang hoàn tất bảo trì, Khi mở bước kiểm tra sau bảo trì, Thì hệ thống cung cấp checklist.
 - AC2: Cho checklist còn mục chưa hoàn thành, Khi Operations Staff yêu cầu hoàn tất bước kiểm tra, Thì hệ thống không cho ghi nhận checklist hoàn thành.
+- AC3 (ADR-0037): Web và app nhân viên dùng chung 4 bước cho phiếu sửa và phiếu định kỳ: nguồn điện và kết nối mạng ổn định; khoang máy khô ráo, cửa đóng kín; kiểm tra áp suất và xịt thử đạt chuẩn; vệ sinh đầu vòi xịt và khu vực xung quanh. Phải tích đủ mới gửi được. Không lưu kết quả từng bước.
 
 **Kiểm tra:** `test_FR_MNT_11_post_maintenance_checklist`
 
 ## FR-MNT-12 — Chặn NORMAL khi checklist chưa xong
 
-**Tuyên bố:** Hệ thống phải từ chối đưa máy trở lại chế độ NORMAL khi checklist kiểm tra sau bảo trì chưa hoàn thành.
+**Tuyên bố:** Hệ thống phải từ chối đưa máy trở lại chế độ NORMAL khi máy còn phiếu bảo trì chưa xong, hoặc khi máy đã vào MAINTENANCE mà chưa có phiếu nào đạt checklist sau lần vào gần nhất (ADR-0037).
 
 **Dấu vết:** BR-006, BR-010 · **Ưu tiên:** M
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho checklist sau bảo trì chưa hoàn thành, Khi Operations Staff yêu cầu đưa máy về NORMAL, Thì hệ thống từ chối thao tác.
-- AC2: Cho checklist đã hoàn thành đầy đủ, Khi Operations Staff yêu cầu đưa máy về NORMAL, Thì hệ thống không từ chối vì lý do checklist chưa hoàn thành.
+- AC1: Cho máy còn phiếu chưa đóng và chưa đạt `PASS` (ở bất kỳ trạng thái nào), Khi Operations Staff yêu cầu đưa máy về NORMAL, Thì hệ thống từ chối với 409 `MACHINE_IN_MAINTENANCE`.
+- AC2: Cho máy đã vào MAINTENANCE kể từ lần về NORMAL gần nhất và chưa có phiếu nào đạt `PASS` sau lần vào MAINTENANCE gần nhất, Khi yêu cầu đưa máy về NORMAL, kể cả khi máy đã đi vòng qua DISABLED, Thì hệ thống từ chối với 409 `MACHINE_IN_MAINTENANCE`.
+- AC3: Cho máy mới chỉ DRAINING, hoặc có phiếu đạt `PASS` sau lần vào MAINTENANCE gần nhất và không còn phiếu chưa xong, Khi yêu cầu đưa máy về NORMAL, Thì hệ thống không từ chối vì lý do checklist.
+- AC4: Cho phiếu đã đưa máy từ NORMAL vào bảo trì, Khi phiếu đó đạt `PASS` và máy không còn phiếu chưa xong, Thì máy tự về NORMAL trong cùng transaction. Phiếu khác đạt `PASS` không tự đưa máy về NORMAL.
+- AC5: Cho phiếu đã đạt `PASS`, Khi gửi lại checklist hoặc ghi lại kết quả xử lý, Thì hệ thống từ chối và không đổi thời điểm `PASS`.
 
 **Kiểm tra:** `test_FR_MNT_12_restore_normal`
 
@@ -180,6 +188,7 @@
 
 - AC1: Cho phiếu chưa có kết quả xử lý, Khi Operations Staff yêu cầu đóng phiếu, Thì hệ thống từ chối đóng.
 - AC2: Cho phiếu đã có kết quả xử lý, Khi Operations Staff yêu cầu đóng và các điều kiện khác hợp lệ, Thì hệ thống không từ chối vì thiếu kết quả.
+- AC3 (ADR-0037): Cho phiếu chưa có biện pháp xử lý, Khi gửi checklist `PASS`, Thì hệ thống từ chối vì `PASS` kết thúc phiếu.
 
 **Kiểm tra:** `test_FR_MNT_13_close_without_result`
 
@@ -237,3 +246,35 @@
 - AC4 (Bắt buộc xác thực lại): Cho yêu cầu thiếu `X-Reauth-Token` hợp lệ, Khi gửi yêu cầu, Thì hệ thống từ chối với HTTP 403 `REAUTH_REQUIRED` (FR-AUTH-09).
 
 **Kiểm tra:** `test_FR_MNT_17_force_emergency_maintenance`
+
+---
+
+## FR-MNT-18 — Lịch kiểm tra định kỳ cho mọi máy
+
+**Tuyên bố:** Hệ thống phải duy trì lịch kiểm tra định kỳ cho mọi máy, kể cả máy chưa gán nhân viên phụ trách, với chu kỳ mặc định `PERIODIC_MAINTENANCE_DEFAULT_DAYS` ngày (ADR-0036, ADR-0037).
+
+**Dấu vết:** BR-006, BR-010 · **Ưu tiên:** M · **API:** `PUT /machines/{id}/periodic-maintenance`
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho máy mới được tạo, Khi lưu máy, Thì mốc kiểm tra tiếp theo là thời điểm tạo cộng chu kỳ mặc định.
+- AC2: Cho Platform Super Admin, Khi đổi người phụ trách hoặc chu kỳ mà không gửi mốc mới, Thì hệ thống giữ mốc hiện tại.
+- AC3: Cho tài khoản không phải nhân sự nền tảng đang hoạt động có quyền xử lý bảo trì, Khi đặt làm người phụ trách, Thì hệ thống từ chối.
+- AC4: Cho phiếu kiểm tra định kỳ, Khi phiếu đạt `PASS`, Thì mốc tiếp theo là thời điểm `PASS` cộng chu kỳ của máy. Phiếu sửa chữa không đổi lịch.
+
+**Kiểm tra:** `test_FR_MNT_18_default_schedule`, `test_FR_MNT_18_update_schedule`, `test_FR_MNT_18_next_due_after_pass`
+
+## FR-MNT-19 — Phiếu kiểm tra định kỳ và nhắc hạn
+
+**Tuyên bố:** Hệ thống phải tự tạo phiếu kiểm tra định kỳ và nhắc người phụ trách trước hạn `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày, mỗi mốc một lần và không tạo phiếu trùng (ADR-0036, ADR-0037).
+
+**Dấu vết:** BR-006, BR-010 · **Ưu tiên:** M
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho máy đến hạn trong `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày và chưa có phiếu định kỳ chưa xong, Khi job chạy, Thì hệ thống tạo phiếu, giao cho người phụ trách và nhắc người đó một lần cho mốc này.
+- AC2: Cho máy chưa gán người phụ trách, hoặc người phụ trách không còn xử lý được bảo trì, Khi job chạy, Thì phiếu chưa phân công và mọi người có quyền xử lý bảo trì đều nhận nhắc nhở.
+- AC3: Cho máy đã có phiếu định kỳ chưa xong ở bất kỳ trạng thái nào, hoặc nhiều job chạy song song, Khi job chạy, Thì không tạo thêm phiếu.
+- AC4: Cho máy DISABLED, Khi job chạy, Thì bỏ qua máy đó.
+
+**Kiểm tra:** `test_FR_MNT_19_unassigned_machine`, `test_FR_MNT_19_assigned_machine`, `test_FR_MNT_19_reminds_once`, `test_FR_MNT_19_concurrent_jobs`, `test_FR_MNT_19_no_duplicate_ticket`

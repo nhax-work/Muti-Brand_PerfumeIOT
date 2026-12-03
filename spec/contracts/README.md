@@ -74,7 +74,7 @@ Từ ADR-0009, CSDL chặn cả UPDATE viết tay trên mọi cột ảnh chụp
 Ảnh chụp giá trên hóa đơn thuê slot (ADR-0006, FR-SLT-33) — không bắt buộc NOT NULL vì hóa đơn tạo
 theo mô hình cũ không có gói, nhưng đã ghi thì không sửa: `slot_rentals.duration_months` ·
 `monthly_rent_price` · `discount_percent` · `storage_monthly_price` · `storage_coverage_percent` ·
-`storage_coverage_cap` · `rent_amount` · `storage_amount` · `grace_fee_amount` · `total_amount` ·
-`invoice_number` · `checkout_id`
+`storage_coverage_cap` · `rent_amount` · `storage_amount` · `grace_fee_amount` · `grace_fee_per_day`
+(ADR-0037) · `total_amount` · `invoice_number` · `checkout_id`
 
 Phiên thanh toán (ADR-0008): `rental_checkouts.total_amount` chỉ ghi một lần lúc tạo phiên.

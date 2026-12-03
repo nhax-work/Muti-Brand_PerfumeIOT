@@ -2,6 +2,9 @@
 
 **Ngày:** 2026-10-13 · **Trạng thái:** đã duyệt (2026-10-13) · **Người quyết:** TV1
 
+> **Sửa đổi bởi ADR-0037 (2026-11-30):** phụ lục ghi mức phí ân hạn mỗi ngày thay cho tỷ lệ phần
+> trăm, kỳ chi trả trừ phí ân hạn (mục 4); tạm giữ tiền và hàng khi thương hiệu bị đình chỉ (mục 3).
+
 ## Bối cảnh
 
 Bản rà soát nghiệp vụ ngày 2026-10-13 chỉ ra ba chỗ thiếu ở phía thương hiệu:

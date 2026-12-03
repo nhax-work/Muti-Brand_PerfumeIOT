@@ -7,10 +7,9 @@
  */
 
 import { Global, Inject, Injectable, Module } from '@nestjs/common';
-import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import type { Transaction } from 'kysely';
 import type { DB } from '../../shared/db/index.js';
-import { AlrService } from '../alr/index.js';
+import { AlrService, lowStockAlert, slotEmptyAlert } from '../alr/index.js';
 import { DOSE_CONSUMER, type DoseConsumer } from '../dsp/index.js';
 import { InvQueries } from './inv.queries.js';
 
@@ -60,12 +59,10 @@ export class InvDoseConsumer implements DoseConsumer {
       tx,
     );
 
-    const params = {
-      slot: stock.slotNumber,
+    const slot = {
+      slotId: stock.slotId,
+      slotNumber: stock.slotNumber,
       remainingMl: Number(remainingMl),
-      sprays: Math.floor(after / dosage),
-      thresholdMl: threshold === null ? 0 : Number(fromUnits(threshold)),
-      dosageMl: Number(stock.calibratedDosageMl),
     };
     // Còn cảnh báo chưa xử lý cùng loại trên slot thì giữ nguyên (FR-ALR-07) — 'IGNORE'.
     const target = { brandId: stock.brandId, machineId: stock.machineId, slotId: stock.slotId, at };
@@ -73,11 +70,11 @@ export class InvDoseConsumer implements DoseConsumer {
       await this.alr.raiseAlert(
         {
           ...target,
-          type: 'LOW_STOCK',
-          severity: 'WARNING',
-          deduplicationKey: `LOW_STOCK:${stock.slotId}`,
-          title: translate(DEFAULT_LOCALE, 'inv.lowStockAlertTitle', params),
-          description: translate(DEFAULT_LOCALE, 'inv.lowStockAlertContent', params),
+          ...lowStockAlert({
+            ...slot,
+            thresholdMl: Number(fromUnits(threshold)),
+            sprays: Math.floor(after / dosage),
+          }),
         },
         tx,
         'IGNORE',
@@ -87,11 +84,7 @@ export class InvDoseConsumer implements DoseConsumer {
       await this.alr.raiseAlert(
         {
           ...target,
-          type: 'SLOT_EMPTY',
-          severity: 'HIGH',
-          deduplicationKey: `SLOT_EMPTY:${stock.slotId}`,
-          title: translate(DEFAULT_LOCALE, 'inv.slotEmptyAlertTitle', params),
-          description: translate(DEFAULT_LOCALE, 'inv.slotEmptyAlertContent', params),
+          ...slotEmptyAlert({ ...slot, dosageMl: Number(stock.calibratedDosageMl) }),
         },
         tx,
         'IGNORE',

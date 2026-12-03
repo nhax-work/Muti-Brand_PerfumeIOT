@@ -64,7 +64,10 @@ const PlanUpdate = z
   .partial()
   .strict();
 
-const RentPriceUpdate = z.object({ monthlyRentPrice: Money.nullable() });
+const RentPriceUpdate = z.object({
+  monthlyRentPrice: Money.nullable(),
+  graceFeePerDay: Money.optional(),
+});
 const IdParam = z.object({ id: z.string().uuid() });
 
 @Controller('rental-packages')
@@ -127,7 +130,6 @@ export class SlotRentPriceController {
     @Body() body: unknown,
   ) {
     const { id } = parseBody(IdParam, params);
-    const { monthlyRentPrice } = parseBody(RentPriceUpdate, body);
-    return this.service.setSlotRentPrice(actor, id, monthlyRentPrice);
+    return this.service.setSlotRentPrice(actor, id, parseBody(RentPriceUpdate, body));
   }
 }

@@ -42,6 +42,30 @@ for (const target of CONSTRAINT_TARGETS) {
   writeFileSync(target, constraintsSource);
 }
 
+/**
+ * Bản Dart cho ứng dụng kiosk Flutter (ADR-0033). Giữ nguyên tên hằng như đặc tả để tìm được bằng
+ * grep ở mọi ứng dụng. `tests/contract/spec-constants.test.ts` kiểm cả bản này.
+ */
+export const DART_CONSTRAINT_TARGET = 'apps/kiosk-app/lib/generated/constraints.g.dart';
+const dartValue = (v: number | readonly number[]): string =>
+  Array.isArray(v) ? `[${v.join(', ')}]` : String(v);
+const dartType = (v: number | readonly number[]): string => {
+  const all = Array.isArray(v) ? v : [v];
+  const scalar = all.every((n) => Number.isInteger(n)) ? 'int' : 'double';
+  return Array.isArray(v) ? `List<${scalar}>` : scalar;
+};
+writeFileSync(
+  DART_CONSTRAINT_TARGET,
+  HEADER('spec/constraints.md') +
+    '// ignore_for_file: constant_identifier_names\n\n' +
+    '/// Ngưỡng số của hệ thống — đọc ở đây, không viết số thẳng trong mã (spec/PROJECT.md Mục 3).\n' +
+    'abstract final class SpecConstraints {\n' +
+    constraints
+      .map((c) => `  static const ${dartType(c.value)} ${c.name} = ${dartValue(c.value)};\n`)
+      .join('') +
+    '}\n',
+);
+
 const codes = readErrorCodes();
 writeFileSync(
   'apps/api/src/shared/errors/codes.generated.ts',

@@ -82,6 +82,8 @@ const mockCatalogData = {
       brandName: 'Chanel',
       product: {
         id: 'prod-1',
+        allergenCodes: ['LINALOOL' as const, 'COUMARIN' as const],
+        otherAllergens: 'Nhựa thơm Peru',
         name: 'Chanel No 5',
         description: 'Hương thơm quyến rũ vượt thời gian',
         imageUrl: 'https://example.com/no5.png',
@@ -101,6 +103,8 @@ const mockCatalogData = {
       brandName: 'Dior',
       product: {
         id: 'prod-2',
+        allergenCodes: [],
+        otherAllergens: null,
         name: 'Sauvage',
         description: 'Mạnh mẽ và tươi mát',
         imageUrl: 'https://example.com/sauvage.png',
@@ -269,6 +273,25 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
 
     expect(screen.getByText(/May irritate skin if you are allergic/)).toBeTruthy();
     expect(screen.queryByText(/Có thể gây kích ứng nếu bạn dị ứng nước hoa/)).toBeNull();
+  });
+
+  it('test_FR_PRD_07_kiosk_declared_allergens — hiện chất đã khai, trên nút thanh toán', () => {
+    renderCatalog();
+    openDetail('Chanel No 5');
+
+    const allergens = screen.getByText(
+      'Chất dễ gây dị ứng đã khai: Linalool, Coumarin, Nhựa thơm Peru',
+    );
+    const pay = screen.getByRole('button', { name: /^Thanh toán 35\.000/ });
+    expect(allergens.compareDocumentPosition(pay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('test_FR_PRD_07_kiosk_undeclared_allergens — chưa khai thì ghi chưa có thông tin, vẫn giữ cảnh báo chung', () => {
+    renderCatalog();
+    openDetail('Sauvage');
+
+    expect(screen.getByText('Chất dễ gây dị ứng đã khai: Chưa có thông tin')).toBeTruthy();
+    expect(screen.getByText(/Có thể gây kích ứng nếu bạn dị ứng nước hoa/)).toBeTruthy();
   });
 
   it('test_FR_ORD_08_agree_goes_straight_to_qr — đồng ý là vào thẳng mã QR, không có bước chọn phương thức', () => {

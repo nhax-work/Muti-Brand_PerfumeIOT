@@ -95,6 +95,12 @@ export default function BrandPayoutsPage() {
     },
     { title: t('ui.payoutOrderCount'), dataIndex: 'orderCount', key: 'orderCount' },
     { title: t('ui.payoutAmount'), key: 'amount', render: (_, p) => formatVnd(p.amount) },
+    { title: t('ui.graceFee'), key: 'graceFee', render: (_, p) => formatVnd(p.graceFeeAmount) },
+    {
+      title: t('ui.payoutNet'),
+      key: 'net',
+      render: (_, p) => <Typography.Text strong>{formatVnd(p.netAmount)}</Typography.Text>,
+    },
     {
       title: t('ui.actions'),
       key: 'actions',
@@ -193,6 +199,9 @@ function PayoutDrawer({
   const canDispute = !isSuperAdmin && payout.status === 'CONFIRMED' && !payout.disputedAt;
   const canRespond = isSuperAdmin && openDispute;
   const canPay = isSuperAdmin && payout.status === 'CONFIRMED' && !openDispute;
+  const isDraft = payout.status === 'DRAFT';
+  // Kỳ thực nhận 0 đồng: máy chủ tự ghi mã, không cần nhập mã giao dịch (ADR-0037).
+  const netZero = Number(payout.netAmount) === 0;
 
   const run = async (action: () => Promise<BrandPayout>, done: string) => {
     try {
@@ -236,6 +245,17 @@ function PayoutDrawer({
         <Descriptions.Item label={t('ui.payoutAmount')}>
           {formatVnd(payout.amount)}
         </Descriptions.Item>
+        <Descriptions.Item label={t(isDraft ? 'ui.payoutGraceFeeEstimate' : 'ui.payoutGraceFee')}>
+          {formatVnd(payout.graceFeeAmount)}
+        </Descriptions.Item>
+        <Descriptions.Item label={t(isDraft ? 'ui.payoutNetEstimate' : 'ui.payoutNet')}>
+          <Typography.Text strong>{formatVnd(payout.netAmount)}</Typography.Text>
+        </Descriptions.Item>
+        {Number(payout.outstandingGraceFee) > 0 && (
+          <Descriptions.Item label={t('ui.payoutOutstanding')}>
+            {formatVnd(payout.outstandingGraceFee)}
+          </Descriptions.Item>
+        )}
         <Descriptions.Item label={t('ui.payoutConfirmedAt')}>
           {formatDateTime(payout.confirmedAt)}
         </Descriptions.Item>
@@ -287,7 +307,26 @@ function PayoutDrawer({
           }
         />
       )}
-      {canPay && (
+      {canPay && netZero && (
+        <div style={{ marginTop: 24 }}>
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={t('ui.payoutCloseNetZeroHint')}
+          />
+          <Button
+            type="primary"
+            loading={pay.isPending}
+            onClick={() =>
+              void run(() => pay.mutateAsync({ id: payout.id }), t('ui.payoutClosedNetZero'))
+            }
+          >
+            {t('ui.payoutCloseNetZero')}
+          </Button>
+        </div>
+      )}
+      {canPay && !netZero && (
         <ActionBox
           title={t('ui.payoutPay')}
           hint={t('ui.payoutPayHint')}

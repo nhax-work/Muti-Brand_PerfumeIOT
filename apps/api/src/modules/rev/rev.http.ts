@@ -33,7 +33,7 @@ const PayoutQuery = z.object({
 });
 
 /** openapi `BrandPayoutPay`, `BrandPayoutDispute`, `BrandPayoutDisputeResponse`. */
-const PayBody = z.object({ transferReference: z.string().trim().min(1).max(100) });
+const PayBody = z.object({ transferReference: z.string().trim().min(1).max(100).optional() });
 const DisputeBody = z.object({ note: z.string().trim().min(1).max(2000) });
 const DisputeResponseBody = z.object({ response: z.string().trim().min(1).max(2000) });
 

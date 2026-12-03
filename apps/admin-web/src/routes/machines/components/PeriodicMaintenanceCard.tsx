@@ -14,14 +14,15 @@ import {
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useAssignableStaff } from '@/shared/lookups';
 import { useSetPeriodicMaintenance } from '../api';
 
 /**
- * Cấu hình bảo trì định kỳ cho từng máy: gán cố định 1 nhân viên vận hành,
- * chu kỳ (ngày, mặc định 30 ngày = hàng tháng) và mốc bảo trì tiếp theo.
+ * Lịch kiểm tra định kỳ của máy (FR-MNT-18, ADR-0037 mục 1.2): người phụ trách, chu kỳ và mốc tiếp theo.
+ * Máy nào cũng có mốc; chưa gán người phụ trách thì mọi người xử lý được bảo trì đều nhận nhắc nhở.
  */
 export function PeriodicMaintenanceCard({
   machineId,
@@ -33,7 +34,7 @@ export function PeriodicMaintenanceCard({
   machineId: string;
   staffId: string | null;
   intervalDays: number;
-  nextDueAt: string | null;
+  nextDueAt: string;
   lastDoneAt: string | null;
 }) {
   const { t } = useI18n();
@@ -41,8 +42,8 @@ export function PeriodicMaintenanceCard({
   const save = useSetPeriodicMaintenance();
 
   const [selectedStaff, setSelectedStaff] = useState<string | null>(staffId);
-  const [days, setDays] = useState<number>(intervalDays || 30);
-  const [nextDate, setNextDate] = useState<dayjs.Dayjs | null>(nextDueAt ? dayjs(nextDueAt) : null);
+  const [days, setDays] = useState<number>(intervalDays);
+  const [nextDate, setNextDate] = useState<dayjs.Dayjs>(dayjs(nextDueAt));
 
   const handleSave = () => {
     save.mutate(
@@ -50,10 +51,10 @@ export function PeriodicMaintenanceCard({
         id: machineId,
         staffId: selectedStaff,
         intervalDays: days,
-        nextDueAt: nextDate ? nextDate.toISOString() : null,
+        nextDueAt: nextDate.toISOString(),
       },
       {
-        onSuccess: () => void message.success('Đã lưu lịch bảo trì định kỳ cho máy'),
+        onSuccess: () => void message.success(t('ui.periodicSaved')),
         onError: (e) => void message.error(errorMessage(e, t)),
       },
     );
@@ -63,19 +64,19 @@ export function PeriodicMaintenanceCard({
     <Card
       title={
         <Space>
-          <CalendarOutlined /> Bảo trì định kỳ hàng tháng
+          <CalendarOutlined /> {t('ui.periodicTitle')}
         </Space>
       }
       extra={
         <Button type="primary" loading={save.isPending} onClick={handleSave}>
-          {t('ui.save') ?? 'Lưu'}
+          {t('ui.save')}
         </Button>
       }
     >
       <Row gutter={[16, 12]}>
         <Col xs={24} md={10}>
           <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 4 }}>
-            Nhân viên phụ trách cố định
+            {t('ui.periodicStaff')}
           </Typography.Text>
           <Select
             allowClear
@@ -85,46 +86,39 @@ export function PeriodicMaintenanceCard({
             loading={staff.loading}
             options={staff.options}
             value={selectedStaff ?? undefined}
-            placeholder="Chọn nhân viên bảo trì định kỳ"
-            onChange={(val) => {
-              const nextStaff = val ?? null;
-              setSelectedStaff(nextStaff);
-              if (nextStaff && !nextDate) {
-                setNextDate(dayjs().add(days, 'day'));
-              }
-            }}
+            placeholder={t('ui.periodicStaffPlaceholder')}
+            onChange={(val) => setSelectedStaff(val ?? null)}
           />
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 4 }}>
-            Chu kỳ (ngày)
+            {t('ui.periodicInterval')}
           </Typography.Text>
           <InputNumber
             min={1}
             max={365}
             style={{ width: '100%' }}
             value={days}
-            onChange={(v) => setDays(typeof v === 'number' && v >= 1 ? v : 30)}
+            onChange={(v) => v !== null && setDays(v)}
           />
         </Col>
         <Col xs={24} sm={12} md={8}>
           <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 4 }}>
-            Mốc bảo trì định kỳ tiếp theo
+            {t('ui.periodicNext')}
           </Typography.Text>
           <DatePicker
             showTime
             format="DD/MM/YYYY HH:mm"
             style={{ width: '100%' }}
             value={nextDate}
-            placeholder="Chọn ngày giờ đến hạn"
-            onChange={(d) => setNextDate(d)}
+            allowClear={false}
+            onChange={(d) => d && setNextDate(d)}
           />
         </Col>
       </Row>
       <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-        Hệ thống tự động gửi thông báo nhắc nhở đến nhân viên phụ trách trên App trước hạn 3 ngày và
-        tạo phiếu kiểm tra & vệ sinh định kỳ.
-        {lastDoneAt ? ` Lần bảo trì định kỳ gần nhất: ${formatDateTime(lastDoneAt)}.` : ''}
+        {t('ui.periodicHint', { days: SPEC_CONSTRAINTS.PERIODIC_MAINTENANCE_REMIND_DAYS })}
+        {lastDoneAt ? ` ${t('ui.periodicLastDone', { at: formatDateTime(lastDoneAt) })}` : ''}
       </Typography.Paragraph>
     </Card>
   );

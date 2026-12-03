@@ -13,14 +13,19 @@ import type {
   Schema,
 } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
+import type { Kysely } from 'kysely';
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
-import { DATABASE, type Database } from '../../shared/db/index.js';
+import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import { formatVnDate } from '../../shared/format/index.js';
 import type { RequestOrigin } from '../../shared/http/request-origin.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import {
+  assertBrandNotHeld,
+  type BrandHoldPeriod,
+  type BrandScope,
+} from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { MchQueries } from '../mch/index.js';
@@ -28,6 +33,9 @@ import { newPaymentReference, PaymentService, type PaymentIntent } from '../ord/
 import { CatalogQueries } from './catalog.queries.js';
 import { toPlanDto } from './catalog.service.js';
 import { activatedEndsAt } from './rental-period.js';
+import { OutageQueries } from './outage.queries.js';
+import { RelocationQueries } from './relocation.queries.js';
+import { RelocationService } from './relocation.service.js';
 import {
   SltQueries,
   stageOf,
@@ -99,7 +107,56 @@ export class SltService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(DATABASE) private readonly db: Database,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(OutageQueries) private readonly outages: OutageQueries,
+    @Inject(RelocationService) private readonly relocations: RelocationService,
+    @Inject(RelocationQueries) private readonly relocationQueries: RelocationQueries,
   ) {}
+
+  /**
+   * FR-BND-11: dời hạn ân hạn và hạn chọn khi gỡ máy lúc gỡ đình chỉ. BND gọi trong transaction
+   * đã khóa thương hiệu, TRƯỚC khi xóa `suspended_at`.
+   *
+   * @returns các hóa đơn đã dời, để BND ghi nhật ký
+   */
+  async resumeAfterHold(
+    tx: Kysely<DB>,
+    hold: BrandHoldPeriod,
+  ): Promise<{
+    graceDeadlines: readonly unknown[];
+    relocationDeadlines: readonly unknown[];
+  }> {
+    const graceDays = this.config.constraint('GRACE_PERIOD_DEFAULT_DAYS');
+    const graceDeadlines = await this.queries.shiftGraceDeadlines(hold, graceDays, tx);
+    // Sau khi dời hạn, trước khi BND xóa `suspended_at`: khoảng bắt đầu lúc bị giữ được ghi và miễn. Làm
+    // sau đó thì job ghi bù sẽ thu phí các khoảng này.
+    await this.queries.recordDueGraceFees({ brandId: hold.brandId }, hold.releasedAt, tx);
+    const relocationDeadlines = await this.relocationQueries.shiftResponseDeadlines(hold, tx);
+    return { graceDeadlines, relocationDeadlines };
+  }
+
+  /**
+   * FR-REV-08: REV gọi sau khi chốt tháng để miễn phần phí còn dư của hóa đơn đã thanh lý.
+   *
+   * @param closedBefore đầu tháng đầu tiên chưa chốt
+   * @returns số hóa đơn có phí được miễn
+   */
+  async waiveLiquidatedGraceFees(tx: Kysely<DB>, closedBefore: Date, at: Date): Promise<number> {
+    const rentals = await this.queries.waiveLiquidatedGraceFees(closedBefore, at, tx);
+    for (const { rentalId, brandId } of rentals) {
+      await this.audit.log(
+        {
+          actorType: 'SYSTEM',
+          brandId,
+          action: 'slt.grace_fee.waived',
+          targetType: 'SlotRental',
+          targetId: rentalId,
+          metadata: { reason: 'LIQUIDATED' },
+        },
+        tx,
+      );
+    }
+    return rentals.length;
+  }
 
   /** FR-SLT-41: Brand Admin chỉ thấy hóa đơn của mình (phạm vi qua `scope`, FR-BND-05). */
   async list(
@@ -243,6 +300,7 @@ export class SltService {
         storagePlanId: plan.id,
         durationMonths: duration,
         monthlyRentPrice: slot.monthlyRentPrice,
+        graceFeePerDay: slot.graceFeePerDay,
         discountPercent: String(discount),
         storageMonthlyPrice: plan.monthly_price,
         storageCoveragePercent: String(plan.coverage_percent),
@@ -438,6 +496,10 @@ export class SltService {
   ): Promise<RentalInvoice> {
     const inv = await this.queries.findInvoiceDetailById(scope, id);
     if (!inv) throw notFoundFor(actor);
+    const [graceFees, extensions] = await Promise.all([
+      this.queries.graceFeeSummary(inv.rentalId),
+      this.outages.extensionsOf(inv.rentalId),
+    ]);
 
     return {
       rentalId: inv.rentalId,
@@ -467,12 +529,23 @@ export class SltService {
       rentAmount: inv.rentAmount ?? '0.0000',
       storageAmount: inv.storageAmount ?? '0.0000',
       graceFeeAmount: inv.graceFeeAmount ?? '0.0000',
+      graceFeePerDay: inv.graceFeePerDay,
+      graceFees,
+      extensions: extensions.map((e) => ({
+        ...e,
+        outageStartedAt: e.outageStartedAt.toISOString(),
+        outageEndedAt: e.outageEndedAt.toISOString(),
+        previousEndsAt: e.previousEndsAt.toISOString(),
+        newEndsAt: e.newEndsAt.toISOString(),
+        createdAt: e.createdAt.toISOString(),
+      })),
       totalAmount: inv.totalAmount ?? '0.0000',
       currency: inv.currency,
       holdExpiresAt: iso(inv.holdExpiresAt),
       paidAt: iso(inv.paidAt),
       startsAt: iso(inv.startsAt),
       endsAt: iso(inv.endsAt),
+      graceEndsAt: iso(inv.graceEndsAt),
     };
   }
 
@@ -892,11 +965,7 @@ export class SltService {
     }
 
     const items = await this.queries.findAnnexItemsByCheckoutId(checkout.id);
-    const content = buildAnnexContent(
-      checkout,
-      items,
-      this.config.constraint('GRACE_FEE_RATE_DEFAULT'),
-    );
+    const content = buildAnnexContent(checkout, items);
     const contentHash = createHash('sha256').update(content, 'utf8').digest('hex');
     const acceptance = await this.queries.findAnnexAcceptance(checkout.id);
 
@@ -950,11 +1019,7 @@ export class SltService {
     }
 
     const items = await this.queries.findAnnexItemsByCheckoutId(checkout.id);
-    const content = buildAnnexContent(
-      checkout,
-      items,
-      this.config.constraint('GRACE_FEE_RATE_DEFAULT'),
-    );
+    const content = buildAnnexContent(checkout, items);
     const expectedHash = createHash('sha256').update(content, 'utf8').digest('hex');
 
     if (input.contentHash !== expectedHash) {
@@ -1210,6 +1275,21 @@ export class SltService {
     actor: AuthenticatedUser,
     tx: Executor,
   ): Promise<void> {
+    // FR-SLT-60: chai đầu tiên ở slot mới thì kỳ thuê chạy tiếp. Slot có hóa đơn gia hạn đã trả thì INV
+    // đưa vào chính hóa đơn đó, nên phải tìm hóa đơn đang chờ rồi khóa nó trước.
+    const waitingId = await this.relocationQueries.waitingRentalId(rentalId, tx);
+    if (waitingId !== null) {
+      const waiting = await this.queries.lockRentalForActivation(waitingId, tx);
+      if (waiting && ['ACTIVE', 'EXPIRING'].includes(waiting.status)) {
+        const resumed = await this.relocations.resumeOnInstall(
+          tx,
+          { id: waiting.id, brandId: waiting.brand_id, invoiceNumber: waiting.invoice_number },
+          installedAt,
+        );
+        if (resumed) return;
+      }
+    }
+
     const rental = await this.queries.lockRentalForActivation(rentalId, tx);
     if (!rental) {
       throw new AppError('RENTAL_NOT_ACTIVE', 'slt.rentalNotActive');
@@ -1237,6 +1317,7 @@ export class SltService {
     const endsAt = activatedEndsAt(rental, startsAt);
 
     await this.queries.activateRental(rentalId, startsAt, endsAt, installedAt, tx);
+    await this.relocations.markStarted(tx, rentalId, installedAt);
 
     await this.audit.log(
       {
@@ -1338,10 +1419,8 @@ export class SltService {
     const rentAmount = (monthlyRent * duration * (1 - discount / 100)).toFixed(4);
     const storageAmount = (Number(plan.monthly_price) * duration).toFixed(4);
     const isGrace = h1.status === 'GRACE';
-    const graceFeeAmount = (isGrace ? Number(h1.graceFeeAmount ?? 0) : 0).toFixed(4);
-    const itemTotal = (Number(rentAmount) + Number(storageAmount) + Number(graceFeeAmount)).toFixed(
-      4,
-    );
+    // FR-EXP-12 (ADR-0037): phí ân hạn trừ vào kỳ chi trả, không cộng vào hóa đơn gia hạn.
+    const itemTotal = (Number(rentAmount) + Number(storageAmount)).toFixed(4);
 
     const now = this.clock.now();
     const startsAt = isGrace ? now : (h1.endsAt ?? now);
@@ -1367,13 +1446,13 @@ export class SltService {
         storagePlanId: plan.id,
         durationMonths: duration,
         monthlyRentPrice: slot.monthlyRentPrice,
+        graceFeePerDay: slot.graceFeePerDay,
         discountPercent: String(discount),
         storageMonthlyPrice: plan.monthly_price,
         storageCoveragePercent: String(plan.coverage_percent),
         storageCoverageCap: plan.coverage_cap,
         rentAmount,
         storageAmount,
-        graceFeeAmount,
         totalAmount: itemTotal,
         startsAt,
         endsAt,
@@ -1487,6 +1566,16 @@ export class SltService {
     const now = this.clock.now();
 
     const result = await this.db.transaction().execute(async (tx) => {
+      // Thứ tự khóa như job: thương hiệu trước, hóa đơn sau, rồi kiểm lại trạng thái (FR-BND-11).
+      await assertBrandNotHeld(rental.brandId, tx);
+      const locked = await this.queries.lockRentalForActivation(rentalId, tx);
+      if (locked?.status !== 'GRACE') {
+        throw new AppError('RENTAL_NOT_ACTIVE', 'slt.rentalNotActive');
+      }
+      if (await this.queries.isRelocationInProgress(rentalId, tx)) {
+        throw new AppError('RENTAL_NOT_ACTIVE', 'slt.rentalAwaitingRelocation');
+      }
+      await this.queries.recordDueGraceFees({ rentalId }, now, tx);
       const res = await this.queries.liquidateRentalTx(rentalId, now, tx);
 
       await this.audit.log(
@@ -1703,6 +1792,7 @@ export function toDto(r: SlotRentalRecord): SlotRental {
     rentAmount: r.rentAmount,
     storageAmount: r.storageAmount,
     graceFeeAmount: r.graceFeeAmount,
+    graceFeePerDay: r.graceFeePerDay,
     totalAmount: r.totalAmount,
     holdExpiresAt: iso(r.holdExpiresAt),
     paidAt: iso(r.paidAt),
@@ -1743,9 +1833,6 @@ function toCheckoutDto(
  * FR-SLT-50 (ADR-0013): sinh nội dung phụ lục chuẩn hóa, xác định. Chỉ dùng dữ liệu không đổi sau khi
  * tạo phiên (`AnnexItemRecord`), nên `contentHash` sinh lại luôn khớp bản đã đồng ý — kể cả sau thanh
  * toán (số hóa đơn được cấp), sau khi đổi slot (FR-SLT-55) hay khi đổi tên máy, gói.
- *
- * `graceFeeRate` lấy từ GRACE_FEE_RATE_DEFAULT: đổi cấu hình này làm đổi phụ lục của phiên chưa đồng ý
- * — đúng ý đồ, vì tỷ lệ áp cho hóa đơn là tỷ lệ hiện hành lúc thương hiệu đồng ý.
  */
 /**
  * Định dạng số tiền theo chuẩn Việt Nam (phân tách hàng nghìn bằng dấu chấm, ví dụ: 1000 -> 1.000).
@@ -1760,10 +1847,8 @@ function formatMoneyAmount(amount: string | number | null | undefined): string {
 export function buildAnnexContent(
   checkout: RentalCheckoutRecord,
   items: readonly AnnexItemRecord[],
-  graceFeeRate: number,
 ): string {
   const sorted = [...items].sort((a, b) => a.rentalId.localeCompare(b.rentalId));
-  const graceFeePercent = Number((graceFeeRate * 100).toFixed(4));
 
   const lines = [
     `# PHỤ LỤC HỢP ĐỒNG THUÊ SLOT KIOSK NƯỚC HOA`,
@@ -1794,7 +1879,9 @@ export function buildAnnexContent(
       `- Mức bồi thường tối đa: ${formatMoneyAmount(item.storageCoverageCap)} ${item.currency} (${item.storageCoveragePercent ?? '0'}%)`,
     );
     lines.push(`- Tiền bảo quản: ${formatMoneyAmount(item.storageAmount)} ${item.currency}`);
-    lines.push(`- Tỷ lệ phí ân hạn: ${graceFeePercent}%`);
+    lines.push(
+      `- Phí lưu kho ân hạn: ${formatMoneyAmount(item.graceFeePerDay)} ${item.currency}/ngày, trừ vào kỳ chi trả doanh thu`,
+    );
     lines.push(`- Tổng cộng hóa đơn: ${formatMoneyAmount(item.totalAmount)} ${item.currency}`);
     lines.push(``);
   }

@@ -12,6 +12,8 @@ describe('getMachineColumns', () => {
     name: 'Vincom Đồng Khởi',
     address: '72 Lê Thánh Tôn',
     timezone: 'Asia/Ho_Chi_Minh',
+    latitude: null,
+    longitude: null,
     status: 'ACTIVE',
   };
 

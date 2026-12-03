@@ -66,6 +66,7 @@ class FakeBndQueries {
       kioskContent: null,
       logoUrl: null,
       status: 'ACTIVE',
+      suspendedAt: null,
       createdAt: new Date('2026-09-20T10:00:00Z'),
       updatedAt: new Date('2026-09-20T10:00:00Z'),
       taxCode: null,
@@ -91,12 +92,17 @@ class FakeBndQueries {
     });
   }
 
-  async setStatus(id: string, status: BrandStatus) {
+  async lockForStatus(id: string) {
+    return this.brands.get(id);
+  }
+
+  async setStatus(id: string, data: { status: BrandStatus; suspendedAt: Date | null }) {
     const b = this.brands.get(id);
     if (!b) return;
     this.brands.set(id, {
       ...b,
-      status,
+      status: data.status,
+      suspendedAt: data.suspendedAt,
       updatedAt: new Date('2026-09-20T11:00:00Z'),
     });
   }
@@ -232,6 +238,8 @@ beforeEach(() => {
     { refundAccountEncKey: fakeKey },
     fakeClock,
     notifier as never,
+    { resumeAfterHold: async () => ({ graceDeadlines: [], relocationDeadlines: [] }) },
+    { resumeAfterHold: async () => ({ pickupDeadlines: [] }) },
   );
 });
 
@@ -698,6 +706,7 @@ describe('BndController & AccessGuard — Bảo vệ pháp nhân và phân quy�
       kioskContent: null,
       logoUrl: null,
       status: 'ACTIVE',
+      suspendedAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
       taxCode: '0123456789',

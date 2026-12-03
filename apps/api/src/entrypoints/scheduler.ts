@@ -13,7 +13,7 @@ import { ExpJobs } from '../modules/exp/index.js';
 import { MntService } from '../modules/mnt/index.js';
 import { OrdService, RefundClaimsService } from '../modules/ord/index.js';
 import { RevService } from '../modules/rev/index.js';
-import { SltJobs } from '../modules/slt/index.js';
+import { OutageService, RelocationService, SltJobs } from '../modules/slt/index.js';
 import { IotMqttGateway } from '../modules/iot/iot.mqtt.js';
 
 /** Nhịp điều phối lệnh xịt — đủ nhanh cho WEBHOOK_TO_ARMED_MAX_SEC (NFR-PER-03). */
@@ -42,6 +42,8 @@ const EMAIL_TICK_MS = 30_000;
  * ngày nên năm phút một lần là đủ; truy vấn theo mốc thời gian nên chạy bù vẫn đúng.
  */
 const BOTTLE_RETURN_TICK_MS = 5 * 60_000;
+/** Kiểm tra định kỳ và phiếu bảo trì quá hạn (FR-MNT-19, FR-ALR-14) — hạn tính theo ngày, giờ. */
+const MAINTENANCE_TICK_MS = 60_000;
 
 export interface SchedulerOptions {
   /** Chạy vòng điều phối lệnh xịt — chỉ bật khi đã kết nối MQTT. */
@@ -90,6 +92,8 @@ export function startScheduler(
   );
 
   const slt = app.get(SltJobs);
+  const outages = app.get(OutageService);
+  const relocations = app.get(RelocationService);
   let cancellingCheckouts = false;
   timers.push(
     setInterval(() => {
@@ -121,20 +125,41 @@ export function startScheduler(
   const handleExpiryJobs = () => {
     if (handlingExpiry) return;
     handlingExpiry = true;
-    Promise.all([
-      slt.scanExpiringRentals(),
-      slt.sendExpiringNotices(),
-      slt.autoTransitionToGrace(),
-      slt.calculateDailyGraceFees(),
-      slt.autoTransitionToLiquidated(),
-    ])
-      .then(([expiringCount, noticesCount, graceCount, feeCount, liquidatedCount]) => {
-        if (expiringCount > 0) logger.log(`Đã chuyển ${expiringCount} hóa đơn sang EXPIRING`);
-        if (noticesCount > 0) logger.log(`Đã gửi ${noticesCount} thông báo hết hạn T-7/T-3`);
-        if (graceCount > 0) logger.log(`Đã xử lý ${graceCount} hóa đơn chuyển GRACE/RENEWED`);
-        if (feeCount > 0) logger.log(`Đã tính phí lưu kho ân hạn cho ${feeCount} hóa đơn`);
-        if (liquidatedCount > 0) logger.log(`Đã chuyển ${liquidatedCount} hóa đơn sang thanh lý`);
-      })
+    // Ghi lần ngừng bán trước: job thanh lý bỏ qua hóa đơn còn lần ngừng chờ duyệt (FR-EXP-14).
+    outages
+      .syncOutages()
+      .then((n) => n > 0 && logger.log(`Đã ghi hoặc cập nhật ${n} lần máy ngừng bán`))
+      .catch((e: unknown) => logger.error(`Ghi lần máy ngừng bán lỗi: ${String(e)}`))
+      .then(() =>
+        Promise.all([
+          slt.scanExpiringRentals(),
+          slt.sendExpiringNotices(),
+          slt.autoTransitionToGrace(),
+          slt.recordGraceFees(),
+          slt.autoTransitionToLiquidated(),
+          relocations.refundOverdueChoices(),
+          relocations.resumeOverdueRentals(),
+        ]),
+      )
+      .then(
+        ([
+          expiringCount,
+          noticesCount,
+          graceCount,
+          feeCount,
+          liquidatedCount,
+          refundCount,
+          resumedCount,
+        ]) => {
+          if (expiringCount > 0) logger.log(`Đã chuyển ${expiringCount} hóa đơn sang EXPIRING`);
+          if (noticesCount > 0) logger.log(`Đã gửi ${noticesCount} thông báo hết hạn T-7/T-3`);
+          if (graceCount > 0) logger.log(`Đã xử lý ${graceCount} hóa đơn chuyển GRACE/RENEWED`);
+          if (feeCount > 0) logger.log(`Đã ghi ${feeCount} khoản phí lưu kho ân hạn`);
+          if (liquidatedCount > 0) logger.log(`Đã chuyển ${liquidatedCount} hóa đơn sang thanh lý`);
+          if (refundCount > 0) logger.log(`Đã tự chọn hoàn tiền cho ${refundCount} hóa đơn`);
+          if (resumedCount > 0) logger.log(`Đã chạy tiếp ${resumedCount} kỳ thuê sau chuyển slot`);
+        },
+      )
       .catch((e: unknown) => logger.error(`Quét hết hạn và ân hạn lỗi: ${String(e)}`))
       .finally(() => (handlingExpiry = false));
   };
@@ -214,10 +239,12 @@ export function startScheduler(
   const sweepAlerts = () => {
     if (sweepingAlerts) return;
     sweepingAlerts = true;
-    Promise.all([alr.sweepDoorOpenAlerts(), alr.sweepLowStockAlerts()])
-      .then(([doors, stocks]) => {
-        if (doors + stocks > 0)
-          logger.log(`Cảnh báo: ${doors} cửa mở quá hạn, ${stocks} slot cạn/hết`);
+    Promise.all([alr.sweepDoorOpenAlerts(), alr.sweepLowStockAlerts(), alr.escalateOverdueAlerts()])
+      .then(([doors, stocks, escalated]) => {
+        if (doors + stocks + escalated > 0)
+          logger.log(
+            `Cảnh báo: ${doors} cửa mở quá hạn, ${stocks} slot cạn/hết, ${escalated} nâng mức`,
+          );
       })
       .catch((e: unknown) => logger.error(`Quét cảnh báo lỗi: ${String(e)}`))
       .finally(() => (sweepingAlerts = false));
@@ -251,27 +278,30 @@ export function startScheduler(
     exp
       .processReminders()
       .then(() => exp.processForfeitures())
+      .then(() => exp.processAutoReceipts())
       .finally(() => (sweepingReturns = false));
   };
   sweepReturns();
   timers.push(setInterval(sweepReturns, BOTTLE_RETURN_TICK_MS));
 
   const mnt = app.get(MntService);
-  let sweepingPeriodic = false;
-  const sweepPeriodic = () => {
-    if (sweepingPeriodic) return;
-    sweepingPeriodic = true;
-    mnt
-      .sendPeriodicMaintenanceReminders()
-      .then((n) => n > 0 && logger.log(`Đã gửi ${n} nhắc nhở bảo trì định kỳ`))
-      .catch((e: unknown) => logger.error(`Quét bảo trì định kỳ lỗi: ${String(e)}`))
-      .finally(() => (sweepingPeriodic = false));
+  let sweepingMaintenance = false;
+  const sweepMaintenance = () => {
+    if (sweepingMaintenance) return;
+    sweepingMaintenance = true;
+    Promise.all([mnt.runPeriodicMaintenance(), mnt.remindOverdueTickets()])
+      .then(([periodic, overdue]) => {
+        if (periodic + overdue > 0)
+          logger.log(`Bảo trì: nhắc ${periodic} máy đến hạn kiểm tra, ${overdue} phiếu quá hạn`);
+      })
+      .catch((e: unknown) => logger.error(`Quét bảo trì lỗi: ${String(e)}`))
+      .finally(() => (sweepingMaintenance = false));
   };
-  sweepPeriodic();
-  timers.push(setInterval(sweepPeriodic, RENTAL_CHECKOUT_EXPIRY_TICK_MS));
+  sweepMaintenance();
+  timers.push(setInterval(sweepMaintenance, MAINTENANCE_TICK_MS));
 
   logger.log(
-    `Đã bật job: hết hạn đơn, hết hạn phiên thuê slot, tự kích hoạt hóa đơn quá hạn lưu kho, phiếu khiếu nại, kỳ chi trả, gửi email, quét cảnh báo, nhắc hết hạn hợp đồng, phiếu trả hàng${options.dispense ? ', điều phối lệnh xịt' : ''}`,
+    `Đã bật job: hết hạn đơn, hết hạn phiên thuê slot, tự kích hoạt hóa đơn quá hạn lưu kho, phiếu khiếu nại, kỳ chi trả, gửi email, quét cảnh báo, nhắc hết hạn hợp đồng, phiếu trả hàng, bảo trì${options.dispense ? ', điều phối lệnh xịt' : ''}`,
   );
   return () => timers.forEach(clearInterval);
 }

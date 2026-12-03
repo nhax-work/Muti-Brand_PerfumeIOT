@@ -1456,6 +1456,40 @@ button.rent-bay.is-selected:hover {
   color: var(--text-muted);
 }
 
+.rent-bay-interest {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.rent-bay-interest.is-HIGH {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.rent-bay-interest.is-MEDIUM {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+/* Bản đồ slot trống (FR-SLT-62). isolation để lớp của Leaflet không đè lên menu và hộp thoại. */
+.rent-map {
+  height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  isolation: isolate;
+}
+
+.rent-map-pin {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  font-weight: 700;
+  color: var(--surface);
+  background: var(--color-primary);
+}
+
 .rent-bay-status,
 .rent-bay-number {
   line-height: 1.4;

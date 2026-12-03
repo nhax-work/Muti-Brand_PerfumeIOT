@@ -1,7 +1,13 @@
 # ADR-0036: Bằng chứng ảnh bảo trì, lịch bảo trì định kỳ theo máy và đồng bộ chế độ máy
 
-- **Trạng thái**: Đã chấp nhận
+- **Trạng thái**: đã duyệt (2026-11-30) kèm các sửa đổi ở ADR-0037 mục 1
 - **Ngày**: 2026-11-27
+- **Người quyết**: TV1
+
+> Chỗ nào khác nhau thì theo ADR-0037 mục 1. Cụ thể: mở phiếu đưa máy qua `DRAINING` (không vào thẳng
+> `MAINTENANCE`); `PASS` chỉ tự đưa máy về `NORMAL` khi chính phiếu đó đã đưa máy vào bảo trì; mọi máy
+> đều có lịch, kể cả máy chưa gán nhân viên.
+
 - **Liên quan**: `spec/contracts/schema.sql`, `migrations/1791800120000_periodic-maintenance.sql`, `apps/api/src/modules/mnt/`, `apps/api/src/modules/mch/`
 
 ## Bối cảnh

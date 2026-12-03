@@ -137,51 +137,55 @@
 
 ---
 
-## FR-EXP-10 — Tính phí lưu kho trong thời gian ân hạn
-* **Statement:** Hệ thống phải tính phí lưu kho trong thời gian ân hạn bằng tỷ lệ phần trăm cấu hình được nhân với giá chai và số chai còn tồn của thương hiệu tại slot đó.
-* **Traces:** BR-013 · **Priority:** S
+## FR-EXP-10 — Ghi phí lưu kho trong thời gian ân hạn
+* **Statement:** Hệ thống phải ghi một khoản phí lưu kho cố định cho mỗi 24 giờ ân hạn của hóa đơn, theo mức đã chụp trên hóa đơn và không phụ thuộc số chai (ADR-0037).
+* **Traces:** BR-013, ADR-0037 · **Priority:** S
 * **Acceptance criteria:**
-  * **AC1:** Given hóa đơn `H` cấu hình `grace_fee_rate = 0.05` (`GRACE_FEE_RATE_DEFAULT = 0.05`), giá bán lẻ chai nước hoa của sản phẩm là `1,000,000 VND`, số chai tồn của thương hiệu gán cho slot là `2` chai,  
-    When hệ thống chạy tác vụ tính phí ân hạn định kỳ theo chu kỳ,  
-    Then phí ân hạn phát sinh = `0.05 * 1,000,000 * 2 = 100,000 VND`.
-  * **AC2 (Ca biên - Hết tồn kho):** Given số chai tồn tại slot là `0`,  
-    When chạy tác vụ tính phí,  
-    Then phí lưu kho ân hạn phát sinh là `0 VND`.
-* **Test:** `test_FR_EXP_10_calculate_grace_storage_fee`
+  * **AC1:** Given hóa đơn `GRACE` có `grace_fee_per_day = 20,000 VND`, `ends_at = E`,
+    When job chạy lúc `E + 49 giờ`,
+    Then có đúng ba khoản `20,000 VND` với `period_start` là `E`, `E + 24 giờ`, `E + 48 giờ`; chạy lại hoặc chạy song song không thêm khoản nào.
+  * **AC2 (Đủ 7 khoản):** Given ân hạn 7 ngày và job bị lỡ cả kỳ,
+    When hóa đơn chuyển `LIQUIDATED` (job hoặc thanh lý tay) hay `RENEWED`,
+    Then các khoảng đã bắt đầu được ghi bù **trước** khi đổi trạng thái; chỉ ghi khoảng có `period_start < grace_ends_at`, nên thanh lý sau đủ 7 ngày có đúng 7 khoản.
+  * **AC3 (Không phụ thuộc chai):** Given slot không còn chai,
+    When khoảng mới bắt đầu,
+    Then phí vẫn được ghi. Mức `0 VND` cũng ghi một dòng.
+  * **AC4 (Không phát sinh):** Given hóa đơn có `grace_fee_per_day` NULL (trước ADR-0037) hoặc đã báo không gia hạn,
+    When job chạy,
+    Then không ghi phí.
+  * **AC5 (Đang bị giữ):** Given thương hiệu bị giữ từ `T` (FR-BND-11),
+    When ghi khoảng có `period_start ≥ T`, kể cả ghi bù lúc gỡ đình chỉ,
+    Then khoản đó được miễn ngay với lý do `SUSPENDED`.
+* **Test:** `test_FR_EXP_10_*` trong `tests/integration/test_exp_grace_fees.test.ts`
 
 ---
 
-## FR-EXP-11 — Hiển thị phí ân hạn phát sinh cho Brand Admin
-* **Statement:** Hệ thống phải hiển thị cho Brand Admin số tiền phí ân hạn đang phát sinh và ngày kết thúc ân hạn.
+## FR-EXP-11 — Hiển thị phí ân hạn cho Brand Admin
+* **Statement:** Hệ thống phải hiển thị cho Brand Admin số phí ân hạn đã phát sinh, đã trừ, còn phải trừ và ngày kết thúc ân hạn.
 * **Traces:** BR-013 · **Priority:** S
+* **API:** `GET /slot-rentals/{id}/invoice`
 * **Acceptance criteria:**
-  * **AC1:** Given Brand Admin của thương hiệu `B` đăng nhập, slot `S` của thương hiệu đang ở trạng thái `GRACE`,  
-    When vào màn hình quản lý hóa đơn/slot,  
-    Then giao diện hiển thị rõ ràng: số tiền phí ân hạn lũy kế hiện tại và ngày kết thúc ân hạn (`grace_period_end_date`).
-  * **AC2 (Cô lập dữ liệu BR-012):** Given slot của thương hiệu khác cũng đang ở trạng thái `GRACE`,  
-    When Brand Admin của `B` xem màn hình,  
-    Then tuyệt đối không thấy thông tin phí hay tình trạng ân hạn của thương hiệu khác.
+  * **AC1:** Given hóa đơn có ba khoản `20,000 VND`, đã trừ `30,000 VND`, và một khoản được miễn chưa trừ lần nào,
+    When Brand Admin của hóa đơn xem chi tiết,
+    Then thấy mức phí mỗi ngày, 3 ngày, đã phát sinh `60,000`, đã trừ `30,000`, còn phải trừ `30,000` và `grace_ends_at`.
+  * **AC2 (Cô lập dữ liệu BR-012):** Given hóa đơn của thương hiệu khác,
+    When Brand Admin đọc,
+    Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
 * **Test:** `test_FR_EXP_11_display_grace_fee_to_brand_admin`
 
 ---
 
-## FR-EXP-12 — Cộng phí ân hạn vào hóa đơn gia hạn
-* **Statement:** Hệ thống phải cộng phí ân hạn đã phát sinh vào hóa đơn gia hạn của slot tương ứng.
-* **Traces:** BR-009, BR-013 · **Priority:** S
+## FR-EXP-12 — Trừ phí ân hạn vào kỳ chi trả
+* **Statement:** Hệ thống phải trừ phí ân hạn vào kỳ chi trả doanh thu của thương hiệu, không cộng vào hóa đơn gia hạn (ADR-0037).
+* **Traces:** BR-009, BR-013, ADR-0037 · **Priority:** S
 * **Acceptance criteria:**
-  * **AC1:** Given hóa đơn `H` đang `GRACE`, đã phát sinh phí ân hạn `450,000 VND` tới thời điểm `t`,  
-    When Brand Admin tạo hóa đơn gia hạn `H2` lúc `t` (FR-SLT-12),  
-    Then `H2` có dòng phí ân hạn `450,000 VND` và tổng tiền đã cộng khoản này (FR-SLT-36 AC3).
-  * **AC2 (Trong lúc giữ chỗ):** Given `H2` được thanh toán trong thời gian giữ chỗ (`RENTAL_CHECKOUT_HOLD_MIN`),  
-    When tính phí ân hạn của `H`,  
-    Then phần phí phát sinh giữa lúc tạo và lúc thanh toán `H2` được bỏ qua — số tiền đã chụp trên `H2` là số cuối cùng.
-  * **AC3:** Given hóa đơn không bước vào giai đoạn ân hạn (gia hạn khi còn `EXPIRING`),  
-    When tạo hóa đơn gia hạn,  
-    Then dòng phí ân hạn là `0 VND`.
-  * **AC4 (Không gia hạn):** Given `H` hết ân hạn mà không có hóa đơn gia hạn nào được thanh toán,  
-    When `H` chuyển `LIQUIDATED` (FR-EXP-14),  
-    Then phí ân hạn không được thu bằng tiền; giá trị hàng tồn thanh lý thay cho khoản này (ADR-0006).
-* **Test:** `test_FR_EXP_12_add_grace_fee_to_renewal_invoice`
+  * **AC1:** Given hóa đơn `H` đang `GRACE` đã phát sinh phí,
+    When Brand Admin tạo hóa đơn gia hạn `H2`,
+    Then `H2` có `grace_fee_amount = 0`, tổng tiền chỉ gồm phí thuê và phí bảo quản, và `grace_fee_per_day` là mức hiện hành của slot. `H` không đổi.
+  * **AC2:** Given `H2` được thanh toán lúc `t`,
+    When `H` chuyển `RENEWED`,
+    Then các khoảng bắt đầu tới `t` được ghi, sau đó không phát sinh thêm; phí đã ghi vẫn trừ vào kỳ chi trả (FR-REV-08).
+* **Test:** `test_FR_EXP_12_renewal_excludes_grace_fee`, `test_FR_EXP_13_*`
 
 ---
 
@@ -215,7 +219,10 @@
   * **AC2:** Given hóa đơn `H` đã chuyển sang `RENEWED` trước khi hết ân hạn,  
     When đến sau ngày `grace_period_end_date`,  
     Then hóa đơn `H` giữ nguyên `RENEWED`, không chuyển sang `LIQUIDATED`.
-* **Test:** `test_FR_EXP_14_transition_to_liquidated_on_grace_expiry`
+  * **AC3 (Chờ duyệt bù ngày):** Given `H` quá hạn ân hạn nhưng còn lần ngừng bán `PENDING` có thể cộng ngày cho nó, kể cả qua hóa đơn `RENEWED` nối trước (FR-SLT-58),  
+    When job chạy,  
+    Then bỏ qua `H`; phí vẫn ghi tới `grace_ends_at`. Lần ngừng bị từ chối thì job xử lý tiếp như thường (ADR-0037).
+* **Test:** `test_FR_EXP_14_transition_to_liquidated_on_grace_expiry`, `test_FR_EXP_14_waits_for_outage_decision`, `test_FR_EXP_14_unrelated_outage_does_not_block`, `test_FR_EXP_14_waits_for_previous_rental_outage`
 
 ---
 
@@ -388,7 +395,10 @@
   * **AC2 (Thông báo cho thương hiệu):** Given phiếu trả hàng vừa được lập,  
     When hoàn tất giao dịch trong CSDL,  
     Then hệ thống gửi thông báo cho Brand Admin kèm danh sách chai, lượng còn lại ước tính và địa điểm kho hàng sẵn sàng để nhận.
-* **Test:** `test_FR_EXP_26_create_bottle_return_record`
+  * **AC3 (Gỡ máy):** Given hóa đơn `TERMINATED` có bản ghi gỡ máy `REFUND_PENDING` hoặc `REFUNDED` (FR-SLT-60),  
+    When Inventory Staff lập phiếu,  
+    Then phiếu dùng cách nhận và địa chỉ thương hiệu đã chọn, hóa đơn giữ `TERMINATED`. Bản ghi gỡ máy còn `PENDING` thì chưa lập phiếu được (409 `RENTAL_NOT_ACTIVE`). Gửi hàng thì nền tảng chịu phí (ADR-0037).
+* **Test:** `test_FR_EXP_26_create_bottle_return_record`, `test_FR_EXP_26_return_after_refund`, `test_FR_EXP_26_return_waits_for_choice`
 
 ---
 
@@ -418,3 +428,42 @@
     When job quét hết hạn thực thi,  
     Then quyền sở hữu các chai trong phiếu trả hàng chuyển sang nền tảng (`owner = 'PLATFORM'`), phiếu chuyển sang `LIQUIDATED` và ghi AuditLog.
 * **Test:** `test_FR_EXP_28_forfeit_unclaimed_returns`
+
+---
+
+## FR-EXP-29 — Ảnh đóng gói hàng trả
+* **Statement:** Hệ thống phải yêu cầu ít nhất một ảnh đóng gói trước khi bàn giao phiếu trả hàng gửi qua vận chuyển, và không cho sửa ảnh sau khi bàn giao (ADR-0037).
+* **Traces:** BR-008, BR-013, ADR-0037 · **Priority:** M
+* **API:** `POST /bottle-returns/{id}/packing-photos`
+* **Acceptance criteria:**
+  * **AC1:** Given phiếu `SHIP_TO_BRAND` chưa có ảnh, When bàn giao, Then 409 `RETURN_PACKING_PHOTO_REQUIRED`. Phiếu nhận tại kho không cần ảnh và không nhận ảnh.
+  * **AC2:** Given tệp ảnh, When tải lên, Then kiểm, nén và giới hạn như ảnh gửi hàng (`SHIPMENT_PHOTO_*`); ảnh trùng không lưu lần hai; tải song song không vượt số ảnh tối đa. Phiếu đã bàn giao trả `RENTAL_NOT_ACTIVE`.
+  * **AC3:** Given thương hiệu khác, When xem phiếu hay ảnh, Then 403 `FORBIDDEN_SCOPE`.
+* **Test:** `test_FR_EXP_29_*` trong `tests/integration/test_exp_return_damage.test.ts`
+
+---
+
+## FR-EXP-30 — Xác nhận đã nhận hàng gửi trả
+* **Statement:** Hệ thống phải cho phép Brand Admin xác nhận đã nhận hàng gửi trả, và tự ghi đã nhận đúng `RETURN_AUTO_RECEIVE_DAYS` ngày sau khi bàn giao nếu chưa xác nhận (ADR-0037).
+* **Traces:** BR-008, BR-013, ADR-0037 · **Priority:** M
+* **API:** `POST /bottle-returns/{id}/receive`
+* **Acceptance criteria:**
+  * **AC1:** Given phiếu đã gửi hàng, When Brand Admin của phiếu xác nhận, Then ghi `received_at`, `received_by`; xác nhận lần hai trả `RENTAL_NOT_ACTIVE`. Tài khoản khác bị từ chối.
+  * **AC2:** Given chưa xác nhận sau `RETURN_AUTO_RECEIVE_DAYS` ngày, When job chạy, kể cả chạy trễ, Then `received_at` bằng đúng mốc đó, `received_by` NULL, và báo Brand Admin hạn báo hỏng. Thời điểm bàn giao không được ở tương lai.
+  * **AC3:** Given phiếu bàn giao trước khi triển khai (không có ảnh đóng gói), Then không áp dụng xác nhận hay báo hỏng. Thất lạc khi vận chuyển xử lý ngoài luồng này.
+* **Test:** `test_FR_EXP_30_*` trong `tests/integration/test_exp_return_damage.test.ts`
+
+---
+
+## FR-EXP-31 — Báo và duyệt chai hỏng khi vận chuyển
+* **Statement:** Hệ thống phải cho phép Brand Admin báo chai hỏng khi vận chuyển trong `RETURN_DAMAGE_REPORT_HOURS` giờ kể từ lúc nhận hàng, mỗi chai một lần; Platform Super Admin không phải người bàn giao duyệt hoặc từ chối, và duyệt thì tính bồi thường theo gói của hóa đơn trên phiếu (ADR-0037).
+* **Traces:** BR-008, BR-013, ADR-0037 · **Priority:** M
+* **API:** `GET`, `POST /bottle-returns/{id}/damage-reports`, `POST /bottle-return-damage-reports/{id}/approve`, `/reject`
+* **Acceptance criteria:**
+  * **AC1 (Thời hạn):** Given chưa nhận hàng, When báo, Then `RENTAL_NOT_ACTIVE`; quá hạn, Then `RETURN_DAMAGE_WINDOW_CLOSED`; đúng mốc cuối vẫn nhận.
+  * **AC2 (Dữ liệu):** Given link không phải `https`, dài quá 2048 ký tự sau khi chuẩn hóa, hoặc chứa thông tin đăng nhập, Then 400. Máy chủ không tải link; web mở bằng `rel="noopener noreferrer"`. Chai không thuộc phiếu bị từ chối theo FR-AUTH-08. Báo trùng một chai trả 400, kể cả khi gửi cùng lúc.
+  * **AC3 (Duyệt):** Given Super Admin đã xác thực lại và không phải người bàn giao, When duyệt, Then trong một transaction chai chuyển `DAMAGED` và khoản bồi thường được tạo theo gói của hóa đơn trên phiếu và hạn mức còn lại, đúng một khoản. Hạn dùng của chai xét ở lúc thương hiệu báo. Ghi chai hỏng theo cách thường vẫn từ chối chai đã bàn giao.
+  * **AC4 (Không được đền):** Given chai đã hết hạn lúc báo, hóa đơn không có gói bảo quản, sản phẩm chưa có giá bán lẻ hoặc hết hạn mức, When duyệt, Then báo cáo vẫn `APPROVED` và hiện lý do.
+  * **AC5 (Từ chối):** When từ chối, Then bắt buộc có lý do và chai không đổi. Quyết định lần hai, kể cả hai người cùng lúc, trả `RETURN_DAMAGE_ALREADY_DECIDED`.
+  * **AC6 (Đang bị giữ):** Given thương hiệu bị giữ, Then vẫn duyệt được, nhưng chi khoản bồi thường trả `BRAND_SUSPENDED`.
+* **Test:** `test_FR_EXP_31_*`, `test_FR_BND_11_approve_allowed_payout_blocked` trong `tests/integration/test_exp_return_damage.test.ts`, `tests/unit/return-evidence-url.test.ts`

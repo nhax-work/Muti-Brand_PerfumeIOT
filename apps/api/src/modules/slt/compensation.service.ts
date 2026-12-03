@@ -19,7 +19,7 @@ import { CLOCK, type Clock } from '../../shared/clock.js';
 import type { DB } from '../../shared/db/index.js';
 import type { BottleStatus, RevenueOwnerType } from '../../shared/db/types.generated.js';
 import { AppError, notFoundFor } from '../../shared/errors/index.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import { assertBrandNotHeld, type BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { compensationAmount, toUnits } from './compensation-amount.js';
@@ -48,6 +48,8 @@ export interface DamagedBottle {
   /** Slot chai đang lắp lúc hỏng, nếu có. */
   readonly installedSlotId: string | null;
   readonly bottleReturnId: string | null;
+  /** Mốc xét hạn dùng nếu khác lúc ghi nhận — hàng trả thì lấy lúc thương hiệu báo (FR-EXP-31). */
+  readonly expiryCheckedAt?: Date;
 }
 
 @Injectable()
@@ -71,7 +73,8 @@ export class CompensationService {
   ): Promise<StorageCompensation | null> {
     if (bottle.owner !== 'BRAND') return null;
     if (UNCOVERED_STATUSES.includes(bottle.previousStatus)) return null;
-    if (bottle.expiresAt !== null && bottle.expiresAt <= at) return null;
+    if (bottle.expiresAt !== null && bottle.expiresAt <= (bottle.expiryCheckedAt ?? at))
+      return null;
 
     const rental = await this.coverageRentalFor(tx, bottle);
     if (!rental || rental.brandId !== bottle.brandId) return null;
@@ -158,6 +161,7 @@ export class CompensationService {
       if (current.status === 'PAID') {
         throw new AppError('VALIDATION_ERROR', 'slt.compensationAlreadyPaid');
       }
+      await assertBrandNotHeld(current.brandId, tx);
       const now = this.clock.now();
       await this.queries.markPaid(id, { reference, paidBy: actor.userId, at: now }, tx);
       await this.audit.log(

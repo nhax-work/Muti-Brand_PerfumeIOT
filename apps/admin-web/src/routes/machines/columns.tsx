@@ -80,7 +80,7 @@ export function getMachineColumns({
         return (
           <Space size={4} wrap>
             {isRefilling ? (
-              <Tag color="orange">{t('machineOperatingMode.MAINTENANCE')} (Đang nạp)</Tag>
+              <Tag color="orange">{t('ui.machineRefilling')}</Tag>
             ) : (
               <Tag color={MODE_COLOR_MAP[mode]}>{t(`machineOperatingMode.${mode}`)}</Tag>
             )}

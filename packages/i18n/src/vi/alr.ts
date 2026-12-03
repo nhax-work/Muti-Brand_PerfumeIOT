@@ -9,9 +9,16 @@ export const alr = {
   cannotAssignClosed: 'Không thể phân công cảnh báo đã đóng.',
   cannotResolveClosed: 'Không thể xử lý cảnh báo đã đóng.',
   machineOfflineAlertTitle: 'Máy mất kết nối',
+  doorOpenAlertTitle: 'Cửa máy mở quá {minutes} phút',
+  doorOpenAlertContent:
+    'Thiết bị ghi nhận cửa mở liên tục quá {minutes} phút ngoài phiên nạp và bảo trì.',
   // ADR-0029: phân công cảnh báo
   alertAssignedSubject: 'Bạn được giao xử lý cảnh báo: {title}',
   alertAssignedContent: 'Bạn được giao cảnh báo mức {severity} tại máy {machine}: {title}.',
+  // FR-ALR-14: quá hạn xử lý thì nâng mức và báo Platform Super Admin
+  alertEscalatedSubject: 'Cảnh báo quá hạn xử lý: {title}',
+  alertEscalatedContent:
+    'Cảnh báo "{title}" tại máy {machine} chưa được xử lý sau {hours} giờ. Mức hiện tại: {severity}.',
   // FR-ALR-10: báo Brand Admin cảnh báo ảnh hưởng slot của mình
   alertForBrandSubject: 'Cảnh báo tại máy {machine}: {title}',
   alertForBrandContent:

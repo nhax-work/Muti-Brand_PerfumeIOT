@@ -8,13 +8,17 @@
  *   yêu cầu MAINTENANCE ─tx─▶ DRAINING ──▶ DSP.completeDraining: máy rảnh thì sang MAINTENANCE ngay
  *   ép MAINTENANCE      ─tx─▶ MAINTENANCE + đơn PAID chờ lượt FAILED + cảnh báo + thông báo
  *                       ────▶ hủy link các đơn chờ thanh toán (ngoài tx, gọi cổng)
+ *   mở phiếu bảo trì    ─tx─▶ NORMAL → DRAINING, ghi nhớ phiếu (ADR-0037 mục 1.1)
+ *   phiếu đó đạt PASS   ─tx─▶ NORMAL, nếu máy không còn phiếu nào chưa xong
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
+import type { Kysely } from 'kysely';
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
+import type { DB } from '../../shared/db/index.js';
 import { AppError } from '../../shared/errors/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
@@ -24,6 +28,13 @@ import { MchQueries } from './mch.queries.js';
 import { MchService, type MachineDto } from './mch.service.js';
 
 export type MachineModeUpdateInput = Schema<'MachineModeUpdate'>;
+
+/** Phiếu bảo trì đang được mở hoặc vừa đạt PASS, do MNT truyền vào. */
+export interface MaintenanceTicketRef {
+  readonly id: string;
+  readonly ticketNumber: string;
+  readonly machineId: string;
+}
 
 @Injectable()
 export class MachineModeService {
@@ -55,26 +66,28 @@ export class MachineModeService {
     if (force) return this.forceMaintenance(actor, id, reason!);
 
     const requested = input.operatingMode;
-    // FR-MNT-12: Chặn NORMAL khi checklist sau bảo trì chưa hoàn thành
-    if (requested === 'NORMAL') {
-      const hasUnfinished = await this.queries.hasUnfinishedPostTest(id);
-      if (hasUnfinished) {
-        throw new AppError('MACHINE_IN_MAINTENANCE', 'mnt.postTestIncomplete');
-      }
-    }
-
     const change = await this.queries.transaction(async (tx) => {
+      // FR-MNT-12: kiểm dưới khóa máy để phiếu hay lần vào bảo trì mới không chen vào giữa.
+      const current = await this.queries.lockMachineMode(id, tx);
+      if (current === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
+      if (requested === 'NORMAL') {
+        // FR-SLT-59: máy đã báo gỡ không bao giờ bán lại.
+        if (current.decommissionedAt !== null) {
+          throw new AppError('MACHINE_DECOMMISSIONED', 'common.machineDecommissioned');
+        }
+        await this.assertCanRestore(tx, id);
+      }
+
       // Yêu cầu MAINTENANCE đi qua DRAINING; máy đã MAINTENANCE (hoặc đang DRAINING) thì giữ nguyên.
       const changed = await this.queries.changeMode(
         id,
-        (current) =>
+        (mode) =>
           requested !== 'MAINTENANCE'
             ? requested
-            : current === 'MAINTENANCE' || current === 'DRAINING'
-              ? current
+            : mode === 'MAINTENANCE' || mode === 'DRAINING'
+              ? mode
               : 'DRAINING',
-        reason,
-        actor.userId,
+        { reason, actorId: actor.userId, at: this.clock.now(), ticketId: null },
         tx,
       );
       if (changed === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
@@ -104,6 +117,146 @@ export class MachineModeService {
     return this.machines.getMachine(id);
   }
 
+  /**
+   * MNT mở phiếu tại máy (ADR-0037 mục 1.1), trong `tx` của MNT. Máy NORMAL vào DRAINING để phục vụ nốt
+   * khách đã trả tiền, và ghi nhớ phiếu này. Máy ở chế độ khác giữ nguyên: không phải phiếu này đưa máy
+   * vào bảo trì nên PASS của nó không được tự mở bán.
+   *
+   * Gọi `completeDraining()` sau khi commit để máy rảnh sang MAINTENANCE ngay.
+   */
+  async enterForTicket(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    ticket: MaintenanceTicketRef,
+  ): Promise<void> {
+    const current = await this.queries.lockMachineMode(ticket.machineId, tx);
+    if (current?.operatingMode !== 'NORMAL') return;
+    await this.changeForTicket(tx, actor, ticket, 'DRAINING', {
+      reason: translate(DEFAULT_LOCALE, 'mnt.modeReasonStarted', { ticket: ticket.ticketNumber }),
+      ticketId: ticket.id,
+    });
+  }
+
+  /** FR-MNT-05 AC3: cho máy DRAINING đã rảnh sang MAINTENANCE ngay, không đợi nhịp job. */
+  async completeDraining(): Promise<void> {
+    await this.dsp.completeDraining();
+  }
+
+  /** Khóa nhiều máy theo thứ tự UUID. Máy không tồn tại thì không có trong kết quả. */
+  lockMachines(
+    tx: Kysely<DB>,
+    machineIds: readonly string[],
+  ): Promise<{ id: string; displayName: string; decommissionedAt: Date | null }[]> {
+    return this.queries.lockMachines(machineIds, tx);
+  }
+
+  /**
+   * Báo gỡ máy (FR-SLT-59), trong `tx` của SLT đã khóa máy. Máy NORMAL vào DRAINING để phục vụ nốt khách đã
+   * trả tiền; chế độ khác giữ nguyên. Không còn phiếu bảo trì nào được tự đưa máy về NORMAL.
+   *
+   * Gọi `completeDraining()` sau khi commit để máy rảnh sang MAINTENANCE ngay.
+   */
+  async decommission(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    machineId: string,
+    input: {
+      readonly reason: 'MACHINE_REMOVED' | 'LOCATION_CLOSED';
+      readonly note: string;
+      readonly at: Date;
+    },
+  ): Promise<void> {
+    const changed = await this.queries.changeMode(
+      machineId,
+      (mode) => (mode === 'NORMAL' ? 'DRAINING' : mode),
+      { reason: input.note, actorId: actor.userId, at: input.at, ticketId: null },
+      tx,
+    );
+    await this.queries.markDecommissioned(machineId, input.reason, input.at, tx);
+    await this.audit.log(
+      {
+        actorType: 'USER',
+        actorId: actor.userId,
+        action: 'mch.machine.decommissioned',
+        targetType: 'machine',
+        targetId: machineId,
+        severity: 'HIGH',
+        before: { operatingMode: changed?.before },
+        after: { operatingMode: changed?.after, decommissionReason: input.reason },
+        metadata: { note: input.note },
+      },
+      tx,
+    );
+  }
+
+  /** Khóa dòng máy trước khi MNT khóa phiếu — mọi luồng khóa theo thứ tự máy → phiếu. */
+  async lockMachine(tx: Kysely<DB>, machineId: string): Promise<void> {
+    const machine = await this.queries.lockMachineMode(machineId, tx);
+    if (machine === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
+  }
+
+  /**
+   * Phiếu vừa đạt PASS (ADR-0037 mục 1.1), gọi trong `tx` của MNT SAU khi ghi PASS. Chỉ tự về NORMAL khi
+   * chính phiếu này đã đưa máy vào bảo trì và máy không còn phiếu nào chưa xong. Trường hợp khác
+   * (ép bảo trì, đổi chế độ bằng nút, phiếu khác mở trước) để Operations Staff tự chuyển.
+   */
+  async restoreAfterPass(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    ticket: MaintenanceTicketRef,
+    options: { readonly periodic: boolean; readonly at: Date },
+  ): Promise<void> {
+    const current = await this.queries.lockMachineMode(ticket.machineId, tx);
+    if (options.periodic) await this.queries.recordPeriodicDone(ticket.machineId, options.at, tx);
+    if (current?.maintenanceTicketId !== ticket.id) return;
+    if (current.operatingMode !== 'MAINTENANCE' && current.operatingMode !== 'DRAINING') return;
+    if (await this.queries.hasUnfinishedPostTest(ticket.machineId, tx)) return;
+    await this.changeForTicket(tx, actor, ticket, 'NORMAL', {
+      reason: translate(DEFAULT_LOCALE, 'mnt.modeReasonPassed', { ticket: ticket.ticketNumber }),
+      ticketId: null,
+    });
+  }
+
+  private async changeForTicket(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    ticket: MaintenanceTicketRef,
+    mode: 'DRAINING' | 'NORMAL',
+    change: { readonly reason: string; readonly ticketId: string | null },
+  ): Promise<void> {
+    const changed = await this.queries.changeMode(
+      ticket.machineId,
+      () => mode,
+      { ...change, actorId: actor.userId, at: this.clock.now() },
+      tx,
+    );
+    if (changed === null) return;
+    await this.audit.log(
+      {
+        actorType: 'USER',
+        actorId: actor.userId,
+        action: 'mch.machine.mode_changed',
+        targetType: 'machine',
+        targetId: ticket.machineId,
+        severity: mode === 'NORMAL' ? 'INFO' : 'WARNING',
+        before: { operatingMode: changed.before },
+        after: { operatingMode: changed.after },
+        metadata: { reason: change.reason, force: false, maintenanceTicketId: ticket.id },
+      },
+      tx,
+    );
+  }
+
+  /** FR-MNT-12 (ADR-0037 mục 1.3). */
+  private async assertCanRestore(tx: Kysely<DB>, id: string): Promise<void> {
+    if (await this.queries.hasUnfinishedPostTest(id, tx)) {
+      throw new AppError('MACHINE_IN_MAINTENANCE', 'mnt.postTestIncomplete');
+    }
+    if (await this.queries.lacksPassSinceMaintenance(id, tx)) {
+      throw new AppError('MACHINE_IN_MAINTENANCE', 'mnt.postTestRequired');
+    }
+  }
+
   /** Xóa mềm máy (FR-MCH-11): chuyển DISABLED. */
   softDelete(actor: AuthenticatedUser, id: string, reason?: string): Promise<MachineDto> {
     return this.setMode(actor, id, { operatingMode: 'DISABLED', reason: reason ?? 'Xóa mềm máy' });
@@ -116,11 +269,11 @@ export class MachineModeService {
     reason: string,
   ): Promise<MachineDto> {
     const failedOrders = await this.queries.transaction(async (tx) => {
+      await this.lockMachine(tx, id);
       const changed = await this.queries.changeMode(
         id,
         () => 'MAINTENANCE',
-        reason,
-        actor.userId,
+        { reason, actorId: actor.userId, at: this.clock.now(), ticketId: null },
         tx,
       );
       if (changed === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');

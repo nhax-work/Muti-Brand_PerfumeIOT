@@ -8,6 +8,9 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AlrService } from '../../apps/api/src/modules/alr/index.js';
+import { DOSE_CONSUMER, type DoseConsumer } from '../../apps/api/src/modules/dsp/index.js';
+import { APP_CONFIG, type AppConfig } from '../../apps/api/src/shared/config/index.js';
+import { DATABASE, type Database } from '../../apps/api/src/shared/db/index.js';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import {
@@ -78,24 +81,132 @@ describe('ALR Alerts Integration Tests', () => {
     expect(offlineAlert?.severity).toBe('CRITICAL');
   });
 
-  it('test_FR_ALR_02_slot_stock_alert: Cảnh báo hết/ít nước hoa tại slot khi dung tích còn <= 10%', async () => {
-    // Giả lập slot của brand A có chai dung tích còn 8% (dưới ngưỡng 10%)
-    await client.query(
-      `UPDATE bottles SET current_estimated_ml = 8, initial_volume_ml = 100
-       WHERE id = (SELECT active_bottle_id FROM machine_slots WHERE id = $1)`,
-      [fx.slots[0]],
-    );
+  describe('job quét tồn slot', () => {
+    // Fixture: slot hiệu chuẩn 0,12 ml/lượt, ngưỡng 5 ml, chai còn 48 ml.
+    afterEach(async () => {
+      await client.query(
+        `UPDATE machine_slots SET calibrated_dosage_ml = 0.12, low_stock_threshold_ml = 5,
+                                  estimated_remaining_ml = 48, status = 'AVAILABLE'
+          WHERE id = $1`,
+        [fx.slots[0]],
+      );
+      await client.query(
+        `UPDATE bottles SET current_estimated_ml = 48, status = 'INSTALLED' WHERE id = $1`,
+        [fx.bottles[0]],
+      );
+    });
 
-    await alr.sweepAlerts();
+    async function setStock(
+      ml: string,
+      thresholdMl: string | null,
+      dosageMl: string | null = '0.12',
+    ) {
+      await client.query(`UPDATE bottles SET current_estimated_ml = $1 WHERE id = $2`, [
+        ml,
+        fx.bottles[0],
+      ]);
+      await client.query(
+        `UPDATE machine_slots SET low_stock_threshold_ml = $1, calibrated_dosage_ml = $2
+          WHERE id = $3`,
+        [thresholdMl, dosageMl, fx.slots[0]],
+      );
+    }
 
-    const res = await ops('GET', `/alerts?machineId=${fx.machineId}`);
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ items: Array<{ type: string; severity: string; slotId: string }> }>();
-    const stockAlert = body.items.find(
-      (a) => a.type === 'SLOT_LOW_STOCK' && a.slotId === fx.slots[0],
-    );
-    expect(stockAlert).toBeDefined();
-    expect(stockAlert?.severity).toBe('WARNING');
+    async function stockAlerts() {
+      const { rows } = await client.query<{
+        type: string;
+        severity: string;
+        title: string;
+        description: string;
+        occurrence_count: number;
+      }>(
+        `SELECT type, severity, title, description, occurrence_count
+           FROM alerts WHERE slot_id = $1 ORDER BY type`,
+        [fx.slots[0]],
+      );
+      return rows;
+    }
+
+    it('test_FR_ALR_02_slot_stock_alert: sắp hết theo ngưỡng của từng slot, không phải 10 ml chung', async () => {
+      // Dưới 10 ml nhưng trên ngưỡng 5 ml của slot: không báo.
+      await setStock('8', '5');
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toEqual([]);
+
+      // Trên 10 ml nhưng dưới ngưỡng 15 ml của slot: có báo.
+      await setStock('12', '15');
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toMatchObject([
+        {
+          type: 'LOW_STOCK',
+          severity: 'WARNING',
+          title: 'Slot 1 sắp hết nước hoa',
+          description: 'Slot 1 còn 12 ml (khoảng 100 lượt), dưới ngưỡng 15 ml.',
+        },
+      ]);
+    });
+
+    it('test_FR_INV_11_low_stock_alert: bằng ngưỡng hoặc chưa đặt ngưỡng thì job không báo', async () => {
+      await setStock('5', '5');
+      await alr.sweepLowStockAlerts();
+      await setStock('4', null);
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toEqual([]);
+    });
+
+    it('test_FR_ALR_02_slot_stock_alert: không đủ một lượt thì báo rỗng, không báo sắp hết', async () => {
+      await setStock('0.1', '5');
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toMatchObject([
+        {
+          type: 'SLOT_EMPTY',
+          severity: 'HIGH',
+          title: 'Slot 1 đã hết nước hoa',
+          description: 'Slot 1 còn 0.1 ml, không đủ một lượt 0.12 ml — slot đã ngừng bán.',
+        },
+      ]);
+    });
+
+    it('test_FR_ALR_02_slot_stock_alert: slot chưa hiệu chuẩn không ghi số lượt hay liều sai', async () => {
+      await setStock('4', '5', null);
+      await alr.sweepLowStockAlerts();
+      await setStock('0', '5', null);
+      await alr.sweepLowStockAlerts();
+      expect((await stockAlerts()).map((a) => a.description)).toEqual([
+        'Slot 1 còn 4 ml, dưới ngưỡng 5 ml.',
+        'Chai ở slot 1 đã hết, còn 0 ml.',
+      ]);
+    });
+
+    it('test_FR_ALR_07_duplicate_alert: lượt xịt đã báo thì job quét không tạo hay đếm thêm', async () => {
+      const consumer = app.get<DoseConsumer>(DOSE_CONSUMER);
+      const db = app.get<Database>(DATABASE);
+      const spray = () =>
+        db.transaction().execute((tx) => consumer.consumeDose(tx, fx.slots[0]!, new Date()));
+
+      await setStock('5.05', '5');
+      await spray();
+      await alr.sweepLowStockAlerts();
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toMatchObject([{ type: 'LOW_STOCK', occurrence_count: 1 }]);
+
+      await setStock('0.2', '5');
+      await spray();
+      await alr.sweepLowStockAlerts();
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toMatchObject([
+        { type: 'LOW_STOCK', occurrence_count: 1 },
+        { type: 'SLOT_EMPTY', occurrence_count: 1 },
+      ]);
+    });
+
+    it('test_FR_ALR_07_duplicate_alert: cảnh báo đã xử lý mà slot vẫn sắp hết thì báo lần mới', async () => {
+      await setStock('4', '5');
+      await alr.sweepLowStockAlerts();
+      await client.query(`UPDATE alerts SET status = 'RESOLVED' WHERE slot_id = $1`, [fx.slots[0]]);
+      await alr.sweepLowStockAlerts();
+      expect(await stockAlerts()).toMatchObject([{ type: 'LOW_STOCK' }, { type: 'LOW_STOCK' }]);
+    });
   });
 
   it('test_FR_ALR_03_door_open_alert: Cửa mở quá hạn loại trừ khi máy ở MAINTENANCE hoặc có refill_sessions mở', async () => {
@@ -109,8 +220,11 @@ describe('ALR Alerts Integration Tests', () => {
     // 1. Trường hợp bình thường (NORMAL mode, không có phiên nạp): Cảnh báo PHẢI được sinh
     await alr.sweepAlerts();
     let res = await ops('GET', `/alerts?machineId=${fx.machineId}&status=OPEN`);
-    let items = res.json<{ items: Array<{ type: string }> }>().items;
-    expect(items.some((a) => a.type === 'DOOR_OPEN_TOO_LONG')).toBe(true);
+    let items = res.json<{ items: Array<{ type: string; title?: string }> }>().items;
+    const minutes = app.get<AppConfig>(APP_CONFIG).constraint('DOOR_OPEN_ALERT_MIN');
+    expect(items.find((a) => a.type === 'DOOR_OPEN_TOO_LONG')?.title).toBe(
+      `Cửa máy mở quá ${minutes} phút`,
+    );
 
     // Xóa cảnh báo để test các ngoại lệ
     await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
@@ -363,7 +477,7 @@ describe('ALR Alerts Integration Tests', () => {
       brandId: fx.brandA,
       machineId: fx.machineId,
       slotId: fx.slots[0],
-      type: 'SLOT_LOW_STOCK',
+      type: 'LOW_STOCK',
       severity: 'WARNING',
       deduplicationKey: `SLOT_A_PRIV:${fx.slots[0]}`,
       title: 'Hết nước hoa slot A1',
@@ -372,7 +486,7 @@ describe('ALR Alerts Integration Tests', () => {
     // Brand B không thấy cảnh báo của slot A
     const brandBRes = await brandB('GET', `/alerts?machineId=${fx.machineId}`);
     const brandBItems = brandBRes.json<{ items: Array<{ type: string }> }>().items;
-    expect(brandBItems.some((a) => a.type === 'SLOT_LOW_STOCK')).toBe(false);
+    expect(brandBItems.some((a) => a.type === 'LOW_STOCK')).toBe(false);
 
     // Thông báo trong ứng dụng (FR-ALR-10): cảnh báo mức máy → Brand Admin cả hai thương hiệu có
     // hóa đơn trên máy; cảnh báo của slot A → chỉ Brand Admin A.

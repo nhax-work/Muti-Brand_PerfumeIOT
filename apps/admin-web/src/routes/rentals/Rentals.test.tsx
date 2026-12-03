@@ -68,10 +68,17 @@ vi.mock('@/routes/machines/api', () => ({
   }),
 }));
 
+vi.mock('./SlotMap', () => ({ SlotMap: () => null }));
+
+vi.mock('@/routes/rental-relocations/api', () => ({
+  useRentalRelocations: () => ({ data: { items: mockRelocations } }),
+}));
+
 vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+let mockRelocations: unknown[] = [];
 let mockMyBrandData: any = {
   id: 'brand-1',
   code: 'BRAND1',
@@ -844,6 +851,29 @@ describe('AvailableSlotsPage Component (Task 5, FR-SLT-56)', () => {
     expect(screen.getAllByText(/\/tháng/)).toHaveLength(2); // giá ô 1 + "Từ … /tháng" ở đầu thẻ
   });
 
+  it('test_FR_SLT_62_interest_label_on_vacant_bays_only', () => {
+    mockAvailableSlots = [
+      { ...mockAvailableSlots[0], interestLevel: 'HIGH' },
+      {
+        ...mockAvailableSlots[0],
+        slotId: 'slot-available-2',
+        slotNumber: 2,
+        interestLevel: null,
+      },
+    ];
+    render(
+      <TestWrapper>
+        <AvailableSlotsPage />
+      </TestWrapper>,
+    );
+
+    // Máy 3 ô: ô 3 không trống nên không có nhãn nào.
+    expect(screen.getAllByText(/^Quan tâm: /).map((el) => el.textContent)).toEqual([
+      'Quan tâm: Cao',
+      'Quan tâm: Chưa có dữ liệu',
+    ]);
+  });
+
   it('bấm ô trống thì thêm vào giỏ, bấm đầu thẻ máy thì thu gọn dãy ô', () => {
     render(
       <TestWrapper>
@@ -960,6 +990,9 @@ describe('RentalDetailPage Component (Task 5, FR-SLT-55)', () => {
     rentAmount: '3000000.0000',
     storageAmount: '300000.0000',
     graceFeeAmount: '0.0000',
+    graceFeePerDay: '25000.0000',
+    graceFees: { days: 0, accrued: '0.0000', deducted: '0.0000', outstanding: '0.0000' },
+    extensions: [],
     totalAmount: '3300000.0000',
     currency: 'VND',
     paidAt: new Date(Date.now() - 3600000).toISOString(), // 1 giờ trước (trong 48h)
@@ -1211,6 +1244,9 @@ describe('RentalDetailPage — Báo không gia hạn (Task 8, FR-EXP-23, FR-EXP-
     rentAmount: '3000000.0000',
     storageAmount: '300000.0000',
     graceFeeAmount: '0.0000',
+    graceFeePerDay: '25000.0000',
+    graceFees: { days: 0, accrued: '0.0000', deducted: '0.0000', outstanding: '0.0000' },
+    extensions: [],
     totalAmount: '3300000.0000',
     currency: 'VND',
     paidAt: '2026-10-01T00:05:00.000Z',
@@ -1510,6 +1546,9 @@ describe('RentalDetailPage - Trạng thái ACTIVE và Thời hạn thuê (FR-SLT
     rentAmount: '3000000.0000',
     storageAmount: '300000.0000',
     graceFeeAmount: '0.0000',
+    graceFeePerDay: '25000.0000',
+    graceFees: { days: 0, accrued: '0.0000', deducted: '0.0000', outstanding: '0.0000' },
+    extensions: [],
     totalAmount: '3300000.0000',
     currency: 'VND',
     paidAt: '2026-10-01T10:00:00.000Z',
@@ -1592,6 +1631,9 @@ describe('RentalDetailPage — Ân hạn và Gia hạn (Task 1, FR-SLT-12, FR-EX
     rentAmount: '3000000.0000',
     storageAmount: '300000.0000',
     graceFeeAmount: '0.0000',
+    graceFeePerDay: '25000.0000',
+    graceFees: { days: 0, accrued: '0.0000', deducted: '0.0000', outstanding: '0.0000' },
+    extensions: [],
     totalAmount: '3300000.0000',
     currency: 'VND',
     paidAt: '2026-10-01T10:00:00.000Z',
@@ -1629,7 +1671,23 @@ describe('RentalDetailPage — Ân hạn và Gia hạn (Task 1, FR-SLT-12, FR-EX
       ...baseInvoice,
       stage: 'GRACE',
       graceEndsAt: '2027-01-12T08:00:00.000Z',
-      graceFeeAmount: '150000.0000',
+      graceFees: {
+        days: 6,
+        accrued: '150000.0000',
+        deducted: '30000.0000',
+        outstanding: '120000.0000',
+      },
+      extensions: [
+        {
+          outageStartedAt: '2026-11-01T00:00:00.000Z',
+          outageEndedAt: '2026-11-03T00:00:00.000Z',
+          days: 2,
+          previousEndsAt: '2027-01-03T08:00:00.000Z',
+          newEndsAt: '2027-01-05T08:00:00.000Z',
+          deductedGraceFee: '0.0000',
+          createdAt: '2026-11-04T00:00:00.000Z',
+        },
+      ],
     };
     mockRentalData = {
       id: 'rental-expiring-1',
@@ -1650,7 +1708,33 @@ describe('RentalDetailPage — Ân hạn và Gia hạn (Task 1, FR-SLT-12, FR-EX
 
     expect(screen.getByText('Ân hạn')).toBeDefined();
     expect(screen.getByText('Gia hạn')).toBeDefined();
+    expect(screen.getByText('Phí ân hạn đã phát sinh (6 ngày)')).toBeDefined();
     expect(screen.getByText(/150.000 VND/)).toBeDefined();
+    expect(screen.getByText(/120.000 VND/)).toBeDefined();
+    expect(screen.getByText(/Thêm 2 ngày cho lần ngừng/)).toBeDefined();
+  });
+
+  it('máy bị gỡ: nhắc hạn chọn cách xử lý trên hóa đơn (FR-SLT-60)', () => {
+    mockInvoiceData = { ...baseInvoice, stage: 'ACTIVE' };
+    mockRelocations = [
+      {
+        id: 'rl-1',
+        status: 'PENDING',
+        machineDisplayName: 'Kiosk Vincom',
+        respondBy: '2027-01-12T08:00:00.000Z',
+        resumedAt: null,
+      },
+    ];
+    render(
+      <TestWrapper initialEntries={['/rentals/rental-expiring-1']}>
+        <Routes>
+          <Route path="/rentals/:id" element={<RentalDetailPage />} />
+        </Routes>
+      </TestWrapper>,
+    );
+    mockRelocations = [];
+    expect(screen.getByText(/Máy Kiosk Vincom sắp được gỡ/)).toBeDefined();
+    expect(screen.getByText('Chọn ngay')).toBeDefined();
   });
 
   it('Super Admin nhìn thấy nút "Sửa thời hạn ân hạn" khi hóa đơn ở giai đoạn GRACE', () => {

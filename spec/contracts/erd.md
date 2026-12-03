@@ -6,11 +6,13 @@
 Nguồn: `seed_document/DB_DIAGRAM_MERMAID.md` · Chuẩn đặt tên: `spec/decisions/0002-chuan-dat-ten-va-kieu-du-lieu-csdl.md`
 Lược đồ thi hành: `spec/contracts/schema.sql` · Mô tả từng cột: `spec/contracts/data-dictionary.md`
 
-47 bảng, chia theo 6 nhóm (35 bảng ban đầu + `rental_packages`, `storage_plans`,
+53 bảng, chia theo 6 nhóm (35 bảng ban đầu + `rental_packages`, `storage_plans`,
 `storage_compensations` theo ADR-0006 + `rental_checkouts` theo ADR-0008 + `refund_claims` theo ADR-0012
 + `email_verifications`, `agreement_versions`, `agreement_acceptances`, `brand_payouts` theo ADR-0013 +
 `bottle_returns` theo ADR-0014 + `shipment_declaration_photos` theo ADR-0024 + `password_reset_tokens`
-theo ADR-0030). Vẽ tất cả vào một hình thì không đọc được, nên tài liệu này có một sơ đồ
+theo ADR-0030 + `rental_grace_fees`, `brand_payout_grace_fees`,
+`machine_outages`, `rental_extensions`, `rental_relocations`,
+`bottle_return_damage_reports` theo ADR-0037). Vẽ tất cả vào một hình thì không đọc được, nên tài liệu này có một sơ đồ
 tổng quan các quan hệ cốt lõi, rồi 6 sơ đồ chi tiết theo nhóm.
 
 ---
@@ -170,6 +172,8 @@ erDiagram
         uuid id PK
         varchar code UK
         varchar timezone
+        numeric latitude "cùng NULL hoặc cùng có với longitude"
+        numeric longitude
     }
     MACHINES {
         uuid id PK
@@ -179,6 +183,12 @@ erDiagram
         machine_operating_mode operating_mode "trục chế độ"
         timestamptz last_seen_at
         varchar camera_label "camera an ninh quay máy (ADR-0032)"
+        uuid periodic_maintenance_staff_id FK "người phụ trách kiểm tra định kỳ"
+        timestamptz next_periodic_maintenance_at "mọi máy đều có (FR-MNT-18)"
+        uuid maintenance_ticket_id FK "phiếu đã đưa máy vào bảo trì (ADR-0037)"
+        timestamptz outage_tracked_since "chỉ tính lần ngừng bán sau mốc này"
+        timestamptz decommissioned_at "đã báo gỡ, không bán lại"
+        varchar decommission_reason "MACHINE_REMOVED, LOCATION_CLOSED"
     }
     MACHINE_SLOTS {
         uuid id PK
@@ -188,6 +198,7 @@ erDiagram
         numeric calibrated_dosage_ml
         slot_status status
         numeric monthly_rent_price "NULL = chưa mở cho thuê"
+        numeric grace_fee_per_day "phí lưu kho ân hạn mỗi ngày (ADR-0037)"
     }
     MACHINE_STATUS_HISTORIES {
         uuid id PK
@@ -217,6 +228,7 @@ erDiagram
         timestamptz ends_at "DRAFT: mốc tạm"
         numeric price_per_spray "NULL tới khi cấu hình slot"
         numeric total_amount "ảnh chụp, chỉ ghi một lần"
+        numeric grace_fee_per_day "ảnh chụp; NULL = không phát sinh phí"
         timestamptz paid_at
         uuid checkout_id FK "phiên thanh toán, ADR-0008"
         numeric fixed_fee "DEPRECATED"
@@ -260,6 +272,55 @@ erDiagram
         varchar transfer_reference "bắt buộc khi PAID"
         timestamptz disputed_at
         timestamptz dispute_resolved_at
+        numeric grace_fee_amount "đã trừ; thực nhận = amount - grace_fee_amount"
+    }
+    RENTAL_GRACE_FEES {
+        uuid id PK
+        uuid slot_rental_id FK
+        uuid brand_id FK
+        timestamptz period_start "mỗi 24 giờ tính từ ends_at, UK theo hóa đơn"
+        numeric amount
+        timestamptz waived_at
+        varchar waived_reason "SUSPENDED, COMPENSATED, LIQUIDATED"
+    }
+    MACHINE_OUTAGES {
+        uuid id PK
+        uuid machine_id FK
+        timestamptz started_at
+        timestamptz ended_at "NULL = còn ngừng bán"
+        machine_outage_status status
+        uuid decided_by FK
+        text decision_note "bắt buộc khi từ chối"
+    }
+    RENTAL_EXTENSIONS {
+        uuid id PK
+        uuid outage_id FK
+        uuid slot_rental_id FK
+        uuid brand_id FK
+        int days
+        timestamptz previous_ends_at
+        timestamptz new_ends_at
+    }
+    RENTAL_RELOCATIONS {
+        uuid id PK
+        uuid slot_rental_id FK
+        uuid brand_id FK
+        uuid machine_id FK "máy bị gỡ"
+        uuid from_slot_id FK
+        uuid to_slot_id FK "khi chuyển slot"
+        rental_relocation_status status
+        timestamptz respond_by
+        int remaining_days "chụp lúc báo gỡ"
+        numeric remaining_value "chụp lúc báo gỡ"
+        bottle_return_method return_method "khi hoàn tiền"
+        timestamptz resumed_at "kỳ thuê chạy tiếp ở slot mới"
+        varchar refund_reference
+    }
+    BRAND_PAYOUT_GRACE_FEES {
+        uuid payout_id PK
+        uuid rental_grace_fee_id PK
+        uuid brand_id FK
+        numeric amount "phần đã trừ vào kỳ này"
     }
     RENTAL_PACKAGES {
         uuid id PK
@@ -298,6 +359,14 @@ erDiagram
     AGREEMENT_VERSIONS ||--o{ AGREEMENT_ACCEPTANCES : "được đồng ý"
     AGREEMENT_VERSIONS ||--o{ RENTAL_CHECKOUTS : "làm căn cứ cho"
     RENTAL_CHECKOUTS ||--o| AGREEMENT_ACCEPTANCES : "đồng ý phụ lục"
+    SLOT_RENTALS ||--o{ RENTAL_GRACE_FEES : "phát sinh phí ân hạn"
+    RENTAL_GRACE_FEES ||--o{ BRAND_PAYOUT_GRACE_FEES : "được trừ qua"
+    BRAND_PAYOUTS ||--o{ BRAND_PAYOUT_GRACE_FEES : "trừ phí"
+    MACHINES ||--o{ MACHINE_OUTAGES : "ngừng bán quá 24 giờ"
+    MACHINE_OUTAGES ||--o{ RENTAL_EXTENSIONS : "được bù qua"
+    SLOT_RENTALS ||--o{ RENTAL_EXTENSIONS : "được cộng ngày"
+    MACHINES ||--o{ RENTAL_RELOCATIONS : "bị gỡ"
+    SLOT_RENTALS ||--o{ RENTAL_RELOCATIONS : "chuyển slot hoặc hoàn tiền"
 ```
 
 **Hợp đồng hai lớp** (ADR-0013, FR-SLT-48 ÷ 50): thương hiệu đồng ý `agreement_versions` hiện hành một
@@ -305,7 +374,8 @@ lần (`agreement_acceptances` kind `FRAMEWORK`), rồi mỗi phiên thanh toán
 chụp giá của các hóa đơn (kind `ANNEX`, một hàng mỗi phiên) trước khi trả tiền. `agreement_acceptances`
 chỉ thêm mới — trigger và `REVOKE` như `audit_logs`. Kỳ chi trả `brand_payouts` (FR-SLT-52 ÷ 54) không có
 khóa ngoại tới `orders`: số liệu tính lại từ đơn `BRAND` ở `DISPENSED`/`FORFEITED` trong tháng, khóa lại
-lúc `CONFIRMED`.
+lúc `CONFIRMED`. Lúc khóa, phí ân hạn (`rental_grace_fees`) được trừ từ khoản cũ nhất qua
+`brand_payout_grace_fees`; phần chưa trừ hết chuyển sang kỳ sau (ADR-0037, FR-REV-08).
 
 **`machines` có hai trục trạng thái độc lập.** `status` là kết nối, suy ra từ heartbeat (FR-MCH-08,
 FR-IOT-01..03). `operating_mode` là chế độ do người vận hành đặt (FR-MCH-09, FR-MNT-05/12). Một máy
@@ -377,6 +447,17 @@ erDiagram
         timestamptz pickup_deadline "+ RETURN_PICKUP_MAX_DAYS"
         timestamptz handed_over_at
         timestamptz forfeited_at "quá hạn nhận"
+        jsonb packing_photos "khóa ảnh đóng gói (ADR-0037)"
+        timestamptz received_at "thương hiệu đã nhận hàng gửi trả"
+    }
+    BOTTLE_RETURN_DAMAGE_REPORTS {
+        uuid id PK
+        uuid bottle_return_id FK
+        uuid bottle_id FK "UK: mỗi chai báo một lần"
+        uuid brand_id FK
+        varchar evidence_url "https, máy chủ không tải"
+        return_damage_report_status status
+        uuid decided_by FK
     }
     REFILL_SESSIONS {
         uuid id PK
@@ -410,6 +491,8 @@ erDiagram
     BOTTLES ||--o{ INVENTORY_ADJUSTMENTS : "được điều chỉnh"
     BOTTLES ||--o| STORAGE_COMPENSATIONS : "được bồi thường"
     BOTTLE_RETURNS ||--|{ BOTTLES : "trả về thương hiệu"
+    BOTTLE_RETURNS ||--o{ BOTTLE_RETURN_DAMAGE_REPORTS : "bị báo hỏng"
+    BOTTLES ||--o| BOTTLE_RETURN_DAMAGE_REPORTS : "bị báo hỏng một lần"
 ```
 
 **`bottle_returns` là phiếu trả hàng** (ADR-0014, FR-EXP-26 ÷ 28) cho hóa đơn thương hiệu đã báo không
@@ -564,6 +647,7 @@ erDiagram
         alert_severity severity
         alert_status status
         varchar deduplication_key
+        timestamptz escalated_at "nâng mức một lần (FR-ALR-14)"
     }
     MAINTENANCE_TICKETS {
         uuid id PK
@@ -605,6 +689,7 @@ erDiagram
     }
 
     ALERTS ||--o| MAINTENANCE_TICKETS : "sinh phiếu"
+    MAINTENANCE_TICKETS |o--o| MACHINES : "đưa máy vào bảo trì"
     MAINTENANCE_TICKETS ||--o{ MAINTENANCE_ACTIVITIES : "ghi hoạt động"
     REFILL_REQUESTS ||--o| REFILL_SESSIONS : "hoàn tất bằng"
 ```

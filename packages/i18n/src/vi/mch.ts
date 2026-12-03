@@ -1,5 +1,6 @@
 /** Máy, slot và địa điểm (FR-MCH-01..17). */
 export const mch = {
+  coordinatesTogether: 'Nhập đủ cả vĩ độ và kinh độ, hoặc để trống cả hai',
   locationNotFound: 'Không tìm thấy địa điểm',
   locationCodeTaken: 'Mã địa điểm "{code}" đã được sử dụng',
   locationInactive: 'Địa điểm không tồn tại hoặc không còn hoạt động',

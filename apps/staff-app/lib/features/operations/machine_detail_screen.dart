@@ -372,7 +372,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                                     const SizedBox(width: 6),
                                     Expanded(
                                       child: Text(
-                                        'Bảo trì định kỳ (${m?['periodicMaintenanceIntervalDays'] ?? 30} ngày/lần): ${formatDateTime(m?['nextPeriodicMaintenanceAt'] as String?)}',
+                                        'Kiểm tra định kỳ (${m?['periodicMaintenanceIntervalDays'] ?? '—'} ngày/lần): ${formatDateTime(m?['nextPeriodicMaintenanceAt'] as String?)}',
                                         style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                                       ),
                                     ),

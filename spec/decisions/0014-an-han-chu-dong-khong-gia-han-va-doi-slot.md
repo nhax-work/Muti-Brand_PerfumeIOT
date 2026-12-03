@@ -2,6 +2,10 @@
 
 **Ngày:** 2026-10-13 · **Trạng thái:** đã duyệt (2026-10-13) · **Người quyết:** TV1
 
+> **Sửa đổi bởi ADR-0037 (2026-11-30):** đình chỉ dời hạn ân hạn và hạn nhận hàng (mục 3); phí
+> ân hạn cố định (mục 4); gỡ máy cho chuyển slot sau khi đã lắp chai (mục 6); hàng gửi trả có ảnh đóng gói
+> và báo cáo hỏng (mục 8).
+
 ## Bối cảnh
 
 Bản rà soát nghiệp vụ ngày 2026-10-13 chỉ ra các chỗ hở ở cuối vòng đời hóa đơn thuê slot:

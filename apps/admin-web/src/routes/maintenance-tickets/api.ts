@@ -105,6 +105,24 @@ export function useResolveMaintenanceTicket() {
   });
 }
 
+/** Mở phiếu tại máy: máy đang bán vào bảo trì qua DRAINING (FR-MNT-05, ADR-0037 mục 1.1). */
+export function useStartMaintenanceTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.POST('/maintenance-tickets/{id}/start', { params: { path: { id } } })),
+    onSuccess: (_, id) => {
+      void qc.invalidateQueries({ queryKey: ['maintenance-tickets'] });
+      void qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] });
+      void qc.invalidateQueries({ queryKey: ['maintenance-activities', id] });
+      void qc.invalidateQueries({ queryKey: ['machines'] });
+      void qc.invalidateQueries({ queryKey: ['machine'] });
+      void qc.invalidateQueries({ queryKey: ['machine-sales-stops'] });
+      void qc.invalidateQueries({ queryKey: ['platform-dashboard'] });
+    },
+  });
+}
+
 export function useSubmitPostTest() {
   const qc = useQueryClient();
   return useMutation({

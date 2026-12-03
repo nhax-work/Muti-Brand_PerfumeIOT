@@ -16,7 +16,12 @@ import { SPEC_CONSTRAINTS } from '../../shared/config/constraints.generated.js';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { formatVnDateTime } from '../../shared/format/index.js';
 import { AppError } from '../../shared/errors/index.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import {
+  assertBrandNotHeld,
+  lockBrandHold,
+  type BrandHoldPeriod,
+  type BrandScope,
+} from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import {
@@ -25,6 +30,7 @@ import {
   type BottleReturnFilters,
   type OpenBottleReturnRow,
 } from './exp.queries.js';
+import { ReturnShipmentQueries } from './return-shipment.queries.js';
 
 export type BottleReturn = Schema<'BottleReturn'>;
 export type BottleReturnCreate = Schema<'BottleReturnCreate'>;
@@ -38,6 +44,7 @@ export class ExpService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(DATABASE) private readonly db: Database,
     @Inject(AlrService) private readonly alr: AlrService,
+    @Inject(ReturnShipmentQueries) private readonly shipments: ReturnShipmentQueries,
   ) {}
 
   /**
@@ -86,9 +93,10 @@ export class ExpService {
       throw new AppError('NOT_FOUND', 'exp.rentalNotFound');
     }
 
-    // Phải là slot không gia hạn và trạng thái kết thúc/sắp hết hạn
+    // Hóa đơn đã báo không gia hạn, hoặc đã kết thúc do gỡ máy và chọn hoàn tiền (FR-SLT-60).
     // RENTAL_NOT_ACTIVE (409)
-    if (!rental.nonRenewalRequestedAt) {
+    const refunded = rental.status === 'TERMINATED' ? rental.refundedRelocation : null;
+    if (!rental.nonRenewalRequestedAt && !refunded) {
       throw new AppError('RENTAL_NOT_ACTIVE', 'exp.rentalRenewalNotDeclined');
     }
 
@@ -111,8 +119,9 @@ export class ExpService {
     }
 
     // 3. Tính toán phương thức trả hàng & deadline
-    const returnMethod = rental.returnMethod ?? 'WAREHOUSE_PICKUP';
-    const shippingAddress = returnMethod === 'SHIP_TO_BRAND' ? rental.brandAddress : null;
+    const returnMethod = refunded?.returnMethod ?? rental.returnMethod ?? 'WAREHOUSE_PICKUP';
+    const shippingAddress =
+      returnMethod === 'SHIP_TO_BRAND' ? (refunded?.shippingAddress ?? rental.brandAddress) : null;
     const readyAt = now;
     const pickupDeadline = new Date(
       now.getTime() + SPEC_CONSTRAINTS.RETURN_PICKUP_MAX_DAYS * 24 * 60 * 60 * 1000,
@@ -120,6 +129,9 @@ export class ExpService {
 
     // 4. Lưu phiếu, báo Brand Admin và ghi audit trong cùng một transaction
     return this.db.transaction().execute(async (tx) => {
+      if (await this.queries.lockRentalAwaitingChoice(rental.id, tx)) {
+        throw new AppError('RENTAL_NOT_ACTIVE', 'exp.rentalAwaitingRelocation');
+      }
       const created = await this.queries.createBottleReturn(
         {
           slotRentalId: input.slotRentalId,
@@ -203,38 +215,66 @@ export class ExpService {
       throw new AppError('VALIDATION_ERROR', 'exp.trackingNumberRequiredForShipping');
     }
 
-    const handedOverAt = input.handedOverAt ? new Date(input.handedOverAt) : this.clock.now();
+    // Hạn tự xác nhận đã nhận tính từ mốc này nên không cho nằm ở tương lai (FR-EXP-30).
+    const now = this.clock.now();
+    const requestedAt = input.handedOverAt ? new Date(input.handedOverAt) : now;
+    const handedOverAt = requestedAt > now ? now : requestedAt;
 
-    const updated = await this.queries.handOverBottleReturn(id, {
-      recipientName: input.recipientName.trim(),
-      handedOverAt,
-      handedOverBy: actor.userId,
-      trackingNumber: input.trackingNumber?.trim() || null,
+    return this.db.transaction().execute(async (tx) => {
+      await assertBrandNotHeld(existing.brandId, tx);
+      // FR-EXP-29: khóa phiếu để ảnh không bị sửa đúng lúc bàn giao.
+      const state = await this.shipments.findState(id, tx, true);
+      if (state?.returnMethod === 'SHIP_TO_BRAND' && state.packingPhotos.length === 0) {
+        throw new AppError('RETURN_PACKING_PHOTO_REQUIRED', 'exp.packingPhotoRequired');
+      }
+      const updated = await this.queries.handOverBottleReturn(
+        id,
+        {
+          recipientName: input.recipientName.trim(),
+          handedOverAt,
+          handedOverBy: actor.userId,
+          trackingNumber: input.trackingNumber?.trim() || null,
+        },
+        tx,
+      );
+      if (!updated) {
+        throw new AppError('RENTAL_NOT_ACTIVE', 'exp.returnAlreadyClosed');
+      }
+
+      // Ghi Audit log (FR-AUD-07)
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          brandId: existing.brandId,
+          action: 'exp.bottle_return.handed_over',
+          targetType: 'BottleReturn',
+          targetId: id,
+          before: {
+            handedOverAt: existing.handedOverAt,
+          },
+          after: {
+            handedOverAt: updated.handedOverAt,
+            recipientName: updated.recipientName,
+            trackingNumber: updated.trackingNumber,
+          },
+        },
+        tx,
+      );
+      return updated;
     });
+  }
 
-    if (!updated) {
-      throw new AppError('RENTAL_NOT_ACTIVE', 'exp.returnAlreadyClosed');
-    }
-
-    // Ghi Audit log (FR-AUD-07)
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: actor.userId,
-      brandId: existing.brandId,
-      action: 'exp.bottle_return.handed_over',
-      targetType: 'BottleReturn',
-      targetId: id,
-      before: {
-        handedOverAt: existing.handedOverAt,
-      },
-      after: {
-        handedOverAt: updated.handedOverAt,
-        recipientName: updated.recipientName,
-        trackingNumber: updated.trackingNumber,
-      },
-    });
-
-    return updated;
+  /**
+   * FR-BND-11: dời hạn nhận hàng khi gỡ đình chỉ. BND gọi trong transaction đã khóa thương hiệu.
+   *
+   * @returns các phiếu đã dời, để BND ghi nhật ký
+   */
+  async resumeAfterHold(
+    tx: Kysely<DB>,
+    hold: BrandHoldPeriod,
+  ): Promise<{ pickupDeadlines: readonly unknown[] }> {
+    return { pickupDeadlines: await this.queries.shiftPickupDeadlines(hold, tx) };
   }
 
   /**
@@ -250,6 +290,7 @@ export class ExpService {
 
     for (const item of expiring) {
       const reminded = await this.db.transaction().execute(async (tx) => {
+        if (await lockBrandHold(item.brandId, tx)) return false;
         if (!(await this.queries.markReminderSent(item.id, now, tx))) return false;
         await this.notifyReturn(tx, item, 'BOTTLE_RETURN_REMINDER', 'Reminder', now);
         await this.audit.log(
@@ -285,6 +326,7 @@ export class ExpService {
 
     for (const item of overdue) {
       const forfeited = await this.db.transaction().execute(async (tx) => {
+        if (await lockBrandHold(item.brandId, tx)) return false;
         if (!(await this.queries.forfeitBottleReturn(item.id, now, tx))) return false;
         await this.notifyReturn(tx, item, 'BOTTLE_RETURN_FORFEITED', 'Forfeited', now);
         await this.audit.log(

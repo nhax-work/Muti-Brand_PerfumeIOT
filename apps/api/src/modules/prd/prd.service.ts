@@ -7,10 +7,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { AuditService } from '../../shared/audit/index.js';
-import { SPEC_CONSTRAINTS } from '../../shared/config/index.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import type { AllergenCode } from './allergens.js';
 import { PrdQueries, type ProductFilter, type ProductRecord } from './prd.queries.js';
 
 type Product = Schema<'Product'>;
@@ -25,6 +25,8 @@ export interface CreateProductInput {
   readonly currency?: string;
   readonly fullBottleRetailPrice?: string;
   readonly fullBottleVolumeMl: number;
+  readonly allergenCodes?: readonly AllergenCode[];
+  readonly otherAllergens?: string | null;
 }
 
 export interface UpdateProductInput {
@@ -36,6 +38,8 @@ export interface UpdateProductInput {
   readonly currency?: string;
   readonly fullBottleRetailPrice?: string | null;
   readonly fullBottleVolumeMl?: number | null;
+  readonly allergenCodes?: readonly AllergenCode[];
+  readonly otherAllergens?: string | null;
 }
 
 type Queries = Pick<
@@ -90,6 +94,8 @@ export class PrdService {
       currency: input.currency ?? 'VND',
       fullBottleRetailPrice: input.fullBottleRetailPrice,
       fullBottleVolumeMl: input.fullBottleVolumeMl,
+      allergenCodes: input.allergenCodes ?? [],
+      otherAllergens: input.otherAllergens?.trim() || null,
     });
 
     const created = await this.queries.findById({ kind: 'BRAND', brandId: actor.brandId }, id);
@@ -123,7 +129,13 @@ export class PrdService {
 
     if (input.fullBottleVolumeMl !== undefined) validateBottleVolume(input.fullBottleVolumeMl);
 
-    await this.queries.update(id, input);
+    await this.queries.update(id, {
+      ...input,
+      // Bỏ trống trường thì giữ nguyên; gửi null hay chuỗi trắng là xóa (ADR-0037 mục 2).
+      ...(input.otherAllergens !== undefined
+        ? { otherAllergens: input.otherAllergens?.trim() || null }
+        : {}),
+    });
     const updated = await this.queries.findById(scope, id);
     if (!updated) throw notFoundFor(actor);
 
@@ -171,10 +183,13 @@ export class PrdService {
   }
 }
 
+/**
+ * Dung tích chai bán lẻ của sản phẩm — bắt buộc, lớn hơn 0 (ADR-0034). Ngưỡng 500 ml chỉ áp cho tổng
+ * dung tích một lô gửi hàng (`SHIPMENT_MIN_TOTAL_VOLUME_ML`, FR-INV-22), không áp cho chai sản phẩm.
+ */
 function validateBottleVolume(volume: number | null | undefined): void {
-  const min = SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML;
-  if (volume == null || !Number.isFinite(volume) || volume < min) {
-    throw invalidField('fullBottleVolumeMl', 'prd.bottleVolumeMinimum', { min });
+  if (volume == null || !Number.isFinite(volume) || volume <= 0) {
+    throw invalidField('fullBottleVolumeMl', 'prd.bottleVolumeInvalid');
   }
 }
 
@@ -193,5 +208,7 @@ export function toDto(record: ProductRecord): Product {
     fullBottleRetailPrice: record.fullBottleRetailPrice,
     fullBottleVolumeMl: record.fullBottleVolumeMl,
     status: record.status,
+    allergenCodes: [...record.allergenCodes],
+    otherAllergens: record.otherAllergens,
   };
 }

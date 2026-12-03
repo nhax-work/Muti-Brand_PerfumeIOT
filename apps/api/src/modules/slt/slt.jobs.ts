@@ -13,6 +13,7 @@ import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { DATABASE, type Database } from '../../shared/db/index.js';
 import { AlrService } from '../alr/index.js';
 import { PaymentService } from '../ord/index.js';
+import { RelocationService } from './relocation.service.js';
 import { activatedEndsAt } from './rental-period.js';
 import { SltQueries } from './slt.queries.js';
 
@@ -28,6 +29,7 @@ export class SltJobs {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(DATABASE) private readonly db: Database,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(RelocationService) private readonly relocations: RelocationService,
   ) {}
 
   /**
@@ -110,19 +112,18 @@ export class SltJobs {
           }
 
           // Kiểm tra lại điều kiện trong transaction
-          if (
-            rental.status !== 'DRAFT' ||
-            !rental.paid_at ||
-            rental.previous_rental_id !== null ||
-            rental.paid_at >= cutoff
-          ) {
+          if (rental.status !== 'DRAFT' || !rental.paid_at || rental.previous_rental_id !== null) {
             return false;
           }
+          // Đã chuyển slot thì hạn chờ tính lại từ lúc chuyển; chưa chọn cách xử lý thì chưa kích hoạt.
+          const stockingStartedAt = await this.queries.stockingStartedAt(rentalId, tx);
+          if (stockingStartedAt === null || stockingStartedAt >= cutoff) return false;
 
           const startsAt = now;
           const endsAt = activatedEndsAt(rental, startsAt);
 
           await this.queries.activateRental(rentalId, startsAt, endsAt, now, tx);
+          await this.relocations.markStarted(tx, rentalId, now);
 
           await this.audit.log(
             {
@@ -190,7 +191,7 @@ export class SltJobs {
     for (const id of expiringIds) {
       try {
         await this.db.transaction().execute(async (tx) => {
-          const updated = await this.queries.transitionToExpiring(id, now, tx);
+          const updated = await this.queries.transitionToExpiring(id, cutoff, now, tx);
           if (updated) {
             await this.audit.log(
               {
@@ -346,6 +347,8 @@ export class SltJobs {
             return;
           }
 
+          if (await this.queries.isRelocationInProgress(rental.id, tx)) return;
+
           // FR-EXP-25 AC1: Nếu đã báo không gia hạn, không chuyển GRACE!
           if (rental.non_renewal_requested_at !== null) {
             return;
@@ -455,63 +458,31 @@ export class SltJobs {
   }
 
   /**
-   * FR-EXP-10: Tính phí lưu kho trong thời gian ân hạn hằng ngày.
-   * Phí = GRACE_FEE_RATE_DEFAULT (0.05) * giá bán lẻ chai * số chai tồn tại slot.
-   * Idempotent theo ngày.
+   * FR-EXP-10 (ADR-0037): ghi các khoảng phí ân hạn đã tới hạn, kể cả khoảng bị lỡ. Xử lý cả thương hiệu
+   * đang bị giữ vì khoảng bắt đầu lúc đó phải được ghi và miễn ngay.
+   *
+   * @returns số khoảng vừa ghi
    */
-  async calculateDailyGraceFees(batchSize = 100): Promise<number> {
+  async recordGraceFees(batchSize = 100): Promise<number> {
     const now = this.clock.now();
-    const dateStr = now.toISOString().slice(0, 10);
-    const graceRate = this.config.constraint('GRACE_FEE_RATE_DEFAULT');
+    const ids = await this.queries.findRentalsMissingGraceFee(now, batchSize);
 
-    const graceRentals = await this.queries.findRentalsInGrace(batchSize);
-    if (graceRentals.length === 0) return 0;
-
-    let calculatedCount = 0;
-    for (const r of graceRentals) {
+    let recorded = 0;
+    for (const rentalId of ids) {
       try {
-        await this.db.transaction().execute(async (tx) => {
-          // Idempotency: Kiểm tra hôm nay đã tính phí cho hóa đơn này chưa
-          const alreadyCharged = await this.queries.hasGraceFeeAuditLog(r.id, dateStr, tx);
-          if (alreadyCharged) return;
-
-          const bottleCount = await this.queries.countActiveBottlesForSlot(
-            r.id,
-            r.slot_id,
-            r.brand_id,
-            tx,
-          );
-          const bottlePrice = Number(r.full_bottle_retail_price ?? r.default_price ?? 0);
-          const fee = (graceRate * bottlePrice * bottleCount).toFixed(4);
-
-          if (Number(fee) > 0) {
-            await this.queries.addGraceFee(r.id, fee, now, tx);
-          }
-
-          await this.audit.log(
-            {
-              actorType: 'SYSTEM',
-              action: 'slt.rental.grace_fee_charged',
-              targetType: 'SlotRental',
-              targetId: r.id,
-              metadata: {
-                date: dateStr,
-                rate: graceRate,
-                bottlePrice,
-                bottleCount,
-                feeAmount: fee,
-              },
-            },
-            tx,
-          );
-
-          calculatedCount++;
+        recorded += await this.db.transaction().execute(async (tx) => {
+          const brandId = await this.queries.brandOfRental(rentalId, tx);
+          if (!brandId) return 0;
+          // Khóa thương hiệu trước hóa đơn để việc đình chỉ hay gỡ đình chỉ không chen vào giữa.
+          await this.queries.isBrandHeld(brandId, tx);
+          await this.queries.lockRentalForActivation(rentalId, tx);
+          return this.queries.recordDueGraceFees({ rentalId }, now, tx);
         });
       } catch (err) {
-        this.logger.error(`Lỗi tính phí ân hạn cho hóa đơn ${r.id}: ${String(err)}`);
+        this.logger.error(`Lỗi ghi phí ân hạn cho hóa đơn ${rentalId}: ${String(err)}`);
       }
     }
-    return calculatedCount;
+    return recorded;
   }
 
   /**
@@ -520,15 +491,35 @@ export class SltJobs {
    */
   async autoTransitionToLiquidated(batchSize = 100): Promise<number> {
     const now = this.clock.now();
-    const ids = await this.queries.findRentalsEnteringLiquidation(now, batchSize);
+    const outageMinHours = this.config.constraint('OUTAGE_COMPENSATION_MIN_HOURS');
+    const ids = await this.queries.findRentalsEnteringLiquidation(now, batchSize, outageMinHours);
     if (ids.length === 0) return 0;
 
     let liquidatedCount = 0;
     for (const rentalId of ids) {
       try {
         await this.db.transaction().execute(async (tx) => {
-          const rental = await this.queries.findById({ kind: 'UNRESTRICTED' }, rentalId);
-          if (!rental || rental.status !== 'GRACE') return;
+          // FR-BND-11: khóa thương hiệu trước, hóa đơn sau, rồi kiểm lại mọi điều kiện — thương hiệu có
+          // thể vừa bị đình chỉ, gia hạn, hoặc vừa được dời hạn.
+          const brandId = await this.queries.brandOfRental(rentalId, tx);
+          if (!brandId || (await this.queries.isBrandHeld(brandId, tx))) return;
+          const locked = await this.queries.lockRentalForActivation(rentalId, tx);
+          if (!locked || locked.status !== 'GRACE') return;
+          const deadline =
+            locked.grace_ends_at ??
+            new Date(
+              locked.ends_at.getTime() +
+                this.config.constraint('GRACE_PERIOD_DEFAULT_DAYS') * 24 * 60 * 60 * 1000,
+            );
+          if (deadline > now) return;
+          if (await this.queries.hasPendingOutage(rentalId, now, outageMinHours, tx)) return;
+          if (await this.queries.isRelocationInProgress(rentalId, tx)) return;
+          await this.queries.recordDueGraceFees({ rentalId }, now, tx);
+          const rental = {
+            id: locked.id,
+            brandId: locked.brand_id,
+            invoiceNumber: locked.invoice_number,
+          };
 
           const { liquidatedBottles } = await this.queries.liquidateRentalTx(rentalId, now, tx);
 

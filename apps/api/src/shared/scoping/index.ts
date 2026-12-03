@@ -14,3 +14,9 @@ export {
   OCCUPYING_RENTAL_STATUSES,
   HOLDING_RENTAL_STATUSES,
 } from './brand-scope.js';
+export {
+  assertBrandNotHeld,
+  brandNotHeld,
+  lockBrandHold,
+  type BrandHoldPeriod,
+} from './brand-hold.js';

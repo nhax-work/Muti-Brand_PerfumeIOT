@@ -78,6 +78,7 @@ function rental(id: string, overrides: Partial<SlotRentalRecord> = {}): SlotRent
     rentAmount: '3000000.0000',
     storageAmount: '300000.0000',
     graceFeeAmount: '0.0000',
+    graceFeePerDay: '25000.0000',
     totalAmount: '3300000.0000',
     holdExpiresAt: new Date('2026-10-01T00:15:00Z'),
     paidAt: null,
@@ -378,6 +379,7 @@ class FakeSltQueries {
       storageCoveragePercent: r.storageCoveragePercent,
       storageCoverageCap: r.storageCoverageCap,
       storageAmount: r.storageAmount,
+      graceFeePerDay: r.graceFeePerDay,
       totalAmount: r.totalAmount,
       currency: r.currency,
     }));
@@ -745,7 +747,6 @@ describe('SltService — đọc và thao tác hóa đơn thuê slot', () => {
         if (name === 'RENTAL_CHECKOUT_HOLD_MIN') return 15;
         if (name === 'BRAND_MAX_HELD_SLOTS') return 5;
         if (name === 'SLOT_SWAP_WINDOW_HOURS') return 48;
-        if (name === 'GRACE_FEE_RATE_DEFAULT') return 0.05;
         return 0;
       },
     };
@@ -760,6 +761,9 @@ describe('SltService — đọc và thao tác hóa đơn thuê slot', () => {
       fakeClock as never,
       fakeDb as never,
       fakeConfig as never,
+      {} as never,
+      { resumeOnInstall: async () => false, markStarted: async () => {} } as never,
+      { waitingRentalId: async () => null } as never,
     );
   });
 
@@ -1204,8 +1208,8 @@ describe('SltService — đọc và thao tác hóa đơn thuê slot', () => {
       expect(annex.content).toContain('PHỤ LỤC HỢP ĐỒNG THUÊ SLOT KIOSK NƯỚC HOA');
       expect(annex.content).toContain('Mã phiên thanh toán: ' + checkout.id);
       expect(annex.content).toContain('Giá thuê niêm yết: 1.000.000 VND/tháng');
-      // Tỷ lệ phí ân hạn lấy từ GRACE_FEE_RATE_DEFAULT (0.05), không viết cứng
-      expect(annex.content).toContain('Tỷ lệ phí ân hạn: 5%');
+      // Phí ân hạn lấy từ ảnh chụp trên hóa đơn (ADR-0037)
+      expect(annex.content).toContain('Phí lưu kho ân hạn: 25.000 VND/ngày');
       expect(annex.acceptance).toBeNull();
 
       // Hash xác định
@@ -1351,18 +1355,20 @@ describe('SltService — đọc và thao tác hóa đơn thuê slot', () => {
           storageCoveragePercent: '30.00',
           storageCoverageCap: '3000000.0000',
           storageAmount: '30000.0000',
+          graceFeePerDay: '25000.0000',
           totalAmount: '33000.0000',
           currency: 'VND',
         },
       ];
 
-      const content = buildAnnexContent(dummyCheckout, items, 0.05);
+      const content = buildAnnexContent(dummyCheckout, items);
 
       expect(content).toContain('Giá thuê niêm yết: 1.000 VND/tháng');
       expect(content).toContain('Tiền thuê slot: 3.000 VND');
       expect(content).toContain('Phí bảo quản: 10.000 VND/tháng');
       expect(content).toContain('Mức bồi thường tối đa: 3.000.000 VND (30.00%)');
       expect(content).toContain('Tiền bảo quản: 30.000 VND');
+      expect(content).toContain('Phí lưu kho ân hạn: 25.000 VND/ngày');
       expect(content).toContain('Tổng cộng hóa đơn: 33.000 VND');
       expect(content).toContain('Tổng tiền: 34.000 VND');
     });
@@ -1723,6 +1729,7 @@ describe('SltJobs — job hủy phiên hết giờ giữ chỗ (FR-SLT-39)', () 
       clock,
       db as unknown as Database,
       { constraint: () => 30 } as never,
+      {} as never,
     );
   });
 
@@ -1963,6 +1970,9 @@ describe('FR-EXP-23 ÷ 25 — Báo không gia hạn và rút lại (ADR-0014)', 
       fakeClock as never,
       fakeDb as never,
       fakeConfig as never,
+      {} as never,
+      { resumeOnInstall: async () => false, markStarted: async () => {} } as never,
+      { waitingRentalId: async () => null } as never,
     );
   });
 
@@ -2287,10 +2297,12 @@ describe('SltService — Quản lý phiên bản hợp đồng khung (FR-SLT-48)
           if (k === 'RENTAL_MAX_STOCKING_DAYS') return 10;
           if (k === 'RENTAL_CHECKOUT_HOLD_MIN') return 15;
           if (k === 'BRAND_MAX_HELD_SLOTS') return 5;
-          if (k === 'GRACE_FEE_RATE_DEFAULT') return 0.01;
           return 0;
         },
       } as never,
+      {} as never,
+      { resumeOnInstall: async () => false, markStarted: async () => {} } as never,
+      { waitingRentalId: async () => null } as never,
     );
   });
 

@@ -80,6 +80,9 @@ export const kiosk = {
     'Thanh toán xong, bấm nút số {slot} trong {seconds} giây. Quá giờ không hoàn tiền.',
   // FR-ORD-40: cảnh báo dị ứng chung, hiện trước khi trả tiền vì đơn đã trả không hoàn
   allergyWarning: 'Có thể gây kích ứng nếu bạn dị ứng nước hoa. Tránh xịt vào mắt và mặt.',
+  // FR-PRD-07: thương hiệu khai; chưa khai KHÔNG có nghĩa là không có chất gây dị ứng
+  allergens: 'Chất dễ gây dị ứng đã khai',
+  allergensUnknown: 'Chưa có thông tin',
   payAmount: 'Thanh toán {price}',
   slotUnavailable: 'Tạm ngừng',
   buttonNumber: 'Nút số {slot}',
@@ -112,4 +115,14 @@ export const kiosk = {
   pressButtonN: 'Nhấn nút số {slot}',
   guideStepApproach: 'Đưa cổ tay cách vòi 10–15 cm',
   guideStepPress: 'Nhấn nút số {slot} đang sáng',
+  // Màn cài đặt ẩn của ứng dụng kiosk Android — chỉ người lắp máy dùng (ADR-0033)
+  settingsTitle: 'Cài đặt máy',
+  settingsRequired: 'Máy chưa được cài đặt. Nhập số serial máy và địa chỉ máy chủ.',
+  settingsMachineSerial: 'Số serial máy',
+  settingsApiBaseUrl: 'Địa chỉ máy chủ (API)',
+  settingsSupportContact: 'Kênh hỗ trợ khách (không bắt buộc)',
+  settingsClaimPageUrl: 'Trang khiếu nại (không bắt buộc)',
+  settingsSave: 'Lưu',
+  settingsPinPrompt: 'Nhập mã PIN cài đặt',
+  settingsPinWrong: 'Mã PIN không đúng',
 } as const;

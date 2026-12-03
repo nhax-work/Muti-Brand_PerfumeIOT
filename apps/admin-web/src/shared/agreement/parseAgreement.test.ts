@@ -33,6 +33,22 @@ describe('parseAgreement — trình bày hợp đồng khung như văn bản', (
     ]);
   });
 
+  it('tiêu đề chương thành tiêu đề con; câu nhắc tới một chương vẫn là đoạn văn', () => {
+    const content = [
+      'HỢP ĐỒNG KHUNG',
+      'Phiên bản: v2.0',
+      'CHƯƠNG I. QUY ĐỊNH CHUNG',
+      'Điều 1. Giải thích từ ngữ',
+      'Chương VI quy định việc chi trả.',
+    ].join('\n');
+
+    expect(parseAgreement(content).slice(2)).toEqual([
+      { kind: 'subheading', text: 'CHƯƠNG I. QUY ĐỊNH CHUNG' },
+      { kind: 'article', label: 'Điều 1', text: 'Giải thích từ ngữ' },
+      { kind: 'paragraph', text: 'Chương VI quy định việc chi trả.' },
+    ]);
+  });
+
   it('đọc được Markdown của phụ lục: #, ##, ### và gạch đầu dòng', () => {
     const content = [
       '# PHỤ LỤC HỢP ĐỒNG',

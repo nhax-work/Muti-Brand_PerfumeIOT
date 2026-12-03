@@ -51,6 +51,18 @@ String machineModeLabel(String? mode) {
   };
 }
 
+String maintenanceActivityLabel(String? type) {
+  return switch (type) {
+    'CREATED' => 'Tạo phiếu',
+    'ASSIGNED' => 'Phân công',
+    'STARTED' => 'Mở phiếu tại máy',
+    'RESOLVED' => 'Ghi kết quả xử lý',
+    'POST_TEST' => 'Kiểm tra sau bảo trì',
+    'EVIDENCE_UPLOADED' => 'Tải ảnh bằng chứng',
+    _ => type ?? '—',
+  };
+}
+
 String ticketStatusLabel(String? status) {
   return switch (status) {
     'OPEN' => 'Mới mở',

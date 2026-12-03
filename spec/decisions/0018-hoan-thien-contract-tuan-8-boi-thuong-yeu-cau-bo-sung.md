@@ -2,6 +2,9 @@
 
 **Ngày:** 2026-10-26 · **Trạng thái:** đã duyệt (2026-10-26) · **Người quyết:** TV1
 
+> **Sửa đổi bởi ADR-0037 (2026-11-30):** bồi thường áp dụng cả khi chai hỏng lúc vận chuyển trả
+> hàng (mục 8); tạm chưa chi khi thương hiệu bị đình chỉ (mục 3).
+
 ## Bối cảnh
 
 Lộ trình tuần 8 giao TV1 bảo hiểm hàng hóa (FR-SLT-44 ÷ 46), RefillRequest (FR-RFQ-01 ÷ 12), báo cáo

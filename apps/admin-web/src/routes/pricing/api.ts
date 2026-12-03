@@ -79,15 +79,26 @@ export function useSavePlan() {
   });
 }
 
-/** Đặt giá thuê niêm yết; `null` đóng slot khỏi danh sách cho thuê (FR-SLT-32). */
+/** Đặt giá thuê niêm yết và phí ân hạn mỗi ngày; giá `null` đóng slot khỏi danh sách (FR-SLT-32). */
 export function useSetRentPrice() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ slotId, price }: { slotId: string; price: string | null }) =>
+    mutationFn: ({
+      slotId,
+      price,
+      graceFeePerDay,
+    }: {
+      slotId: string;
+      price: string | null;
+      graceFeePerDay?: string;
+    }) =>
       unwrap(
         api.PUT('/slots/{id}/rent-price', {
           params: { path: { id: slotId } },
-          body: { monthlyRentPrice: price },
+          body: {
+            monthlyRentPrice: price,
+            ...(graceFeePerDay === undefined ? {} : { graceFeePerDay }),
+          },
         }),
       ),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['machine-slots'] }),

@@ -127,7 +127,7 @@ export class MntController {
     return this.mnt.assignTicket(actor, validId, input);
   }
 
-  /** Mở phiếu bảo trì tại máy: chuyển phiếu sang IN_PROGRESS và đưa máy sang MAINTENANCE. */
+  /** FR-MNT-05 (ADR-0037): mở phiếu tại máy — máy NORMAL vào bảo trì qua DRAINING. */
   @Post(':id/start')
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)

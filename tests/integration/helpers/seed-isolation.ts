@@ -526,6 +526,19 @@ export async function seedPlatformStaff(
   };
 }
 
+/**
+ * Phiếu bảo trì đạt PASS ngay lúc này trên máy của fixture — điều kiện để máy đã vào MAINTENANCE được
+ * về NORMAL (FR-MNT-12, ADR-0037 mục 1.3). Dùng cho test không kiểm chính checklist.
+ */
+export async function passMaintenance(client: pg.Client, fx: IsolationFixture): Promise<void> {
+  await client.query(
+    `INSERT INTO maintenance_tickets (machine_id, ticket_number, category, severity, priority, status,
+                                      corrective_action, post_test_result, post_tested_at, closed_at)
+     VALUES ($1, $2, 'OTHER', 'INFO', 'LOW', 'RESOLVED', 'Đã kiểm tra', 'PASS', $3, $3)`,
+    [fx.machineId, `TEST-${randomUUID()}`, new Date()],
+  );
+}
+
 export async function cleanupIsolationFixture(
   client: pg.Client,
   fx: IsolationFixture,
@@ -546,6 +559,14 @@ export async function cleanupIsolationFixture(
 
   const statements: readonly (readonly [string, unknown[]])[] = [
     [`UPDATE machine_slots SET active_bottle_id = NULL WHERE machine_id = $1`, [fx.machineId]],
+    // Phiếu bảo trì (FR-MNT) — machines.maintenance_ticket_id trỏ ngược về phiếu (ADR-0037).
+    [`UPDATE machines SET maintenance_ticket_id = NULL WHERE id = $1`, [fx.machineId]],
+    [
+      `DELETE FROM maintenance_activities
+        WHERE ticket_id IN (SELECT id FROM maintenance_tickets WHERE machine_id = $1)`,
+      [fx.machineId],
+    ],
+    [`DELETE FROM maintenance_tickets WHERE machine_id = $1`, [fx.machineId]],
     // Bằng chứng camera và yêu cầu trích hình (ADR-0032) — trỏ tới phiếu khiếu nại, phiếu nạp, users.
     [
       `DELETE FROM camera_evidence
@@ -562,6 +583,11 @@ export async function cleanupIsolationFixture(
     [`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]],
     [`DELETE FROM orders WHERE machine_id = $1`, [fx.machineId]],
     // Kỳ chi trả và thông báo do job/thao tác trong test sinh ra — khóa ngoại tới brands và users.
+    [`DELETE FROM brand_payout_grace_fees WHERE brand_id = ANY($1::uuid[])`, [brands]],
+    [`DELETE FROM rental_grace_fees WHERE brand_id = ANY($1::uuid[])`, [brands]],
+    [`DELETE FROM rental_extensions WHERE brand_id = ANY($1::uuid[])`, [brands]],
+    [`DELETE FROM rental_relocations WHERE brand_id = ANY($1::uuid[])`, [brands]],
+    [`DELETE FROM machine_outages WHERE machine_id = $1`, [fx.machineId]],
     [`DELETE FROM brand_payouts WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [
       `DELETE FROM notifications WHERE brand_id = ANY($1::uuid[]) OR recipient_user_id = ANY($2::uuid[])`,
@@ -575,6 +601,7 @@ export async function cleanupIsolationFixture(
     [`DELETE FROM inventory_adjustments WHERE brand_id = ANY($1::uuid[])`, [brands]],
     // Phiếu nạp và khai báo gửi hàng do test INV sinh ra (ADR-0017) — trỏ tới chai, lô, slot.
     [`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]],
+    [`DELETE FROM bottle_return_damage_reports WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM bottles WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM bottle_returns WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM slot_rentals WHERE slot_id = ANY($1::uuid[])`, [fx.slots]],

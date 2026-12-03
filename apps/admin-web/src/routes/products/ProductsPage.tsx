@@ -17,16 +17,17 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { catalogs } from '@scentstation/i18n';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
-import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useAuth } from '@/shared/auth';
 import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo, withParams } from '@/shared/return-to';
 import {
+  type AllergenCode,
   type Product,
   type ProductStatus,
   useDeleteProductImage,
@@ -45,7 +46,13 @@ interface ProductForm {
   defaultPrice: number;
   fullBottleRetailPrice?: number | null;
   fullBottleVolumeMl: number;
+  allergenCodes?: AllergenCode[];
+  otherAllergens?: string | null;
 }
+
+/** Tập mã lấy từ catalog — `tests/contract/allergens.test.ts` giữ khớp với openapi.yaml. */
+const ALLERGEN_CODES = Object.keys(catalogs.vi.allergen) as AllergenCode[];
+const OTHER_ALLERGENS_MAX_LENGTH = 500;
 
 /**
  * Danh mục sản phẩm (FR-PRD-01 ÷ 03). Brand Admin tạo, sửa, ngừng kinh doanh sản phẩm của thương
@@ -91,6 +98,8 @@ export default function ProductsPage() {
           ? Number(product.fullBottleRetailPrice)
           : null,
         fullBottleVolumeMl: product.fullBottleVolumeMl ?? undefined,
+        allergenCodes: product.allergenCodes,
+        otherAllergens: product.otherAllergens,
       });
     }
   };
@@ -113,6 +122,8 @@ export default function ProductsPage() {
           fullBottleRetailPrice:
             v.fullBottleRetailPrice != null ? String(v.fullBottleRetailPrice) : undefined,
           fullBottleVolumeMl: v.fullBottleVolumeMl,
+          allergenCodes: v.allergenCodes ?? [],
+          otherAllergens: v.otherAllergens?.trim() || null,
         },
       });
     } catch (error) {
@@ -331,6 +342,28 @@ export default function ProductsPage() {
             <Form.Item name="description" label={t('ui.pricingDescription')}>
               <Input.TextArea rows={3} />
             </Form.Item>
+            <Form.Item
+              name="allergenCodes"
+              label={t('ui.productAllergens')}
+              extra={t('ui.productAllergensHint')}
+            >
+              <Select
+                mode="multiple"
+                allowClear
+                optionFilterProp="label"
+                placeholder={t('ui.productAllergensPlaceholder')}
+                options={ALLERGEN_CODES.map((code) => ({
+                  value: code,
+                  label: t(`allergen.${code}`),
+                }))}
+              />
+            </Form.Item>
+            <Form.Item name="otherAllergens" label={t('ui.productOtherAllergens')}>
+              <Input
+                maxLength={OTHER_ALLERGENS_MAX_LENGTH}
+                placeholder={t('ui.productOtherAllergensPlaceholder')}
+              />
+            </Form.Item>
             <Form.Item label={t('ui.productImage')}>
               <ProductImageField
                 currentUrl={editing && editing !== 'new' ? editing.imageUrl : null}
@@ -371,21 +404,19 @@ export default function ProductsPage() {
                 <Form.Item
                   name="fullBottleVolumeMl"
                   label={t('ui.productVolumeMl')}
-                  extra={t('prd.bottleVolumeMinimum', {
-                    min: SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML,
-                  })}
                   rules={[
                     { required: true, message: t('validation.required') },
                     {
-                      type: 'number',
-                      min: SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML,
-                      message: t('prd.bottleVolumeMinimum', {
-                        min: SPEC_CONSTRAINTS.PRODUCT_MIN_BOTTLE_VOLUME_ML,
-                      }),
+                      // Dung tích chai bán lẻ, chỉ cần > 0 (ADR-0034). Ngưỡng 500 ml là của tổng lô
+                      // gửi hàng, kiểm ở form khai báo lô, không áp ở đây.
+                      validator: (_, value: number | null | undefined) =>
+                        value == null || value > 0
+                          ? Promise.resolve()
+                          : Promise.reject(new Error(t('prd.bottleVolumeInvalid'))),
                     },
                   ]}
                 >
-                  {/* Để Form kiểm ngưỡng: min trên InputNumber có thể giữ giá trị cũ khi nhập dưới ngưỡng. */}
+                  {/* Để Form kiểm ngưỡng: min trên InputNumber có thể giữ giá trị cũ khi nhập sai. */}
                   <InputNumber suffix="ml" style={{ width: '100%' }} />
                 </Form.Item>
               </Col>

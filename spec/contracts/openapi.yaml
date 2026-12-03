@@ -684,9 +684,42 @@ components:
           format: uuid
           description: >-
             Bắt buộc khi role = BRAND_ADMIN, phải bỏ trống với vai trò nền tảng (FR-AUTH-05).
+    AllergenCode:
+      type: string
+      description: >-
+        26 chất hương liệu dễ gây dị ứng phải ghi nhãn theo danh sách EU ban đầu (ADR-0037 mục 2). Có tên
+        trong danh sách không có nghĩa là chất đó được phép dùng. Tên hiển thị lấy từ packages/i18n.
+      enum:
+        - LINALOOL
+        - LIMONENE
+        - CITRONELLOL
+        - GERANIOL
+        - CITRAL
+        - COUMARIN
+        - EUGENOL
+        - CINNAMAL
+        - CINNAMYL_ALCOHOL
+        - AMYL_CINNAMAL
+        - AMYLCINNAMYL_ALCOHOL
+        - HEXYL_CINNAMAL
+        - ISOEUGENOL
+        - HYDROXYCITRONELLAL
+        - FARNESOL
+        - ALPHA_ISOMETHYL_IONONE
+        - BENZYL_ALCOHOL
+        - BENZYL_BENZOATE
+        - BENZYL_CINNAMATE
+        - BENZYL_SALICYLATE
+        - ANISE_ALCOHOL
+        - EVERNIA_PRUNASTRI
+        - EVERNIA_FURFURACEA
+        - METHYL_2_OCTYNOATE
+        - BUTYLPHENYL_METHYLPROPIONAL
+        - HYDROXYISOHEXYL_3_CYCLOHEXENE_CARBOXALDEHYDE
     Product:
       type: object
-      required: [id, brandId, sku, name, defaultPrice, currency, status]
+      required:
+        [id, brandId, sku, name, defaultPrice, currency, status, allergenCodes, otherAllergens]
       properties:
         id: { type: string, format: uuid }
         brandId: { type: string, format: uuid }
@@ -707,9 +740,16 @@ components:
         currency: { $ref: '#/components/schemas/Currency' }
         fullBottleRetailPrice:
           oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
-          description: Giá bán lẻ chai đầy, dùng tính phí lưu kho khi ân hạn (FR-PRD-05, FR-EXP-10).
+          description: Giá bán lẻ chai đầy, chỉ dùng tính bồi thường (FR-PRD-05, FR-SLT-44).
         fullBottleVolumeMl: { type: [number, 'null'] }
         status: { type: string, enum: [ACTIVE, DISCONTINUED] }
+        allergenCodes:
+          type: array
+          items: { $ref: '#/components/schemas/AllergenCode' }
+          description: >-
+            Cùng `otherAllergens` rỗng nghĩa là CHƯA KHAI, không phải là không có chất gây dị ứng
+            (FR-PRD-07).
+        otherAllergens: { type: [string, 'null'], maxLength: 500 }
     ProductCreate:
       type: object
       required: [sku, name, defaultPrice, fullBottleVolumeMl]
@@ -728,7 +768,16 @@ components:
           description: Giá mỗi lượt xịt, lớn hơn 0 (ADR-0023).
         currency: { $ref: '#/components/schemas/Currency' }
         fullBottleRetailPrice: { $ref: '#/components/schemas/Money' }
-        fullBottleVolumeMl: { type: number, minimum: 500 }
+        fullBottleVolumeMl: { type: number, exclusiveMinimum: 0 }
+        allergenCodes:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/AllergenCode' }
+          description: Chất dễ gây dị ứng thương hiệu chọn, không bắt buộc (FR-PRD-01, ADR-0037).
+        otherAllergens:
+          type: [string, 'null']
+          maxLength: 500
+          description: Chất khác ngoài danh sách. Chuỗi chỉ có khoảng trắng được lưu thành null.
     ProductUpdate:
       type: object
       properties:
@@ -740,20 +789,38 @@ components:
         currency: { $ref: '#/components/schemas/Currency' }
         fullBottleRetailPrice:
           oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
-        fullBottleVolumeMl: { type: number, minimum: 500 }
+        fullBottleVolumeMl: { type: number, exclusiveMinimum: 0 }
+        allergenCodes:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/AllergenCode' }
+          description: Chất dễ gây dị ứng thương hiệu chọn, không bắt buộc (FR-PRD-01, ADR-0037).
+        otherAllergens:
+          type: [string, 'null']
+          maxLength: 500
+          description: Chất khác ngoài danh sách. Chuỗi chỉ có khoảng trắng được lưu thành null.
 
     # ---------------------------------------------------------------------------------
     # MCH
     # ---------------------------------------------------------------------------------
     Location:
       type: object
-      required: [id, code, name, timezone, status]
+      required: [id, code, name, timezone, latitude, longitude, status]
       properties:
         id: { type: string, format: uuid }
         code: { type: string, maxLength: 50 }
         name: { type: string, maxLength: 200 }
         address: { type: [string, 'null'] }
         timezone: { type: string, default: Asia/Ho_Chi_Minh }
+        latitude:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+          description: Tọa độ trên bản đồ; cùng null hoặc cùng có với longitude (FR-SLT-62).
+        longitude:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
         status: { type: string, enum: [ACTIVE, INACTIVE] }
     LocationCreate:
       type: object
@@ -763,6 +830,32 @@ components:
         name: { type: string, maxLength: 200 }
         address: { type: string }
         timezone: { type: string, default: Asia/Ho_Chi_Minh }
+        latitude:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+    LocationUpdate:
+      type: object
+      description: >-
+        Trường không gửi thì giữ nguyên. latitude và longitude phải gửi cùng nhau; cùng null là xóa tọa
+        độ.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string }
+        timezone: { type: string }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        latitude:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
     Machine:
       type: object
       required: [id, locationId, serialNumber, displayName, status, operatingMode]
@@ -793,14 +886,21 @@ components:
           type: [string, 'null']
           maxLength: 100
           description: Nhãn camera an ninh quay máy này (FR-MCH-20, ADR-0032).
+        decommissionedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Lúc báo gỡ máy (FR-SLT-59, ADR-0037). Khác null thì máy không bao giờ bán lại.
+        decommissionReason:
+          oneOf: [{ $ref: '#/components/schemas/MachineDecommissionReason' }, { type: 'null' }]
         periodicMaintenanceStaffId:
           type: [string, 'null']
           format: uuid
         periodicMaintenanceIntervalDays:
           type: integer
         nextPeriodicMaintenanceAt:
-          type: [string, 'null']
+          type: string
           format: date-time
+          description: Mốc kiểm tra định kỳ tiếp theo — máy nào cũng có (FR-MNT-18, ADR-0037).
         lastPeriodicMaintenanceAt:
           type: [string, 'null']
           format: date-time
@@ -833,6 +933,9 @@ components:
           oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
           description: >-
             Giá thuê niêm yết mỗi tháng (FR-SLT-32). Null = slot chưa mở cho thuê (ADR-0006).
+        graceFeePerDay:
+          $ref: '#/components/schemas/Money'
+          description: Phí lưu kho mỗi ngày khi hóa đơn của slot ở GRACE (FR-SLT-32, ADR-0037).
     SlotConfigUpdate:
       type: object
       description: Hiệu chuẩn liều lượng và ngưỡng cảnh báo sắp hết cho slot (FR-MCH-06).
@@ -986,7 +1089,14 @@ components:
         storageCoverageCap: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
         rentAmount: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
         storageAmount: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
-        graceFeeAmount: { $ref: '#/components/schemas/Money' }
+        graceFeeAmount:
+          $ref: '#/components/schemas/Money'
+          description: Phí ân hạn cộng vào hóa đơn theo cách cũ. Hóa đơn mới luôn 0 (ADR-0037).
+        graceFeePerDay:
+          oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+          description: >-
+            Ảnh chụp phí lưu kho mỗi ngày lúc tạo hóa đơn (FR-SLT-33). Null = hóa đơn cũ, không phát
+            sinh phí.
         totalAmount:
           oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
           description: rentAmount + storageAmount + graceFeeAmount (FR-SLT-36).
@@ -1092,12 +1202,18 @@ components:
       description: Lý do là bắt buộc (FR-SLT-13). Chấm dứt không tự động hoàn tiền.
       properties:
         reason: { type: string, minLength: 1 }
+    SlotInterestLevel:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
     AvailableSlot:
       type: object
-      required: [slotId, machineId, slotNumber, machineSlotCount, locationName, monthlyRentPrice]
+      required:
+        [slotId, machineId, slotNumber, machineSlotCount, locationId, locationName, latitude,
+         longitude, interestLevel, monthlyRentPrice, graceFeePerDay]
       description: >-
         Slot trống hiển thị cho Brand Admin. KHÔNG kèm bất kỳ thông tin nào về thương hiệu đã từng
-        thuê trước đó (FR-SLT-19, BR-012).
+        thuê trước đó (FR-SLT-19, BR-012). Ngoại lệ duy nhất là interestLevel (ADR-0037 mục 7): chỉ ba
+        mức, không có số đơn, hạng hay mốc chia, và không lọc hay sắp xếp theo mức.
       properties:
         slotId: { type: string, format: uuid }
         machineId: { type: string, format: uuid }
@@ -1112,11 +1228,28 @@ components:
             không nói slot nào của ai (BR-012).
         locationId: { type: string, format: uuid }
         locationName: { type: string }
+        latitude:
+          type: [number, 'null']
+          minimum: -90
+          maximum: 90
+          description: Tọa độ địa điểm; null khi chưa nhập.
+        longitude:
+          type: [number, 'null']
+          minimum: -180
+          maximum: 180
+        interestLevel:
+          oneOf: [{ $ref: '#/components/schemas/SlotInterestLevel' }, { type: 'null' }]
+          description: >-
+            Mức quan tâm (FR-SLT-62). Null khi slot chưa có đơn, chưa đủ INTEREST_MIN_RANKED_SLOTS slot để
+            xếp, hoặc hợp đồng khung hiện hành trước v2.0.
         monthlyRentPrice:
           $ref: '#/components/schemas/Money'
           description: >-
             Giá thuê niêm yết mỗi tháng (FR-SLT-19, FR-SLT-32). Slot chưa có giá không xuất hiện
             trong danh sách, nên trường này luôn có giá trị (ADR-0006).
+        graceFeePerDay:
+          $ref: '#/components/schemas/Money'
+          description: Phí lưu kho mỗi ngày nếu hóa đơn vào GRACE; hóa đơn chụp lại lúc tạo (ADR-0037).
     SlotRentalRequest:
       type: object
       deprecated: true
@@ -1239,6 +1372,9 @@ components:
         Giá thuê niêm yết mỗi tháng của slot (FR-SLT-32). Null = đóng slot khỏi danh sách cho thuê.
       properties:
         monthlyRentPrice: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        graceFeePerDay:
+          $ref: '#/components/schemas/Money'
+          description: Phí lưu kho ân hạn mỗi ngày. Bỏ trống thì giữ nguyên mức đang đặt (ADR-0037).
     RentalQuote:
       type: object
       required: [slotId, monthlyRentPrice, currency, packages, storagePlans]
@@ -1388,7 +1524,7 @@ components:
       required: [checkoutId, agreementVersionId, content, contentHash]
       description: >-
         Phụ lục tự sinh của một phiên thanh toán (FR-SLT-50, ADR-0013) từ ảnh chụp giá của các hóa đơn:
-        slot, gói thuê, gói bảo quản, mức bảo vệ tối đa, tỉ lệ phí ân hạn. Sinh lại từ cùng dữ liệu luôn
+        slot, gói thuê, gói bảo quản, mức bảo vệ tối đa, phí ân hạn mỗi ngày. Sinh lại từ cùng dữ liệu luôn
         cho cùng contentHash.
       properties:
         checkoutId: { type: string, format: uuid }
@@ -1400,7 +1536,8 @@ components:
     BrandPayout:
       type: object
       required:
-        [id, brandId, periodMonth, status, currency, orderCount, amount, createdAt]
+        [id, brandId, periodMonth, status, currency, orderCount, amount, graceFeeAmount, netAmount,
+         outstandingGraceFee, createdAt]
       description: >-
         Kỳ chi trả doanh thu lượt xịt một tháng của một thương hiệu (FR-SLT-52, ADR-0013). Tính đơn
         revenueOwner = BRAND ở DISPENSED hoặc FORFEITED; không trừ phí cổng hay khoản đã hoàn cho khách
@@ -1417,7 +1554,22 @@ components:
         orderCount: { type: integer, minimum: 0 }
         amount:
           $ref: '#/components/schemas/Money'
-          description: DRAFT là số tạm đang cộng dồn; từ CONFIRMED là số đã khóa.
+          description: >-
+            Doanh thu trước khi trừ phí ân hạn. DRAFT là số tạm đang cộng dồn; từ CONFIRMED là số đã
+            khóa.
+        graceFeeAmount:
+          $ref: '#/components/schemas/Money'
+          description: >-
+            Phí ân hạn trừ vào kỳ (FR-REV-08, ADR-0037). DRAFT là số dự kiến, chưa phân bổ; từ
+            CONFIRMED là số đã khóa.
+        netAmount:
+          $ref: '#/components/schemas/Money'
+          description: Số thực nhận = amount − graceFeeAmount. DRAFT là số dự kiến.
+        outstandingGraceFee:
+          $ref: '#/components/schemas/Money'
+          description: >-
+            Phí phát sinh tới hết tháng của kỳ mà hiện vẫn chưa trừ; sẽ trừ ở kỳ sau. Giảm dần khi các
+            kỳ sau được chốt.
         confirmedAt: { type: [string, 'null'], format: date-time }
         paidAt: { type: [string, 'null'], format: date-time }
         transferReference: { type: [string, 'null'], maxLength: 100 }
@@ -1428,7 +1580,9 @@ components:
         createdAt: { type: string, format: date-time }
     BrandPayoutPay:
       type: object
-      required: [transferReference]
+      description: >-
+        transferReference bắt buộc khi netAmount > 0. Kỳ có netAmount = 0 thì hệ thống tự ghi NET_ZERO và
+        bỏ qua mã gửi lên (ADR-0037).
       properties:
         transferReference: { type: string, minLength: 1, maxLength: 100 }
     BrandPayoutDispute:
@@ -1465,8 +1619,8 @@ components:
       type: object
       required:
         [rentalId, stage, brandId, slotId, slotNumber, machineId, locationName, durationMonths,
-         monthlyRentPrice, discountPercent, rentAmount, storageAmount, graceFeeAmount, totalAmount,
-         currency, rentalPackage, storagePlan]
+         monthlyRentPrice, discountPercent, rentAmount, storageAmount, graceFeeAmount, graceFees,
+         extensions, totalAmount, currency, rentalPackage, storagePlan]
       description: >-
         Nội dung hóa đơn để xem và tải (FR-SLT-40). invoiceNumber và paidAt null khi chưa thanh
         toán; startsAt/endsAt null khi đang chờ nạp hàng. Mỗi hóa đơn chỉ ghi khoản tiền của chính
@@ -1505,13 +1659,245 @@ components:
         discountPercent: { type: number, minimum: 0, maximum: 100 }
         rentAmount: { $ref: '#/components/schemas/Money' }
         storageAmount: { $ref: '#/components/schemas/Money' }
-        graceFeeAmount: { $ref: '#/components/schemas/Money' }
+        graceFeeAmount:
+          $ref: '#/components/schemas/Money'
+          description: Phí ân hạn cộng vào hóa đơn theo cách cũ. Hóa đơn mới luôn 0 (ADR-0037).
+        graceFeePerDay:
+          oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }]
+          description: Ảnh chụp phí lưu kho mỗi ngày. Null = hóa đơn cũ, không phát sinh phí.
+        graceFees: { $ref: '#/components/schemas/RentalGraceFeeSummary' }
+        extensions:
+          type: array
+          items: { $ref: '#/components/schemas/RentalExtension' }
         totalAmount: { $ref: '#/components/schemas/Money' }
         currency: { $ref: '#/components/schemas/Currency' }
         holdExpiresAt: { type: [string, 'null'], format: date-time }
         paidAt: { type: [string, 'null'], format: date-time }
         startsAt: { type: [string, 'null'], format: date-time }
         endsAt: { type: [string, 'null'], format: date-time }
+        graceEndsAt: { type: [string, 'null'], format: date-time }
+    RentalGraceFeeSummary:
+      type: object
+      required: [days, accrued, deducted, outstanding]
+      description: >-
+        Phí lưu kho ân hạn của một hóa đơn (FR-EXP-11, ADR-0037). Phí trừ vào kỳ chi trả, không nằm
+        trong totalAmount. accrued = deducted + outstanding, không gồm phần được miễn.
+      properties:
+        days:
+          type: integer
+          minimum: 0
+          description: Số ngày ân hạn đã tính phí, không gồm ngày được miễn.
+        accrued: { $ref: '#/components/schemas/Money' }
+        deducted: { $ref: '#/components/schemas/Money' }
+        outstanding: { $ref: '#/components/schemas/Money' }
+    MachineDecommissionReason:
+      type: string
+      enum: [MACHINE_REMOVED, LOCATION_CLOSED]
+    MachineDecommission:
+      type: object
+      required: [reason, note]
+      properties:
+        reason: { $ref: '#/components/schemas/MachineDecommissionReason' }
+        note: { type: string, minLength: 1, maxLength: 1000 }
+        approveOngoingOutage:
+          type: boolean
+          description: >-
+            Bắt buộc khi máy có lần ngừng bán chưa kết thúc, và chỉ gửi trong trường hợp đó. true là
+            đồng ý bù ngày; false là từ chối, lấy note làm lý do.
+    RentalRelocationStatus:
+      type: string
+      enum: [PENDING, RELOCATED, REFUND_PENDING, REFUNDED]
+    RentalRelocation:
+      type: object
+      required:
+        [id, slotRentalId, invoiceNumber, brandId, brandName, machineId, machineDisplayName,
+         locationName, decommissionReason, fromSlotNumber, status, canRelocate, notifiedAt, respondBy,
+         remainingDays, remainingValue, currency, toSlotId, toSlotNumber, toMachineDisplayName,
+         returnMethod, shippingAddress, decidedAt, autoDecided, resumedAt, refundReference,
+         refundedAt]
+      description: >-
+        Cách xử lý một hóa đơn khi nền tảng gỡ máy giữa kỳ thuê (FR-SLT-59 ÷ 61, ADR-0037 mục 6).
+      properties:
+        id: { type: string, format: uuid }
+        slotRentalId: { type: string, format: uuid }
+        invoiceNumber: { type: [string, 'null'] }
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        machineId: { type: string, format: uuid }
+        machineDisplayName: { type: string }
+        locationName: { type: string }
+        decommissionReason: { $ref: '#/components/schemas/MachineDecommissionReason' }
+        fromSlotNumber: { type: integer }
+        status: { $ref: '#/components/schemas/RentalRelocationStatus' }
+        canRelocate:
+          type: boolean
+          description: Còn chọn chuyển slot được. Hóa đơn đang ân hạn hoặc hết ngày thuê chỉ hoàn tiền.
+        notifiedAt: { type: string, format: date-time }
+        respondBy:
+          type: string
+          format: date-time
+          description: Hạn chọn. Quá hạn thì hệ thống chọn hoàn tiền, nhận hàng tại kho.
+        remainingDays: { type: integer, minimum: 0 }
+        remainingValue:
+          $ref: '#/components/schemas/Money'
+          description: >-
+            Số tiền hoàn nếu không chuyển slot, chụp lúc báo gỡ, gồm cả hóa đơn gia hạn đã trả. Không
+            gồm và không bù trừ phí ân hạn.
+        currency: { $ref: '#/components/schemas/Currency' }
+        toSlotId: { type: [string, 'null'], format: uuid }
+        toSlotNumber: { type: [integer, 'null'] }
+        toMachineDisplayName: { type: [string, 'null'] }
+        returnMethod:
+          oneOf: [{ $ref: '#/components/schemas/BottleReturnMethod' }, { type: 'null' }]
+          description: Cách nhận lại hàng khi hoàn tiền. Gửi hàng thì nền tảng chịu phí.
+        shippingAddress: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        autoDecided:
+          type: boolean
+          description: Hệ thống tự chọn hoàn tiền vì thương hiệu không trả lời đúng hạn.
+        resumedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Lúc kỳ thuê chạy tiếp ở slot mới. Trước đó chưa tính thời hạn và chưa nhắc hạn.
+        refundReference: { type: [string, 'null'] }
+        refundedAt: { type: [string, 'null'], format: date-time }
+    RentalRelocationDetail:
+      allOf:
+        - $ref: '#/components/schemas/RentalRelocation'
+        - type: object
+          required: [candidateSlots]
+          properties:
+            candidateSlots:
+              type: array
+              description: >-
+                Slot chuyển tới được lúc này: còn trống, ở máy khác đang hoạt động, cùng giá thuê. Rỗng
+                thì chỉ chọn được hoàn tiền. Không có thông tin thương hiệu từng thuê (BR-012).
+              items:
+                type: object
+                required:
+                  [slotId, slotNumber, machineId, machineDisplayName, locationName, monthlyRentPrice]
+                properties:
+                  slotId: { type: string, format: uuid }
+                  slotNumber: { type: integer }
+                  machineId: { type: string, format: uuid }
+                  machineDisplayName: { type: string }
+                  locationName: { type: string }
+                  monthlyRentPrice: { $ref: '#/components/schemas/Money' }
+    RentalRelocationChoice:
+      type: object
+      required: [choice]
+      properties:
+        choice: { type: string, enum: [RELOCATE, REFUND] }
+        toSlotId:
+          type: string
+          format: uuid
+          description: Bắt buộc khi RELOCATE.
+        returnMethod:
+          $ref: '#/components/schemas/BottleReturnMethod'
+          description: Bắt buộc khi REFUND.
+        shippingAddress:
+          type: string
+          maxLength: 500
+          description: Bắt buộc khi REFUND và SHIP_TO_BRAND.
+    RentalRelocationRefund:
+      type: object
+      required: [refundReference]
+      properties:
+        refundReference: { type: string, minLength: 1, maxLength: 100 }
+    MachineOutageStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    MachineOutage:
+      type: object
+      required:
+        [id, machineId, machineDisplayName, locationName, startedAt, endedAt, status, decidedByName,
+         decidedAt, decisionNote, createdAt]
+      description: >-
+        Một lần máy ngừng bán dài hơn OUTAGE_COMPENSATION_MIN_HOURS (FR-SLT-57, ADR-0037 mục 5).
+      properties:
+        id: { type: string, format: uuid }
+        machineId: { type: string, format: uuid }
+        machineDisplayName: { type: string }
+        locationName: { type: string }
+        startedAt: { type: string, format: date-time }
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Null khi máy còn ngừng bán — chưa quyết định được.
+        status: { $ref: '#/components/schemas/MachineOutageStatus' }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionNote: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    MachineOutageDetail:
+      allOf:
+        - $ref: '#/components/schemas/MachineOutage'
+        - type: object
+          required: [causes, rentals]
+          properties:
+            causes:
+              type: array
+              description: Các lần đổi trạng thái của máy trong lần ngừng, cũ trước.
+              items:
+                type: object
+                required: [occurredAt, connectionStatus, operatingMode, reason]
+                properties:
+                  occurredAt: { type: string, format: date-time }
+                  connectionStatus:
+                    oneOf:
+                      - $ref: '#/components/schemas/MachineConnectionStatus'
+                      - type: 'null'
+                  operatingMode:
+                    oneOf:
+                      - $ref: '#/components/schemas/MachineOperatingMode'
+                      - type: 'null'
+                  reason: { type: [string, 'null'] }
+            rentals:
+              type: array
+              description: >-
+                PENDING là kết quả dự kiến nếu đồng ý (có thể đổi tới lúc duyệt); APPROVED là kết quả đã
+                cộng; REJECTED luôn rỗng.
+              items:
+                type: object
+                required:
+                  [rentalId, invoiceNumber, brandId, brandName, slotNumber, days, previousEndsAt,
+                   newEndsAt, deductedGraceFee]
+                properties:
+                  rentalId: { type: string, format: uuid }
+                  invoiceNumber: { type: [string, 'null'] }
+                  brandId: { type: string, format: uuid }
+                  brandName: { type: string }
+                  slotNumber: { type: integer }
+                  days: { type: integer, minimum: 1 }
+                  previousEndsAt: { type: string, format: date-time }
+                  newEndsAt: { type: string, format: date-time }
+                  deductedGraceFee:
+                    $ref: '#/components/schemas/Money'
+                    description: >-
+                      Phần phí ân hạn của những ngày được bù đã trừ vào kỳ chi trả trước đó. Không sửa
+                      lùi; Super Admin hoàn ngoài hệ thống.
+    MachineOutageApprove:
+      type: object
+      properties:
+        note: { type: string, minLength: 1, maxLength: 1000 }
+    MachineOutageReject:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    RentalExtension:
+      type: object
+      required:
+        [outageStartedAt, outageEndedAt, days, previousEndsAt, newEndsAt, deductedGraceFee, createdAt]
+      description: Ngày bù đã cộng cho hóa đơn vì máy ngừng bán (FR-SLT-58).
+      properties:
+        outageStartedAt: { type: string, format: date-time }
+        outageEndedAt: { type: string, format: date-time }
+        days: { type: integer, minimum: 1 }
+        previousEndsAt: { type: string, format: date-time }
+        newEndsAt: { type: string, format: date-time }
+        deductedGraceFee: { $ref: '#/components/schemas/Money' }
+        createdAt: { type: string, format: date-time }
     StorageCompensation:
       type: object
       required:
@@ -1621,7 +2007,7 @@ components:
         sprayRevenue: { $ref: '#/components/schemas/Money' }
         amountDue:
           $ref: '#/components/schemas/Money'
-          description: Số phải chuyển trả cho thương hiệu cho dòng này = sprayRevenue (ADR-0006).
+          description: Số của dòng này trước khi trừ phí ân hạn = sprayRevenue (ADR-0006).
         fixedFee:
           $ref: '#/components/schemas/Money'
           deprecated: true
@@ -1632,8 +2018,9 @@ components:
           description: DEPRECATED (ADR-0006) — luôn 0.
         graceFee:
           $ref: '#/components/schemas/Money'
-          deprecated: true
-          description: DEPRECATED (ADR-0006) — phí ân hạn nay nằm trên hóa đơn gia hạn (FR-EXP-12).
+          description: >-
+            Phí ân hạn của hóa đơn phát sinh trong khoảng, không gồm phần được miễn (ADR-0037). Chỉ để
+            đối chiếu; amountDue chưa trừ khoản này. Phí được trừ ở kỳ chi trả (FR-REV-08).
     SettlementTotals:
       type: object
       required: [orderCount, sprayRevenue, amountDue]
@@ -1650,11 +2037,10 @@ components:
           description: DEPRECATED (ADR-0006) — luôn 0.
         graceFee:
           $ref: '#/components/schemas/Money'
-          deprecated: true
-          description: DEPRECATED (ADR-0006) — luôn 0.
+          description: Tổng phí ân hạn phát sinh trong khoảng, không gồm phần được miễn (ADR-0037).
         amountDue:
           $ref: '#/components/schemas/Money'
-          description: Tổng số nền tảng phải chuyển trả cho thương hiệu trong kỳ = sprayRevenue.
+          description: Tổng trước khi trừ phí ân hạn = sprayRevenue. Số thực nhận xem ở kỳ chi trả.
     RevenueSplit:
       type: object
       required: [periodStart, periodEnd, brandRevenue, platformRevenue]
@@ -1828,7 +2214,9 @@ components:
     BottleReturn:
       type: object
       required:
-        [id, slotRentalId, brandId, returnMethod, readyAt, pickupDeadline, bottles, createdAt]
+        [id, slotRentalId, brandId, returnMethod, readyAt, pickupDeadline, packingPhotoUrls,
+         awaitingReceipt, receivedAt, autoReceived, damageReportUntil, hasPendingDamageReport, bottles,
+         createdAt]
       description: >-
         Phiếu trả hàng khi thương hiệu chủ động không gia hạn (FR-EXP-26 ÷ 28, ADR-0014). Đóng bằng bàn
         giao (handedOverAt) hoặc quá pickupDeadline mà chưa nhận — hàng chuyển sở hữu về nền tảng như
@@ -1848,10 +2236,93 @@ components:
         recipientName: { type: [string, 'null'], maxLength: 200 }
         trackingNumber: { type: [string, 'null'], maxLength: 100 }
         forfeitedAt: { type: [string, 'null'], format: date-time }
+        packingPhotoUrls:
+          type: array
+          items: { type: string }
+          description: Ảnh đóng gói do kho chụp trước khi bàn giao (FR-EXP-29, ADR-0037).
+        awaitingReceipt:
+          type: boolean
+          description: >-
+            Hàng đã gửi và chờ thương hiệu xác nhận đã nhận (FR-EXP-30). Phiếu bàn giao trước ADR-0037
+            không có ảnh nên luôn false.
+        receivedAt:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            Lúc nhận hàng. Không xác nhận thì bằng handedOverAt + RETURN_AUTO_RECEIVE_DAYS.
+        autoReceived: { type: boolean, description: Hệ thống tự xác nhận vì quá hạn. }
+        damageReportUntil:
+          type: [string, 'null']
+          format: date-time
+          description: Hạn báo hỏng = receivedAt + RETURN_DAMAGE_REPORT_HOURS (FR-EXP-31).
+        hasPendingDamageReport: { type: boolean }
         bottles:
           type: array
           items: { $ref: '#/components/schemas/Bottle' }
         createdAt: { type: string, format: date-time }
+    ReturnDamageReportStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    ReturnDamageNoCompensationReason:
+      type: string
+      enum: [BOTTLE_EXPIRED, NO_COVERAGE, NO_RETAIL_PRICE, COVERAGE_USED_UP]
+      description: >-
+        Vì sao báo cáo đã duyệt mà không có khoản đền: chai đã hết hạn lúc báo, hóa đơn không có gói bảo
+        quản, sản phẩm chưa có giá bán lẻ, hoặc đã hết hạn mức.
+    BottleReturnDamageReport:
+      type: object
+      required:
+        [id, bottleReturnId, bottleId, bottleIdentifier, productName, brandId, description,
+         evidenceUrl, status, decidedByName, decidedAt, decisionNote, compensationAmount,
+         compensationStatus, noCompensationReason, createdAt]
+      description: Báo cáo chai hỏng khi vận chuyển trả hàng (FR-EXP-31, ADR-0037 mục 8).
+      properties:
+        id: { type: string, format: uuid }
+        bottleReturnId: { type: string, format: uuid }
+        bottleId: { type: string, format: uuid }
+        bottleIdentifier: { type: string }
+        productName: { type: string }
+        brandId: { type: string, format: uuid }
+        description: { type: string }
+        evidenceUrl:
+          type: string
+          description: >-
+            Link https thương hiệu cung cấp. Máy chủ không tải link này; web mở bằng
+            rel="noopener noreferrer".
+        status: { $ref: '#/components/schemas/ReturnDamageReportStatus' }
+        decidedByName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decisionNote: { type: [string, 'null'] }
+        compensationAmount: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+        compensationStatus:
+          oneOf: [{ $ref: '#/components/schemas/StorageCompensationStatus' }, { type: 'null' }]
+        noCompensationReason:
+          oneOf:
+            - $ref: '#/components/schemas/ReturnDamageNoCompensationReason'
+            - type: 'null'
+        createdAt: { type: string, format: date-time }
+    BottleReturnDamageReportCreate:
+      type: object
+      required: [bottleId, description, evidenceUrl]
+      properties:
+        bottleId: { type: string, format: uuid }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        evidenceUrl:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: >-
+            Phải là https và không chứa tên đăng nhập hay mật khẩu. Thương hiệu giữ link xem được tới khi
+            xử lý xong.
+    ReturnDamageApprove:
+      type: object
+      properties:
+        note: { type: string, minLength: 1, maxLength: 1000 }
+    ReturnDamageReject:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 1000 }
     BottleReturnCreate:
       type: object
       required: [slotRentalId, bottles]
@@ -2178,7 +2649,7 @@ components:
         currency: { $ref: '#/components/schemas/Currency' }
     KioskProduct:
       type: object
-      required: [id, name]
+      required: [id, name, allergenCodes, otherAllergens]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -2187,6 +2658,13 @@ components:
           type: [string, 'null']
           description: Cùng giá trị với `Product.imageUrl` (ADR-0020).
         fragranceNotes: { type: [object, 'null'], additionalProperties: true }
+        allergenCodes:
+          type: array
+          items: { $ref: '#/components/schemas/AllergenCode' }
+          description: >-
+            Kiosk hiện dưới cảnh báo chung (FR-PRD-07). Cùng `otherAllergens` rỗng thì hiện "Chưa có thông
+            tin", không được hiểu là không có chất gây dị ứng.
+        otherAllergens: { type: [string, 'null'] }
     KioskCatalog:
       type: object
       required: [machineSerial, machineStatus, operatingMode, items]
@@ -2599,7 +3077,10 @@ components:
       properties:
         staffId: { type: [string, 'null'], format: uuid }
         intervalDays: { type: integer, minimum: 1, maximum: 365 }
-        nextDueAt: { type: [string, 'null'], format: date-time }
+        nextDueAt:
+          type: [string, 'null']
+          format: date-time
+          description: Bỏ trống hoặc null thì giữ mốc hiện tại — máy nào cũng phải có mốc (FR-MNT-18).
     RefundAccountView:
       type: object
       required: [bankBin, accountNumber, accountName, contact]
@@ -3363,6 +3844,11 @@ paths:
       description: >-
         FR-BND-03: chuyển ACTIVE hoặc SUSPENDED. Thương hiệu SUSPENDED thì slot của họ không nhận
         đơn mới (FR-BND-04).
+
+        FR-BND-11 (ADR-0037 mục 3): khi thương hiệu khác ACTIVE, chi trả doanh thu, chi bồi thường, mở và
+        đóng phiếu nạp, bàn giao hàng trả trả BRAND_SUSPENDED; job không thanh lý hay chuyển sở hữu hàng.
+        Về ACTIVE thì hạn ân hạn và hạn nhận hàng trả được dời đúng bằng thời gian bị giữ, trong cùng
+        transaction.
       requestBody:
         required: true
         content:
@@ -3655,7 +4141,7 @@ paths:
       operationId: createProduct
       description: >-
         FR-PRD-01, FR-PRD-03, FR-PRD-05: Brand Admin tạo sản phẩm cho thương hiệu mình. Giá bán lẻ
-        và dung tích chai đầy phục vụ tính phí lưu kho khi ân hạn (FR-EXP-10).
+        chai đầy chỉ dùng tính bồi thường (FR-SLT-44); phí ân hạn không phụ thuộc giá này (ADR-0037).
       requestBody:
         required: true
         content:
@@ -3824,6 +4310,29 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /locations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    put:
+      tags: [MCH]
+      summary: Cập nhật địa điểm
+      operationId: updateLocation
+      description: 'FR-MCH-03, FR-SLT-62: chỉ Platform Super Admin; dùng để nhập tọa độ cho địa điểm đã có.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationUpdate' }
+      responses:
+        '200':
+          description: Đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Location' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /machines:
     get:
       tags: [MCH]
@@ -3928,7 +4437,10 @@ paths:
       tags: [MCH]
       summary: Cấu hình bảo trì định kỳ cho máy
       operationId: setMachinePeriodicMaintenance
-      description: Gán nhân viên bảo trì định kỳ cố định, chu kỳ (ngày) và mốc bảo trì tiếp theo.
+      description: >-
+        FR-MNT-18 (ADR-0036, ADR-0037): đặt nhân viên phụ trách, chu kỳ (ngày) và mốc kiểm tra tiếp theo.
+        `staffId` phải là tài khoản nền tảng đang hoạt động có quyền xử lý bảo trì; null thì phiếu định kỳ
+        chưa phân công và mọi người có quyền đó đều được báo.
       requestBody:
         required: true
         content:
@@ -3954,7 +4466,9 @@ paths:
       operationId: setMachineMode
       description: >-
         FR-MCH-11, FR-MNT-05, FR-MNT-12, FR-MNT-17: Operations Staff bật/tắt máy hoặc yêu cầu bảo
-        trì. KHÔNG trở lại NORMAL được khi checklist kiểm tra sau bảo trì chưa hoàn tất (FR-MNT-12).
+        trì. KHÔNG trở lại NORMAL được khi máy còn phiếu bảo trì chưa xong, hoặc đã vào MAINTENANCE mà
+        chưa có phiếu nào đạt PASS sau lần vào gần nhất — trả MACHINE_IN_MAINTENANCE (FR-MNT-12,
+        ADR-0037).
 
         Yêu cầu MAINTENANCE (ADR-0015): máy vào DRAINING — không nhận đơn mới (MACHINE_IN_MAINTENANCE,
         FR-MNT-06) nhưng phục vụ nốt đơn đã trả tiền và lệnh đang chạy; khi không còn lệnh CUSTOMER
@@ -4571,7 +5085,7 @@ paths:
       description: >-
         FR-SLT-12, FR-EXP-12, FR-EXP-13: Brand Admin mua gói mới cho chính slot đang thuê khi hóa
         đơn hiện tại ở EXPIRING hoặc GRACE (khác trả RENTAL_NOT_ACTIVE). Tạo một phiên thanh toán
-        gồm đúng một hóa đơn gia hạn DRAFT liên kết hóa đơn cũ, cộng phí ân hạn đã phát sinh, rồi
+        gồm đúng một hóa đơn gia hạn DRAFT liên kết hóa đơn cũ, không cộng phí ân hạn (ADR-0037), rồi
         thanh toán như phiên thường qua `POST /rental-checkouts/{id}/payments` (ADR-0008). Hóa đơn
         cũ chỉ chuyển RENEWED — và dừng tính phí ân hạn — đúng lúc hóa đơn gia hạn đã thanh toán
         bắt đầu hiệu lực (ADR-0006). Ghi nhật ký (FR-AUD-03, FR-EXP-21).
@@ -4718,7 +5232,7 @@ paths:
       operationId: setSlotRentPrice
       description: >-
         FR-SLT-32: Platform Super Admin đặt giá thuê mỗi tháng; null đóng slot khỏi danh sách cho
-        thuê. Không ảnh hưởng hóa đơn đã tạo (FR-SLT-33). Ghi nhật ký (FR-AUD-04).
+        thuê. Đặt kèm phí ân hạn mỗi ngày (ADR-0037). Không ảnh hưởng hóa đơn đã tạo (FR-SLT-33). Ghi nhật ký (FR-AUD-04).
       requestBody:
         required: true
         content:
@@ -4944,6 +5458,248 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /machines/{id}/decommission:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - $ref: '#/components/parameters/reauthToken'
+    post:
+      tags: [SLT]
+      summary: Báo gỡ máy
+      operationId: decommissionMachine
+      description: >-
+        FR-SLT-59 (ADR-0037 mục 6): chỉ Platform Super Admin, không hủy được. Đóng địa điểm nghĩa là gỡ
+        từng máy ở đó. Máy phục vụ nốt khách đã trả tiền rồi ngừng bán vĩnh viễn; mỗi hóa đơn bị ảnh
+        hưởng có một bản ghi để thương hiệu chọn trong RELOCATION_RESPONSE_DAYS ngày. Máy còn phiên thuê
+        chưa thanh toán, phiếu nạp mở, hoặc lần ngừng bán đã kết thúc mà chưa duyệt trả MACHINE_BUSY;
+        đã báo gỡ trả MACHINE_DECOMMISSIONED. Cần xác thực lại (FR-AUTH-09). Ghi nhật ký và báo từng
+        thương hiệu.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineDecommission' }
+      responses:
+        '200':
+          description: Đã báo gỡ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Machine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /rental-relocations:
+    get:
+      tags: [SLT]
+      summary: Danh sách hóa đơn bị ảnh hưởng khi gỡ máy
+      operationId: listRentalRelocations
+      description: >-
+        FR-SLT-59, FR-SLT-60: Platform Super Admin thấy tất cả; Brand Admin chỉ thấy của thương hiệu
+        mình.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/RentalRelocationStatus' }
+        - name: machineId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: slotRentalId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Danh sách
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RentalRelocation' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /rental-relocations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [SLT]
+      summary: Chi tiết kèm slot chuyển tới được
+      operationId: getRentalRelocation
+      description: 'FR-SLT-60: phạm vi như danh sách.'
+      responses:
+        '200':
+          description: Chi tiết
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RentalRelocationDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /rental-relocations/{id}/choose:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [SLT]
+      summary: Chọn chuyển slot hoặc hoàn tiền
+      operationId: chooseRentalRelocation
+      description: >-
+        FR-SLT-60: chỉ Brand Admin của hóa đơn, trước respondBy. RELOCATE chuyển hóa đơn và hóa đơn gia
+        hạn sang slot mới, không tính là lượt đổi slot (FR-SLT-55); slot không hợp lệ hoặc hóa đơn đang
+        ân hạn trả SLOT_SWAP_NOT_ALLOWED, slot vừa bị lấy trả SLOT_OCCUPIED. REFUND kết thúc hóa đơn và
+        hóa đơn gia hạn (TERMINATED); giá trị 0 thì chuyển thẳng REFUNDED với mã NET_ZERO. Đã quyết hoặc
+        quá hạn trả RELOCATION_ALREADY_DECIDED. Ghi nhật ký và báo kho.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RentalRelocationChoice' }
+      responses:
+        '200':
+          description: Đã ghi lựa chọn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RentalRelocationDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /rental-relocations/{id}/refund:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - $ref: '#/components/parameters/reauthToken'
+    post:
+      tags: [SLT]
+      summary: Ghi nhận đã hoàn tiền thuê
+      operationId: refundRentalRelocation
+      description: >-
+        FR-SLT-61: Platform Super Admin chuyển khoản ngoài hệ thống rồi ghi mã giao dịch. Cùng điều kiện
+        xác minh pháp nhân và tài khoản với chi trả doanh thu (BRAND_NOT_VERIFIED); thương hiệu bị giữ
+        trả BRAND_SUSPENDED; chưa chọn hoàn tiền trả RENTAL_NOT_ACTIVE; đã hoàn trả
+        RELOCATION_ALREADY_DECIDED. Cần xác thực lại (FR-AUTH-09). Ghi nhật ký và báo Brand Admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RentalRelocationRefund' }
+      responses:
+        '200':
+          description: Đã ghi nhận
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RentalRelocationDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /machine-outages:
+    get:
+      tags: [SLT]
+      summary: Danh sách lần máy ngừng bán
+      operationId: listMachineOutages
+      description: >-
+        FR-SLT-57 (ADR-0037 mục 5): chỉ Platform Super Admin. Hệ thống tự ghi lần ngừng dài hơn
+        OUTAGE_COMPENSATION_MIN_HOURS và lúc kết thúc khi máy bán lại; không có endpoint tạo tay.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/MachineOutageStatus' }
+        - name: machineId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Danh sách lần ngừng bán
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MachineOutage' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /machine-outages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [SLT]
+      summary: Chi tiết lần ngừng bán kèm số ngày bù từng hóa đơn
+      operationId: getMachineOutage
+      description: 'FR-SLT-58: chỉ Platform Super Admin.'
+      responses:
+        '200':
+          description: Chi tiết lần ngừng bán
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineOutageDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /machine-outages/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - $ref: '#/components/parameters/reauthToken'
+    post:
+      tags: [SLT]
+      summary: Đồng ý bù ngày thuê
+      operationId: approveMachineOutage
+      description: >-
+        FR-SLT-58: Platform Super Admin đồng ý cho cả lần ngừng. Trong một transaction, mỗi hóa đơn được
+        cộng số ngày bù, hóa đơn gia hạn DRAFT dời theo, trạng thái tính lại và phí ân hạn trong phần
+        được bù được miễn. Máy còn ngừng bán trả RENTAL_NOT_ACTIVE; đã quyết định trả
+        OUTAGE_ALREADY_DECIDED. Cần xác thực lại (FR-AUTH-09). Ghi nhật ký và báo từng thương hiệu.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineOutageApprove' }
+      responses:
+        '200':
+          description: Đã cộng ngày
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineOutageDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /machine-outages/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [SLT]
+      summary: Từ chối bù ngày thuê
+      operationId: rejectMachineOutage
+      description: >-
+        FR-SLT-58: Platform Super Admin từ chối kèm lý do, ví dụ lỗi do thương hiệu. Mã lỗi như khi đồng
+        ý. Ghi nhật ký.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineOutageReject' }
+      responses:
+        '200':
+          description: Đã từ chối
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineOutageDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /slots/available:
     get:
@@ -5181,7 +5937,8 @@ paths:
       description: >-
         FR-SLT-53 (ADR-0013): Platform Super Admin chuyển kỳ CONFIRMED sang PAID kèm mã giao dịch. Thương
         hiệu chưa xác minh pháp nhân hoặc chưa có tài khoản nhận doanh thu trả BRAND_NOT_VERIFIED; kỳ
-        không ở CONFIRMED, hoặc còn khiếu nại chưa trả lời (FR-SLT-54), trả RENTAL_NOT_ACTIVE. Cần xác
+        không ở CONFIRMED, hoặc còn khiếu nại chưa trả lời (FR-SLT-54), trả RENTAL_NOT_ACTIVE. Kỳ có số
+        thực nhận bằng 0 không cần tài khoản nhận tiền, hệ thống ghi mã NET_ZERO (ADR-0037). Cần xác
         thực lại (FR-AUTH-09). Ghi nhật ký (FR-AUD-03). Gửi email cho Brand Admin (FR-ALR-16).
       requestBody:
         required: true
@@ -5293,6 +6050,7 @@ paths:
         nhận thời điểm thanh lý và hóa đơn nguồn cho từng chai. Slot tiếp tục bán, doanh thu từ
         đó thuộc nền tảng (FR-EXP-17, FR-REV-02). Thương hiệu mất quyền truy cập dữ liệu giao dịch
         phát sinh sau thời điểm này (FR-EXP-20) và được thông báo kèm danh sách chai (FR-EXP-19).
+        Thương hiệu đang bị giữ trả BRAND_SUSPENDED (FR-BND-11).
         Thao tác nhạy cảm — cần xác thực lại (FR-AUTH-09). Ghi nhật ký (FR-EXP-21, FR-AUD-07).
       responses:
         '200':
@@ -6103,8 +6861,9 @@ paths:
         FR-EXP-26 (ADR-0014): Inventory Staff tháo chai của hóa đơn đã báo không gia hạn. Cùng
         transaction: ghi lượng còn lại ước tính từng chai, chai → RETURNED_TO_BRAND, hóa đơn → CLOSED, slot
         → UNAVAILABLE, lập phiếu với pickupDeadline = readyAt + RETURN_PICKUP_MAX_DAYS, thông báo và gửi
-        email cho Brand Admin kèm danh sách chai (FR-ALR-16). Hóa đơn chưa báo không gia hạn hoặc không
-        ở ACTIVE/EXPIRING trả RENTAL_NOT_ACTIVE; chai không thuộc hóa đơn trả BOTTLE_NOT_OWNED. Ghi
+        email cho Brand Admin kèm danh sách chai (FR-ALR-16). Nhận thêm hóa đơn TERMINATED do gỡ máy đã
+        chọn hoàn tiền (ADR-0037): dùng cách nhận hàng đã chọn và giữ TERMINATED. Hóa đơn chưa báo không
+        gia hạn, không ở ACTIVE/EXPIRING hoặc còn chờ chọn khi gỡ máy trả RENTAL_NOT_ACTIVE; chai không thuộc hóa đơn trả BOTTLE_NOT_OWNED. Ghi
         nhật ký (FR-AUD-07).
       requestBody:
         required: true
@@ -6148,8 +6907,9 @@ paths:
       operationId: handOverBottleReturn
       description: >-
         FR-EXP-27 (ADR-0014): Inventory Staff ghi người nhận, thời điểm, mã vận đơn (bắt buộc khi
-        SHIP_TO_BRAND — thiếu trả VALIDATION_ERROR). Phiếu đã bàn giao hoặc đã quá hạn nhận trả
-        RENTAL_NOT_ACTIVE. Ghi nhật ký (FR-AUD-07).
+        SHIP_TO_BRAND — thiếu trả VALIDATION_ERROR). Phiếu SHIP_TO_BRAND chưa có ảnh đóng gói trả
+        RETURN_PACKING_PHOTO_REQUIRED (FR-EXP-29). Phiếu đã bàn giao hoặc đã quá hạn nhận trả
+        RENTAL_NOT_ACTIVE. Thời điểm ở tương lai được ghi là hiện tại. Ghi nhật ký (FR-AUD-07).
       requestBody:
         required: true
         content:
@@ -6161,6 +6921,165 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BottleReturn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bottle-returns/{id}/packing-photos:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [EXP]
+      summary: Thêm ảnh đóng gói cho phiếu trả hàng
+      operationId: addBottleReturnPackingPhoto
+      description: >-
+        FR-EXP-29 (ADR-0037): Inventory Staff thêm ảnh cho phiếu SHIP_TO_BRAND chưa bàn giao (khác trả
+        RENTAL_NOT_ACTIVE). Cách kiểm, nén và giới hạn giống ảnh gửi hàng: JPEG, PNG, WebP theo nội dung
+        tệp, tối đa SHIPMENT_PHOTO_MAX_BYTES, mã hóa lại sang WebP, tối đa
+        SHIPMENT_PHOTO_MAX_PER_KIND ảnh (vượt trả VALIDATION_ERROR). Ghi nhật ký.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Đã thêm ảnh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleReturn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Tệp vượt SHIPMENT_PHOTO_MAX_BYTES (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /bottle-returns/{id}/receive:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [EXP]
+      summary: Xác nhận đã nhận hàng gửi trả
+      operationId: receiveBottleReturn
+      description: >-
+        FR-EXP-30 (ADR-0037): Brand Admin của phiếu xác nhận khi awaitingReceipt = true (khác trả
+        RENTAL_NOT_ACTIVE). Quá RETURN_AUTO_RECEIVE_DAYS từ lúc bàn giao thì hệ thống tự ghi. Ghi nhật ký.
+      responses:
+        '200':
+          description: Đã xác nhận
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleReturn' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bottle-returns/{id}/damage-reports:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [EXP]
+      summary: Báo cáo hỏng của phiếu trả hàng
+      operationId: listBottleReturnDamageReports
+      description: 'FR-EXP-31: Platform Super Admin, hoặc Brand Admin của phiếu.'
+      responses:
+        '200':
+          description: Danh sách báo cáo, cũ trước
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BottleReturnDamageReport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [EXP]
+      summary: Báo chai hỏng khi vận chuyển
+      operationId: createBottleReturnDamageReport
+      description: >-
+        FR-EXP-31: Brand Admin của phiếu, sau khi đã nhận hàng (chưa nhận trả RENTAL_NOT_ACTIVE) và không
+        quá RETURN_DAMAGE_REPORT_HOURS giờ (quá trả RETURN_DAMAGE_WINDOW_CLOSED). Mỗi chai chỉ báo một
+        lần; chai không thuộc phiếu bị từ chối theo FR-AUTH-08. Ghi nhật ký và báo Super Admin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BottleReturnDamageReportCreate' }
+      responses:
+        '201':
+          description: Đã ghi báo cáo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleReturnDamageReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bottle-return-damage-reports/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - $ref: '#/components/parameters/reauthToken'
+    post:
+      tags: [EXP]
+      summary: Duyệt báo cáo chai hỏng
+      operationId: approveBottleReturnDamageReport
+      description: >-
+        FR-EXP-31: Platform Super Admin, khác người bàn giao phiếu. Trong một transaction, chai chuyển
+        DAMAGED và khoản bồi thường được tính theo gói của hóa đơn trên phiếu. Không được đền thì báo cáo
+        vẫn APPROVED và có noCompensationReason. Duyệt được cả khi thương hiệu bị giữ, nhưng chưa chi
+        được. Đã quyết trả RETURN_DAMAGE_ALREADY_DECIDED. Cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnDamageApprove' }
+      responses:
+        '200':
+          description: Đã duyệt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleReturnDamageReport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bottle-return-damage-reports/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - $ref: '#/components/parameters/reauthToken'
+    post:
+      tags: [EXP]
+      summary: Từ chối báo cáo chai hỏng
+      operationId: rejectBottleReturnDamageReport
+      description: >-
+        FR-EXP-31: như khi duyệt, bắt buộc có lý do. Cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnDamageReject' }
+      responses:
+        '200':
+          description: Đã từ chối
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BottleReturnDamageReport' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -7497,7 +8416,9 @@ paths:
       operationId: submitPostTest
       description: >-
         FR-MNT-11, FR-MNT-12: máy chỉ trở lại chế độ NORMAL sau khi checklist này hoàn tất. Gọi
-        PUT /machines/{id}/mode với NORMAL trước khi có PASS ở đây sẽ bị từ chối.
+        PUT /machines/{id}/mode với NORMAL trước khi có PASS ở đây sẽ bị từ chối. PASS tự đưa máy về
+        NORMAL khi chính phiếu này đã đưa máy vào bảo trì và máy không còn phiếu chưa xong (ADR-0037).
+        PASS cần có biện pháp xử lý trước (FR-MNT-13). Phiếu đã PASS hoặc đã đóng thì trả 409.
       requestBody:
         required: true
         content:
@@ -7520,7 +8441,10 @@ paths:
       tags: [MNT]
       summary: Mở phiếu bảo trì tại máy
       operationId: startMaintenanceTicket
-      description: Chuyển phiếu sang IN_PROGRESS và đưa máy sang chế độ MAINTENANCE.
+      description: >-
+        FR-MNT-05 (ADR-0037 mục 1.1): phiếu sang IN_PROGRESS. Máy đang NORMAL thì sang DRAINING, phục vụ nốt
+        khách đã trả tiền rồi tự sang MAINTENANCE. Máy ở chế độ khác thì giữ nguyên. Phiếu đã ghi kết quả,
+        đã đạt PASS hoặc đã đóng thì trả 409.
       responses:
         '200':
           description: Đã mở phiếu bảo trì
@@ -7529,6 +8453,7 @@ paths:
               schema: { $ref: '#/components/schemas/MaintenanceTicket' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /maintenance-tickets/{id}/evidence:
     parameters:
@@ -7541,7 +8466,9 @@ paths:
       tags: [MNT]
       summary: Tải lên ảnh bằng chứng bảo trì
       operationId: uploadMaintenanceEvidence
-      description: Tải lên ảnh bằng chứng hoàn thành/xử lý bảo trì (multipart field `file`).
+      description: >-
+        FR-MNT-15 (ADR-0036): ảnh bằng chứng bảo trì (multipart field `file`). Vẫn tải được sau khi phiếu
+        đạt PASS; phiếu CLOSED thì trả 409.
       requestBody:
         required: true
         content:
@@ -7562,6 +8489,17 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /maintenance-tickets/{id}/activities:
     parameters:
@@ -7667,7 +8605,8 @@ paths:
       description: >-
         FR-SLT-47, FR-RPT-15: chỉ Platform Super Admin. Tính hóa đơn đã thanh toán trong khoảng
         from–to theo paidAt, tách phí thuê, phí bảo quản và phí ân hạn; nhóm theo gói, gói bảo
-        quản, máy hoặc địa điểm.
+        quản, máy hoặc địa điểm. Phí ân hạn chỉ gồm phần đã trừ vào kỳ chi trả chốt trong khoảng đó
+        (ADR-0037), cộng phí nằm trên hóa đơn cũ.
       parameters:
         - $ref: '#/components/parameters/from'
         - $ref: '#/components/parameters/to'

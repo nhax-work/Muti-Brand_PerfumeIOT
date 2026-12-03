@@ -22,6 +22,12 @@ const mockReturns: BottleReturn[] = [
     recipientName: null,
     trackingNumber: null,
     forfeitedAt: null,
+    packingPhotoUrls: ['https://cdn.test/returns/a.webp'],
+    awaitingReceipt: false,
+    receivedAt: null,
+    autoReceived: false,
+    damageReportUntil: null,
+    hasPendingDamageReport: false,
     createdAt: '2026-10-26T08:00:00Z',
     bottles: [
       {
@@ -48,6 +54,12 @@ const mockReturns: BottleReturn[] = [
     recipientName: 'Nguyễn Văn Đại Diện',
     trackingNumber: null,
     forfeitedAt: null,
+    packingPhotoUrls: [],
+    awaitingReceipt: false,
+    receivedAt: null,
+    autoReceived: false,
+    damageReportUntil: null,
+    hasPendingDamageReport: false,
     createdAt: '2026-10-20T08:00:00Z',
     bottles: [
       {
@@ -68,6 +80,8 @@ const mockMutation = () => ({
   mutateAsync: vi.fn().mockResolvedValue({}),
   isPending: false,
 });
+
+vi.mock('./ReturnShipmentSection', () => ({ ReturnShipmentSection: () => null }));
 
 vi.mock('./api', () => ({
   useBottleReturns: () => ({

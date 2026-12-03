@@ -323,11 +323,11 @@ describe('SLT Non-Renewal Integration Tests (Task 8 / ADR-0014)', () => {
     expect(check.rows[0].grace_ends_at).toBeNull();
     expect(Number(check.rows[0].grace_fee_amount)).toBe(0);
 
-    // Chạy job tính phí ân hạn calculateDailyGraceFees
-    await sltJobs.calculateDailyGraceFees();
-    const feeCheck = await raw.query(`SELECT grace_fee_amount FROM slot_rentals WHERE id = $1`, [
+    // Job phí ân hạn cũng bỏ qua
+    await sltJobs.recordGraceFees();
+    const fees = await raw.query(`SELECT id FROM rental_grace_fees WHERE slot_rental_id = $1`, [
       rentalId,
     ]);
-    expect(Number(feeCheck.rows[0].grace_fee_amount)).toBe(0);
+    expect(fees.rowCount).toBe(0);
   });
 });

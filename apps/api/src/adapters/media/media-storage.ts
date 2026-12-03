@@ -17,6 +17,8 @@ export interface MediaObject {
 export interface MediaStorage {
   /** Ghi đối tượng (ghi đè nếu trùng khóa), trả URL công khai. */
   put(object: MediaObject): Promise<string>;
+  /** URL công khai của một khóa đã lưu. */
+  publicUrl(key: string): string;
   /** Xóa đối tượng; không có cũng không lỗi. */
   delete(key: string): Promise<void>;
   /**

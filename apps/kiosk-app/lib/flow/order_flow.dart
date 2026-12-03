@@ -1,0 +1,356 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/api/api_error.dart';
+import '../core/api/kiosk_api.dart';
+import '../core/api/models.dart';
+import '../core/config.dart';
+import '../core/ids.dart';
+import '../core/pending_order.dart';
+import 'checkout_phase.dart';
+import 'session.dart';
+
+/// Rời luồng về đâu: danh mục (khách đổi ý) hay màn chờ (lượt đã kết thúc).
+enum ExitTarget { catalog, home }
+
+/// Vòng đời một đơn kiosk (FR-ORD-08, 11, 16, 25, 33, ADR-0015) — chép từ `useKioskOrderFlow` của bản
+/// web: tạo đơn khi khách bấm thanh toán, poll trạng thái, đếm theo hạn máy chủ trả, hủy đơn khi khách
+/// rời màn QR hoặc mã hết hạn, tự rời màn khi đơn đã kết thúc. Chỉ đọc trạng thái máy chủ (QT5).
+class OrderFlowController extends ChangeNotifier {
+  OrderFlowController({
+    required KioskApi api,
+    required KioskSession session,
+    required PendingOrderStore pendingOrders,
+    required void Function(ExitTarget to) onExit,
+    DateTime Function()? clock,
+  }) : _api = api,
+       _session = session,
+       _pending = pendingOrders,
+       _onExit = onExit,
+       _clock = clock ?? DateTime.now {
+    _now = _clock();
+    _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
+  }
+
+  final KioskApi _api;
+  final KioskSession _session;
+  final PendingOrderStore _pending;
+  final void Function(ExitTarget to) _onExit;
+  final DateTime Function() _clock;
+
+  late final Timer _ticker;
+  Timer? _pollTimer;
+  Timer? _busyRetryTimer;
+  Timer? _settledTimer;
+  bool _disposed = false;
+
+  // --- Trạng thái ---
+  KioskCatalogItem? _item;
+  bool _paying = false;
+  bool confirmingCancel = false;
+  String _idempotencyKey = newUuid();
+
+  OrderCreated? created;
+  bool _createPending = false;
+  Object? createError;
+
+  bool cancelPending = false;
+  Object? cancelError;
+
+  OrderStatusView? view;
+  String? _prevStatus;
+  DateTime? _paidSince;
+  late DateTime _now;
+  bool _timeoutCancelled = false;
+  CheckoutPhase? _settledPhase;
+
+  /// Thế hệ của đơn đang hiện: đổi mỗi lần bỏ đơn, để kết quả trả về muộn của đơn cũ bị bỏ qua.
+  int _generation = 0;
+
+  DateTime get now => _now;
+  KioskCatalogItem? get item => _item;
+
+  set item(KioskCatalogItem? value) {
+    _item = value;
+    _notify();
+  }
+
+  // --- Giá trị suy ra ---
+
+  CheckoutPhase get phase => phaseOf(
+    view,
+    _paidSince == null ? Duration.zero : _now.difference(_paidSince!),
+  );
+
+  /// Khách đã bấm thanh toán và đang ở màn mã QR (FR-ORD-25).
+  bool get paymentOpen => _paying && _item != null;
+
+  bool get isPostPayment =>
+      created != null &&
+      phase != CheckoutPhase.paying &&
+      phase != CheckoutPhase.expired;
+
+  /// Đếm theo hạn của chính đơn đang hiện (máy chủ trả), không đếm cục bộ.
+  int? get qrSecondsLeft => secondsUntil(created?.order.expiresAt, _now);
+
+  /// Máy chủ đã báo EXPIRED, hoặc đồng hồ về 0 mà lần poll kế chưa tới. Từ lúc này không hiện mã QR
+  /// nữa — khách không được quét một mã đã (hoặc sắp) bị hủy ở cổng (FR-ORD-16, 33).
+  bool get qrExpired {
+    if (created == null) return false;
+    final p = phase;
+    final left = qrSecondsLeft;
+    return p == CheckoutPhase.expired ||
+        (p == CheckoutPhase.paying && left != null && left <= 0);
+  }
+
+  bool get createFailed => createError != null;
+
+  /// Máy đang bận với khách khác (FR-ORD-24, 35) — chưa tạo được đơn.
+  bool get machineBusy => paymentOpen && isMachineBusy(createError);
+
+  bool get _settled =>
+      created != null &&
+      const {
+        CheckoutPhase.dispensed,
+        CheckoutPhase.forfeited,
+        CheckoutPhase.expired,
+        CheckoutPhase.problem,
+      }.contains(phase);
+
+  // --- Hành động ---
+
+  /// Khách bấm "Thanh toán" ở trang chi tiết → vào thẳng mã QR.
+  void startPayment() {
+    _paying = true;
+    _maybeCreate();
+    _notify();
+  }
+
+  void retryCreate() {
+    createError = null;
+    _idempotencyKey = newUuid();
+    _busyRetryTimer?.cancel();
+    _maybeCreate();
+    _notify();
+  }
+
+  /// Bỏ đơn đang hiện (nếu có). Khách chọn lại là đơn mới, khóa idempotency mới.
+  void discard() {
+    _generation++;
+    _paying = false;
+    confirmingCancel = false;
+    cancelPending = false;
+    cancelError = null;
+    created = null;
+    _createPending = false;
+    createError = null;
+    view = null;
+    _prevStatus = null;
+    _paidSince = null;
+    _timeoutCancelled = false;
+    _settledPhase = null;
+    _idempotencyKey = newUuid();
+    _pollTimer?.cancel();
+    _busyRetryTimer?.cancel();
+    _settledTimer?.cancel();
+    _session.activeOrder = null;
+    unawaited(_pending.forget());
+    _notify();
+  }
+
+  /// Rời luồng: bỏ đơn và đóng trang sản phẩm đang mở (bản web làm bằng `setSelectedDetailItem(null)`
+  /// trong `onExit`) — về danh mục hoặc màn chờ.
+  void exit([ExitTarget to = ExitTarget.catalog]) {
+    _item = null;
+    discard();
+    _onExit(to);
+  }
+
+  /// Khách có thể đã chuyển khoản dù đang bấm hủy — đã có mã QR thì phải hỏi lại.
+  void requestCancel() {
+    if (created != null && !qrExpired) {
+      confirmingCancel = true;
+      _notify();
+    } else {
+      exit(qrExpired ? ExitTarget.home : ExitTarget.catalog);
+    }
+  }
+
+  void dismissCancel() {
+    confirmingCancel = false;
+    _notify();
+  }
+
+  /// FR-ORD-33: hủy đơn ở máy chủ rồi mới đóng. Cổng báo tiền đã/đang về → ở lại màn QR; lỗi khác →
+  /// vẫn đóng (khách đã quyết rời đi; tiền nếu vẫn tới sẽ vào danh sách hoàn tiền).
+  Future<void> confirmCancel() async {
+    final order = created;
+    if (order == null) {
+      exit();
+      return;
+    }
+    cancelPending = true;
+    cancelError = null;
+    _notify();
+    try {
+      await _api.cancelOrder(order.order.id);
+      if (_disposed) return;
+      exit();
+    } catch (e) {
+      if (_disposed) return;
+      cancelPending = false;
+      cancelError = e;
+      if (isNotCancellable(e)) {
+        confirmingCancel = false;
+        _notify();
+      } else {
+        exit();
+      }
+    }
+  }
+
+  // --- Bên trong ---
+
+  /// Tạo đơn một lần khi khách đã bấm thanh toán. Lỗi thì DỪNG — không tự gọi lại ngay (lỗi như
+  /// MACHINE_BUSY sẽ lặp, dội 409 vào máy chủ); máy bận thì thử lại theo chu kỳ hỏi danh mục.
+  void _maybeCreate() {
+    final it = _item;
+    if (it == null ||
+        !paymentOpen ||
+        created != null ||
+        _createPending ||
+        createError != null) {
+      return;
+    }
+    _createPending = true;
+    final gen = _generation;
+    _api
+        .createOrder(
+          slotId: it.slotId,
+          kioskSessionId: _session.kioskSessionId,
+          idempotencyKey: _idempotencyKey,
+        )
+        .then(
+          (result) {
+            if (_disposed || gen != _generation) return;
+            _createPending = false;
+            created = result;
+            _session.activeOrder = ActiveOrder(
+              id: result.order.id,
+              paymentReference: result.order.paymentReference,
+            );
+            unawaited(_pending.remember(result.order.id));
+            _startPolling();
+            _notify();
+          },
+          onError: (Object e) {
+            if (_disposed || gen != _generation) return;
+            _createPending = false;
+            createError = e;
+            if (isMachineBusy(e)) {
+              _busyRetryTimer?.cancel();
+              _busyRetryTimer = Timer(KioskConfig.catalogPoll, retryCreate);
+            }
+            _notify();
+          },
+        );
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    unawaited(_poll());
+    _pollTimer = Timer.periodic(KioskConfig.orderStatusPoll, (_) => _poll());
+  }
+
+  Future<void> _poll() async {
+    final order = created;
+    if (order == null) return;
+    // Đơn đã kết thúc thì ngừng — trừ khi màn thanh toán còn mở và đơn EXPIRED: khách có thể đã quét
+    // trước khi hết hạn, tiền về sau thì đơn sang REFUND_PENDING (FR-ORD-16 AC3).
+    final status = view?.status;
+    final followLate = _paying && status == 'EXPIRED';
+    if (status != null && _isSettledStatus(status) && !followLate) {
+      _pollTimer?.cancel();
+      return;
+    }
+    final gen = _generation;
+    try {
+      final v = await _api.getOrderStatus(order.order.id);
+      if (_disposed || gen != _generation) return;
+      _applyView(v);
+    } catch (_) {
+      // Lần poll sau thử lại.
+    }
+  }
+
+  static bool _isSettledStatus(String s) => const {
+    'DISPENSED',
+    'FORFEITED',
+    'EXPIRED',
+    'FAILED',
+    'REFUND_PENDING',
+    'REFUNDED',
+  }.contains(s);
+
+  void _applyView(OrderStatusView v) {
+    view = v;
+    if (v.status != _prevStatus) {
+      _prevStatus = v.status;
+      _paidSince = v.status == 'PAID' ? _now : null;
+    }
+    // Ghi nhớ đơn chỉ trong lúc còn chờ thanh toán — đã trả tiền hay đã kết thúc thì không hủy nữa.
+    if (phase != CheckoutPhase.paying) unawaited(_pending.forget());
+    _afterStateChange();
+    _notify();
+  }
+
+  void _tick() {
+    _now = _clock();
+    _afterStateChange();
+    _notify();
+  }
+
+  void _afterStateChange() {
+    final order = created;
+    // Mã hết hạn mà máy chủ chưa báo: hủy đơn một lần (FR-ORD-16, 33).
+    if (order != null &&
+        paymentOpen &&
+        phase == CheckoutPhase.paying &&
+        (qrSecondsLeft ?? 1) <= 0 &&
+        !_timeoutCancelled) {
+      _timeoutCancelled = true;
+      _api.cancelOrder(order.order.id).catchError((_) {});
+    }
+    // FR-ORD-26 AC3: hiện kết quả rồi về màn chờ sau KIOSK_IDLE_TIMEOUT_SEC; đổi pha thì đếm lại
+    // (tiền về muộn đưa màn "hết hạn" sang màn hoàn tiền — khách cần đủ thời gian quét QR khiếu nại).
+    final p = phase;
+    if (_settled) {
+      if (_settledPhase != p) {
+        _settledPhase = p;
+        _settledTimer?.cancel();
+        _settledTimer = Timer(
+          KioskConfig.idleTimeout,
+          () => exit(ExitTarget.home),
+        );
+      }
+    } else if (_settledPhase != null) {
+      _settledPhase = null;
+      _settledTimer?.cancel();
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _ticker.cancel();
+    _pollTimer?.cancel();
+    _busyRetryTimer?.cancel();
+    _settledTimer?.cancel();
+    super.dispose();
+  }
+}

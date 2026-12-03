@@ -6,6 +6,7 @@
  * ở `en/` trong cùng commit (spec/PROJECT.md Mục 3).
  */
 
+import { allergen } from './allergen.js';
 import { alr, alertSeverity, alertStatus, notificationChannel, notificationStatus } from './alr.js';
 import { auth } from './auth.js';
 import { bnd } from './bnd.js';
@@ -40,13 +41,25 @@ import {
   slotRentalStatus,
   slotStatus,
 } from './mch.js';
-import { bottleReturnMethod, exp } from './exp.js';
-import { mnt, ticketPriority, ticketStatus } from './mnt.js';
+import {
+  bottleReturnMethod,
+  exp,
+  returnDamageNoCompensationReason,
+  returnDamageReportStatus,
+} from './exp.js';
+import { maintenanceActivity, mnt, ticketPriority, ticketStatus } from './mnt.js';
 import { ord } from './ord.js';
 import { prd } from './prd.js';
 import { rev } from './rev.js';
 import { refillRequestReason, refillRequestStatus, rfq } from './rfq.js';
-import { slt, storageCompensationStatus } from './slt.js';
+import {
+  machineDecommissionReason,
+  machineOutageStatus,
+  rentalRelocationStatus,
+  slotInterestLevel,
+  slt,
+  storageCompensationStatus,
+} from './slt.js';
 import { ui } from './ui.js';
 import { usr } from './usr.js';
 import { validation } from './validation.js';
@@ -76,7 +89,14 @@ export const vi = {
   brandPayoutStatus,
   bnd,
   prd,
+  allergen,
   slt,
+  machineDecommissionReason,
+  machineOutageStatus,
+  rentalRelocationStatus,
+  returnDamageNoCompensationReason,
+  returnDamageReportStatus,
+  slotInterestLevel,
   storageCompensationStatus,
   ord,
   dsp,
@@ -95,6 +115,7 @@ export const vi = {
   refillRequestStatus,
   refillRequestReason,
   mnt,
+  maintenanceActivity,
   ticketStatus,
   ticketPriority,
   exp,

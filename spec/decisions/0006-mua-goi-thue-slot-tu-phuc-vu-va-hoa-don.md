@@ -6,6 +6,10 @@ file) · **Người quyết:** TV1
 Thay thế `spec/decisions/0005-thanh-toan-coc-va-phi-ky-dau-hop-dong-thue-slot.md` (chưa từng được
 duyệt).
 
+> **Sửa đổi bởi ADR-0037 (2026-11-30):** phí ân hạn là số tiền cố định mỗi ngày, ghi sổ riêng
+> và trừ vào kỳ chi trả, không cộng vào hóa đơn gia hạn (mục 4); thêm bù ngày thuê (mục 5) và gỡ máy giữa
+> kỳ, có hoàn tiền (mục 6).
+
 ## Bối cảnh
 
 Mô hình thuê slot đang ghi trong đặc tả là mô hình **đàm phán hợp đồng**:

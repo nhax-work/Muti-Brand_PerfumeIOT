@@ -3,6 +3,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type {
@@ -68,6 +69,8 @@ export interface CreateTicketParams {
   readonly dueAt?: Date | null;
   readonly description?: string | null;
   readonly sourceAlertId?: string | null;
+  /** Người được giao ngay lúc tạo — phiếu bắt đầu ở ASSIGNED thay vì OPEN. */
+  readonly assignedTo?: string | null;
 }
 
 function mapTicket(row: Record<string, unknown>): MaintenanceTicketRecord {
@@ -112,6 +115,21 @@ function mapTicket(row: Record<string, unknown>): MaintenanceTicketRecord {
   };
 }
 
+/** Nhóm phiếu của kiểm tra định kỳ (FR-MNT-18, 19). */
+export const PERIODIC_INSPECTION = 'PERIODIC_INSPECTION';
+
+const OVERDUE_KEY_PREFIX = 'MAINTENANCE_OVERDUE:';
+/** Khóa chống trùng của cảnh báo phiếu quá hạn — một cảnh báo cho mỗi phiếu. */
+export const overdueAlertKey = (ticketId: string) => `${OVERDUE_KEY_PREFIX}${ticketId}`;
+
+/** Phiếu chưa xong: chưa đóng và chưa đạt PASS (khớp index `idx_tickets_unfinished_due`). */
+const UNFINISHED = sql<boolean>`(status <> 'CLOSED' AND post_test_result IS DISTINCT FROM 'PASS')`;
+
+/** Cùng điều kiện với `UNFINISHED`, trên phiếu đã đọc. */
+export function isFinished(ticket: MaintenanceTicketRecord): boolean {
+  return ticket.status === 'CLOSED' || ticket.postTestResult === 'PASS';
+}
+
 @Injectable()
 export class MntQueries {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
@@ -131,6 +149,83 @@ export class MntQueries {
       .executeTakeFirst();
 
     return row ? mapTicket(row) : undefined;
+  }
+
+  /** Khóa dòng phiếu. Gọi SAU khi đã khóa dòng máy (thứ tự máy → phiếu) nếu luồng cần cả hai. */
+  async lockTicket(id: string, tx: Executor): Promise<MaintenanceTicketRecord | undefined> {
+    const row = await tx
+      .selectFrom('maintenance_tickets')
+      .selectAll()
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirst();
+    return row ? mapTicket(row) : undefined;
+  }
+
+  /** Họ tên người dùng (bảng của USR, chỉ đọc); không thấy thì dùng mã. */
+  async userName(userId: string, executor: Executor): Promise<string> {
+    const row = await executor
+      .selectFrom('users')
+      .select('full_name')
+      .where('id', '=', userId)
+      .executeTakeFirst();
+    return row?.full_name ?? userId;
+  }
+
+  /** Tên hiển thị của máy (bảng của MCH, chỉ đọc). */
+  async machineName(machineId: string, executor: Executor): Promise<string | null> {
+    const row = await executor
+      .selectFrom('machines')
+      .select('display_name')
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+    return row?.display_name ?? null;
+  }
+
+  /** FR-MNT-19: phiếu kiểm tra định kỳ chưa xong của máy, ở bất kỳ trạng thái nào. */
+  async findUnfinishedPeriodicTicket(
+    machineId: string,
+    tx: Executor,
+  ): Promise<MaintenanceTicketRecord | undefined> {
+    const row = await tx
+      .selectFrom('maintenance_tickets')
+      .selectAll()
+      .where('machine_id', '=', machineId)
+      .where('category', '=', PERIODIC_INSPECTION)
+      .where(UNFINISHED)
+      .orderBy('created_at')
+      .limit(1)
+      .executeTakeFirst();
+    return row ? mapTicket(row) : undefined;
+  }
+
+  /**
+   * Phiếu chưa xong đã quá hạn mà chưa nhắc kể từ `remindedBefore`. Mốc nhắc là lần xảy ra gần nhất của
+   * cảnh báo MAINTENANCE_OVERDUE (bảng của ALR, chỉ đọc).
+   */
+  async listOverdueTicketIds(now: Date, remindedBefore: Date): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('maintenance_tickets')
+      .select('maintenance_tickets.id')
+      .where('due_at', '<', now)
+      .where(UNFINISHED)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('alerts as a')
+              .select('a.id')
+              .where(
+                'a.deduplication_key',
+                '=',
+                sql<string>`${OVERDUE_KEY_PREFIX}::text || maintenance_tickets.id::text`,
+              )
+              .where('a.last_occurred_at', '>', remindedBefore),
+          ),
+        ),
+      )
+      .execute();
+    return rows.map((r) => r.id);
   }
 
   async listTickets(
@@ -170,9 +265,10 @@ export class MntQueries {
     };
   }
 
+  /** @param actorId `null` khi hệ thống tạo — nhật ký phiếu chỉ ghi thao tác của người dùng. */
   async createTicket(
     params: CreateTicketParams,
-    actorId: string,
+    actorId: string | null,
     ticketNumber: string,
     executor: Executor = this.db,
   ): Promise<MaintenanceTicketRecord> {
@@ -184,13 +280,15 @@ export class MntQueries {
         category: params.category,
         severity: params.severity,
         priority: params.priority,
-        status: 'OPEN',
+        status: params.assignedTo ? 'ASSIGNED' : 'OPEN',
+        assigned_to: params.assignedTo ?? null,
         due_at: params.dueAt ?? null,
         source_alert_id: params.sourceAlertId ?? null,
         diagnosis: params.description ?? null,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
+    if (actorId === null) return mapTicket(inserted);
 
     await executor
       .insertInto('maintenance_activities')
@@ -237,7 +335,11 @@ export class MntQueries {
         activity_type: 'ASSIGNED',
         from_status: current?.status ?? null,
         to_status: nextStatus,
-        notes: notes?.trim() ? notes.trim() : `Phân công cho nhân viên ${assignedTo}`,
+        notes:
+          notes?.trim() ||
+          translate(DEFAULT_LOCALE, 'mnt.activityAssigned', {
+            staff: await this.userName(assignedTo, executor),
+          }),
       })
       .execute();
 
@@ -272,7 +374,7 @@ export class MntQueries {
         activity_type: 'STARTED',
         from_status: current?.status ?? null,
         to_status: nextStatus,
-        notes: 'Mở phiếu bảo trì — máy chuyển sang chế độ bảo trì',
+        notes: translate(DEFAULT_LOCALE, 'mnt.activityStarted'),
       })
       .execute();
 
@@ -325,8 +427,9 @@ export class MntQueries {
     ticketId: string,
     actorId: string,
     result: 'PASS' | 'FAIL',
-    notes?: string | null,
-    executor: Executor = this.db,
+    at: Date,
+    notes: string | null | undefined,
+    executor: Executor,
   ): Promise<MaintenanceTicketRecord> {
     const current = await this.findTicketById(ticketId, executor);
     const nextStatus: TicketStatus = result === 'PASS' ? 'RESOLVED' : 'IN_PROGRESS';
@@ -336,9 +439,10 @@ export class MntQueries {
       .set({
         post_test_result: result,
         post_tested_by: actorId,
-        post_tested_at: sql`now()`,
+        // Cùng đồng hồ với lịch sử chế độ máy, vì FR-MNT-12 so hai mốc này với nhau.
+        post_tested_at: at,
         status: nextStatus,
-        closed_at: result === 'PASS' ? sql`now()` : null,
+        closed_at: result === 'PASS' ? at : null,
         updated_at: sql`now()`,
       })
       .where('id', '=', ticketId)
@@ -384,7 +488,7 @@ export class MntQueries {
         activity_type: 'EVIDENCE_UPLOADED',
         from_status: status,
         to_status: status,
-        notes: notes?.trim() ? notes.trim() : 'Tải lên ảnh bằng chứng bảo trì',
+        notes: notes?.trim() || translate(DEFAULT_LOCALE, 'mnt.activityEvidence'),
         attachments: JSON.stringify(attachments),
       })
       .returningAll()
@@ -431,19 +535,5 @@ export class MntQueries {
       attachments: r.attachments,
       createdAt: new Date(r.created_at),
     }));
-  }
-
-  async hasUnfinishedPostTest(machineId: string, executor: Executor = this.db): Promise<boolean> {
-    const row = await executor
-      .selectFrom('maintenance_tickets')
-      .select('id')
-      .where('machine_id', '=', machineId)
-      .where('status', 'in', ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PART', 'POST_TEST'])
-      .where((eb) =>
-        eb.or([eb('post_test_result', 'is', null), eb('post_test_result', '!=', 'PASS')]),
-      )
-      .executeTakeFirst();
-
-    return Boolean(row);
   }
 }

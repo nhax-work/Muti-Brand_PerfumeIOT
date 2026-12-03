@@ -116,6 +116,8 @@ export interface CreateAdjustmentInput {
 
 type Executor = Kysely<DB>;
 
+type LockedDamageBottle = NonNullable<Awaited<ReturnType<InvQueries['lockBottleForDamage']>>>;
+
 @Injectable()
 export class InvService {
   constructor(
@@ -616,43 +618,95 @@ export class InvService {
 
       const now = this.clock.now();
       if (stillInstalled) await this.queries.clearSlotBottle(slot.id, tx);
-      await this.queries.markBottleDamaged(
-        bottle.id,
-        { at: now, reason: trimmed, wasInstalled: stillInstalled },
-        tx,
-      );
-      const created: StorageCompensation | null = await this.compensation.compensateDamagedBottle(
-        tx,
-        {
-          id: bottle.id,
-          brandId: bottle.brandId,
-          owner: bottle.owner,
-          previousStatus: bottle.status,
-          expiresAt: bottle.expiresAt,
-          fragranceProductId: bottle.fragranceProductId,
-          installedSlotId: stillInstalled ? slot.id : null,
-          bottleReturnId: bottle.bottleReturnId,
-        },
-        now,
-      );
-      await this.audit.log(
-        {
-          actorType: 'USER',
-          actorId: actor.userId,
-          brandId: bottle.brandId,
-          action: 'inv.bottle.damaged',
-          targetType: 'Bottle',
-          targetId: bottle.id,
-          severity: 'WARNING',
-          before: { status: bottle.status, installedSlotId: stillInstalled ? slot.id : null },
-          after: { status: 'DAMAGED', reason: trimmed },
-          metadata: { compensationId: created?.id ?? null, amount: created?.amount ?? null },
-        },
-        tx,
-      );
-      return created;
+      return this.recordDamage(tx, actor, bottle, {
+        at: now,
+        reason: trimmed,
+        installedSlotId: stillInstalled ? slot.id : null,
+      });
     });
     return { bottle: toBottleDto((await this.queries.findBottle(bottleId))!), compensation };
+  }
+
+  /**
+   * FR-EXP-31: ghi chai hỏng khi vận chuyển trả hàng, trong `tx` của EXP đã khóa báo cáo. Đây là luồng duy
+   * nhất nhận chai đã bàn giao. Hạn dùng của chai xét ở lúc thương hiệu báo, không phải lúc duyệt.
+   *
+   * @returns khoản bồi thường, hoặc `null` khi không được đền
+   */
+  async damageReturnedBottle(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    input: {
+      readonly bottleId: string;
+      readonly bottleReturnId: string;
+      readonly reason: string;
+      readonly reportedAt: Date;
+    },
+  ): Promise<StorageCompensation | null> {
+    const bottle = await this.queries.lockBottleForDamage(input.bottleId, tx);
+    if (
+      !bottle?.returnHandedOver ||
+      bottle.bottleReturnId !== input.bottleReturnId ||
+      bottle.status !== 'RETURNED_TO_BRAND'
+    ) {
+      throw new AppError('VALIDATION_ERROR', 'inv.bottleNotInHandedOverReturn');
+    }
+    return this.recordDamage(tx, actor, bottle, {
+      at: this.clock.now(),
+      reason: input.reason,
+      installedSlotId: null,
+      expiryCheckedAt: input.reportedAt,
+    });
+  }
+
+  /** Chuyển chai đã khóa sang DAMAGED và tính khoản bồi thường trong cùng transaction (FR-SLT-44). */
+  private async recordDamage(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    bottle: LockedDamageBottle,
+    damage: {
+      readonly at: Date;
+      readonly reason: string;
+      readonly installedSlotId: string | null;
+      readonly expiryCheckedAt?: Date;
+    },
+  ): Promise<StorageCompensation | null> {
+    await this.queries.markBottleDamaged(
+      bottle.id,
+      { at: damage.at, reason: damage.reason, wasInstalled: damage.installedSlotId !== null },
+      tx,
+    );
+    const created: StorageCompensation | null = await this.compensation.compensateDamagedBottle(
+      tx,
+      {
+        id: bottle.id,
+        brandId: bottle.brandId,
+        owner: bottle.owner,
+        previousStatus: bottle.status,
+        expiresAt: bottle.expiresAt,
+        fragranceProductId: bottle.fragranceProductId,
+        installedSlotId: damage.installedSlotId,
+        bottleReturnId: bottle.bottleReturnId,
+        ...(damage.expiryCheckedAt ? { expiryCheckedAt: damage.expiryCheckedAt } : {}),
+      },
+      damage.at,
+    );
+    await this.audit.log(
+      {
+        actorType: 'USER',
+        actorId: actor.userId,
+        brandId: bottle.brandId,
+        action: 'inv.bottle.damaged',
+        targetType: 'Bottle',
+        targetId: bottle.id,
+        severity: 'WARNING',
+        before: { status: bottle.status, installedSlotId: damage.installedSlotId },
+        after: { status: 'DAMAGED', reason: damage.reason },
+        metadata: { compensationId: created?.id ?? null, amount: created?.amount ?? null },
+      },
+      tx,
+    );
+    return created;
   }
 
   // -----------------------------------------------------------------------------------
@@ -689,11 +743,19 @@ export class InvService {
       .transaction(async (tx) => {
         const slot = await this.queries.lockSlotAndMachine(input.slotId, tx);
         if (!slot) throw invalidField('slotId', 'inv.slotNotFound');
+        if (slot.machineDecommissioned) {
+          throw new AppError('MACHINE_DECOMMISSIONED', 'common.machineDecommissioned');
+        }
         if (await this.queries.machineIsBusy(slot.machineId, tx)) {
           throw new AppError('MACHINE_BUSY', 'inv.machineBusy');
         }
         const rental = await this.queries.findStockableRental(slot.id, tx);
         if (!rental) throw new AppError('RENTAL_NOT_ACTIVE', 'inv.rentalNotStockable');
+        // FR-BND-11: phiếu nạp chỉ để lắp chai, nên chặn ngay khi mở thay vì để nhân viên mở tủ rồi mới
+        // báo. Tháo chai dùng thao tác riêng, vẫn làm được.
+        if (await this.queries.isBrandHeld(rental.brandId, tx)) {
+          throw new AppError('BRAND_SUSPENDED', 'common.brandSuspended');
+        }
         if (await this.queries.slotHasOpenRefillSession(slot.id, tx)) {
           throw new AppError('REFILL_SESSION_OPEN', 'inv.refillSessionOpen');
         }
@@ -768,6 +830,9 @@ export class InvService {
         throw new AppError('RENTAL_NOT_ACTIVE', 'inv.rentalNotStockable');
       }
 
+      if (await this.queries.isBrandHeld(rental.brandId, tx)) {
+        throw new AppError('BRAND_SUSPENDED', 'common.brandSuspended');
+      }
       const now = this.clock.now();
       const bottle = await this.assertInstallable(tx, input.newBottleId, rental, now);
 

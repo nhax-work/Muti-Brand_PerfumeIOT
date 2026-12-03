@@ -17,6 +17,8 @@ export interface BrandRecord {
   readonly contactInfo: Record<string, unknown> | null;
   readonly kioskContent: Record<string, unknown> | null;
   readonly status: BrandStatus;
+  /** Lúc rời ACTIVE; null khi ACTIVE (FR-BND-11). */
+  readonly suspendedAt: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly taxCode: string | null;
@@ -143,10 +145,32 @@ export class BndQueries {
     await this.db.updateTable('brands').set(values).where('id', '=', id).execute();
   }
 
-  async setStatus(id: string, status: BrandStatus): Promise<void> {
-    await this.db
+  /**
+   * Khóa thương hiệu để đổi trạng thái. `FOR NO KEY UPDATE` chờ các thao tác đang giữ khóa chia sẻ
+   * (`lockBrandHold`) nhưng không chặn INSERT có khóa ngoại tới thương hiệu.
+   */
+  async lockForStatus(id: string, tx: Database): Promise<BrandRecord | undefined> {
+    const row = await tx
+      .selectFrom('brands')
+      .selectAll()
+      .where('id', '=', id)
+      .forNoKeyUpdate()
+      .executeTakeFirst();
+    return row ? toRecord(row) : undefined;
+  }
+
+  async setStatus(
+    id: string,
+    data: {
+      readonly status: BrandStatus;
+      readonly suspendedAt: Date | null;
+      readonly at: Date;
+    },
+    tx: Database,
+  ): Promise<void> {
+    await tx
       .updateTable('brands')
-      .set({ status, updated_at: new Date() })
+      .set({ status: data.status, suspended_at: data.suspendedAt, updated_at: data.at })
       .where('id', '=', id)
       .execute();
   }
@@ -204,6 +228,7 @@ function toRecord(row: {
   contact_info: unknown;
   kiosk_content: unknown;
   status: BrandStatus;
+  suspended_at: Date | string | null;
   created_at: Date | string;
   updated_at: Date | string;
   tax_code?: string | null;
@@ -222,6 +247,7 @@ function toRecord(row: {
     contactInfo: (row.contact_info as Record<string, unknown> | null) ?? null,
     kioskContent: (row.kiosk_content as Record<string, unknown> | null) ?? null,
     status: row.status,
+    suspendedAt: row.suspended_at ? new Date(row.suspended_at) : null,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
     taxCode: row.tax_code ?? null,

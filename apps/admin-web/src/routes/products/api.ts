@@ -5,6 +5,7 @@ import { api, unwrap } from '@/shared/api';
 export type Product = components['schemas']['Product'];
 export type ProductCreate = components['schemas']['ProductCreate'];
 export type ProductStatus = Product['status'];
+export type AllergenCode = components['schemas']['AllergenCode'];
 
 /** Brand Admin chỉ thấy sản phẩm thương hiệu mình; Super Admin thấy tất cả (FR-PRD-03). */
 export function useProducts(params: { page: number; pageSize: number; status?: ProductStatus }) {

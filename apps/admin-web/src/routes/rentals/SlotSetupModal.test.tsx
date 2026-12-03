@@ -20,6 +20,8 @@ const product = (id: string, name: string, extra: Partial<Product> = {}): Produc
   defaultPrice: '30000.0000',
   currency: 'VND',
   status: 'ACTIVE',
+  allergenCodes: [],
+  otherAllergens: null,
   ...extra,
 });
 

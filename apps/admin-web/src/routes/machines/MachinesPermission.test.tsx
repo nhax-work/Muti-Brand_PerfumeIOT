@@ -36,6 +36,8 @@ const mockLocation: Location = {
   name: 'TTTM Aeon Mall',
   address: 'Hà Nội',
   timezone: 'Asia/Ho_Chi_Minh',
+  latitude: null,
+  longitude: null,
   status: 'ACTIVE',
 };
 
