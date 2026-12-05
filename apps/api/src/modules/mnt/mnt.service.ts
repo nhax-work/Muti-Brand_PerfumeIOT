@@ -34,6 +34,8 @@ import {
   MntQueries,
   overdueAlertKey,
   PERIODIC_INSPECTION,
+  SYSTEM_TICKET_CATEGORIES,
+  WARRANTY,
   type CreateTicketParams,
   type MaintenanceActivityRecord,
   type MaintenanceTicketRecord,
@@ -46,6 +48,7 @@ export type MaintenanceActivity = Schema<'MaintenanceActivity'>;
 export type MaintenanceTicketCreate = Schema<'MaintenanceTicketCreate'>;
 export type MaintenanceTicketResolve = Schema<'MaintenanceTicketResolve'>;
 export type PostTestSubmit = Schema<'PostTestSubmit'>;
+export type MaintenanceTicketWarranty = Schema<'MaintenanceTicketWarranty'>;
 export type AlertAssign = Schema<'AlertAssign'>;
 
 export const MAINTENANCE_HANDLE = 'maintenance.handle';
@@ -69,8 +72,16 @@ function toTicketDto(r: MaintenanceTicketRecord): MaintenanceTicket {
     postTestedAt: r.postTestedAt ? r.postTestedAt.toISOString() : undefined,
     resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : undefined,
     closedAt: r.closedAt ? r.closedAt.toISOString() : undefined,
+    warrantyProvider: r.warrantyProvider ?? undefined,
+    warrantyReference: r.warrantyReference ?? undefined,
     createdAt: r.createdAt.toISOString(),
   };
+}
+
+/** Chuỗi đã cắt khoảng trắng, rỗng thì `undefined`. */
+function trimmed(value: string | undefined): string | undefined {
+  const t = value?.trim();
+  return t ? t : undefined;
 }
 
 function parseAttachments(
@@ -156,6 +167,25 @@ export class MntService {
     actor: AuthenticatedUser,
     input: MaintenanceTicketCreate,
   ): Promise<MaintenanceTicket> {
+    const category = input.category.trim();
+    // ADR-0038 mục 2: các nhóm này mang ý nghĩa riêng (phiếu định kỳ dời lịch kiểm tra khi PASS), chỉ hệ
+    // thống tạo.
+    if (!category || SYSTEM_TICKET_CATEGORIES.has(category)) {
+      throw new AppError('VALIDATION_ERROR', 'mnt.systemCategory');
+    }
+    // FR-MNT-20: phiếu bảo hành bắt buộc có nhà cung cấp; phiếu khác không có trường bảo hành.
+    const warrantyProvider = trimmed(input.warrantyProvider);
+    const warrantyReference = trimmed(input.warrantyReference);
+    if (category === WARRANTY && !warrantyProvider) {
+      throw new AppError('VALIDATION_ERROR', 'mnt.warrantyProviderRequired');
+    }
+    if (
+      category !== WARRANTY &&
+      (input.warrantyProvider !== undefined || input.warrantyReference !== undefined)
+    ) {
+      throw new AppError('VALIDATION_ERROR', 'mnt.warrantyFieldsNotAllowed');
+    }
+
     // FR-MNT-01 AC2: Xác định máy
     const machine = await this.db
       .selectFrom('machines')
@@ -170,11 +200,13 @@ export class MntService {
 
     const params: CreateTicketParams = {
       machineId: input.machineId,
-      category: input.category,
+      category,
       severity: input.severity,
       priority: input.priority,
       dueAt: input.dueAt ? new Date(input.dueAt) : null,
       description: input.description ?? null,
+      warrantyProvider: warrantyProvider ?? null,
+      warrantyReference: warrantyReference ?? null,
     };
 
     const record = await this.queries.createTicket(params, actor.userId, ticketNumber);
@@ -191,10 +223,68 @@ export class MntService {
         category: record.category,
         priority: record.priority,
         severity: record.severity,
+        ...(record.warrantyProvider ? { warrantyProvider: record.warrantyProvider } : {}),
+        ...(record.warrantyReference ? { warrantyReference: record.warrantyReference } : {}),
       },
     });
 
     return toTicketDto(record);
+  }
+
+  /**
+   * Gửi bảo hành (FR-MNT-20, ADR-0038 mục 2): phiếu sang WAITING_PART trong lúc chờ nhà cung cấp. Không
+   * đổi chế độ máy — hàng về thì nhân viên mở phiếu tại máy hoặc ghi kết quả xử lý như phiếu thường.
+   */
+  async sendToWarranty(
+    actor: AuthenticatedUser,
+    id: string,
+    input: MaintenanceTicketWarranty,
+  ): Promise<MaintenanceTicket> {
+    const updated = await this.queries.transaction(async (tx) => {
+      const ticket = await this.requireLocked(tx, id);
+      if (ticket.category !== WARRANTY) {
+        throw new AppError('VALIDATION_ERROR', 'mnt.notWarrantyTicket');
+      }
+      if (isFinished(ticket)) {
+        throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
+      }
+      if (ticket.status === 'POST_TEST') {
+        throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotWarrantyResolved');
+      }
+      const sent = await this.queries.sendToWarranty(
+        ticket,
+        actor.userId,
+        {
+          warrantyProvider: trimmed(input.warrantyProvider),
+          warrantyReference: trimmed(input.warrantyReference),
+          notes: input.notes,
+        },
+        tx,
+      );
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          action: 'mnt.ticket.warranty_sent',
+          targetType: 'MaintenanceTicket',
+          targetId: id,
+          before: {
+            status: ticket.status,
+            warrantyProvider: ticket.warrantyProvider,
+            warrantyReference: ticket.warrantyReference,
+          },
+          after: {
+            status: sent.status,
+            warrantyProvider: sent.warrantyProvider,
+            warrantyReference: sent.warrantyReference,
+          },
+        },
+        tx,
+      );
+      return sent;
+    });
+
+    return toTicketDto(updated);
   }
 
   async assignTicket(

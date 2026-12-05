@@ -6,6 +6,7 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   ToolOutlined,
   UploadOutlined,
   UserOutlined,
@@ -53,6 +54,7 @@ import {
   type MaintenanceTicket,
   type MaintenanceTicketCreate,
   type MaintenanceTicketResolve,
+  type MaintenanceTicketWarranty,
   type PostTestSubmit,
   type TicketPriority,
   type TicketStatus,
@@ -62,6 +64,7 @@ import {
   useMaintenanceTicket,
   useMaintenanceTickets,
   useResolveMaintenanceTicket,
+  useSendTicketToWarranty,
   useStartMaintenanceTicket,
   useSubmitPostTest,
   useUploadMaintenanceEvidence,
@@ -77,8 +80,42 @@ const CHECKLIST_STEPS = [
 
 const MAX_EVIDENCE_PHOTOS = 5;
 
-/** Phiếu chưa bắt đầu xử lý nên còn mở được tại máy — cùng điều kiện với app nhân viên. */
-const STARTABLE_STATUSES: readonly TicketStatus[] = ['OPEN', 'ASSIGNED', 'REOPENED'];
+/**
+ * Phiếu chưa bắt đầu xử lý, hoặc đang chờ nhà cung cấp bảo hành, nên còn mở được tại máy (FR-MNT-05,
+ * FR-MNT-20).
+ */
+const STARTABLE_STATUSES: readonly TicketStatus[] = [
+  'OPEN',
+  'ASSIGNED',
+  'REOPENED',
+  'WAITING_PART',
+];
+
+/** Nhóm phiếu bảo hành (FR-MNT-20, ADR-0038 mục 2). */
+const WARRANTY = 'WARRANTY';
+
+/** Nhóm người dùng chọn khi tạo phiếu; các nhóm khác chỉ hệ thống tạo (ADR-0038 mục 2). */
+const USER_CATEGORIES = ['REPAIR', WARRANTY, 'OTHER'] as const;
+
+/** Nhóm có nhãn; phiếu cũ nhập tự do thì hiện nguyên chuỗi. */
+const CATEGORY_LABELS: Partial<Record<string, MessageKey>> = {
+  REPAIR: 'ticketCategory.REPAIR',
+  WARRANTY: 'ticketCategory.WARRANTY',
+  OTHER: 'ticketCategory.OTHER',
+  PERIODIC_INSPECTION: 'ticketCategory.PERIODIC_INSPECTION',
+  CONSECUTIVE_DISPENSE_FAILURES: 'ticketCategory.CONSECUTIVE_DISPENSE_FAILURES',
+  ACTUATOR_FAULT: 'ticketCategory.ACTUATOR_FAULT',
+  MACHINE_OFFLINE: 'ticketCategory.MACHINE_OFFLINE',
+};
+
+/** Còn gửi bảo hành được: chưa ghi kết quả, chưa PASS, chưa đóng (khớp API). */
+const WARRANTY_SENDABLE: readonly TicketStatus[] = [
+  'OPEN',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'WAITING_PART',
+  'REOPENED',
+];
 
 /** Nhãn thao tác trong nhật ký; mã chưa có nhãn thì hiện nguyên mã. */
 const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
@@ -88,6 +125,7 @@ const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
   RESOLVED: 'maintenanceActivity.RESOLVED',
   POST_TEST: 'maintenanceActivity.POST_TEST',
   EVIDENCE_UPLOADED: 'maintenanceActivity.EVIDENCE_UPLOADED',
+  WARRANTY_SENT: 'maintenanceActivity.WARRANTY_SENT',
 };
 
 export default function MaintenanceTicketsPage() {
@@ -123,12 +161,14 @@ export default function MaintenanceTicketsPage() {
   const resolveMutation = useResolveMaintenanceTicket();
   const postTestMutation = useSubmitPostTest();
   const uploadEvidenceMutation = useUploadMaintenanceEvidence();
+  const warrantyMutation = useSendTicketToWarranty();
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [assignTicketId, setAssignTicketId] = useState<string | null>(null);
   const [resolveTicketId, setResolveTicketId] = useState<string | null>(null);
   const [postTestTicketId, setPostTestTicketId] = useState<string | null>(null);
+  const [warrantyTicketId, setWarrantyTicketId] = useState<string | null>(null);
   const [viewTicketId, setViewTicketId] = useState<string | null>(null);
   const [resolvePhotos, setResolvePhotos] = useState<UploadFile[]>([]);
   const [postTestPhotos, setPostTestPhotos] = useState<UploadFile[]>([]);
@@ -139,6 +179,8 @@ export default function MaintenanceTicketsPage() {
   const staff = useAssignableStaff();
   const [resolveForm] = Form.useForm<MaintenanceTicketResolve & { costAmount?: string }>();
   const [postTestForm] = Form.useForm<PostTestSubmit>();
+  const [warrantyForm] = Form.useForm<MaintenanceTicketWarranty>();
+  const createCategory = Form.useWatch('category', createForm);
 
   const tickets = useMemo(() => ticketsRes?.items ?? [], [ticketsRes]);
 
@@ -156,13 +198,44 @@ export default function MaintenanceTicketsPage() {
         priority: values.priority,
         description: values.description,
         dueAt: values.dueAtDate ? values.dueAtDate.toISOString() : undefined,
+        ...(values.category === WARRANTY
+          ? {
+              warrantyProvider: values.warrantyProvider?.trim(),
+              warrantyReference: values.warrantyReference?.trim() || undefined,
+            }
+          : {}),
       });
       message.success(t('ui.success') ?? 'Thành công');
       setIsCreateOpen(false);
       createForm.resetFields();
-    } catch {
-      // Form validation error
+    } catch (err) {
+      showError(err);
     }
+  };
+
+  const handleWarranty = async () => {
+    if (!warrantyTicketId) return;
+    try {
+      const values = await warrantyForm.validateFields();
+      await warrantyMutation.mutateAsync({
+        id: warrantyTicketId,
+        body: {
+          warrantyProvider: values.warrantyProvider?.trim() || undefined,
+          warrantyReference: values.warrantyReference?.trim() || undefined,
+          notes: values.notes?.trim() || undefined,
+        },
+      });
+      message.success(t('ui.ticketWarrantySent'));
+      setWarrantyTicketId(null);
+      warrantyForm.resetFields();
+    } catch (err) {
+      showError(err);
+    }
+  };
+
+  const categoryLabel = (category: string) => {
+    const key = CATEGORY_LABELS[category];
+    return key ? t(key) : category;
   };
 
   const handleAssign = async () => {
@@ -326,6 +399,7 @@ export default function MaintenanceTicketsPage() {
       title: t('ui.ticketCategory') ?? 'Hạng mục',
       dataIndex: 'category',
       key: 'category',
+      render: (c: string) => categoryLabel(c),
     },
     {
       title: t('ui.ticketPriority') ?? 'Ưu tiên',
@@ -358,9 +432,11 @@ export default function MaintenanceTicketsPage() {
               ? 'processing'
               : st === 'IN_PROGRESS'
                 ? 'warning'
-                : st === 'RESOLVED'
-                  ? 'cyan'
-                  : 'success';
+                : st === 'WAITING_PART'
+                  ? 'purple'
+                  : st === 'RESOLVED'
+                    ? 'cyan'
+                    : 'success';
         return <Tag color={color}>{t(`ticketStatus.${st}`) ?? st}</Tag>;
       },
     },
@@ -421,6 +497,23 @@ export default function MaintenanceTicketsPage() {
                 {t('ui.ticketStart')}
               </Button>
             </Popconfirm>
+          )}
+
+          {record.category === WARRANTY && WARRANTY_SENDABLE.includes(record.status) && (
+            <Button
+              size="small"
+              icon={<SafetyCertificateOutlined />}
+              onClick={() => {
+                setWarrantyTicketId(record.id);
+                warrantyForm.setFieldsValue({
+                  warrantyProvider: record.warrantyProvider ?? undefined,
+                  warrantyReference: record.warrantyReference ?? undefined,
+                  notes: undefined,
+                });
+              }}
+            >
+              {t('ui.ticketWarrantySend')}
+            </Button>
           )}
 
           {record.status !== 'CLOSED' && record.status !== 'RESOLVED' && (
@@ -591,8 +684,41 @@ export default function MaintenanceTicketsPage() {
               label={t('ui.ticketCategory') ?? 'Hạng mục'}
               rules={[{ required: true }]}
             >
-              <Input placeholder={t('ui.ticketCategoryPlaceholder')} />
+              <Select
+                placeholder={t('ui.ticketCategoryPlaceholder')}
+                options={USER_CATEGORIES.map((c) => ({ label: categoryLabel(c), value: c }))}
+              />
             </Form.Item>
+            {createCategory === WARRANTY && (
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item
+                    name="warrantyProvider"
+                    label={t('ui.ticketWarrantyProvider')}
+                    rules={[
+                      {
+                        required: true,
+                        whitespace: true,
+                        message: t('ui.ticketWarrantyProviderRequired'),
+                      },
+                      { max: 200 },
+                    ]}
+                  >
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="warrantyReference"
+                    label={t('ui.ticketWarrantyReference')}
+                    extra={t('ui.ticketWarrantyReferenceHint')}
+                    rules={[{ max: 100 }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                </Col>
+              </Row>
+            )}
             <Row gutter={16}>
               <Col span={12}>
                 <Form.Item
@@ -634,6 +760,49 @@ export default function MaintenanceTicketsPage() {
             </Form.Item>
             <Form.Item name="description" label={t('ui.description') ?? 'Mô tả chi tiết'}>
               <Input.TextArea rows={3} placeholder={t('ui.ticketDescriptionPlaceholder')} />
+            </Form.Item>
+          </Form>
+        </Modal>
+
+        {/* Modal Gửi bảo hành (FR-MNT-20) */}
+        <Modal
+          title={t('ui.ticketWarrantySendTitle')}
+          open={Boolean(warrantyTicketId)}
+          onOk={handleWarranty}
+          onCancel={() => setWarrantyTicketId(null)}
+          confirmLoading={warrantyMutation.isPending}
+        >
+          <Alert
+            type="info"
+            showIcon
+            message={t('ui.ticketWarrantySendHint')}
+            style={{ marginBottom: 16 }}
+          />
+          <Form form={warrantyForm} layout="vertical">
+            <Form.Item
+              name="warrantyProvider"
+              label={t('ui.ticketWarrantyProvider')}
+              rules={[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: t('ui.ticketWarrantyProviderRequired'),
+                },
+                { max: 200 },
+              ]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item
+              name="warrantyReference"
+              label={t('ui.ticketWarrantyReference')}
+              extra={t('ui.ticketWarrantyReferenceHint')}
+              rules={[{ max: 100 }]}
+            >
+              <Input />
+            </Form.Item>
+            <Form.Item name="notes" label={t('ui.notes')} rules={[{ max: 1000 }]}>
+              <Input.TextArea rows={2} />
             </Form.Item>
           </Form>
         </Modal>
@@ -810,7 +979,11 @@ export default function MaintenanceTicketsPage() {
 
         {/* Drawer Chi tiết phiếu & Timeline Hoạt động */}
         <Drawer
-          title={viewingTicket ? `${viewingTicket.ticketNumber} - ${viewingTicket.category}` : ''}
+          title={
+            viewingTicket
+              ? `${viewingTicket.ticketNumber} - ${categoryLabel(viewingTicket.category)}`
+              : ''
+          }
           open={Boolean(viewTicketId)}
           onClose={() => setViewTicketId(null)}
           width={600}
@@ -846,6 +1019,16 @@ export default function MaintenanceTicketsPage() {
                     '-'
                   )}
                 </Descriptions.Item>
+                {viewingTicket.warrantyProvider && (
+                  <Descriptions.Item label={t('ui.ticketWarrantyProvider')} span={2}>
+                    {viewingTicket.warrantyProvider}
+                  </Descriptions.Item>
+                )}
+                {viewingTicket.category === WARRANTY && (
+                  <Descriptions.Item label={t('ui.ticketWarrantyReference')} span={2}>
+                    {viewingTicket.warrantyReference ?? '-'}
+                  </Descriptions.Item>
+                )}
                 {viewingTicket.diagnosis && (
                   <Descriptions.Item label={t('ui.ticketDiagnosis') ?? 'Chẩn đoán'} span={2}>
                     {viewingTicket.diagnosis}

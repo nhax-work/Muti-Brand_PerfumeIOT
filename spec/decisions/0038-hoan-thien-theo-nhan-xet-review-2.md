@@ -475,3 +475,15 @@ dùng đến nó.
 - Test của FR-ALR-05 trước đây gọi thẳng `raiseAlert`; đã thay bằng test đi qua `IotService.telemetry`. Các
   test dọn bảng `alerts` phải xóa phiếu gắn với cảnh báo trước, vì phiếu tự tạo trỏ khóa ngoại tới cảnh báo.
 
+**Ghi chú khi triển khai mục 2 (2026-12-05), không đổi quyết định:**
+
+- Chưa có API sửa phiếu, cũng chưa có đường nào đưa phiếu sang `WAITING_PART`. Vì vậy thêm
+  `POST /maintenance-tickets/{id}/warranty` ("gửi bảo hành"): ghi nhà cung cấp, mã phiếu bảo hành và chuyển
+  phiếu sang `WAITING_PART`. Gọi lại khi đang chờ để sửa thông tin. API không đổi chế độ máy; hàng về thì
+  nhân viên mở phiếu tại máy (`start`) hoặc ghi kết quả xử lý như phiếu thường. Web hiện nút "Mở phiếu tại
+  máy" cho phiếu `WAITING_PART`.
+- Ngoài kiểm tra ở API, CSDL có hai CHECK: `chk_ticket_warranty_provider` (phiếu `WARRANTY` khi và chỉ khi
+  có nhà cung cấp) và `chk_ticket_warranty_reference` (chỉ phiếu `WARRANTY` có mã bảo hành).
+- API từ chối tạo tay phiếu nhóm `PERIODIC_INSPECTION` và các nhóm của mục 1, vì phiếu định kỳ đạt `PASS`
+  dời lịch kiểm tra của máy. Nhóm nhập tự do của phiếu cũ vẫn nhận.
+

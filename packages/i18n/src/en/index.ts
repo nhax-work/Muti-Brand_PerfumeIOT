@@ -125,7 +125,8 @@ export const en: SameKeysAs<typeof vi> = {
     doorUnauthorizedContent:
       'The device reported the door open while the machine had no open refill session, no maintenance ticket in progress and was not in maintenance mode. Check the camera and the stock in the machine.',
     actuatorFaultTitle: 'Dispensing actuator fault at slot {slot}',
-    actuatorFaultContent: 'The device reported the dispensing actuator of slot {slot} in FAULT state.',
+    actuatorFaultContent:
+      'The device reported the dispensing actuator of slot {slot} in FAULT state.',
     alertAssignedSubject: 'An alert has been assigned to you: {title}',
     alertAssignedContent:
       'You have been assigned a {severity} alert at machine {machine}: {title}.',
@@ -1972,7 +1973,16 @@ export const en: SameKeysAs<typeof vi> = {
     waitingGatewayConfirmation: 'Waiting for confirmation from the payment gateway...',
     selectStaffPlaceholder: 'Select an operations staff member',
     assignStaffLabel: 'Assigned staff',
-    ticketCategoryPlaceholder: 'Nozzle, Screen, Case lock, Sensor...',
+    ticketCategoryPlaceholder: 'Choose a category',
+    ticketWarrantyProvider: 'Warranty provider',
+    ticketWarrantyProviderRequired: 'Enter the provider handling the warranty',
+    ticketWarrantyReference: 'Warranty reference',
+    ticketWarrantyReferenceHint: 'Can be entered later, once the provider issues it',
+    ticketWarrantySend: 'Send for warranty',
+    ticketWarrantySendTitle: 'Send the machine or part for warranty repair',
+    ticketWarrantySendHint:
+      'The ticket moves to "Waiting for Parts" while the provider has it. When it comes back, start the ticket at the machine or record the result as usual.',
+    ticketWarrantySent: 'Warranty shipment recorded',
     ticketDescriptionPlaceholder: 'Describe the fault or maintenance request...',
     ticketDiagnosisPlaceholder: 'What caused the fault...',
     ticketCorrectiveActionPlaceholder: 'What was done to fix it...',
@@ -2592,6 +2602,13 @@ export const en: SameKeysAs<typeof vi> = {
     overdueContent:
       'Ticket {ticket} at machine {machine} is past its deadline ({deadline}) and has not been completed.',
     overdueResolved: 'Ticket {ticket} passed the checklist',
+    activityWarrantySent: 'Sent for warranty: {provider}, reference {reference}',
+    systemCategory: 'This category is created by the system only; choose another one',
+    warrantyProviderRequired: 'A warranty ticket must name the provider handling the warranty',
+    warrantyFieldsNotAllowed: 'Only warranty tickets have a warranty provider and reference',
+    notWarrantyTicket: 'This ticket is not a warranty ticket',
+    cannotWarrantyResolved:
+      'The result has already been recorded; the ticket can no longer be sent for warranty',
     autoTicketDescription: 'Created automatically from alert: {title}',
     autoTicketSubject: 'Maintenance ticket {ticket} created automatically at machine {machine}',
     autoTicketContent:
@@ -2608,6 +2625,17 @@ export const en: SameKeysAs<typeof vi> = {
     RESOLVED: 'Result recorded',
     POST_TEST: 'Post-maintenance check',
     EVIDENCE_UPLOADED: 'Evidence photo uploaded',
+    WARRANTY_SENT: 'Sent for warranty',
+  },
+
+  ticketCategory: {
+    REPAIR: 'Repair',
+    WARRANTY: 'Warranty',
+    OTHER: 'Other',
+    PERIODIC_INSPECTION: 'Periodic inspection',
+    CONSECUTIVE_DISPENSE_FAILURES: 'Consecutive dispense failures',
+    ACTUATOR_FAULT: 'The pump failed',
+    MACHINE_OFFLINE: 'Machine offline',
   },
 
   ticketStatus: {

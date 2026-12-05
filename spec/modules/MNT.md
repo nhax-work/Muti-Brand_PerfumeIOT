@@ -1,13 +1,14 @@
 # FR-MNT — Bảo trì
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A15 · 19 FR  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A15 · 20 FR  
 > Trạng thái AC: **hoàn thành** (FR-MNT-05, 06 soát lại và FR-MNT-17 thêm ngày 2026-10-17 theo ADR-0015 — dừng bán an toàn & chế độ DRAINING)  
 > Phụ trách: Hoàng (TV4) / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
 
 Đọc kèm: `spec/glossary.md`, `spec/errors.md`, `spec/constraints.md`,
 `spec/decisions/0015-dung-ban-an-toan-va-bao-ve-khach-tai-may.md`,
-`spec/decisions/0037-hoan-thien-theo-nhan-xet-review-1.md` (mục 1)
+`spec/decisions/0037-hoan-thien-theo-nhan-xet-review-1.md` (mục 1),
+`spec/decisions/0038-hoan-thien-theo-nhan-xet-review-2.md` (mục 1, 2)
 
 ## FR-MNT-01 — Tạo phiếu bảo trì thủ công
 
@@ -278,3 +279,20 @@
 - AC4: Cho máy DISABLED, Khi job chạy, Thì bỏ qua máy đó.
 
 **Kiểm tra:** `test_FR_MNT_19_unassigned_machine`, `test_FR_MNT_19_assigned_machine`, `test_FR_MNT_19_reminds_once`, `test_FR_MNT_19_concurrent_jobs`, `test_FR_MNT_19_no_duplicate_ticket`
+
+## FR-MNT-20 — Phiếu bảo hành
+
+**Tuyên bố:** Hệ thống phải cho phép tạo phiếu bảo hành ghi nhà cung cấp nhận bảo hành và mã phiếu bảo hành, và theo dõi phiếu ở trạng thái chờ trong lúc nhà cung cấp sửa (ADR-0038).
+
+**Dấu vết:** BR-006 · **Ưu tiên:** M · **API:** `POST /maintenance-tickets`, `POST /maintenance-tickets/{id}/warranty`
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho phiếu nhóm `WARRANTY`, Khi tạo phiếu mà thiếu nhà cung cấp, Thì hệ thống từ chối với `VALIDATION_ERROR`. Mã phiếu bảo hành nhập sau được.
+- AC2: Cho phiếu nhóm khác, Khi tạo phiếu kèm nhà cung cấp hoặc mã phiếu bảo hành, Thì hệ thống từ chối với `VALIDATION_ERROR`.
+- AC3: Cho người dùng tạo phiếu, Khi chọn nhóm chỉ hệ thống tạo (`PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE`), Thì hệ thống từ chối với `VALIDATION_ERROR`.
+- AC4: Cho phiếu bảo hành chưa ghi kết quả, Khi Operations Staff gửi bảo hành, Thì phiếu sang `WAITING_PART`, lưu nhà cung cấp và mã phiếu bảo hành, ghi nhật ký phiếu và AuditLog; chế độ máy không đổi. Gọi lại khi đang `WAITING_PART` thì sửa thông tin.
+- AC5: Cho phiếu không phải bảo hành, Khi gửi bảo hành, Thì hệ thống từ chối với `VALIDATION_ERROR`. Cho phiếu đã ghi kết quả, đã đạt `PASS` hoặc đã đóng, Thì hệ thống từ chối với 409.
+- AC6: Cho phiếu bảo hành, Khi nhận hàng về, Thì nhân viên mở phiếu tại máy hoặc ghi kết quả xử lý; checklist (FR-MNT-11) và chặn về `NORMAL` (FR-MNT-12) áp như phiếu thường.
+
+**Kiểm tra:** `test_FR_MNT_20_create_warranty_ticket`, `test_FR_MNT_20_warranty_requires_provider`, `test_FR_MNT_20_other_ticket_rejects_warranty_fields`, `test_FR_MNT_20_system_category_rejected`, `test_FR_MNT_20_db_enforces_warranty_fields`, `test_FR_MNT_20_send_to_warranty_waiting_part`, `test_FR_MNT_20_warranty_lifecycle_checklist`, `test_FR_MNT_20_send_rejected_for_non_warranty`, `test_FR_MNT_20_send_rejected_after_result`, `test_FR_MNT_20_send_requires_permission`, `test_FR_MNT_20_send_to_warranty_from_web`

@@ -49,7 +49,9 @@
 --                  machines.camera_label; bảng camera_evidence, footage_requests;
 --                  uq_refill_session_id_brand, §10h; áp bằng migrations/1791800060000_*.
 --                  ADR-0038 (phiếu bảo trì tự tạo từ cảnh báo) — uq_ticket_source_alert; áp bằng
---                  migrations/1791800720000_*.
+--                  migrations/1791800720000_*. ADR-0038 (phiếu bảo hành) —
+--                  maintenance_tickets.warranty_provider, warranty_reference; áp bằng
+--                  migrations/1791800780000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -1384,11 +1386,18 @@ CREATE TABLE maintenance_tickets (
     post_tested_by     uuid            REFERENCES users (id),
     post_tested_at     timestamptz,
     downtime_minutes   int,
+    warranty_provider  varchar(200),
+    warranty_reference varchar(100),
     created_at         timestamptz     NOT NULL DEFAULT now(),
     updated_at         timestamptz     NOT NULL DEFAULT now(),
 
     CONSTRAINT chk_ticket_cost_nonnegative CHECK (cost IS NULL OR cost >= 0),
-    CONSTRAINT chk_downtime_nonnegative    CHECK (downtime_minutes IS NULL OR downtime_minutes >= 0)
+    CONSTRAINT chk_downtime_nonnegative    CHECK (downtime_minutes IS NULL OR downtime_minutes >= 0),
+    -- ADR-0038 mục 2: phiếu bảo hành bắt buộc có nhà cung cấp; phiếu khác không có trường bảo hành.
+    CONSTRAINT chk_ticket_warranty_provider
+        CHECK ((category = 'WARRANTY') = (warranty_provider IS NOT NULL)),
+    CONSTRAINT chk_ticket_warranty_reference
+        CHECK (warranty_reference IS NULL OR category = 'WARRANTY')
 );
 
 CREATE UNIQUE INDEX uq_ticket_number ON maintenance_tickets (ticket_number);
@@ -1412,6 +1421,10 @@ COMMENT ON INDEX uq_ticket_number IS
     'Duy nhất toàn cục — phiếu bảo trì là tài nguyên nền tảng, không phân phạm vi theo thương hiệu.';
 COMMENT ON INDEX uq_ticket_source_alert IS
     'Mỗi cảnh báo tối đa một phiếu bảo trì tự tạo (FR-ALR-13, ADR-0038 mục 1).';
+COMMENT ON COLUMN maintenance_tickets.warranty_provider IS
+    'Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20).';
+COMMENT ON COLUMN maintenance_tickets.warranty_reference IS
+    'Mã phiếu bảo hành của nhà cung cấp, nhập khi gửi bảo hành. Chỉ phiếu WARRANTY có (FR-MNT-20).';
 
 CREATE TABLE maintenance_activities (
     id            uuid          PRIMARY KEY DEFAULT gen_random_uuid(),

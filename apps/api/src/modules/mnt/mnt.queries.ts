@@ -37,6 +37,8 @@ export interface MaintenanceTicketRecord {
   readonly postTestedBy: string | null;
   readonly postTestedAt: Date | null;
   readonly downtimeMinutes: number | null;
+  readonly warrantyProvider: string | null;
+  readonly warrantyReference: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -71,6 +73,9 @@ export interface CreateTicketParams {
   readonly sourceAlertId?: string | null;
   /** Người được giao ngay lúc tạo — phiếu bắt đầu ở ASSIGNED thay vì OPEN. */
   readonly assignedTo?: string | null;
+  /** Chỉ phiếu WARRANTY (FR-MNT-20). */
+  readonly warrantyProvider?: string | null;
+  readonly warrantyReference?: string | null;
 }
 
 function mapTicket(row: Record<string, unknown>): MaintenanceTicketRecord {
@@ -110,6 +115,8 @@ function mapTicket(row: Record<string, unknown>): MaintenanceTicketRecord {
       ? new Date(row.post_tested_at as string | number | Date)
       : null,
     downtimeMinutes: row.downtime_minutes != null ? Number(row.downtime_minutes) : null,
+    warrantyProvider: row.warranty_provider ? String(row.warranty_provider) : null,
+    warrantyReference: row.warranty_reference ? String(row.warranty_reference) : null,
     createdAt: new Date(row.created_at as string | number | Date),
     updatedAt: new Date(row.updated_at as string | number | Date),
   };
@@ -120,6 +127,22 @@ export const PERIODIC_INSPECTION = 'PERIODIC_INSPECTION';
 
 /** Loại cảnh báo máy mất kết nối (FR-ALR-01) — phiếu tự tạo theo job, không ngay khi có cảnh báo. */
 export const MACHINE_OFFLINE_ALERT = 'MACHINE_OFFLINE';
+
+/** Loại cảnh báo tạo phiếu ngay khi cảnh báo được tạo (ADR-0038 mục 1.1). */
+export const AUTO_TICKET_ALERT_TYPES: ReadonlySet<string> = new Set([
+  'CONSECUTIVE_DISPENSE_FAILURES',
+  'ACTUATOR_FAULT',
+]);
+
+/** Nhóm phiếu chỉ hệ thống tạo — người dùng tạo phiếu với các nhóm này bị từ chối (ADR-0038 mục 2). */
+export const SYSTEM_TICKET_CATEGORIES: ReadonlySet<string> = new Set([
+  PERIODIC_INSPECTION,
+  MACHINE_OFFLINE_ALERT,
+  ...AUTO_TICKET_ALERT_TYPES,
+]);
+
+/** Nhóm phiếu bảo hành: máy hoặc linh kiện gửi nhà cung cấp sửa (FR-MNT-20). */
+export const WARRANTY = 'WARRANTY';
 
 const OVERDUE_KEY_PREFIX = 'MAINTENANCE_OVERDUE:';
 /** Khóa chống trùng của cảnh báo phiếu quá hạn — một cảnh báo cho mỗi phiếu. */
@@ -427,6 +450,8 @@ export class MntQueries {
         due_at: params.dueAt ?? null,
         source_alert_id: params.sourceAlertId ?? null,
         diagnosis: params.description ?? null,
+        warranty_provider: params.warrantyProvider ?? null,
+        warranty_reference: params.warrantyReference ?? null,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -559,6 +584,56 @@ export class MntQueries {
         from_status: current?.status ?? null,
         to_status: nextStatus,
         notes: correctiveAction,
+      })
+      .execute();
+
+    return mapTicket(updated);
+  }
+
+  /**
+   * Gửi bảo hành (FR-MNT-20): ghi thông tin nhà cung cấp, phiếu sang WAITING_PART. Trường `undefined` giữ
+   * giá trị cũ.
+   */
+  async sendToWarranty(
+    current: MaintenanceTicketRecord,
+    actorId: string,
+    input: {
+      readonly warrantyProvider?: string;
+      readonly warrantyReference?: string;
+      readonly notes?: string;
+    },
+    executor: Executor,
+  ): Promise<MaintenanceTicketRecord> {
+    const nextStatus: TicketStatus = 'WAITING_PART';
+    const provider = input.warrantyProvider ?? current.warrantyProvider;
+    const reference = input.warrantyReference ?? current.warrantyReference;
+
+    const updated = await executor
+      .updateTable('maintenance_tickets')
+      .set({
+        warranty_provider: provider,
+        warranty_reference: reference,
+        status: nextStatus,
+        updated_at: sql`now()`,
+      })
+      .where('id', '=', current.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await executor
+      .insertInto('maintenance_activities')
+      .values({
+        ticket_id: current.id,
+        actor_id: actorId,
+        activity_type: 'WARRANTY_SENT',
+        from_status: current.status,
+        to_status: nextStatus,
+        notes:
+          input.notes?.trim() ||
+          translate(DEFAULT_LOCALE, 'mnt.activityWarrantySent', {
+            provider: provider ?? '—',
+            reference: reference ?? '—',
+          }),
       })
       .execute();
 

@@ -6,6 +6,7 @@ export type MaintenanceTicket = components['schemas']['MaintenanceTicket'];
 export type MaintenanceTicketCreate = components['schemas']['MaintenanceTicketCreate'];
 export type MaintenanceTicketResolve = components['schemas']['MaintenanceTicketResolve'];
 export type PostTestSubmit = components['schemas']['PostTestSubmit'];
+export type MaintenanceTicketWarranty = components['schemas']['MaintenanceTicketWarranty'];
 export type MaintenanceActivity = components['schemas']['MaintenanceActivity'];
 export type TicketStatus = components['schemas']['TicketStatus'];
 export type TicketPriority = components['schemas']['TicketPriority'];
@@ -101,6 +102,25 @@ export function useResolveMaintenanceTicket() {
       void qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] });
       void qc.invalidateQueries({ queryKey: ['maintenance-activities', id] });
       void qc.invalidateQueries({ queryKey: ['platform-dashboard'] });
+    },
+  });
+}
+
+/** Gửi bảo hành: phiếu chờ nhà cung cấp (FR-MNT-20, ADR-0038 mục 2). */
+export function useSendTicketToWarranty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: MaintenanceTicketWarranty }) =>
+      unwrap(
+        api.POST('/maintenance-tickets/{id}/warranty', {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSuccess: (_, { id }) => {
+      void qc.invalidateQueries({ queryKey: ['maintenance-tickets'] });
+      void qc.invalidateQueries({ queryKey: ['maintenance-ticket', id] });
+      void qc.invalidateQueries({ queryKey: ['maintenance-activities', id] });
     },
   });
 }

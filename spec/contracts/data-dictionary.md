@@ -1621,11 +1621,15 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 | `downtime_minutes` | `integer` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `warranty_provider` | `character varying(200)` | có |  | Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20). |
+| `warranty_reference` | `character varying(100)` | có |  | Mã phiếu bảo hành của nhà cung cấp, nhập khi gửi bảo hành. Chỉ phiếu WARRANTY có (FR-MNT-20). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_downtime_nonnegative` — `CHECK (((downtime_minutes IS NULL) OR (downtime_minutes >= 0)))`
 - `chk_ticket_cost_nonnegative` — `CHECK (((cost IS NULL) OR (cost >= (0)::numeric)))`
+- `chk_ticket_warranty_provider` — `CHECK ((((category)::text = 'WARRANTY'::text) = (warranty_provider IS NOT NULL)))`
+- `chk_ticket_warranty_reference` — `CHECK (((warranty_reference IS NULL) OR ((category)::text = 'WARRANTY'::text)))`
 
 **Khóa ngoại**
 

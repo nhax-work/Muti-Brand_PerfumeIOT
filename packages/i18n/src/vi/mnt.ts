@@ -19,6 +19,13 @@ export const mnt = {
   activityAssigned: 'Phân công cho nhân viên {staff}',
   activityStarted: 'Mở phiếu bảo trì tại máy',
   activityEvidence: 'Tải lên ảnh bằng chứng bảo trì',
+  // FR-MNT-20 (ADR-0038 mục 2): phiếu bảo hành
+  activityWarrantySent: 'Gửi bảo hành: {provider}, mã phiếu {reference}',
+  systemCategory: 'Nhóm sự cố này chỉ hệ thống tạo, hãy chọn nhóm khác',
+  warrantyProviderRequired: 'Phiếu bảo hành phải ghi nhà cung cấp nhận bảo hành',
+  warrantyFieldsNotAllowed: 'Chỉ phiếu bảo hành mới có nhà cung cấp và mã phiếu bảo hành',
+  notWarrantyTicket: 'Phiếu này không phải phiếu bảo hành',
+  cannotWarrantyResolved: 'Phiếu đã ghi kết quả xử lý, không gửi bảo hành được nữa',
   // ADR-0037 mục 1: lý do trong lịch sử chế độ máy
   modeReasonStarted: 'Mở phiếu bảo trì {ticket}',
   modeReasonPassed: 'Phiếu bảo trì {ticket} đạt checklist',
@@ -63,6 +70,21 @@ export const maintenanceActivity = {
   RESOLVED: 'Ghi kết quả xử lý',
   POST_TEST: 'Kiểm tra sau bảo trì',
   EVIDENCE_UPLOADED: 'Tải ảnh bằng chứng',
+  WARRANTY_SENT: 'Gửi bảo hành',
+} as const;
+
+/**
+ * Nhãn nhóm phiếu (`maintenance_tickets.category`). Người dùng chọn REPAIR, WARRANTY, OTHER; các nhóm còn
+ * lại chỉ hệ thống tạo (ADR-0038). Phiếu cũ nhập tự do thì hiện nguyên chuỗi.
+ */
+export const ticketCategory = {
+  REPAIR: 'Sửa chữa',
+  WARRANTY: 'Bảo hành',
+  OTHER: 'Khác',
+  PERIODIC_INSPECTION: 'Kiểm tra định kỳ',
+  CONSECUTIVE_DISPENSE_FAILURES: 'Xịt lỗi liên tiếp',
+  ACTUATOR_FAULT: 'Bơm xịt gặp sự cố',
+  MACHINE_OFFLINE: 'Máy mất kết nối',
 } as const;
 
 export const ticketPriority = {

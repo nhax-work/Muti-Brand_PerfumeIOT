@@ -512,6 +512,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MNT-17 | Hệ thống phải cho phép Operations Staff ép máy chuyển thẳng sang MAINTENANCE kèm lý do bắt buộc trong trường hợp khẩn cấp; đơn bị ảnh hưởng đi theo FR-ORD-19 (ADR-0015) | BR-006, BR-010 | M |
 | FR-MNT-18 | Hệ thống phải duy trì lịch kiểm tra định kỳ cho mọi máy, kể cả máy chưa gán nhân viên phụ trách, với chu kỳ mặc định `PERIODIC_MAINTENANCE_DEFAULT_DAYS` ngày (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
 | FR-MNT-19 | Hệ thống phải tự tạo phiếu kiểm tra định kỳ và nhắc người phụ trách trước hạn `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày, mỗi mốc một lần và không tạo phiếu trùng (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
+| FR-MNT-20 | Hệ thống phải cho phép tạo phiếu bảo hành ghi nhà cung cấp nhận bảo hành và mã phiếu bảo hành, và theo dõi phiếu ở trạng thái chờ trong lúc nhà cung cấp sửa (ADR-0038) | BR-006 | M |
 
 ## A16. FR-RPT — Dashboard và báo cáo
 
@@ -699,10 +700,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 308 |
+| **M — Must** (phạm vi MVP 13 tuần) | 309 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **333** |
+| **Tổng FR** (không tính mức X) | **334** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -717,7 +718,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
 | MCH | 18 | ALR | 17 |
-| SLT | 49 | MNT | 17 |
+| SLT | 49 | MNT | 20 |
 | EXP | 28 | RPT | 15 |
 | REV | 7 | AUD | 11 |
 | INV | 33 | | |
@@ -845,3 +846,7 @@ SLT +1. Thêm ngưỡng `INTEREST_MIN_RANKED_SLOTS`. Contract áp cùng migratio
 báo nghiêm trọng và cảnh báo ngay khi cửa mở ngoài phiếu. Sửa FR-ALR-05 (lỗi cơ cấu qua telemetry), FR-ALR-13;
 thêm FR-ALR-18. Thống kê: M +1, ALR +1. Thêm ngưỡng `AUTO_TICKET_DUE_HOURS`, `OFFLINE_TICKET_AFTER_MIN`.
 Contract áp cùng migration `1791800720000_adr-0038-phieu-tu-dong.sql`.
+
+**Ghi chú bổ sung (2026-12-05, 2).** Áp mục 2 của ADR-0038: phiếu bảo hành. Thêm FR-MNT-20. Thống kê: M +1;
+dòng MNT trong bảng phân bố sửa thành 20 (bảng chưa cộng FR-MNT-18, 19 ở ghi chú 2026-12-01). Không có ngưỡng
+hay mã lỗi mới. Contract áp cùng migration `1791800780000_adr-0038-phieu-bao-hanh.sql`.

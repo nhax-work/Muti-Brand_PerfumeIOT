@@ -3831,6 +3831,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/maintenance-tickets/{id}/warranty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi bảo hành
+         * @description FR-MNT-20 (ADR-0038 mục 2): ghi nhà cung cấp, mã phiếu bảo hành và chuyển phiếu sang WAITING_PART trong lúc chờ nhà cung cấp. Gọi lại khi đang WAITING_PART để sửa thông tin. Không đổi chế độ máy; nhận hàng về thì mở phiếu tại máy (start) hoặc ghi kết quả xử lý. Phiếu không phải `WARRANTY` trả 400; phiếu đã ghi kết quả, đã đạt PASS hoặc đã đóng trả 409.
+         */
+        post: operations["sendMaintenanceTicketToWarranty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/maintenance-tickets/{id}/evidence": {
         parameters: {
             query?: {
@@ -6626,9 +6648,14 @@ export interface components {
             resolvedAt?: string | null;
             /** Format: date-time */
             closedAt?: string | null;
+            /** @description Nhà cung cấp nhận sửa theo bảo hành; chỉ phiếu `WARRANTY` có (FR-MNT-20). */
+            warrantyProvider?: string | null;
+            /** @description Mã phiếu bảo hành của nhà cung cấp; chỉ phiếu `WARRANTY` có (FR-MNT-20). */
+            warrantyReference?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
+        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
         MaintenanceTicketCreate: {
             /** Format: uuid */
             machineId: string;
@@ -6638,6 +6665,14 @@ export interface components {
             /** Format: date-time */
             dueAt?: string;
             description?: string;
+            warrantyProvider?: string;
+            warrantyReference?: string;
+        };
+        /** @description Gửi máy hoặc linh kiện cho nhà cung cấp sửa theo bảo hành (FR-MNT-20). Trường bỏ trống thì giữ giá trị cũ. */
+        MaintenanceTicketWarranty: {
+            warrantyProvider?: string;
+            warrantyReference?: string;
+            notes?: string;
         };
         /** @description Không đóng được phiếu khi chưa ghi nhận kết quả xử lý (FR-MNT-13). Máy chỉ trở lại NORMAL sau khi checklist kiểm tra sau bảo trì hoàn tất (FR-MNT-11, FR-MNT-12). */
         MaintenanceTicketResolve: {
@@ -12500,6 +12535,36 @@ export interface operations {
                     "application/json": components["schemas"]["MaintenanceTicket"];
                 };
             };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    sendMaintenanceTicketToWarranty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaintenanceTicketWarranty"];
+            };
+        };
+        responses: {
+            /** @description Đã ghi gửi bảo hành */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceTicket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

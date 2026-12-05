@@ -770,6 +770,14 @@ export interface MaintenanceTickets {
   status: Generated<TicketStatus>;
   ticket_number: string;
   updated_at: Generated<Timestamp>;
+  /**
+   * Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20).
+   */
+  warranty_provider: string | null;
+  /**
+   * Mã phiếu bảo hành của nhà cung cấp, nhập khi gửi bảo hành. Chỉ phiếu WARRANTY có (FR-MNT-20).
+   */
+  warranty_reference: string | null;
 }
 
 export interface Notifications {

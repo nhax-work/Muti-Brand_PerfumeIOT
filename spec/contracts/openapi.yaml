@@ -3289,17 +3289,39 @@ components:
         postTestedAt: { type: [string, 'null'], format: date-time }
         resolvedAt: { type: [string, 'null'], format: date-time }
         closedAt: { type: [string, 'null'], format: date-time }
+        warrantyProvider:
+          type: [string, 'null']
+          description: Nhà cung cấp nhận sửa theo bảo hành; chỉ phiếu `WARRANTY` có (FR-MNT-20).
+        warrantyReference:
+          type: [string, 'null']
+          description: Mã phiếu bảo hành của nhà cung cấp; chỉ phiếu `WARRANTY` có (FR-MNT-20).
         createdAt: { type: string, format: date-time }
     MaintenanceTicketCreate:
       type: object
       required: [machineId, category, severity, priority]
+      description: >-
+        `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`,
+        `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì
+        trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi
+        `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20).
       properties:
         machineId: { type: string, format: uuid }
-        category: { type: string }
+        category: { type: string, minLength: 1, maxLength: 100 }
         severity: { $ref: '#/components/schemas/AlertSeverity' }
         priority: { $ref: '#/components/schemas/TicketPriority' }
         dueAt: { type: string, format: date-time }
         description: { type: string }
+        warrantyProvider: { type: string, minLength: 1, maxLength: 200 }
+        warrantyReference: { type: string, minLength: 1, maxLength: 100 }
+    MaintenanceTicketWarranty:
+      type: object
+      description: >-
+        Gửi máy hoặc linh kiện cho nhà cung cấp sửa theo bảo hành (FR-MNT-20). Trường bỏ trống thì giữ giá
+        trị cũ.
+      properties:
+        warrantyProvider: { type: string, minLength: 1, maxLength: 200 }
+        warrantyReference: { type: string, minLength: 1, maxLength: 100 }
+        notes: { type: string, maxLength: 1000 }
     MaintenanceTicketResolve:
       type: object
       required: [diagnosis, correctiveAction]
@@ -8451,6 +8473,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MaintenanceTicket' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /maintenance-tickets/{id}/warranty:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [MNT]
+      summary: Gửi bảo hành
+      operationId: sendMaintenanceTicketToWarranty
+      description: >-
+        FR-MNT-20 (ADR-0038 mục 2): ghi nhà cung cấp, mã phiếu bảo hành và chuyển phiếu sang WAITING_PART
+        trong lúc chờ nhà cung cấp. Gọi lại khi đang WAITING_PART để sửa thông tin. Không đổi chế độ máy;
+        nhận hàng về thì mở phiếu tại máy (start) hoặc ghi kết quả xử lý. Phiếu không phải `WARRANTY` trả
+        400; phiếu đã ghi kết quả, đã đạt PASS hoặc đã đóng trả 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaintenanceTicketWarranty' }
+      responses:
+        '200':
+          description: Đã ghi gửi bảo hành
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaintenanceTicket' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }

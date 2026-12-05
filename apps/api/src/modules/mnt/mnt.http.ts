@@ -15,6 +15,7 @@ import {
   type AlertAssign,
   type MaintenanceTicketCreate,
   type MaintenanceTicketResolve,
+  type MaintenanceTicketWarranty,
   type PostTestSubmit,
 } from './mnt.service.js';
 
@@ -44,11 +45,21 @@ const ListTicketsQuery = z
 const CreateTicketBody = z
   .object({
     machineId: z.string().uuid(),
-    category: z.string().min(1),
+    category: z.string().min(1).max(100),
     severity: z.enum(['INFO', 'WARNING', 'HIGH', 'CRITICAL']),
     priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
     dueAt: z.string().optional(),
     description: z.string().optional(),
+    warrantyProvider: z.string().min(1).max(200).optional(),
+    warrantyReference: z.string().min(1).max(100).optional(),
+  })
+  .strict();
+
+const WarrantyBody = z
+  .object({
+    warrantyProvider: z.string().min(1).max(200).optional(),
+    warrantyReference: z.string().min(1).max(100).optional(),
+    notes: z.string().max(1000).optional(),
   })
   .strict();
 
@@ -133,6 +144,20 @@ export class MntController {
   @RequirePermissions(MAINTENANCE_HANDLE)
   startTicket(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) {
     return this.mnt.startTicket(actor, parseBody(IdParam, id));
+  }
+
+  /** FR-MNT-20 (ADR-0038 mục 2): gửi bảo hành — phiếu chờ nhà cung cấp. */
+  @Post(':id/warranty')
+  @HttpCode(200)
+  @RequirePermissions(MAINTENANCE_HANDLE)
+  sendToWarranty(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const validId = parseBody(IdParam, id);
+    const input = parseBody(WarrantyBody, body) as MaintenanceTicketWarranty;
+    return this.mnt.sendToWarranty(actor, validId, input);
   }
 
   /** FR-MNT-10, FR-MNT-13: Ghi kết quả xử lý phiếu bảo trì. */

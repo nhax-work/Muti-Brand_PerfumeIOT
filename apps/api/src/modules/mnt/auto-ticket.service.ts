@@ -17,15 +17,9 @@ import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import type { DB } from '../../shared/db/index.js';
 import { formatVnDateTime } from '../../shared/format/index.js';
 import { AlrService, type AlertRaisedHandler, type RaisedAlert } from '../alr/index.js';
-import { MACHINE_OFFLINE_ALERT, MntQueries } from './mnt.queries.js';
+import { AUTO_TICKET_ALERT_TYPES, MACHINE_OFFLINE_ALERT, MntQueries } from './mnt.queries.js';
 import { MAINTENANCE_HANDLE } from './mnt.service.js';
 import { newTicketNumber } from './ticket-number.js';
-
-/** Loại cảnh báo tạo phiếu ngay khi cảnh báo được tạo (ADR-0038 mục 1.1). */
-export const AUTO_TICKET_ALERT_TYPES: ReadonlySet<string> = new Set([
-  'CONSECUTIVE_DISPENSE_FAILURES',
-  'ACTUATOR_FAULT',
-]);
 
 @Injectable()
 export class AutoTicketService implements AlertRaisedHandler, OnModuleInit {
@@ -47,7 +41,9 @@ export class AutoTicketService implements AlertRaisedHandler, OnModuleInit {
   async onAlertRaised(tx: Kysely<DB>, alert: RaisedAlert): Promise<void> {
     if (!AUTO_TICKET_ALERT_TYPES.has(alert.type)) return;
     // Lỗi cùng loại trên cùng slot còn đang có phiếu xử lý thì không mở thêm phiếu.
-    if (await this.queries.hasUnfinishedAlertTicket(alert.machineId, alert.type, alert.slotId, tx)) {
+    if (
+      await this.queries.hasUnfinishedAlertTicket(alert.machineId, alert.type, alert.slotId, tx)
+    ) {
       return;
     }
     await this.openTicket(tx, {

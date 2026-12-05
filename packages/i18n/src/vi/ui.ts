@@ -1372,7 +1372,17 @@ export const ui = {
   waitingGatewayConfirmation: 'Đang chờ xác nhận từ cổng thanh toán...',
   selectStaffPlaceholder: 'Chọn nhân viên vận hành',
   assignStaffLabel: 'Nhân sự thực hiện',
-  ticketCategoryPlaceholder: 'Vòi xịt, Màn hình, Khóa vỏ, Cảm biến...',
+  ticketCategoryPlaceholder: 'Chọn nhóm sự cố',
+  // FR-MNT-20 (ADR-0038 mục 2): phiếu bảo hành
+  ticketWarrantyProvider: 'Nhà cung cấp bảo hành',
+  ticketWarrantyProviderRequired: 'Nhập nhà cung cấp nhận bảo hành',
+  ticketWarrantyReference: 'Mã phiếu bảo hành',
+  ticketWarrantyReferenceHint: 'Nhập sau được, khi nhà cung cấp cấp mã',
+  ticketWarrantySend: 'Gửi bảo hành',
+  ticketWarrantySendTitle: 'Gửi máy hoặc linh kiện đi bảo hành',
+  ticketWarrantySendHint:
+    'Phiếu chuyển sang "Chờ linh kiện" trong lúc chờ nhà cung cấp. Nhận hàng về thì mở phiếu tại máy hoặc ghi kết quả xử lý như phiếu thường.',
+  ticketWarrantySent: 'Đã ghi gửi bảo hành',
   ticketDescriptionPlaceholder: 'Mô tả sự cố hoặc yêu cầu bảo trì...',
   ticketDiagnosisPlaceholder: 'Nguyên nhân gây ra sự cố...',
   ticketCorrectiveActionPlaceholder: 'Các thao tác đã xử lý, sửa chữa...',
