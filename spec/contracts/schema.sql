@@ -48,6 +48,8 @@
 --                  ADR-0032 (bằng chứng camera an ninh) — enum evidence_kind, footage_request_status;
 --                  machines.camera_label; bảng camera_evidence, footage_requests;
 --                  uq_refill_session_id_brand, §10h; áp bằng migrations/1791800060000_*.
+--                  ADR-0038 (phiếu bảo trì tự tạo từ cảnh báo) — uq_ticket_source_alert; áp bằng
+--                  migrations/1791800720000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -1394,6 +1396,9 @@ CREATE INDEX idx_tickets_machine    ON maintenance_tickets (machine_id, status, 
 CREATE INDEX idx_tickets_unfinished_due
     ON maintenance_tickets (due_at)
     WHERE status <> 'CLOSED' AND post_test_result IS DISTINCT FROM 'PASS';
+-- ADR-0038 mục 1: mỗi cảnh báo tối đa một phiếu tự tạo (FR-ALR-13).
+CREATE UNIQUE INDEX uq_ticket_source_alert ON maintenance_tickets (source_alert_id)
+    WHERE source_alert_id IS NOT NULL;
 
 ALTER TABLE machines
     ADD CONSTRAINT fk_machines_maintenance_ticket
@@ -1405,6 +1410,8 @@ COMMENT ON COLUMN maintenance_tickets.brand_id IS
     'hiệu lực — không lưu ở đây.';
 COMMENT ON INDEX uq_ticket_number IS
     'Duy nhất toàn cục — phiếu bảo trì là tài nguyên nền tảng, không phân phạm vi theo thương hiệu.';
+COMMENT ON INDEX uq_ticket_source_alert IS
+    'Mỗi cảnh báo tối đa một phiếu bảo trì tự tạo (FR-ALR-13, ADR-0038 mục 1).';
 
 CREATE TABLE maintenance_activities (
     id            uuid          PRIMARY KEY DEFAULT gen_random_uuid(),

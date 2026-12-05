@@ -39,6 +39,7 @@ import {
   type MaintenanceTicketRecord,
   type TicketFilter,
 } from './mnt.queries.js';
+import { newTicketNumber } from './ticket-number.js';
 
 export type MaintenanceTicket = Schema<'MaintenanceTicket'>;
 export type MaintenanceActivity = Schema<'MaintenanceActivity'>;
@@ -645,10 +646,4 @@ export class MntService {
     if (!ticket) throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
     return ticket;
   }
-}
-
-function newTicketNumber(now: Date): string {
-  const date = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `MNT-${date}-${random}`;
 }

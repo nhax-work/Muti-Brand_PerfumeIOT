@@ -125,6 +125,8 @@ Theo ADR-0012. `REFUND_CLAIM_SLA_HOURS` là mục tiêu xử lý của BR-002 �
 | `PERIODIC_MAINTENANCE_DEFAULT_DAYS` | 30 | FR-MNT-18, ADR-0037 |
 | `PERIODIC_MAINTENANCE_REMIND_DAYS` | 3 | FR-MNT-19, ADR-0037 |
 | `MAINTENANCE_OVERDUE_REMIND_HOURS` | 24 | FR-ALR-14, ADR-0037 |
+| `AUTO_TICKET_DUE_HOURS` | 24 | FR-ALR-13, ADR-0038 |
+| `OFFLINE_TICKET_AFTER_MIN` | 30 | FR-ALR-13, ADR-0038 |
 
 `PERIODIC_MAINTENANCE_DEFAULT_DAYS` phải bằng giá trị mặc định của `periodic_maintenance_interval_days` và
 `next_periodic_maintenance_at` trong `schema.sql`.

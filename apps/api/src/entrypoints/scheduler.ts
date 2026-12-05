@@ -10,7 +10,7 @@ import { AlrService } from '../modules/alr/index.js';
 import { DspJobs } from '../modules/dsp/index.js';
 import { EvdService } from '../modules/evd/index.js';
 import { ExpJobs } from '../modules/exp/index.js';
-import { MntService } from '../modules/mnt/index.js';
+import { AutoTicketService, MntService } from '../modules/mnt/index.js';
 import { OrdService, RefundClaimsService } from '../modules/ord/index.js';
 import { RevService } from '../modules/rev/index.js';
 import { OutageService, RelocationService, SltJobs } from '../modules/slt/index.js';
@@ -42,7 +42,10 @@ const EMAIL_TICK_MS = 30_000;
  * ngày nên năm phút một lần là đủ; truy vấn theo mốc thời gian nên chạy bù vẫn đúng.
  */
 const BOTTLE_RETURN_TICK_MS = 5 * 60_000;
-/** Kiểm tra định kỳ và phiếu bảo trì quá hạn (FR-MNT-19, FR-ALR-14) — hạn tính theo ngày, giờ. */
+/**
+ * Kiểm tra định kỳ, phiếu bảo trì quá hạn và phiếu cho máy mất kết nối lâu (FR-MNT-19, FR-ALR-14,
+ * FR-ALR-13) — hạn tính theo ngày, giờ, phút.
+ */
 const MAINTENANCE_TICK_MS = 60_000;
 
 export interface SchedulerOptions {
@@ -285,14 +288,21 @@ export function startScheduler(
   timers.push(setInterval(sweepReturns, BOTTLE_RETURN_TICK_MS));
 
   const mnt = app.get(MntService);
+  const autoTickets = app.get(AutoTicketService);
   let sweepingMaintenance = false;
   const sweepMaintenance = () => {
     if (sweepingMaintenance) return;
     sweepingMaintenance = true;
-    Promise.all([mnt.runPeriodicMaintenance(), mnt.remindOverdueTickets()])
-      .then(([periodic, overdue]) => {
-        if (periodic + overdue > 0)
-          logger.log(`Bảo trì: nhắc ${periodic} máy đến hạn kiểm tra, ${overdue} phiếu quá hạn`);
+    Promise.all([
+      mnt.runPeriodicMaintenance(),
+      mnt.remindOverdueTickets(),
+      autoTickets.openOfflineTickets(),
+    ])
+      .then(([periodic, overdue, offline]) => {
+        if (periodic + overdue + offline > 0)
+          logger.log(
+            `Bảo trì: nhắc ${periodic} máy đến hạn kiểm tra, ${overdue} phiếu quá hạn, ${offline} phiếu máy mất kết nối`,
+          );
       })
       .catch((e: unknown) => logger.error(`Quét bảo trì lỗi: ${String(e)}`))
       .finally(() => (sweepingMaintenance = false));

@@ -12,6 +12,13 @@ export const alr = {
   doorOpenAlertTitle: 'Cửa máy mở quá {minutes} phút',
   doorOpenAlertContent:
     'Thiết bị ghi nhận cửa mở liên tục quá {minutes} phút ngoài phiên nạp và bảo trì.',
+  // FR-ALR-18 (ADR-0038 mục 3): cửa mở khi không có phiếu nạp, phiếu bảo trì đang xử lý hay chế độ bảo trì
+  doorUnauthorizedTitle: 'Cửa máy bị mở ngoài phiếu nạp và bảo trì',
+  doorUnauthorizedContent:
+    'Thiết bị báo cửa mở trong khi máy không có phiếu nạp đang mở, không có phiếu bảo trì đang xử lý và không ở chế độ bảo trì. Kiểm tra camera và hàng trong máy.',
+  // FR-ALR-05 (ADR-0038 mục 1.2): thiết bị báo lỗi cơ cấu
+  actuatorFaultTitle: 'Lỗi cơ cấu xịt tại slot {slot}',
+  actuatorFaultContent: 'Thiết bị báo cơ cấu xịt của slot {slot} ở trạng thái lỗi (FAULT).',
   // ADR-0029: phân công cảnh báo
   alertAssignedSubject: 'Bạn được giao xử lý cảnh báo: {title}',
   alertAssignedContent: 'Bạn được giao cảnh báo mức {severity} tại máy {machine}: {title}.',

@@ -135,7 +135,11 @@ Số đo cảm biến (FR-IOT-04).
 - `door_open = true` liên tục quá `DOOR_OPEN_ALERT_MIN` → cảnh báo FR-ALR-03, **trừ khi** máy đang ở
   chế độ `MAINTENANCE` **hoặc** đang tồn tại `refill_sessions` có `status = STARTED` cho cùng
   máy/slot (FR-INV-30). Hai ngoại lệ, không phải một.
-- `actuator_status = FAULT` → cảnh báo FR-ALR-05.
+- `door_open = true` sau bản tin báo cửa đóng (hoặc là bản tin cửa đầu tiên) mà máy không ở `MAINTENANCE`,
+  không có `refill_sessions` `STARTED` và không có phiếu bảo trì `IN_PROGRESS` → cảnh báo FR-ALR-18 ngay
+  (ADR-0038). Định dạng bản tin không đổi.
+- `actuator_status = FAULT` → cảnh báo FR-ALR-05 (`ACTUATOR_FAULT`), kèm phiếu bảo trì tự tạo (FR-ALR-13,
+  ADR-0038).
 
 Máy không có load cell (ADR-0019). Telemetry **không** mang số đo lượng nước hoa và không bao giờ ghi
 đè tồn kho. Nguồn sự thật duy nhất là `bottles.current_estimated_ml` và bản sao

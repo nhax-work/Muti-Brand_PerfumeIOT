@@ -81,6 +81,12 @@ afterEach(async () => {
       WHERE id = $1`,
     [fx.machineId],
   );
+  // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
+  await client.query(
+    `DELETE FROM maintenance_tickets
+      WHERE source_alert_id IN (SELECT id FROM alerts WHERE machine_id = $1)`,
+    [fx.machineId],
+  );
   await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
   await client.query(
     `DELETE FROM maintenance_activities

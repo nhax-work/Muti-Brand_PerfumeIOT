@@ -47,6 +47,12 @@ beforeAll(async () => {
 }, 60_000);
 
 afterEach(async () => {
+  // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
+  await client.query(
+    `DELETE FROM maintenance_tickets
+      WHERE source_alert_id IN (SELECT id FROM alerts WHERE machine_id = $1)`,
+    [fx.machineId],
+  );
   await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`UPDATE machines SET operating_mode = 'NORMAL' WHERE id = $1`, [fx.machineId]);
   await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
@@ -227,6 +233,12 @@ describe('ALR Alerts Integration Tests', () => {
     );
 
     // Xóa cảnh báo để test các ngoại lệ
+    // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
+    await client.query(
+      `DELETE FROM maintenance_tickets
+        WHERE source_alert_id IN (SELECT id FROM alerts WHERE machine_id = $1)`,
+      [fx.machineId],
+    );
     await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
 
     // 2. Ngoại lệ 1: Máy ở chế độ MAINTENANCE -> KHÔNG được sinh cảnh báo
@@ -268,23 +280,7 @@ describe('ALR Alerts Integration Tests', () => {
     expect(items.some((a) => a.type === 'DOOR_OPEN_TOO_LONG')).toBe(true);
   });
 
-  it('test_FR_ALR_05_device_error_alert: Báo lỗi phần cứng thiết bị', async () => {
-    await alr.raiseAlert({
-      machineId: fx.machineId,
-      type: 'DEVICE_HARDWARE_ERROR',
-      severity: 'HIGH',
-      deduplicationKey: `HARDWARE:${fx.machineId}`,
-      title: 'Lỗi motor truyền động',
-      description: 'Cảm biến motor không phản hồi tín hiệu hồi tiếp',
-    });
-
-    const res = await ops('GET', `/alerts?machineId=${fx.machineId}`);
-    expect(res.statusCode).toBe(200);
-    const body = res.json<{ items: Array<{ type: string; severity: string; title: string }> }>();
-    const alert = body.items.find((a) => a.type === 'DEVICE_HARDWARE_ERROR');
-    expect(alert).toBeDefined();
-    expect(alert?.severity).toBe('HIGH');
-  });
+  // FR-ALR-05 kiểm qua telemetry thật ở test_adr_0038_auto_ticket_door.test.ts (ADR-0038 mục 1.2).
 
   it('test_FR_ALR_06_alert_classification: Phân loại mức độ nghiêm trọng cảnh báo', async () => {
     const severities: Array<'INFO' | 'WARNING' | 'HIGH' | 'CRITICAL'> = [

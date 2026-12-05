@@ -1641,6 +1641,7 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 - `idx_tickets_unfinished_due` — `USING btree (due_at) WHERE ((status <> 'CLOSED'::ticket_status) AND ((post_test_result)::text IS DISTINCT FROM 'PASS'::text))`
 - `maintenance_tickets_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_ticket_number` (UNIQUE) — `USING btree (ticket_number)`
+- `uq_ticket_source_alert` (UNIQUE) — `USING btree (source_alert_id) WHERE (source_alert_id IS NOT NULL)`
 
 ### `maintenance_activities`
 

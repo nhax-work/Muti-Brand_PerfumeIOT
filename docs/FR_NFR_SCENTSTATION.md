@@ -475,7 +475,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ALR-02 | Hệ thống phải sinh cảnh báo khi slot đạt ngưỡng sắp hết hoặc chuyển sang rỗng | BR-005, BR-006 | M |
 | FR-ALR-03 | Hệ thống phải sinh cảnh báo khi thiết bị báo cửa mở quá 5 phút ngoài phiên bảo trì và ngoài phiên nạp đang mở (FR-INV-29, FR-INV-30) | BR-006, BR-010 | M |
 | FR-ALR-04 | Hệ thống phải sinh cảnh báo khi có `CONSECUTIVE_FAIL_ALERT` lệnh xịt khách hàng liên tiếp trên cùng một slot kết thúc bằng FAILED, UNKNOWN hoặc REJECTED với mã khác `PRESS_TIMEOUT` và `CMD_DUPLICATE`; slot đồng thời tự tắt theo FR-MCH-18 (ADR-0015) | BR-006 | M |
-| FR-ALR-05 | Hệ thống phải sinh cảnh báo khi thiết bị báo lỗi cảm biến hoặc lỗi cơ cấu | BR-006 | M |
+| FR-ALR-05 | Hệ thống phải sinh cảnh báo khi thiết bị báo lỗi cảm biến hoặc lỗi cơ cấu, kể cả khi telemetry báo cơ cấu xịt ở trạng thái `FAULT` (ADR-0038) | BR-006 | M |
 | FR-ALR-06 | Hệ thống phải phân loại mỗi cảnh báo theo loại, mức độ nghiêm trọng, máy, slot, địa điểm và thời điểm phát sinh | BR-006 | M |
 | FR-ALR-07 | Hệ thống phải không sinh cảnh báo mới cùng loại trên cùng đối tượng khi đã tồn tại một cảnh báo chưa xử lý | BR-006 | M |
 | FR-ALR-08 | Hệ thống phải quản lý trạng thái cảnh báo theo tập: OPEN, ACKNOWLEDGED, RESOLVED, CLOSED | BR-006 | M |
@@ -483,10 +483,11 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ALR-10 | Hệ thống phải thông báo cho Brand Admin các cảnh báo ảnh hưởng đến slot của thương hiệu mình, không tiết lộ thông tin slot của thương hiệu khác | BR-006, BR-012 | M |
 | FR-ALR-11 | Hệ thống phải cho phép Operations Staff tiếp nhận, phân công và đóng cảnh báo | BR-006 | M |
 | FR-ALR-12 | Hệ thống phải lưu người xử lý, thời điểm tiếp nhận, nội dung xử lý và thời điểm hoàn thành của mỗi cảnh báo | BR-006, BR-008 | M |
-| FR-ALR-13 | Hệ thống phải tự động tạo phiếu bảo trì cho các loại cảnh báo được cấu hình là nghiêm trọng | BR-006 | S |
+| FR-ALR-13 | Hệ thống phải tự động tạo phiếu bảo trì cho các loại cảnh báo được cấu hình là nghiêm trọng, mỗi cảnh báo tối đa một phiếu; máy mất kết nối chỉ có phiếu sau `OFFLINE_TICKET_AFTER_MIN` phút (ADR-0038) | BR-006 | S |
 | FR-ALR-14 | Hệ thống phải nâng mức cảnh báo và báo Platform Super Admin khi cảnh báo quá `ALERT_ESCALATE_AFTER_HOURS` giờ chưa xử lý; phiếu bảo trì quá hạn phải sinh cảnh báo và được nhắc lại (ADR-0037) | BR-006 | S |
 | FR-ALR-15 | Hệ thống phải gửi cảnh báo vận hành qua kênh ngoài như email hoặc Zalo cho người chịu trách nhiệm (phần thông báo về tiền và hàng tách sang FR-ALR-16) | BR-006 | W |
 | FR-ALR-16 | Hệ thống phải gửi email cho Brand Admin, và lưu trạng thái gửi làm bằng chứng, các thông báo: thanh toán thuê slot thành công, hóa đơn bắt đầu hiệu lực, sắp hết hạn, vào ân hạn, sắp thanh lý, đã thanh lý, hàng trả về sẵn sàng và kỳ chi trả doanh thu (ADR-0013) | BR-009, BR-013 | M |
+| FR-ALR-18 | Hệ thống phải sinh cảnh báo ngay khi thiết bị báo cửa mở mà máy không ở chế độ MAINTENANCE, không có phiếu nạp đang mở và không có phiếu bảo trì đang xử lý (ADR-0038) | BR-006, BR-010 | M |
 
 ## A15. FR-MNT — Bảo trì
 
@@ -698,10 +699,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 307 |
+| **M — Must** (phạm vi MVP 13 tuần) | 308 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **332** |
+| **Tổng FR** (không tính mức X) | **333** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -715,7 +716,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | BND | 10 | ORD | 35 |
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
-| MCH | 18 | ALR | 16 |
+| MCH | 18 | ALR | 17 |
 | SLT | 49 | MNT | 17 |
 | EXP | 28 | RPT | 15 |
 | REV | 7 | AUD | 11 |
@@ -839,3 +840,8 @@ Contract áp cùng migration `1791800600000_adr-0037-hang-tra-hong.sql`.
 **Ghi chú bổ sung (2026-12-01, 7).** Áp mục 7 của ADR-0037: bản đồ và mức quan tâm. Thêm FR-SLT-62; bổ sung
 FR-MCH-03 (tọa độ địa điểm) và ngoại lệ có giới hạn ở BR-012, FR-BND-08, FR-SLT-19, FR-RPT-11. Thống kê: M +1,
 SLT +1. Thêm ngưỡng `INTEREST_MIN_RANKED_SLOTS`. Contract áp cùng migration `1791800660000_adr-0037-ban-do.sql`.
+
+**Ghi chú bổ sung (2026-12-05).** Áp mục 1 và 3 của ADR-0038 (nhận xét Review 2): phiếu bảo trì tự tạo từ cảnh
+báo nghiêm trọng và cảnh báo ngay khi cửa mở ngoài phiếu. Sửa FR-ALR-05 (lỗi cơ cấu qua telemetry), FR-ALR-13;
+thêm FR-ALR-18. Thống kê: M +1, ALR +1. Thêm ngưỡng `AUTO_TICKET_DUE_HOURS`, `OFFLINE_TICKET_AFTER_MIN`.
+Contract áp cùng migration `1791800720000_adr-0038-phieu-tu-dong.sql`.

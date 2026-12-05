@@ -117,12 +117,12 @@ MQTT. Sửa test FR-ALR-05 để đi qua telemetry thật.
 
 ### 3. Báo ngay khi cửa mở ngoài phiếu (R2-2)
 
-- Thêm loại cảnh báo `DOOR_OPEN_UNAUTHORIZED`, mức `HIGH`. Sinh khi máy báo cửa mở (telemetry
-  `door_open = true`, hoặc event `DOOR_OPENED`) mà **không có** điều nào sau đây:
+- Thêm loại cảnh báo `DOOR_OPEN_UNAUTHORIZED`, mức `HIGH`. Sinh khi telemetry báo cửa mở
+  (`door_open = true`) mà **không có** điều nào sau đây:
   - máy ở chế độ `MAINTENANCE`;
   - máy có phiếu nạp `STARTED` (bất kỳ slot nào trên máy);
   - máy có phiếu bảo trì `IN_PROGRESS`.
-- "Ngay" nghĩa là ở bản tin đầu tiên báo cửa mở: event đến ngay, telemetry chậm tối đa một chu kỳ
+- "Ngay" nghĩa là ở bản tin telemetry đầu tiên báo cửa mở, chậm tối đa một chu kỳ
   (`telemetry_interval_sec`, 60 giây).
 - Mỗi lần mở là một cảnh báo: khóa chống trùng `door-unauthorized:{machineId}:{mốc bắt đầu mở}`, dùng
   `getEffectiveDoorOpenSince` sẵn có. Cửa đóng rồi mở lại là lần mới.
@@ -459,3 +459,19 @@ dùng đến nó.
    báo (mục 7).
 7. Khoảng nhiệt độ 15–25 °C ghi trong hợp đồng (mục 8.1), dung tích tối đa chai nền tảng, và các hằng có
    nguồn "Đề xuất".
+
+**Ghi chú khi triển khai mục 1 và 3 (2026-12-05), không đổi quyết định:**
+
+- Mục 1.3: ALR không tiêm handler qua token như phương án 3, vì `AlrService` cần handler mà handler lại cần
+  `AlrService` để gửi thông báo, tạo vòng phụ thuộc lúc khởi tạo. Thay vào đó ALR có
+  `registerAlertRaisedHandler`, và `AutoTicketService` của MNT tự đăng ký lúc khởi động. ALR vẫn không
+  import MNT. `raiseAlert` gọi không kèm transaction thì tự mở transaction, để cảnh báo và phiếu cùng thành
+  công hoặc cùng thất bại.
+- Mục 1.3: thêm một lớp chặn ngoài `uq_ticket_source_alert`: máy còn phiếu chưa xong tạo từ cảnh báo cùng
+  loại trên cùng slot thì cảnh báo mới không tạo thêm phiếu. Nếu không có lớp này, mỗi lần nhân viên đóng
+  cảnh báo mà lỗi vẫn còn thì hệ thống lại mở thêm một phiếu.
+- Mục 3: chỉ dùng telemetry, không dùng event `DOOR_OPENED`. Firmware không gửi event này, và nếu một lần mở
+  được báo bằng cả event lẫn telemetry thì sẽ thành hai cảnh báo. FR-ALR-03 cũng chỉ dùng telemetry.
+- Test của FR-ALR-05 trước đây gọi thẳng `raiseAlert`; đã thay bằng test đi qua `IotService.telemetry`. Các
+  test dọn bảng `alerts` phải xóa phiếu gắn với cảnh báo trước, vì phiếu tự tạo trỏ khóa ngoại tới cảnh báo.
+

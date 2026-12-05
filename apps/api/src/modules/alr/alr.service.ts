@@ -55,7 +55,33 @@ const ALERT_TYPES_NOT_FOR_BRANDS: ReadonlySet<string> = new Set([
   'REFUND_CLAIM_SLA_BREACHED',
   'FORCED_MAINTENANCE',
   'MAINTENANCE_OVERDUE',
+  // ADR-0038 mục 3: cảnh báo an ninh nội bộ.
+  'DOOR_OPEN_UNAUTHORIZED',
 ]);
+
+/** FR-ALR-18: cửa mở ngoài phiếu nạp và phiếu bảo trì (ADR-0038 mục 3). */
+export const DOOR_OPEN_UNAUTHORIZED = 'DOOR_OPEN_UNAUTHORIZED';
+
+/** Cảnh báo vừa được tạo mới — dữ liệu gửi cho `AlertRaisedHandler`. */
+export interface RaisedAlert {
+  readonly id: string;
+  readonly type: string;
+  readonly severity: AlertSeverity;
+  readonly machineId: string;
+  readonly slotId: string | null;
+  readonly brandId: string | null;
+  readonly title: string;
+  readonly at: Date;
+}
+
+/**
+ * Module khác nhận cảnh báo mới (FR-ALR-13, ADR-0038 mục 1). Chạy trong transaction đã tạo cảnh báo;
+ * lỗi của handler làm hỏng cả việc tạo cảnh báo. Handler tự đăng ký qua
+ * `AlrService.registerAlertRaisedHandler`, nên ALR không import module của handler.
+ */
+export interface AlertRaisedHandler {
+  onAlertRaised(tx: Kysely<DB>, alert: RaisedAlert): Promise<void>;
+}
 
 /** FR-ALR-14: mỗi lần quá hạn tăng một bậc; CRITICAL là cao nhất nên chỉ gửi thông báo. */
 const NEXT_SEVERITY: Record<AlertSeverity, AlertSeverity> = {
@@ -75,6 +101,7 @@ type Executor = Kysely<DB>;
 @Injectable()
 export class AlrService implements BrandSignupListener {
   private readonly logger = new Logger(AlrService.name);
+  private readonly raisedHandlers: AlertRaisedHandler[] = [];
 
   constructor(
     @Inject(AlrQueries) private readonly queries: AlrQueries,
@@ -465,22 +492,65 @@ export class AlrService implements BrandSignupListener {
     tx?: Executor,
     onDuplicate: AlertDuplicatePolicy = 'COUNT',
   ): Promise<boolean> {
+    // Cảnh báo và việc handler làm theo (tự tạo phiếu) phải cùng thành công hoặc cùng thất bại.
+    if (!tx) return this.queries.transaction((t) => this.raiseAlert(data, t, onDuplicate));
     const at = data.at ?? this.clock.now();
-    const executor = tx ?? this.queries.database;
-    const created = await this.queries.insertOrUpdateAlert(
+    const id = await this.queries.insertAlert(
       {
         ...data,
         firstOccurredAt: at,
         lastOccurredAt: at,
       },
-      executor,
+      tx,
       onDuplicate,
     );
     // Chỉ cảnh báo mới — lần xảy ra lặp lại đã gộp vào cảnh báo đang mở (FR-ALR-07) thì không báo.
-    if (created && !ALERT_TYPES_NOT_FOR_BRANDS.has(data.type)) {
-      await this.notifyAffectedBrands(executor, data, at);
+    if (id === null) return false;
+    if (!ALERT_TYPES_NOT_FOR_BRANDS.has(data.type)) {
+      await this.notifyAffectedBrands(tx, data, at);
     }
-    return created;
+    const raised: RaisedAlert = {
+      id,
+      type: data.type,
+      severity: data.severity,
+      machineId: data.machineId,
+      slotId: data.slotId ?? null,
+      brandId: data.brandId ?? null,
+      title: data.title,
+      at,
+    };
+    for (const handler of this.raisedHandlers) await handler.onAlertRaised(tx, raised);
+    return true;
+  }
+
+  /** Đăng ký nhận cảnh báo mới (FR-ALR-13). Gọi lúc khởi động module, mỗi handler một lần. */
+  registerAlertRaisedHandler(handler: AlertRaisedHandler): void {
+    if (!this.raisedHandlers.includes(handler)) this.raisedHandlers.push(handler);
+  }
+
+  /**
+   * FR-ALR-18 (ADR-0038 mục 3): máy vừa báo cửa mở lúc `openedAt` (bản tin telemetry đã lưu trong `tx`).
+   * Lần mở mới mà máy không ở MAINTENANCE, không có phiếu nạp đang mở và không có phiếu bảo trì đang xử
+   * lý thì cảnh báo ngay, không chờ `DOOR_OPEN_ALERT_MIN`. Mỗi lần mở một cảnh báo.
+   *
+   * @returns true nếu tạo cảnh báo mới
+   */
+  async checkDoorOpened(tx: Executor, machineId: string, openedAt: Date): Promise<boolean> {
+    if (!(await this.queries.isDoorOpenTransition(machineId, openedAt, tx))) return false;
+    if (await this.queries.doorOpenAuthorized(machineId, tx)) return false;
+    return this.raiseAlert(
+      {
+        machineId,
+        type: DOOR_OPEN_UNAUTHORIZED,
+        severity: 'HIGH',
+        deduplicationKey: `door-unauthorized:${machineId}:${openedAt.toISOString()}`,
+        title: translate(DEFAULT_LOCALE, 'alr.doorUnauthorizedTitle'),
+        description: translate(DEFAULT_LOCALE, 'alr.doorUnauthorizedContent'),
+        at: openedAt,
+      },
+      tx,
+      'IGNORE',
+    );
   }
 
   /**

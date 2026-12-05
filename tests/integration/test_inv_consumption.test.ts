@@ -75,6 +75,12 @@ async function setStock(slotIndex: number, ml: string): Promise<void> {
     `UPDATE machine_slots SET estimated_remaining_ml = $1, status = 'AVAILABLE' WHERE id = $2`,
     [ml, fx.slots[slotIndex]],
   );
+  // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
+  await client.query(
+    `DELETE FROM maintenance_tickets
+      WHERE source_alert_id IN (SELECT id FROM alerts WHERE slot_id = $1)`,
+    [fx.slots[slotIndex]],
+  );
   await client.query(`DELETE FROM alerts WHERE slot_id = $1`, [fx.slots[slotIndex]]);
 }
 

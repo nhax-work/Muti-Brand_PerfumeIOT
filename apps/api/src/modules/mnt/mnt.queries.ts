@@ -118,6 +118,9 @@ function mapTicket(row: Record<string, unknown>): MaintenanceTicketRecord {
 /** Nhóm phiếu của kiểm tra định kỳ (FR-MNT-18, 19). */
 export const PERIODIC_INSPECTION = 'PERIODIC_INSPECTION';
 
+/** Loại cảnh báo máy mất kết nối (FR-ALR-01) — phiếu tự tạo theo job, không ngay khi có cảnh báo. */
+export const MACHINE_OFFLINE_ALERT = 'MACHINE_OFFLINE';
+
 const OVERDUE_KEY_PREFIX = 'MAINTENANCE_OVERDUE:';
 /** Khóa chống trùng của cảnh báo phiếu quá hạn — một cảnh báo cho mỗi phiếu. */
 export const overdueAlertKey = (ticketId: string) => `${OVERDUE_KEY_PREFIX}${ticketId}`;
@@ -136,6 +139,145 @@ export class MntQueries {
 
   async transaction<T>(callback: (tx: Transaction<DB>) => Promise<T>): Promise<T> {
     return this.db.transaction().execute(callback);
+  }
+
+  // -----------------------------------------------------------------------------------
+  // Phiếu tự tạo từ cảnh báo (FR-ALR-13, ADR-0038 mục 1)
+  // -----------------------------------------------------------------------------------
+
+  /**
+   * Tạo phiếu gắn với cảnh báo. Cảnh báo đã có phiếu thì không tạo (`uq_ticket_source_alert`) và trả
+   * undefined. Phiếu do hệ thống tạo nên không ghi `maintenance_activities`, như phiếu định kỳ.
+   */
+  async createAlertTicket(
+    params: CreateTicketParams & { readonly sourceAlertId: string },
+    ticketNumber: string,
+    tx: Executor,
+  ): Promise<MaintenanceTicketRecord | undefined> {
+    const row = await tx
+      .insertInto('maintenance_tickets')
+      .values({
+        machine_id: params.machineId,
+        ticket_number: ticketNumber,
+        category: params.category,
+        severity: params.severity,
+        priority: params.priority,
+        status: params.assignedTo ? 'ASSIGNED' : 'OPEN',
+        assigned_to: params.assignedTo ?? null,
+        due_at: params.dueAt ?? null,
+        source_alert_id: params.sourceAlertId,
+        diagnosis: params.description ?? null,
+      })
+      .onConflict((oc) =>
+        oc.column('source_alert_id').where('source_alert_id', 'is not', null).doNothing(),
+      )
+      .returningAll()
+      .executeTakeFirst();
+    return row ? mapTicket(row) : undefined;
+  }
+
+  /**
+   * Máy đã có phiếu chưa xong tạo từ cảnh báo cùng loại trên cùng slot (hoặc cùng mức máy khi `slotId`
+   * null) — lỗi còn đang được xử lý thì cảnh báo mới không sinh thêm phiếu.
+   */
+  async hasUnfinishedAlertTicket(
+    machineId: string,
+    alertType: string,
+    slotId: string | null,
+    tx: Executor,
+  ): Promise<boolean> {
+    const row = await tx
+      .selectFrom('maintenance_tickets as t')
+      .innerJoin('alerts as a', 'a.id', 't.source_alert_id')
+      .select('t.id')
+      .where('t.machine_id', '=', machineId)
+      .where('a.type', '=', alertType)
+      .where((eb) => (slotId ? eb('a.slot_id', '=', slotId) : eb('a.slot_id', 'is', null)))
+      .where('t.status', '<>', 'CLOSED')
+      .where(sql<boolean>`t.post_test_result IS DISTINCT FROM 'PASS'`)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /** Nhân viên phụ trách kiểm tra định kỳ của máy — người nhận phiếu tự tạo. */
+  async periodicStaffOf(machineId: string, tx: Executor): Promise<string | null> {
+    const row = await tx
+      .selectFrom('machines')
+      .select('periodic_maintenance_staff_id')
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+    return row?.periodic_maintenance_staff_id ?? null;
+  }
+
+  /**
+   * Máy mất kết nối từ trước `cutoff`, chưa tắt hay gỡ, đang có cảnh báo MACHINE_OFFLINE chưa xử lý mà
+   * cảnh báo đó chưa có phiếu.
+   */
+  async listOfflineTicketCandidates(cutoff: Date): Promise<string[]> {
+    const rows = await this.offlineCandidates(this.db, cutoff).select('m.id').execute();
+    return rows.map((r) => r.id);
+  }
+
+  /** Khóa máy rồi đọc lại điều kiện của `listOfflineTicketCandidates`; trả cảnh báo cần gắn phiếu. */
+  async lockOfflineTicketCandidate(
+    machineId: string,
+    cutoff: Date,
+    tx: Executor,
+  ): Promise<{ alertId: string; severity: AlertSeverity; title: string } | undefined> {
+    await tx.selectFrom('machines').select('id').where('id', '=', machineId).forUpdate().execute();
+    const row = await this.offlineCandidates(tx, cutoff)
+      .innerJoin('alerts as a', (join) =>
+        join
+          .onRef('a.machine_id', '=', 'm.id')
+          .on('a.type', '=', MACHINE_OFFLINE_ALERT)
+          .on('a.status', 'in', ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS']),
+      )
+      .select(['a.id as alertId', 'a.severity', 'a.title'])
+      .where('m.id', '=', machineId)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('maintenance_tickets as t')
+              .select('t.id')
+              .whereRef('t.source_alert_id', '=', 'a.id'),
+          ),
+        ),
+      )
+      .orderBy('a.first_occurred_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return row;
+  }
+
+  private offlineCandidates(executor: Executor, cutoff: Date) {
+    return executor
+      .selectFrom('machines as m')
+      .where('m.status', '=', 'OFFLINE')
+      .where((eb) => eb.or([eb('m.last_seen_at', 'is', null), eb('m.last_seen_at', '<', cutoff)]))
+      .where('m.operating_mode', '<>', 'DISABLED')
+      .where('m.decommissioned_at', 'is', null)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('alerts as oa')
+            .select('oa.id')
+            .whereRef('oa.machine_id', '=', 'm.id')
+            .where('oa.type', '=', MACHINE_OFFLINE_ALERT)
+            .where('oa.status', 'in', ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS'])
+            .where((inner) =>
+              inner.not(
+                inner.exists(
+                  inner
+                    .selectFrom('maintenance_tickets as ot')
+                    .select('ot.id')
+                    .whereRef('ot.source_alert_id', '=', 'oa.id'),
+                ),
+              ),
+            ),
+        ),
+      );
   }
 
   async findTicketById(

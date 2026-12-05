@@ -62,6 +62,8 @@ abstract final class SpecConstraints {
   static const int PERIODIC_MAINTENANCE_DEFAULT_DAYS = 30;
   static const int PERIODIC_MAINTENANCE_REMIND_DAYS = 3;
   static const int MAINTENANCE_OVERDUE_REMIND_HOURS = 24;
+  static const int AUTO_TICKET_DUE_HOURS = 24;
+  static const int OFFLINE_TICKET_AFTER_MIN = 30;
   static const int CAMERA_WINDOW_PADDING_SEC = 60;
   static const int CAMERA_CLIP_MAX_BYTES = 20971520;
   static const int CAMERA_IMAGE_MAX_BYTES = 5242880;

@@ -136,8 +136,42 @@ export class IotService {
       }
       await tx.insertInto('sensor_readings').values(readings).execute();
       // Telemetry không ghi đè tồn kho: số đo và ước tính bán hàng là hai nguồn khác nhau.
+
+      // FR-ALR-18: cửa vừa mở ngoài phiếu thì cảnh báo ngay (ADR-0038 mục 3).
+      if (message.door_open) await this.alr.checkDoorOpened(tx, machine.id, measuredAt);
+      // FR-ALR-05: cơ cấu xịt báo lỗi (mqtt.md §3). Lỗi kéo dài qua nhiều bản tin chỉ là một cảnh báo.
+      for (const slot of message.slots.filter((s) => s.actuator_status === 'FAULT')) {
+        const slotId = ids.get(slot.slot_number)!;
+        const params = { slot: slot.slot_number };
+        await this.alr.raiseAlert(
+          {
+            brandId: await this.activeBrandOf(tx, slotId),
+            machineId: machine.id,
+            slotId,
+            type: 'ACTUATOR_FAULT',
+            severity: 'HIGH',
+            deduplicationKey: `actuator-fault:${slotId}`,
+            title: translate(DEFAULT_LOCALE, 'alr.actuatorFaultTitle', params),
+            description: translate(DEFAULT_LOCALE, 'alr.actuatorFaultContent', params),
+            at: measuredAt,
+          },
+          tx,
+          'IGNORE',
+        );
+      }
       return true;
     });
+  }
+
+  /** Thương hiệu của hóa đơn đang hiệu lực trên slot; null khi slot trống. */
+  private async activeBrandOf(tx: Transaction<DB>, slotId: string): Promise<string | null> {
+    const row = await tx
+      .selectFrom('slot_rentals')
+      .select('brand_id')
+      .where('slot_id', '=', slotId)
+      .where('status', 'in', ['ACTIVE', 'EXPIRING', 'GRACE'])
+      .executeTakeFirst();
+    return row?.brand_id ?? null;
   }
 
   async event(message: DeviceEvent): Promise<boolean> {

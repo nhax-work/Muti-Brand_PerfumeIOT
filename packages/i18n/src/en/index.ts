@@ -121,6 +121,11 @@ export const en: SameKeysAs<typeof vi> = {
     doorOpenAlertTitle: 'Machine door open for over {minutes} minutes',
     doorOpenAlertContent:
       'The device reported the door open for over {minutes} minutes outside refill and maintenance sessions.',
+    doorUnauthorizedTitle: 'Machine door opened outside refill and maintenance',
+    doorUnauthorizedContent:
+      'The device reported the door open while the machine had no open refill session, no maintenance ticket in progress and was not in maintenance mode. Check the camera and the stock in the machine.',
+    actuatorFaultTitle: 'Dispensing actuator fault at slot {slot}',
+    actuatorFaultContent: 'The device reported the dispensing actuator of slot {slot} in FAULT state.',
     alertAssignedSubject: 'An alert has been assigned to you: {title}',
     alertAssignedContent:
       'You have been assigned a {severity} alert at machine {machine}: {title}.',
@@ -2587,6 +2592,10 @@ export const en: SameKeysAs<typeof vi> = {
     overdueContent:
       'Ticket {ticket} at machine {machine} is past its deadline ({deadline}) and has not been completed.',
     overdueResolved: 'Ticket {ticket} passed the checklist',
+    autoTicketDescription: 'Created automatically from alert: {title}',
+    autoTicketSubject: 'Maintenance ticket {ticket} created automatically at machine {machine}',
+    autoTicketContent:
+      'The system created ticket {ticket} at machine {machine} from the alert "{title}". Deadline: {deadline}.',
     ticketAssignedSubject: 'Maintenance ticket {ticket} has been assigned to you',
     ticketAssignedContent:
       'You have been assigned maintenance ticket {ticket} at machine {machine}, priority {priority}. Deadline: {deadline}.',

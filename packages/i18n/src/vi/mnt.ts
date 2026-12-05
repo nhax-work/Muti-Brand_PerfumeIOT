@@ -33,6 +33,11 @@ export const mnt = {
   overdueContent:
     'Phiếu {ticket} tại máy {machine} đã quá hạn xử lý ({deadline}) mà chưa hoàn tất.',
   overdueResolved: 'Phiếu {ticket} đã đạt checklist',
+  // FR-ALR-13 (ADR-0038 mục 1): phiếu tự tạo từ cảnh báo nghiêm trọng
+  autoTicketDescription: 'Tự tạo từ cảnh báo: {title}',
+  autoTicketSubject: 'Phiếu bảo trì {ticket} tự tạo tại máy {machine}',
+  autoTicketContent:
+    'Hệ thống tự tạo phiếu {ticket} tại máy {machine} từ cảnh báo "{title}". Hạn xử lý: {deadline}.',
   // ADR-0029: phân công phiếu bảo trì
   ticketAssignedSubject: 'Bạn được giao phiếu bảo trì {ticket}',
   ticketAssignedContent:
