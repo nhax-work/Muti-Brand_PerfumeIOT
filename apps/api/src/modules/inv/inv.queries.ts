@@ -248,12 +248,114 @@ const BATCH_COLUMNS = [
   'b.authenticity_rejection_reason',
 ] as const;
 
+/** Loại thông báo lô sắp hết hạn — cũng là dấu đã báo của lô (FR-INV-20, ADR-0038 mục 7). */
+export const BATCH_EXPIRING = 'BATCH_EXPIRING';
+
+/** Chai còn bán được hoặc còn trong kho — gốc hay nền tảng đều tính (ADR-0038 mục 7). */
+const USABLE_BOTTLE_STATUSES: BottleStatus[] = ['IN_STOCK', 'INSTALLED', 'LOW'];
+
+/** Lô sắp hết hạn đã khóa, kèm số chai còn lại và nơi đang lắp. */
+export interface ExpiringBatch {
+  readonly id: string;
+  readonly brandId: string;
+  readonly batchNumber: string;
+  readonly productName: string;
+  readonly expiresAt: Date;
+  readonly inStock: number;
+  readonly installedAt: ReadonlyArray<{
+    readonly machineName: string;
+    readonly slotNumber: number;
+  }>;
+  readonly remaining: number;
+}
+
 @Injectable()
 export class InvQueries {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   transaction<T>(work: (tx: Transaction<DB>) => Promise<T>): Promise<T> {
     return this.db.transaction().execute(work);
+  }
+
+  /**
+   * Lô hết hạn trong `[now, until)`, còn chai dùng được (gốc hoặc nền tảng) và chưa được báo (FR-INV-20,
+   * ADR-0038 mục 7). Đọc không khóa — `lockExpiringBatch` kiểm lại trong transaction.
+   */
+  async listExpiringBatchIds(now: Date, until: Date): Promise<string[]> {
+    const rows = await this.expiringBatches(this.db, now, until).select('b.id').execute();
+    return rows.map((r) => r.id);
+  }
+
+  /** Khóa lô nếu vẫn thỏa điều kiện của `listExpiringBatchIds` — nhiều job song song chỉ báo một lần. */
+  async lockExpiringBatch(
+    batchId: string,
+    now: Date,
+    until: Date,
+    tx: Executor,
+  ): Promise<ExpiringBatch | undefined> {
+    const row = await this.expiringBatches(tx, now, until)
+      .innerJoin('fragrance_products as p', 'p.id', 'b.fragrance_product_id')
+      .select([
+        'b.id',
+        'b.brand_id as brandId',
+        'b.batch_number as batchNumber',
+        'b.expires_at as expiresAt',
+        'p.name as productName',
+      ])
+      .where('b.id', '=', batchId)
+      .forUpdate('b')
+      .executeTakeFirst();
+    if (!row) return undefined;
+
+    const bottles = await tx
+      .selectFrom('bottles as bt')
+      .leftJoin('machine_slots as s', 's.active_bottle_id', 'bt.id')
+      .leftJoin('machines as m', 'm.id', 's.machine_id')
+      .select(['bt.status', 's.slot_number as slotNumber', 'm.display_name as machineName'])
+      .where('bt.batch_id', '=', batchId)
+      .where('bt.status', 'in', USABLE_BOTTLE_STATUSES)
+      .orderBy('m.display_name')
+      .orderBy('s.slot_number')
+      .execute();
+    return {
+      id: row.id,
+      brandId: row.brandId,
+      batchNumber: row.batchNumber,
+      productName: row.productName,
+      expiresAt: row.expiresAt!,
+      inStock: bottles.filter((b) => b.status === 'IN_STOCK').length,
+      installedAt: bottles
+        .filter((b) => b.machineName !== null && b.slotNumber !== null)
+        .map((b) => ({ machineName: b.machineName!, slotNumber: b.slotNumber! })),
+      remaining: bottles.length,
+    };
+  }
+
+  private expiringBatches(executor: Executor, now: Date, until: Date) {
+    return executor
+      .selectFrom('inventory_batches as b')
+      .where('b.expires_at', '>=', now)
+      .where('b.expires_at', '<', until)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('bottles as bt')
+            .select('bt.id')
+            .whereRef('bt.batch_id', '=', 'b.id')
+            .where('bt.status', 'in', USABLE_BOTTLE_STATUSES),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('notifications as n')
+              .select('n.id')
+              .where('n.type', '=', BATCH_EXPIRING)
+              .where('n.reference_id', '=', sql<string>`b.id::text`),
+          ),
+        ),
+      );
   }
 
   // -----------------------------------------------------------------------------------

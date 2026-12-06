@@ -10,6 +10,7 @@ import {
   ShipmentDeclarationsController,
   SlotBottleController,
 } from './inv.http.js';
+import { BatchExpiryService } from './batch-expiry.service.js';
 import { InvQueries } from './inv.queries.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
@@ -27,7 +28,7 @@ import { ShipmentPhotoService } from './shipment-photo.service.js';
     InventoryAdjustmentsController,
     RefillWorklistController,
   ],
-  providers: [InvQueries, InvService, ShipmentPhotoService],
-  exports: [InvService],
+  providers: [InvQueries, InvService, ShipmentPhotoService, BatchExpiryService],
+  exports: [InvService, BatchExpiryService],
 })
 export class InvModule {}

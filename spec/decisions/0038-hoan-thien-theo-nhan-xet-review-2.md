@@ -336,7 +336,7 @@ thương hiệu xem chuỗi ml.
 |---|---|---|
 | `AUTO_TICKET_DUE_HOURS` | 24 | Đề xuất |
 | `OFFLINE_TICKET_AFTER_MIN` | 30 | Đề xuất |
-| `PLATFORM_BOTTLE_MAX_ML` | Chờ nhóm đo bình chứa của máy | Phần cứng |
+| `PLATFORM_BOTTLE_MAX_ML` | 500 | Phần cứng (nhóm chốt 2026-12-06) |
 | `DECANT_LOSS_MAX_PERCENT` | 2 | Đề xuất |
 
 **Mã lỗi (`spec/errors.md`, mục Tồn kho), đều là 409:** `SEAL_CODE_INVALID` (mã tem không khớp chai được
@@ -402,8 +402,8 @@ dùng đến nó.
 2. Mục 7 (job, không đổi lược đồ).
 3. Mục 2.
 4. Mục 4, rồi mục 5. Cùng chạm luồng nhận hàng và chai, giao một người làm lần lượt. Mục 5 sửa INV, SLT
-   (bồi thường), EXP (trả hàng, thanh lý), RPT (tồn kho), seed và app Flutter. Cần nhóm chốt
-   `PLATFORM_BOTTLE_MAX_ML` trước khi bắt đầu.
+   (bồi thường), EXP (trả hàng, thanh lý), RPT (tồn kho), seed và app Flutter. Nhóm đã chốt
+   `PLATFORM_BOTTLE_MAX_ML` = 500 ml (2026-12-06).
 5. Mục 6.
 6. Mục 8 và 9 làm song song với các bước trên.
 
@@ -486,4 +486,13 @@ dùng đến nó.
   có nhà cung cấp) và `chk_ticket_warranty_reference` (chỉ phiếu `WARRANTY` có mã bảo hành).
 - API từ chối tạo tay phiếu nhóm `PERIODIC_INSPECTION` và các nhóm của mục 1, vì phiếu định kỳ đạt `PASS`
   dời lịch kiểm tra của máy. Nhóm nhập tự do của phiếu cũ vẫn nhận.
+
+**Ghi chú khi triển khai mục 7 (2026-12-06), không đổi quyết định:**
+
+- Job quét mỗi giờ, không phải mỗi ngày: ngưỡng tính theo mốc hiện tại và thông báo đã gửi là dấu chống
+  trùng, nên quét dày hơn không báo lặp mà chạy bù sau downtime nhanh hơn.
+- Brand Admin nhận thông báo trong ứng dụng, không kèm email: FR-ALR-16 chỉ gửi email cho tám sự kiện
+  tiền/hàng đã liệt kê. Inventory Staff nhận qua `notifyUsers` như thông báo khai báo gửi hàng.
+- Lô đã quá hạn không được báo "sắp hết hạn". Lô không có người nhận nào (chưa có Brand Admin hay Inventory
+  Staff) thì chưa có dấu đã báo, nên job báo lại khi có người nhận.
 

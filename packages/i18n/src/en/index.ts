@@ -2445,6 +2445,10 @@ export const en: SameKeysAs<typeof vi> = {
     bottleHandedOver:
       'The bottle has been handed back to the brand; the platform no longer holds it, so it cannot be recorded as damaged',
 
+    batchExpiringSubject: 'Batch {batch} ({product}) expires on {date}',
+    batchExpiringContent:
+      'Batch {batch} ({product}) expires on {date}. {remaining} usable bottles left: {inStock} in the warehouse; installed at: {installed}.',
+    batchExpiringSlot: '{machine} – slot {slot}',
     newShipmentSubject: 'New shipment declaration: {product}',
     newShipmentContent:
       'A brand has declared {quantity} bottles of {product} on the way to the warehouse.',

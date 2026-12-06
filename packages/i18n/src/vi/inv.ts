@@ -64,6 +64,11 @@ export const inv = {
   bottleHandedOver:
     'Chai đã bàn giao trả thương hiệu, nền tảng không còn giữ nên không ghi nhận hư hỏng được',
 
+  // FR-INV-20 (ADR-0038 mục 7): lô sắp hết hạn
+  batchExpiringSubject: 'Lô {batch} ({product}) sắp hết hạn ngày {date}',
+  batchExpiringContent:
+    'Lô {batch} ({product}) hết hạn ngày {date}. Còn {remaining} chai dùng được: {inStock} chai trong kho; đang lắp tại: {installed}.',
+  batchExpiringSlot: '{machine} – ngăn {slot}',
   newShipmentSubject: 'Khai báo gửi hàng mới: {product}',
   newShipmentContent: 'Thương hiệu vừa khai báo gửi {quantity} chai {product} đến kho.',
   authenticitySubmittedSubject: 'Lô {batch} chờ duyệt giấy tờ chính hãng',

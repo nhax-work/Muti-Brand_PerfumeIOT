@@ -334,7 +334,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-INV-17 | Hệ thống phải lưu lịch sử lắp, nạp, tháo, điều chỉnh, thanh lý và hủy bỏ của từng chai | BR-005, BR-008 | M |
 | FR-INV-18 | ~~Hệ thống phải so sánh lượng tiêu thụ tính theo số lượt xịt với số đo từ load cell của cùng slot~~ — bãi bỏ theo ADR-0019; máy không có load cell | BR-005 | X |
 | FR-INV-19 | ~~Hệ thống phải sinh cảnh báo nghi ngờ rò rỉ khi khối lượng đo được giảm quá 20% so với lượng tiêu thụ tính theo số lượt xịt trong cùng khoảng thời gian~~ — bãi bỏ theo ADR-0019; không có số đo khối lượng | BR-005 | X |
-| FR-INV-20 | Hệ thống phải sinh cảnh báo khi lô nước hoa còn dưới 30 ngày là hết hạn | BR-005 | S |
+| FR-INV-20 | Hệ thống phải gửi thông báo cho Inventory Staff và Brand Admin của lô khi lô nước hoa còn dưới 30 ngày là hết hạn, mỗi lô một lần (ADR-0038) | BR-005 | S |
 | FR-INV-21 | Hệ thống phải cho phép tạo báo cáo tồn kho theo thương hiệu, sản phẩm, lô, máy, slot và khoảng thời gian | BR-005, BR-007 | M |
 | FR-INV-22 | Hệ thống phải cho phép Brand Admin khai báo lô hàng gửi đến kho nền tảng, gồm sản phẩm, số lượng chai, dung tích mỗi chai và ngày dự kiến gửi | BR-005 | M |
 | FR-INV-23 | Hệ thống phải quản lý trạng thái khai báo gửi hàng theo tập: DECLARED, RECEIVED, DISCREPANCY, CANCELLED | BR-005 | M |
@@ -850,3 +850,6 @@ Contract áp cùng migration `1791800720000_adr-0038-phieu-tu-dong.sql`.
 **Ghi chú bổ sung (2026-12-05, 2).** Áp mục 2 của ADR-0038: phiếu bảo hành. Thêm FR-MNT-20. Thống kê: M +1;
 dòng MNT trong bảng phân bố sửa thành 20 (bảng chưa cộng FR-MNT-18, 19 ở ghi chú 2026-12-01). Không có ngưỡng
 hay mã lỗi mới. Contract áp cùng migration `1791800780000_adr-0038-phieu-bao-hanh.sql`.
+
+**Ghi chú bổ sung (2026-12-06).** Áp mục 7 của ADR-0038: FR-INV-20 gửi thông báo thay cho cảnh báo, mỗi lô một
+lần. Thống kê không đổi. Dùng ngưỡng có sẵn `BATCH_EXPIRY_WARN_DAYS`; không đổi lược đồ.

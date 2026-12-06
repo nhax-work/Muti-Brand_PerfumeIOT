@@ -253,16 +253,19 @@
 
 ## FR-INV-20 — Lô sắp hết hạn
 
-**Tuyên bố:** Hệ thống phải sinh cảnh báo khi lô nước hoa còn dưới 30 ngày là hết hạn.
+**Tuyên bố:** Hệ thống phải gửi thông báo khi lô nước hoa còn dưới `BATCH_EXPIRY_WARN_DAYS` (30) ngày là hết hạn (ADR-0038 mục 7).
 
 **Dấu vết:** BR-005 · **Ưu tiên:** S
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho lô còn dưới 30 ngày đến hạn sử dụng, Khi hệ thống kiểm tra hạn, Thì hệ thống sinh cảnh báo.
-- AC2: Cho lô còn từ 30 ngày trở lên đến hạn sử dụng, Khi hệ thống kiểm tra hạn, Thì hệ thống không sinh cảnh báo theo điều kiện dưới 30 ngày.
+- AC1: Cho lô còn dưới 30 ngày đến hạn sử dụng và còn ít nhất một chai `IN_STOCK`, `INSTALLED` hoặc `LOW`, Khi job kiểm tra hạn chạy, Thì hệ thống gửi thông báo `BATCH_EXPIRING` trong ứng dụng cho Inventory Staff và Brand Admin của lô, kèm số chai còn lại và nơi đang lắp. Hệ thống không sinh cảnh báo (`alerts`).
+- AC2: Cho lô còn từ 30 ngày trở lên đến hạn sử dụng, hoặc đã quá hạn, Khi job chạy, Thì hệ thống không gửi thông báo.
+- AC3: Cho lô đã được báo, Khi job chạy lại hoặc nhiều job chạy song song, Thì hệ thống không báo lần nữa.
+- AC4: Cho lô không còn chai dùng được, Khi job chạy, Thì hệ thống không gửi thông báo.
+- AC5: Hệ thống không tự tháo chai hay chặn bán. Lắp chai đã hết hạn vẫn bị chặn bởi `BOTTLE_EXPIRED`.
 
-**Kiểm tra:** `test_FR_INV_20_batch_expiry_alert`
+**Kiểm tra:** `test_FR_INV_20_batch_expiry_alert`, `test_FR_INV_20_outside_window`, `test_FR_INV_20_notify_once`, `test_FR_INV_20_no_usable_bottles`
 
 ## FR-INV-21 — Báo cáo tồn kho
 
