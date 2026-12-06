@@ -291,8 +291,9 @@
 - AC1: Cho Brand Admin của thương hiệu `B` và sản phẩm `P` thuộc `B`, Khi khai báo lô hàng với số lượng > 0 và dung tích > 0, Thì hệ thống tạo bản ghi khai báo ở trạng thái `DECLARED` gắn với `B`.
 - AC2: Cho sản phẩm `P2` thuộc thương hiệu khác, Khi Brand Admin của `B` khai báo lô hàng cho `P2`, Thì hệ thống từ chối với `PRODUCT_NOT_OWNED`.
 - AC3 (Ca biên): Cho số lượng khai báo bằng 0 hoặc âm, Khi gửi khai báo, Thì hệ thống từ chối — ràng buộc `chk_declared_quantity_positive` ở tầng CSDL cũng chặn.
+- AC4 (Dung tích theo sản phẩm, ADR-0038 mục 4.1): Cho sản phẩm có dung tích chai `V`, Khi khai báo không gửi dung tích, Thì khai báo lưu `V`; Khi gửi dung tích khác `V`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.declaredVolumeMismatch`). Cho sản phẩm chưa có dung tích chai, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.productVolumeMissing`).
 
-**Kiểm tra:** `test_FR_INV_22_declare_shipment`
+**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_volume_from_product`, `test_FR_INV_22_product_volume_missing`
 
 ## FR-INV-23 — Trạng thái khai báo gửi hàng
 
@@ -318,12 +319,13 @@
 - AC1: Cho khai báo `D` ở trạng thái `DECLARED` và Inventory Staff nhập số thực nhận bằng số khai báo, Khi xác nhận tiếp nhận, Thì khai báo chuyển `RECEIVED` và hệ thống ghi `received_by`, `received_at`.
 - AC2: Cho người dùng không phải Inventory Staff, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `FORBIDDEN_SCOPE`.
 - AC3: Cho khai báo đã ở trạng thái `RECEIVED` hoặc `CANCELLED`, Khi xác nhận tiếp nhận lần nữa, Thì hệ thống từ chối thao tác.
+- AC4 (Dung tích thực nhận, ADR-0038 mục 4.2): Cho số thực nhận lớn hơn 0, Khi xác nhận tiếp nhận mà thiếu dung tích ghi trên nhãn chai thực nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.receivedVolumeRequired`) và không đổi khai báo. Nhận 0 chai thì không cần dung tích.
 
-**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`
+**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`, `test_FR_INV_24_received_volume_required`
 
-## FR-INV-25 — Ghi chú bắt buộc khi lệch số lượng
+## FR-INV-25 — Ghi chú bắt buộc khi lệch số lượng hoặc dung tích
 
-**Tuyên bố:** Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận khác số lượng khai báo.
+**Tuyên bố:** Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận hoặc dung tích chai thực nhận khác khai báo (ADR-0038 mục 4.2).
 
 **Dấu vết:** BR-005 · **Ưu tiên:** M
 
@@ -332,8 +334,9 @@
 - AC1: Cho số thực nhận khác số khai báo và có ghi chú lệch, Khi xác nhận tiếp nhận, Thì khai báo chuyển `DISCREPANCY` (không phải `RECEIVED`) và lưu `discrepancy_notes`.
 - AC2: Cho số thực nhận khác số khai báo nhưng thiếu ghi chú, Khi xác nhận tiếp nhận, Thì hệ thống từ chối thao tác và không đổi trạng thái khai báo.
 - AC3 (Ca biên - Nhận thiếu hoàn toàn): Cho số thực nhận bằng 0 kèm ghi chú, Khi xác nhận, Thì khai báo chuyển `DISCREPANCY` và hệ thống không tạo lô nước hoa nào.
+- AC4 (Lệch dung tích): Cho số thực nhận bằng số khai báo nhưng dung tích chai thực nhận khác dung tích khai, Khi xác nhận, Thì áp như AC1, AC2; thông báo cho thương hiệu ghi cả dung tích khai và dung tích thực nhận.
 
-**Kiểm tra:** `test_FR_INV_25_shipment_discrepancy`
+**Kiểm tra:** `test_FR_INV_25_shipment_discrepancy`, `test_FR_INV_25_volume_discrepancy`
 
 ## FR-INV-26 — Tự động tạo lô khi tiếp nhận
 
@@ -346,10 +349,12 @@
 - AC1: Cho khai báo `D` được xác nhận tiếp nhận, Khi hệ thống xử lý, Thì trong cùng một transaction hệ thống tạo `InventoryBatch` với `source_declaration_id = D.id`, `brand_id` và `fragrance_product_id` lấy từ khai báo, `quantity_received` bằng số thực nhận.
 - AC2: Cho lô được tạo tự động, Khi kiểm tra bản ghi, Thì `source_declaration_id` khác NULL — phân biệt được với lô nhập thủ công.
 - AC3 (Ràng buộc cùng thương hiệu): Cho nỗ lực tạo lô với `fragrance_product_id` thuộc thương hiệu khác `brand_id`, Khi ghi vào CSDL, Thì composite foreign key `fk_batch_product_same_brand` từ chối thao tác.
-- AC4 (Tự tạo chai, ADR-0025): Cho khai báo `D` được tiếp nhận với số thực nhận `N > 0` và số lô `L`, Khi hệ thống tạo lô, Thì trong cùng transaction hệ thống tạo đúng `N` chai `IN_STOCK` thuộc lô đó, mã `{sku}-{L}-{số thứ tự}` đệm 0 ít nhất 3 chữ số, `initial_volume_ml` bằng `D.declared_bottle_volume_ml`, hạn dùng theo lô.
+- AC4 (Tự tạo chai, ADR-0025): Cho khai báo `D` được tiếp nhận với số thực nhận `N > 0` và số lô `L`, Khi hệ thống tạo lô, Thì trong cùng transaction hệ thống tạo đúng `N` chai `IN_STOCK` thuộc lô đó, mã `{sku}-{L}-{số thứ tự}` đệm 0 ít nhất 3 chữ số, `initial_volume_ml` bằng dung tích chai thực nhận `D.received_bottle_volume_ml` (ADR-0038 mục 4.2), hạn dùng theo lô.
 - AC5 (Mã chai trùng, ADR-0025): Cho một chai của thương hiệu đã có mã trùng với mã sẽ sinh, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` trên `batchNumber` và không đổi khai báo, không tạo lô, không tạo chai nào.
 
-**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`
+- AC6 (Chuỗi ml, ADR-0038 mục 4.3): Cho một lô, Khi thương hiệu hoặc kho xem lô, Thì hệ thống trả ml khai báo (số chai khai × dung tích khai, rỗng với lô nhập thủ công), ml nhập kho (tổng dung tích ban đầu các chai của lô) và ml đã xịt ước tính (tổng liều đã trừ khỏi các chai, FR-INV-09).
+
+**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_batch_volume_chain`
 
 ## FR-INV-27 — Brand Admin xem lịch sử gửi hàng
 

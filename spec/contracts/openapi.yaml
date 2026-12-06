@@ -2071,10 +2071,17 @@ components:
         fragranceProductId: { type: string, format: uuid }
         productName: { type: string, description: 'Tên sản phẩm khai báo (ADR-0017).' }
         declaredQuantity: { type: integer, minimum: 1 }
-        declaredBottleVolumeMl: { type: number }
+        declaredBottleVolumeMl:
+          type: number
+          description: Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4).
         expectedShipDate: { type: [string, 'null'], format: date }
         status: { $ref: '#/components/schemas/ShipmentDeclarationStatus' }
         receivedQuantity: { type: [integer, 'null'] }
+        receivedBottleVolumeMl:
+          type: [number, 'null']
+          description: >-
+            Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai
+            hoặc nhận trước ADR-0038.
         discrepancyNotes: { type: [string, 'null'] }
         receivedBy: { type: [string, 'null'], format: uuid }
         receivedAt: { type: [string, 'null'], format: date-time }
@@ -2096,8 +2103,13 @@ components:
         createdAt: { type: string, format: date-time }
     ShipmentDeclarationCreate:
       type: object
-      description: Tổng declaredBottleVolumeMl × declaredQuantity phải tối thiểu 500 ml.
-      required: [fragranceProductId, declaredQuantity, declaredBottleVolumeMl]
+      description: >-
+        Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038
+        mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`).
+        declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR
+        (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu
+        `SHIPMENT_MIN_TOTAL_VOLUME_ML`.
+      required: [fragranceProductId, declaredQuantity]
       properties:
         fragranceProductId: { type: string, format: uuid }
         declaredQuantity: { type: integer, minimum: 1 }
@@ -2107,21 +2119,38 @@ components:
       type: object
       required: [receivedQuantity, batchNumber]
       description: >-
-        Đối chiếu số thực nhận với khai báo. Lệch số lượng thì khai báo chuyển DISCREPANCY và
-        discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25). Nhận xong hệ thống tự tạo lô liên kết
-        ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô (FR-INV-26, ADR-0025).
+        Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển
+        DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ
+        thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi
+        chai mang dung tích thực nhận (FR-INV-26, ADR-0025).
       properties:
         receivedQuantity:
           type: integer
           minimum: 0
           description: Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025).
+        receivedBottleVolumeMl:
+          type: number
+          exclusiveMinimum: 0
+          description: >-
+            Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì
+            VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua.
         batchNumber: { type: string, maxLength: 100 }
         expiresAt: { type: string, format: date-time }
         discrepancyNotes: { type: string }
     InventoryBatch:
       type: object
       required:
-        [id, brandId, fragranceProductId, batchNumber, receivedAt, quantityReceived, authenticityStatus]
+        [
+          id,
+          brandId,
+          fragranceProductId,
+          batchNumber,
+          receivedAt,
+          quantityReceived,
+          receivedVolumeMl,
+          consumedVolumeMl,
+          authenticityStatus,
+        ]
       properties:
         id: { type: string, format: uuid }
         brandId: { type: string, format: uuid }
@@ -2132,6 +2161,19 @@ components:
         receivedAt: { type: string, format: date-time }
         expiresAt: { type: [string, 'null'], format: date-time }
         quantityReceived: { type: integer, minimum: 1 }
+        declaredVolumeMl:
+          type: [number, 'null']
+          description: >-
+            Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3). null với lô nhập
+            thủ công, không có khai báo gửi hàng.
+        receivedVolumeMl:
+          type: number
+          description: Tổng ml nhập kho = tổng dung tích ban đầu các chai của lô (ADR-0038 mục 4.3).
+        consumedVolumeMl:
+          type: number
+          description: >-
+            Tổng ml đã xịt ước tính = tổng liều đã trừ khỏi các chai của lô, gồm cả lượt xịt chẩn đoán
+            (FR-INV-09, FR-INV-10, ADR-0038 mục 4.3).
         authenticityStatus: { $ref: '#/components/schemas/BatchAuthenticityStatus' }
         authenticityDocumentUrl: { type: [string, 'null'] }
         authenticityDocumentType: { type: [string, 'null'] }

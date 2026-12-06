@@ -51,6 +51,7 @@ const shipments: ShipmentDeclaration[] = [
     expectedShipDate: '2026-10-25',
     status: 'DECLARED',
     receivedQuantity: null,
+    receivedBottleVolumeMl: null,
     discrepancyNotes: null,
     receivedBy: null,
     receivedAt: null,
@@ -67,6 +68,7 @@ const shipments: ShipmentDeclaration[] = [
     expectedShipDate: null,
     status: 'DISCREPANCY',
     receivedQuantity: 9,
+    receivedBottleVolumeMl: 50,
     discrepancyNotes: 'Vỡ 1 chai',
     receivedBy: 'u-staff',
     receivedAt: '2026-10-21T10:00:00Z',
@@ -86,6 +88,9 @@ function batch(id: string, status: InventoryBatch['authenticityStatus']): Invent
     receivedAt: '2026-10-21T10:00:00Z',
     expiresAt: null,
     quantityReceived: 9,
+    declaredVolumeMl: 500,
+    receivedVolumeMl: 450,
+    consumedVolumeMl: 12.5,
     authenticityStatus: status,
     authenticityDocumentUrl: status === 'NOT_SUBMITTED' ? null : 'https://docs.test/a.pdf',
     authenticityDocumentType: null,
@@ -206,6 +211,7 @@ const list = <T,>(items: T[]) => ({
 });
 const mutation = () => ({ mutateAsync: vi.fn(), isPending: false });
 const mockCreate = vi.fn().mockResolvedValue({ id: 'decl-new' });
+const mockReceive = vi.fn().mockResolvedValue({ batch: null });
 const mockAddPhoto = vi.fn().mockResolvedValue({});
 const mockOpenRefill = vi.fn().mockResolvedValue({});
 const mockCloseRefill = vi.fn().mockResolvedValue({});
@@ -229,7 +235,7 @@ vi.mock('./api', async (importOriginal) => ({
   useCreateShipmentDeclaration: () => ({ mutateAsync: mockCreate, isPending: false }),
   useAddShipmentPhoto: () => ({ mutateAsync: mockAddPhoto, isPending: false }),
   useDeleteShipmentPhoto: () => mutation(),
-  useReceiveShipment: () => mutation(),
+  useReceiveShipment: () => ({ mutateAsync: mockReceive, isPending: false }),
   useSubmitAuthenticity: () => mutation(),
   useApproveAuthenticity: () => mutation(),
   useRejectAuthenticity: () => mutation(),
@@ -468,12 +474,10 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() => expect(mockAddPhoto).toHaveBeenCalledTimes(2));
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        fragranceProductId: 'prod-1',
-        declaredQuantity: 8,
-        declaredBottleVolumeMl: 75,
-      }),
+      expect.objectContaining({ fragranceProductId: 'prod-1', declaredQuantity: 8 }),
     );
+    // Máy chủ lấy dung tích theo sản phẩm (ADR-0038 mục 4.1) — web không gửi.
+    expect(mockCreate.mock.calls[0]![0]).not.toHaveProperty('declaredBottleVolumeMl');
     expect(mockAddPhoto).toHaveBeenNthCalledWith(1, {
       id: 'decl-new',
       kind: 'BEFORE_PACKING',
@@ -486,7 +490,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     });
   });
 
-  it('tổng lô phải đủ 500 ml; sửa số lượng hoặc thể tích đều kiểm tra lại', async () => {
+  it('tổng lô phải đủ 500 ml theo dung tích sản phẩm; sửa số lượng thì kiểm tra lại', async () => {
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
@@ -498,48 +502,63 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
         target: { files: [new File(['a'], 'photo.jpg', { type: 'image/jpeg' })] },
       });
     }
-    fireEvent.change(quantity!, { target: { value: '5' } });
-    fireEvent.change(volume!, { target: { value: '99' } });
+    // 6 × 75 = 450 ml, thiếu; 7 × 75 = 525 ml, đủ.
+    fireEvent.change(quantity!, { target: { value: '6' } });
     fireEvent.click(within(dialog).getByText('Khai báo'));
     const errorText = 'Tổng dung tích lô hàng (ml/chai × số lượng) phải tối thiểu 500 ml';
-    await waitFor(() => expect(within(dialog).getAllByText(errorText)).toHaveLength(2));
-    expect(mockCreate).not.toHaveBeenCalled();
-    fireEvent.change(quantity!, { target: { value: '6' } });
     await waitFor(() => expect(within(dialog).getAllByText(errorText)).toHaveLength(1));
-    fireEvent.change(volume!, { target: { value: '80' } });
-    await waitFor(() => expect(within(dialog).getAllByText(errorText)).toHaveLength(2));
-    fireEvent.change(quantity!, { target: { value: '5' } });
-    fireEvent.change(volume!, { target: { value: '100' } });
+    expect(mockCreate).not.toHaveBeenCalled();
+    fireEvent.change(quantity!, { target: { value: '7' } });
+    await waitFor(() => expect(within(dialog).queryAllByText(errorText)).toHaveLength(0));
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() =>
-      expect(mockCreate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          declaredQuantity: 5,
-          declaredBottleVolumeMl: 100,
-        }),
-      ),
+      expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ declaredQuantity: 7 })),
     );
   });
 
-  it('test_FR_INV_22_bottle_volume_from_product — thể tích chai lấy từ sản phẩm, vẫn sửa được', async () => {
+  it('test_FR_INV_22_bottle_volume_from_product — thể tích chai lấy từ sản phẩm, chỉ để xem', async () => {
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
-    const volume = () => within(dialog).getAllByRole<HTMLInputElement>('spinbutton')[1]!;
-    await waitFor(() => expect(volume().value).toBe('75'));
-
-    // Người dùng sửa thì giữ số đã sửa qua các lần render sau.
-    fireEvent.change(volume(), { target: { value: '30' } });
-    fillNumbers(dialog);
-    await waitFor(() => expect(volume().value).toBe('30'));
+    const volume = within(dialog).getAllByRole<HTMLInputElement>('spinbutton')[1]!;
+    await waitFor(() => expect(volume.value).toBe('75'));
+    expect(volume.readOnly).toBe(true);
   });
 
-  it('test_FR_INV_22_bottle_volume_empty_when_product_has_none', async () => {
+  it('test_FR_INV_22_bottle_volume_empty_when_product_has_none — báo phải sửa sản phẩm', async () => {
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-2');
     const dialog = await screen.findByRole('dialog');
     const volume = within(dialog).getAllByRole<HTMLInputElement>('spinbutton')[1]!;
     await waitFor(() => expect(volume.value).toBe(''));
+    fillNumbers(dialog);
+    fireEvent.click(within(dialog).getByText('Khai báo'));
+    expect(
+      await within(dialog).findByText(
+        'Sản phẩm chưa có dung tích chai. Cập nhật dung tích sản phẩm trước khi khai báo gửi hàng',
+      ),
+    ).toBeTruthy();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('test_FR_INV_25_volume_discrepancy_requires_note — dung tích thực nhận khác khai báo thì bắt ghi chú', async () => {
+    renderScreen(<ShipmentsPage />);
+    openTab(/Khai báo gửi hàng/);
+    fireEvent.click(buttonsLabelled('Tiếp nhận & Đối soát')[0]!);
+    const dialog = await screen.findByRole('dialog');
+    const [, volume] = within(dialog).getAllByRole<HTMLInputElement>('spinbutton');
+    await waitFor(() => expect(volume!.value).toBe('50'));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Số hiệu lô/ }), {
+      target: { value: 'LOT-1' },
+    });
+    fireEvent.change(volume!, { target: { value: '45' } });
+    fireEvent.click(within(dialog).getByText('Xác nhận tiếp nhận'));
+    expect(
+      await within(dialog).findByText(
+        'Số chai hoặc dung tích chai thực nhận lệch khai báo — bắt buộc ghi chú lý do',
+      ),
+    ).toBeTruthy();
+    expect(mockReceive).not.toHaveBeenCalled();
   });
 
   it('test_FR_INV_22_declaration_missing_photos_flagged_and_warned_on_receive', async () => {

@@ -361,17 +361,24 @@ export interface Brands {
 export interface BrandShipmentDeclarations {
   brand_id: string;
   created_at: Generated<Timestamp>;
+  /**
+   * Ảnh chụp dung tích sản phẩm (fragrance_products.full_bottle_volume_ml) lúc khai báo — dung tích sản phẩm sửa được sau đó (ADR-0038 mục 4).
+   */
   declared_bottle_volume_ml: Numeric;
   declared_by: string;
   declared_quantity: number;
   /**
-   * Bắt buộc khi received_quantity khác declared_quantity (FR-INV-25).
+   * Bắt buộc khi received_quantity khác declared_quantity, hoặc received_bottle_volume_ml khác declared_bottle_volume_ml (FR-INV-25, ADR-0038 mục 4).
    */
   discrepancy_notes: string | null;
   expected_ship_date: Timestamp | null;
   fragrance_product_id: string;
   id: Generated<string>;
   received_at: Timestamp | null;
+  /**
+   * Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). Khác declared_bottle_volume_ml thì khai báo vào DISCREPANCY. Chai sinh lúc nhận lấy số này làm initial_volume_ml. NULL với phiếu chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038.
+   */
+  received_bottle_volume_ml: Numeric | null;
   received_by: string | null;
   received_quantity: number | null;
   status: Generated<ShipmentDeclarationStatus>;

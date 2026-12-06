@@ -105,6 +105,8 @@ const BATCHES: InventoryBatch[] = [
     batchNumber: 'BATCH-2026-01',
     receivedAt: '2026-10-20T09:00:00Z',
     quantityReceived: 10,
+    receivedVolumeMl: 500,
+    consumedVolumeMl: 0,
     authenticityStatus: 'APPROVED',
   },
 ];

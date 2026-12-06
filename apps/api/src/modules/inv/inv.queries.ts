@@ -43,6 +43,8 @@ export interface ShipmentRecord {
   readonly expectedShipDate: string | null;
   readonly status: ShipmentDeclarationStatus;
   readonly receivedQuantity: number | null;
+  /** Dung tích chai kho thực nhận (ADR-0038 mục 4). */
+  readonly receivedBottleVolumeMl: string | null;
   readonly discrepancyNotes: string | null;
   readonly receivedBy: string | null;
   readonly receivedAt: Date | null;
@@ -69,6 +71,10 @@ export interface BatchRecord {
   readonly receivedAt: Date;
   readonly expiresAt: Date | null;
   readonly quantityReceived: number;
+  /** Chuỗi ml của lô (ADR-0038 mục 4.3) — numeric dạng chuỗi. */
+  readonly declaredVolumeMl: string | null;
+  readonly receivedVolumeMl: string;
+  readonly consumedVolumeMl: string;
   readonly authenticityStatus: BatchAuthenticityStatus;
   readonly authenticityDocumentUrl: string | null;
   readonly authenticityDocumentType: string | null;
@@ -224,6 +230,7 @@ const SHIPMENT_COLUMNS = [
   'd.declared_bottle_volume_ml',
   'd.status',
   'd.received_quantity',
+  'd.received_bottle_volume_ml',
   'd.discrepancy_notes',
   'd.received_by',
   'd.received_at',
@@ -509,6 +516,20 @@ export class InvQueries {
     await executor.deleteFrom('shipment_declaration_photos').where('id', '=', photoId).execute();
   }
 
+  /** Thương hiệu và dung tích chai bán lẻ của sản phẩm — khai báo gửi hàng (ADR-0038 mục 4.1). */
+  async findProductForShipment(
+    productId: string,
+    executor: Executor,
+  ): Promise<{ brandId: string; fullBottleVolumeMl: string | null } | null> {
+    const row = await executor
+      .selectFrom('fragrance_products')
+      .select(['brand_id', 'full_bottle_volume_ml'])
+      .where('id', '=', productId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    return row ? { brandId: row.brand_id, fullBottleVolumeMl: row.full_bottle_volume_ml } : null;
+  }
+
   async findProductBrand(productId: string, executor: Executor = this.db): Promise<string | null> {
     const row = await executor
       .selectFrom('fragrance_products')
@@ -550,6 +571,7 @@ export class InvQueries {
     data: {
       readonly status: 'RECEIVED' | 'DISCREPANCY';
       readonly receivedQuantity: number;
+      readonly receivedBottleVolumeMl: number | null;
       readonly discrepancyNotes: string | null;
       readonly receivedBy: string;
       readonly receivedAt: Date;
@@ -561,6 +583,8 @@ export class InvQueries {
       .set({
         status: data.status,
         received_quantity: data.receivedQuantity,
+        received_bottle_volume_ml:
+          data.receivedBottleVolumeMl === null ? null : String(data.receivedBottleVolumeMl),
         discrepancy_notes: data.discrepancyNotes,
         received_by: data.receivedBy,
         received_at: data.receivedAt,
@@ -574,10 +598,26 @@ export class InvQueries {
   // -----------------------------------------------------------------------------------
 
   private batchQuery(executor: Executor) {
-    return executor
-      .selectFrom('inventory_batches as b')
-      .innerJoin('fragrance_products as fp', 'fp.id', 'b.fragrance_product_id')
-      .select(BATCH_COLUMNS);
+    return (
+      executor
+        .selectFrom('inventory_batches as b')
+        .innerJoin('fragrance_products as fp', 'fp.id', 'b.fragrance_product_id')
+        .select(BATCH_COLUMNS)
+        // ADR-0038 mục 4.3: chuỗi ml thương hiệu xem được — khai, nhập kho, đã xịt.
+        .select(
+          sql<string | null>`(SELECT d.declared_quantity * d.declared_bottle_volume_ml
+                                FROM brand_shipment_declarations d
+                               WHERE d.id = b.source_declaration_id)`.as('declared_volume_ml'),
+        )
+        .select(
+          sql<string>`(SELECT coalesce(sum(bt.initial_volume_ml), 0)
+                         FROM bottles bt WHERE bt.batch_id = b.id)`.as('received_volume_ml'),
+        )
+        .select(
+          sql<string>`(SELECT coalesce(sum(greatest(bt.initial_volume_ml - bt.current_estimated_ml, 0)), 0)
+                         FROM bottles bt WHERE bt.batch_id = b.id)`.as('consumed_volume_ml'),
+        )
+    );
   }
 
   async listBatches(
@@ -1709,6 +1749,7 @@ function toShipment(r: {
   ship_date: string | null;
   status: ShipmentDeclarationStatus;
   received_quantity: number | null;
+  received_bottle_volume_ml: string | null;
   discrepancy_notes: string | null;
   received_by: string | null;
   received_at: Date | null;
@@ -1726,6 +1767,7 @@ function toShipment(r: {
     expectedShipDate: r.ship_date,
     status: r.status,
     receivedQuantity: r.received_quantity,
+    receivedBottleVolumeMl: r.received_bottle_volume_ml,
     discrepancyNotes: r.discrepancy_notes,
     receivedBy: r.received_by,
     receivedAt: r.received_at,
@@ -1758,6 +1800,9 @@ function toBatch(r: {
   received_at: Date;
   expires_at: Date | null;
   quantity_received: number;
+  declared_volume_ml: string | null;
+  received_volume_ml: string;
+  consumed_volume_ml: string;
   authenticity_status: BatchAuthenticityStatus;
   authenticity_document_url: string | null;
   authenticity_document_type: string | null;
@@ -1775,6 +1820,9 @@ function toBatch(r: {
     receivedAt: r.received_at,
     expiresAt: r.expires_at,
     quantityReceived: r.quantity_received,
+    declaredVolumeMl: r.declared_volume_ml,
+    receivedVolumeMl: r.received_volume_ml,
+    consumedVolumeMl: r.consumed_volume_ml,
     authenticityStatus: r.authenticity_status,
     authenticityDocumentUrl: r.authenticity_document_url,
     authenticityDocumentType: r.authenticity_document_type,

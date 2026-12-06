@@ -339,7 +339,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-INV-22 | Hệ thống phải cho phép Brand Admin khai báo lô hàng gửi đến kho nền tảng, gồm sản phẩm, số lượng chai, dung tích mỗi chai và ngày dự kiến gửi | BR-005 | M |
 | FR-INV-23 | Hệ thống phải quản lý trạng thái khai báo gửi hàng theo tập: DECLARED, RECEIVED, DISCREPANCY, CANCELLED | BR-005 | M |
 | FR-INV-24 | Hệ thống phải cho phép Inventory Staff đối chiếu số lượng thực nhận với khai báo của Brand Admin khi tiếp nhận lô hàng | BR-005 | M |
-| FR-INV-25 | Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận khác số lượng khai báo | BR-005 | M |
+| FR-INV-25 | Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận hoặc dung tích chai thực nhận khác khai báo (ADR-0038) | BR-005 | M |
 | FR-INV-26 | Hệ thống phải tự động tạo lô nước hoa theo FR-INV-01, liên kết với khai báo gửi hàng, khi Inventory Staff xác nhận đã tiếp nhận | BR-005, BR-008 | M |
 | FR-INV-27 | Hệ thống phải cho phép Brand Admin xem trạng thái và lịch sử các lần gửi hàng của thương hiệu mình | BR-005 | M |
 | FR-INV-28 | Hệ thống phải thông báo cho Inventory Staff khi có khai báo gửi hàng mới | BR-005 | S |
@@ -853,3 +853,7 @@ hay mã lỗi mới. Contract áp cùng migration `1791800780000_adr-0038-phieu-
 
 **Ghi chú bổ sung (2026-12-06).** Áp mục 7 của ADR-0038: FR-INV-20 gửi thông báo thay cho cảnh báo, mỗi lô một
 lần. Thống kê không đổi. Dùng ngưỡng có sẵn `BATCH_EXPIRY_WARN_DAYS`; không đổi lược đồ.
+
+**Ghi chú bổ sung (2026-12-06, 2).** Áp mục 4 của ADR-0038: dung tích chai khai báo lấy theo sản phẩm, kho ghi
+dung tích thực nhận, lệch dung tích cũng là DISCREPANCY, lô hiện chuỗi ml. Sửa AC của FR-INV-22, 24, 25, 26.
+Thống kê không đổi. Contract áp cùng migration `1791800840000_adr-0038-dung-tich-nhan.sql`.

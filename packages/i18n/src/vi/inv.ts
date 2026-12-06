@@ -3,6 +3,11 @@
  */
 export const inv = {
   shipmentVolumeMinimum: 'Tổng dung tích lô hàng (ml/chai × số lượng) phải tối thiểu {min} ml',
+  // ADR-0038 mục 4: dung tích chai theo sản phẩm
+  productVolumeMissing:
+    'Sản phẩm chưa có dung tích chai. Cập nhật dung tích sản phẩm trước khi khai báo gửi hàng',
+  declaredVolumeMismatch: 'Dung tích chai phải bằng dung tích của sản phẩm ({volume} ml)',
+  receivedVolumeRequired: 'Nhập dung tích ghi trên nhãn chai thực nhận',
   shipmentDeclared: 'Đã tạo khai báo gửi hàng đến kho',
   shipmentReceived: 'Đã xác nhận tiếp nhận hàng tại kho',
   shipmentDiscrepancy: 'Đã ghi nhận đối soát có chênh lệch số lượng',
@@ -26,7 +31,8 @@ export const inv = {
   shipmentPhotoUnsupported: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP hợp lệ',
   shipmentPhotoLimit: 'Mỗi loại ảnh tối đa {max} ảnh',
   shipmentPhotoNotFound: 'Không tìm thấy ảnh của khai báo',
-  discrepancyNotesRequired: 'Số thực nhận lệch số khai báo — bắt buộc ghi chú lý do',
+  discrepancyNotesRequired:
+    'Số chai hoặc dung tích chai thực nhận lệch khai báo — bắt buộc ghi chú lý do',
   batchNumberTaken: 'Số lô này đã tồn tại cho sản phẩm của thương hiệu',
   brandNotFound: 'Không tìm thấy thương hiệu',
   productNotFound: 'Không tìm thấy sản phẩm nước hoa',
@@ -91,10 +97,11 @@ export const inv = {
     'Slot {slot} còn {remainingMl} ml, không đủ một lượt {dosageMl} ml — slot đã ngừng bán.',
   slotEmptyAlertUncalibrated: 'Chai ở slot {slot} đã hết, còn {remainingMl} ml.',
   shipmentReceivedSubject: 'Kho đã nhận hàng: {product}',
-  shipmentReceivedContent: 'Kho đã nhận đủ {received} chai {product} theo khai báo gửi hàng.',
-  shipmentDiscrepancySubject: 'Hàng nhận về lệch số lượng: {product}',
+  shipmentReceivedContent:
+    'Kho đã nhận đủ {received} chai {product} loại {receivedVolume} ml theo khai báo gửi hàng.',
+  shipmentDiscrepancySubject: 'Hàng nhận về lệch khai báo: {product}',
   shipmentDiscrepancyContent:
-    'Bạn khai gửi {declared} chai {product}, kho nhận {received} chai. Ghi chú của kho: {notes}',
+    'Bạn khai gửi {declared} chai {product} loại {declaredVolume} ml, kho nhận {received} chai loại {receivedVolume} ml. Ghi chú của kho: {notes}',
 } as const;
 
 export const shipmentStatus = {

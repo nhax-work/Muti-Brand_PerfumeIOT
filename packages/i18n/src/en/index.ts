@@ -1364,6 +1364,14 @@ export const en: SameKeysAs<typeof vi> = {
     declaredQuantity: 'Declared Qty',
     receivedQuantity: 'Received Qty',
     bottleVolume: 'Bottle Volume (ml)',
+    bottleVolumeFromProduct: 'Taken from the product volume; edit the product to change it.',
+    receivedBottleVolume: 'Volume on the received bottle label (ml)',
+    receivedBottleVolumeHelp:
+      'As printed on the bottle. If it differs from the declared volume, a discrepancy note is required.',
+    batchVolumeChain: 'Volume',
+    volumeDeclared: 'Declared: {ml} ml',
+    volumeReceived: 'Received: {ml} ml',
+    volumeConsumed: 'Dispensed (estimated): {ml} ml',
     expectedShipDate: 'Expected Ship Date',
     discrepancyNotes: 'Discrepancy Notes',
     authenticityStatusLabel: 'Authenticity Status',
@@ -1385,7 +1393,8 @@ export const en: SameKeysAs<typeof vi> = {
     invNewBottle: 'New bottle',
     invNotes: 'Notes',
     batchExpiresAtLabel: 'Batch expiry date',
-    discrepancyNotesHelp: 'Required when the received quantity differs from the declaration.',
+    discrepancyNotesHelp:
+      'Required when the received bottle count or bottle volume differs from the declaration.',
     approveAuthenticityConfirm: 'Approve the authenticity documents of batch {batch}?',
     documentTypePurchaseInvoice: 'Purchase invoice',
     documentTypeCertificateOfOrigin: 'Certificate of origin',
@@ -2379,6 +2388,10 @@ export const en: SameKeysAs<typeof vi> = {
 
   inv: {
     shipmentVolumeMinimum: 'Total shipment volume (ml/bottle × quantity) must be at least {min} ml',
+    productVolumeMissing:
+      'The product has no bottle volume yet. Update the product volume before declaring a shipment',
+    declaredVolumeMismatch: 'The bottle volume must equal the product volume ({volume} ml)',
+    receivedVolumeRequired: 'Enter the volume printed on the received bottles',
     shipmentDeclared: 'Shipment declaration created',
     shipmentReceived: 'Shipment receipt confirmed',
     shipmentDiscrepancy: 'Quantity discrepancy recorded',
@@ -2404,7 +2417,7 @@ export const en: SameKeysAs<typeof vi> = {
     shipmentPhotoLimit: 'At most {max} photos per kind',
     shipmentPhotoNotFound: 'Photo of the declaration not found',
     discrepancyNotesRequired:
-      'Received quantity differs from the declaration — a discrepancy note is required',
+      'The received bottle count or bottle volume differs from the declaration — a note is required',
     batchNumberTaken: "This batch number already exists for the brand's product",
     brandNotFound: 'Brand not found',
     productNotFound: 'Fragrance product not found',
@@ -2473,10 +2486,10 @@ export const en: SameKeysAs<typeof vi> = {
     slotEmptyAlertUncalibrated: 'The bottle in slot {slot} is empty, {remainingMl} ml left.',
     shipmentReceivedSubject: 'The warehouse received your goods: {product}',
     shipmentReceivedContent:
-      'The warehouse received all {received} bottles of {product} from your shipment declaration.',
-    shipmentDiscrepancySubject: 'Received quantity differs: {product}',
+      'The warehouse received all {received} bottles of {product} ({receivedVolume} ml each) from your shipment declaration.',
+    shipmentDiscrepancySubject: 'Received goods differ from the declaration: {product}',
     shipmentDiscrepancyContent:
-      'You declared {declared} bottles of {product}; the warehouse received {received}. Warehouse note: {notes}',
+      'You declared {declared} bottles of {product} ({declaredVolume} ml each); the warehouse received {received} bottles ({receivedVolume} ml each). Warehouse note: {notes}',
   },
 
   shipmentStatus: {

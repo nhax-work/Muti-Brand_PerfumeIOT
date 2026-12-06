@@ -5615,11 +5615,14 @@ export interface components {
             /** @description Tên sản phẩm khai báo (ADR-0017). */
             productName?: string;
             declaredQuantity: number;
+            /** @description Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4). */
             declaredBottleVolumeMl?: number;
             /** Format: date */
             expectedShipDate?: string | null;
             status: components["schemas"]["ShipmentDeclarationStatus"];
             receivedQuantity?: number | null;
+            /** @description Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. */
+            receivedBottleVolumeMl?: number | null;
             discrepancyNotes?: string | null;
             /** Format: uuid */
             receivedBy?: string | null;
@@ -5641,19 +5644,21 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Tổng declaredBottleVolumeMl × declaredQuantity phải tối thiểu 500 ml. */
+        /** @description Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038 mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`). declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. */
         ShipmentDeclarationCreate: {
             /** Format: uuid */
             fragranceProductId: string;
             declaredQuantity: number;
-            declaredBottleVolumeMl: number;
+            declaredBottleVolumeMl?: number;
             /** Format: date */
             expectedShipDate?: string;
         };
-        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô (FR-INV-26, ADR-0025). */
+        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). */
         ShipmentReceive: {
             /** @description Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025). */
             receivedQuantity: number;
+            /** @description Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua. */
+            receivedBottleVolumeMl?: number;
             batchNumber: string;
             /** Format: date-time */
             expiresAt?: string;
@@ -5676,6 +5681,12 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string | null;
             quantityReceived: number;
+            /** @description Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3). null với lô nhập thủ công, không có khai báo gửi hàng. */
+            declaredVolumeMl?: number | null;
+            /** @description Tổng ml nhập kho = tổng dung tích ban đầu các chai của lô (ADR-0038 mục 4.3). */
+            receivedVolumeMl: number;
+            /** @description Tổng ml đã xịt ước tính = tổng liều đã trừ khỏi các chai của lô, gồm cả lượt xịt chẩn đoán (FR-INV-09, FR-INV-10, ADR-0038 mục 4.3). */
+            consumedVolumeMl: number;
             authenticityStatus: components["schemas"]["BatchAuthenticityStatus"];
             authenticityDocumentUrl?: string | null;
             authenticityDocumentType?: string | null;

@@ -68,12 +68,15 @@ const BOTTLE_SEQ_MIN_WIDTH = 3;
 export interface DeclareShipmentInput {
   readonly fragranceProductId: string;
   readonly declaredQuantity: number;
-  readonly declaredBottleVolumeMl: number;
+  /** Bỏ trống thì lấy dung tích sản phẩm; khác dung tích sản phẩm thì bị từ chối (ADR-0038 mục 4.1). */
+  readonly declaredBottleVolumeMl?: number | undefined;
   readonly expectedShipDate?: string | undefined;
 }
 
 export interface ReceiveShipmentInput {
   readonly receivedQuantity: number;
+  /** Bắt buộc khi nhận ít nhất một chai (ADR-0038 mục 4.2). */
+  readonly receivedBottleVolumeMl?: number | undefined;
   readonly batchNumber: string;
   readonly expiresAt?: Date | undefined;
   readonly discrepancyNotes?: string | undefined;
@@ -160,11 +163,24 @@ export class InvService {
 
     const id = await this.queries.transaction(async (tx) => {
       // Sản phẩm không tồn tại và sản phẩm của thương hiệu khác trả cùng một mã — không lộ sự tồn tại.
-      const productBrand = await this.queries.findProductBrand(input.fragranceProductId, tx);
-      if (productBrand !== scope.brandId) {
+      const product = await this.queries.findProductForShipment(input.fragranceProductId, tx);
+      if (product?.brandId !== scope.brandId) {
         throw new AppError('PRODUCT_NOT_OWNED', 'inv.productNotOwned');
       }
-      const totalVolumeMl = input.declaredBottleVolumeMl * input.declaredQuantity;
+      // ADR-0038 mục 4.1: chai gửi tới là chai bán lẻ của sản phẩm, dung tích theo sản phẩm.
+      if (product.fullBottleVolumeMl === null || Number(product.fullBottleVolumeMl) <= 0) {
+        throw invalidField('fragranceProductId', 'inv.productVolumeMissing');
+      }
+      const bottleVolumeMl = Number(product.fullBottleVolumeMl);
+      if (
+        input.declaredBottleVolumeMl !== undefined &&
+        !sameVolume(input.declaredBottleVolumeMl, bottleVolumeMl)
+      ) {
+        throw invalidField('declaredBottleVolumeMl', 'inv.declaredVolumeMismatch', {
+          volume: bottleVolumeMl,
+        });
+      }
+      const totalVolumeMl = bottleVolumeMl * input.declaredQuantity;
       const min = SPEC_CONSTRAINTS.SHIPMENT_MIN_TOTAL_VOLUME_ML;
       if (!Number.isFinite(totalVolumeMl) || totalVolumeMl < min) {
         throw invalidField('declaredBottleVolumeMl', 'inv.shipmentVolumeMinimum', { min });
@@ -175,7 +191,7 @@ export class InvService {
           brandId: scope.brandId,
           fragranceProductId: input.fragranceProductId,
           declaredQuantity: input.declaredQuantity,
-          declaredBottleVolumeMl: input.declaredBottleVolumeMl,
+          declaredBottleVolumeMl: bottleVolumeMl,
           expectedShipDate: input.expectedShipDate ?? null,
           declaredBy: actor.userId,
         },
@@ -231,7 +247,15 @@ export class InvService {
         throw new AppError('SHIPMENT_ALREADY_PROCESSED', 'inv.shipmentAlreadyProcessed');
       }
 
-      const discrepancy = input.receivedQuantity !== shipment.declaredQuantity;
+      // ADR-0038 mục 4.2: kho ghi dung tích trên nhãn chai thực nhận; lệch khai báo cũng là sai lệch.
+      const receivedVolumeMl =
+        input.receivedQuantity > 0 ? (input.receivedBottleVolumeMl ?? null) : null;
+      if (input.receivedQuantity > 0 && receivedVolumeMl === null) {
+        throw invalidField('receivedBottleVolumeMl', 'inv.receivedVolumeRequired');
+      }
+      const volumeMismatch =
+        receivedVolumeMl !== null && !sameVolume(receivedVolumeMl, shipment.declaredBottleVolumeMl);
+      const discrepancy = input.receivedQuantity !== shipment.declaredQuantity || volumeMismatch;
       const notes = input.discrepancyNotes?.trim() || null;
       if (discrepancy && !notes) {
         throw invalidField('discrepancyNotes', 'inv.discrepancyNotesRequired');
@@ -253,6 +277,7 @@ export class InvService {
         {
           status: discrepancy ? 'DISCREPANCY' : 'RECEIVED',
           receivedQuantity: input.receivedQuantity,
+          receivedBottleVolumeMl: receivedVolumeMl,
           discrepancyNotes: discrepancy ? notes : null,
           receivedBy: actor.userId,
           receivedAt: now,
@@ -283,7 +308,8 @@ export class InvService {
               batchId: createdBatchId,
               identifierPrefix,
               width,
-              initialVolumeMl: shipment.declaredBottleVolumeMl,
+              // Chai mang dung tích thực nhận, không phải dung tích khai (ADR-0038 mục 4.2).
+              initialVolumeMl: String(receivedVolumeMl),
             },
             tx,
           );
@@ -313,6 +339,7 @@ export class InvService {
           after: {
             status: discrepancy ? 'DISCREPANCY' : 'RECEIVED',
             receivedQuantity: input.receivedQuantity,
+            receivedBottleVolumeMl: receivedVolumeMl,
             batchId: createdBatchId,
             bottlesCreated,
           },
@@ -325,6 +352,8 @@ export class InvService {
         product,
         declared: shipment.declaredQuantity,
         received: input.receivedQuantity,
+        declaredVolume: Number(shipment.declaredBottleVolumeMl),
+        receivedVolume: receivedVolumeMl ?? '—',
         notes: notes ?? '',
       };
       const key = discrepancy ? 'Discrepancy' : 'Received';
@@ -1300,6 +1329,11 @@ function iso(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
 }
 
+/** So dung tích tới 4 chữ số thập phân như cột numeric(14,4). */
+function sameVolume(a: number | string, b: number | string): boolean {
+  return Math.round(Number(a) * 10_000) === Math.round(Number(b) * 10_000);
+}
+
 export function toShipmentDto(r: ShipmentRecord): ShipmentDeclaration {
   return {
     id: r.id,
@@ -1311,6 +1345,8 @@ export function toShipmentDto(r: ShipmentRecord): ShipmentDeclaration {
     expectedShipDate: r.expectedShipDate,
     status: r.status,
     receivedQuantity: r.receivedQuantity,
+    receivedBottleVolumeMl:
+      r.receivedBottleVolumeMl === null ? null : Number(r.receivedBottleVolumeMl),
     discrepancyNotes: r.discrepancyNotes,
     receivedBy: r.receivedBy,
     receivedAt: iso(r.receivedAt),
@@ -1336,6 +1372,9 @@ export function toBatchDto(r: BatchRecord): InventoryBatch {
     receivedAt: r.receivedAt.toISOString(),
     expiresAt: iso(r.expiresAt),
     quantityReceived: r.quantityReceived,
+    declaredVolumeMl: r.declaredVolumeMl === null ? null : Number(r.declaredVolumeMl),
+    receivedVolumeMl: Number(r.receivedVolumeMl),
+    consumedVolumeMl: Number(r.consumedVolumeMl),
     authenticityStatus: r.authenticityStatus,
     authenticityDocumentUrl: r.authenticityDocumentUrl,
     authenticityDocumentType: r.authenticityDocumentType,

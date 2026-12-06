@@ -69,6 +69,7 @@ interface DeclareValues {
 
 interface ReceiveValues {
   receivedQuantity: number;
+  receivedBottleVolumeMl?: number;
   batchNumber: string;
   expiresAt?: PickedDate;
   discrepancyNotes?: string;
@@ -102,11 +103,9 @@ export function ShipmentsTab({
   const [declareOpen, setDeclareOpen] = useState(() => canDeclare && initialDeclare !== undefined);
   const [declareForm] = Form.useForm<DeclareValues>();
   const declareProductId = Form.useWatch('fragranceProductId', declareForm);
-  // Thể tích chai lấy từ sản phẩm đã khai báo; vẫn sửa được nếu lô này gửi chai cỡ khác. Chạy cả khi
-  // danh sách sản phẩm về sau sản phẩm chọn sẵn từ luồng cấu hình slot. Sản phẩm chưa khai thể tích
-  // thì để trống cho người dùng nhập, không giữ số của sản phẩm chọn trước đó.
-  // Phụ thuộc giá trị nguyên thủy, không phụ thuộc object sản phẩm: refetch danh sách không được ghi đè
-  // số người dùng vừa sửa.
+  // Thể tích chai là dung tích sản phẩm, không sửa ở đây (ADR-0038 mục 4.1) — ô chỉ để xem và để kiểm
+  // tổng tối thiểu. Chạy cả khi danh sách sản phẩm về sau sản phẩm chọn sẵn từ luồng cấu hình slot.
+  // Sản phẩm chưa có dung tích thì ô trống và báo phải sửa sản phẩm trước.
   const declareProduct = products.data?.items.find((p) => p.id === declareProductId);
   const declareProductFound = declareProduct !== undefined;
   const declareProductVolume = declareProduct?.fullBottleVolumeMl ?? null;
@@ -121,6 +120,15 @@ export function ShipmentsTab({
   const [receiving, setReceiving] = useState<ShipmentDeclaration | null>(null);
   const [receiveForm] = Form.useForm<ReceiveValues>();
   const receivedQuantity = Form.useWatch('receivedQuantity', receiveForm);
+  // Lệch số chai hoặc lệch dung tích đều phải ghi chú (FR-INV-25, ADR-0038 mục 4.2). Đọc giá trị lúc
+  // kiểm tra, không đọc từ lần render trước.
+  const receiveDiffers = (quantity: unknown, volume: unknown) =>
+    receiving !== null &&
+    (quantity !== receiving.declaredQuantity ||
+      (typeof quantity === 'number' &&
+        quantity > 0 &&
+        typeof volume === 'number' &&
+        volume !== receiving.declaredBottleVolumeMl));
   const receiveBatchNumber = Form.useWatch('batchNumber', receiveForm);
 
   const handleDeclare = async () => {
@@ -131,7 +139,6 @@ export function ShipmentsTab({
       declared = await create.mutateAsync({
         fragranceProductId: values.fragranceProductId,
         declaredQuantity: values.declaredQuantity,
-        declaredBottleVolumeMl: values.declaredBottleVolumeMl,
         ...(values.expectedShipDate
           ? { expectedShipDate: values.expectedShipDate.format('YYYY-MM-DD') }
           : {}),
@@ -167,6 +174,9 @@ export function ShipmentsTab({
       const result = await receive.mutateAsync({
         id: receiving.id,
         receivedQuantity: values.receivedQuantity,
+        ...(values.receivedQuantity > 0 && values.receivedBottleVolumeMl !== undefined
+          ? { receivedBottleVolumeMl: values.receivedBottleVolumeMl }
+          : {}),
         batchNumber: values.batchNumber,
         ...(values.expiresAt ? { expiresAt: values.expiresAt.toISOString() } : {}),
         ...(values.discrepancyNotes ? { discrepancyNotes: values.discrepancyNotes } : {}),
@@ -203,6 +213,15 @@ export function ShipmentsTab({
       dataIndex: 'declaredBottleVolumeMl',
       key: 'declaredBottleVolumeMl',
       align: 'right',
+      // Khai → thực nhận khi kho ghi dung tích khác (ADR-0038 mục 4.2).
+      render: (declared: number, record: ShipmentDeclaration) =>
+        record.receivedBottleVolumeMl != null && record.receivedBottleVolumeMl !== declared ? (
+          <Typography.Text type="danger">
+            {declared} → {record.receivedBottleVolumeMl}
+          </Typography.Text>
+        ) : (
+          declared
+        ),
     },
     {
       title: t('ui.expectedShipDate'),
@@ -262,7 +281,10 @@ export function ShipmentsTab({
                   icon={<AuditOutlined />}
                   onClick={() => {
                     setReceiving(record);
-                    receiveForm.setFieldsValue({ receivedQuantity: record.declaredQuantity });
+                    receiveForm.setFieldsValue({
+                      receivedQuantity: record.declaredQuantity,
+                      receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                    });
                   }}
                 >
                   {t('ui.receiveShipment')}
@@ -339,11 +361,11 @@ export function ShipmentsTab({
             name="declaredBottleVolumeMl"
             label={t('ui.bottleVolume')}
             dependencies={['declaredQuantity']}
-            extra={t('inv.shipmentVolumeMinimum', {
+            extra={`${t('ui.bottleVolumeFromProduct')} ${t('inv.shipmentVolumeMinimum', {
               min: SPEC_CONSTRAINTS.SHIPMENT_MIN_TOTAL_VOLUME_ML,
-            })}
+            })}`}
             rules={[
-              { required: true, message: t('validation.required') },
+              { required: true, message: t('inv.productVolumeMissing') },
               ({ getFieldValue }) => ({
                 validator(_, volume: number | null | undefined) {
                   const quantity = getFieldValue('declaredQuantity') as number | undefined;
@@ -363,7 +385,7 @@ export function ShipmentsTab({
               }),
             ]}
           >
-            <InputNumber min={0.1} style={{ width: '100%' }} />
+            <InputNumber readOnly style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="expectedShipDate" label={t('ui.expectedShipDate')}>
             <DatePicker style={{ width: '100%' }} />
@@ -410,6 +432,9 @@ export function ShipmentsTab({
             <Descriptions.Item label={t('ui.declaredQuantity')}>
               {receiving.declaredQuantity}
             </Descriptions.Item>
+            <Descriptions.Item label={t('ui.bottleVolume')}>
+              {receiving.declaredBottleVolumeMl}
+            </Descriptions.Item>
           </Descriptions>
         )}
         {receiving && (
@@ -433,6 +458,16 @@ export function ShipmentsTab({
               style={{ width: '100%' }}
             />
           </Form.Item>
+          {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
+            <Form.Item
+              name="receivedBottleVolumeMl"
+              label={t('ui.receivedBottleVolume')}
+              extra={t('ui.receivedBottleVolumeHelp')}
+              rules={[{ required: true, message: t('inv.receivedVolumeRequired') }]}
+            >
+              <InputNumber min={0.1} style={{ width: '100%' }} />
+            </Form.Item>
+          )}
           <Form.Item
             name="batchNumber"
             label={t('ui.batchNumberLabel')}
@@ -447,12 +482,19 @@ export function ShipmentsTab({
             name="discrepancyNotes"
             label={t('ui.discrepancyNotes')}
             extra={t('ui.discrepancyNotesHelp')}
+            dependencies={['receivedQuantity', 'receivedBottleVolumeMl']}
             rules={[
-              {
-                required: receiving !== null && receivedQuantity !== receiving.declaredQuantity,
-                whitespace: true,
-                message: t('inv.discrepancyNotesRequired'),
-              },
+              ({ getFieldValue }) => ({
+                validator(_, notes: string | undefined) {
+                  const differs = receiveDiffers(
+                    getFieldValue('receivedQuantity'),
+                    getFieldValue('receivedBottleVolumeMl'),
+                  );
+                  return differs && !notes?.trim()
+                    ? Promise.reject(new Error(t('inv.discrepancyNotesRequired')))
+                    : Promise.resolve();
+                },
+              }),
             ]}
           >
             <Input.TextArea rows={3} />

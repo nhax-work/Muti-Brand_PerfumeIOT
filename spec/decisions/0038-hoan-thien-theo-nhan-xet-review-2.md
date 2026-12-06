@@ -496,3 +496,13 @@ dùng đến nó.
 - Lô đã quá hạn không được báo "sắp hết hạn". Lô không có người nhận nào (chưa có Brand Admin hay Inventory
   Staff) thì chưa có dấu đã báo, nên job báo lại khi có người nhận.
 
+**Ghi chú khi triển khai mục 4 (2026-12-06), không đổi quyết định:**
+
+- Chuỗi ml của mục 4.3 trả trên `InventoryBatch`: `declaredVolumeMl` (số chai khai × dung tích khai, null
+  với lô nhập thủ công), `receivedVolumeMl` (tổng `initial_volume_ml` các chai của lô) và
+  `consumedVolumeMl` (tổng liều đã trừ, gồm cả lượt xịt chẩn đoán). Con số thứ tư, ml đã chiết sang chai nền
+  tảng, thêm ở mục 5. Khi đó `receivedVolumeMl` chỉ cộng chai gốc, vì chai nền tảng cũng mang `batch_id`.
+- Màn khai báo hiện dung tích khai và dung tích thực nhận (đỏ khi lệch); màn lô hiện ba con số trên. Ô dung
+  tích ở form khai báo chỉ để xem, lấy theo sản phẩm; web không gửi trường này.
+- Chai được tạo khi nhận hàng chưa có `kind = ORIGINAL`, vì cột `bottles.kind` thuộc mục 5.
+

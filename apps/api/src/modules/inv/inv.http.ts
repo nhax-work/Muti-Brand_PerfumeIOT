@@ -63,7 +63,7 @@ const ShipmentQuery = z.object({
 const ShipmentCreateBody = z.object({
   fragranceProductId: z.string().uuid(),
   declaredQuantity: z.number().int().min(1),
-  declaredBottleVolumeMl: z.number().positive(),
+  declaredBottleVolumeMl: z.number().positive().optional(),
   expectedShipDate: IsoDate.optional(),
 });
 
@@ -74,6 +74,7 @@ const PhotoParams = z.object({ id: z.string().uuid(), photoId: z.string().uuid()
 /** openapi `ShipmentReceive`. */
 const ShipmentReceiveBody = z.object({
   receivedQuantity: z.number().int().min(0),
+  receivedBottleVolumeMl: z.number().positive().max(1_000_000).optional(),
   batchNumber: z.string().trim().min(1).max(100),
   expiresAt: z.coerce.date().optional(),
   discrepancyNotes: z.string().max(2000).optional(),
