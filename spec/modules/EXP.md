@@ -236,7 +236,10 @@
   * **AC2 (Bảo vệ tài sản các slot khác):** Given các chai nước hoa khác của thương hiệu đang nằm ở các slot khác hoặc trong kho tổng chưa gán cho slot `S`,  
     When slot `S` bị thanh lý,  
     Then quyền sở hữu các chai đó vẫn giữ nguyên `'BRAND'`, không bị ảnh hưởng.
-* **Test:** `test_FR_EXP_15_transfer_bottle_ownership_to_platform`
+  * **AC3 (Chai đã chiết, ADR-0038 mục 5.5):** Given chai gốc của hóa đơn đã chiết sang chai nền tảng (`DECANTED`, 0 ml),  
+    When hóa đơn chuyển `LIQUIDATED`,  
+    Then chai đó giữ nguyên; thanh lý áp cho cả chai gốc chưa chiết và chai nền tảng.
+* **Test:** `test_FR_EXP_15_transfer_bottle_ownership_to_platform`, `test_FR_EXP_15_skips_decanted_bottle`
 
 ---
 
@@ -398,7 +401,10 @@
   * **AC3 (Gỡ máy):** Given hóa đơn `TERMINATED` có bản ghi gỡ máy `REFUND_PENDING` hoặc `REFUNDED` (FR-SLT-60),  
     When Inventory Staff lập phiếu,  
     Then phiếu dùng cách nhận và địa chỉ thương hiệu đã chọn, hóa đơn giữ `TERMINATED`. Bản ghi gỡ máy còn `PENDING` thì chưa lập phiếu được (409 `RENTAL_NOT_ACTIVE`). Gửi hàng thì nền tảng chịu phí (ADR-0037).
-* **Test:** `test_FR_EXP_26_create_bottle_return_record`, `test_FR_EXP_26_return_after_refund`, `test_FR_EXP_26_return_waits_for_choice`
+  * **AC4 (Hai loại chai, ADR-0038 mục 5.5):** Given hàng còn của thương hiệu gồm chai gốc chưa chiết và chai nền tảng,  
+    When lập phiếu,  
+    Then phiếu nhận cả hai loại (chai nền tảng giao kèm hàng, không tính tiền vỏ); chai gốc đã chiết (`DECANTED`) không còn hàng nên bị từ chối với `VALIDATION_ERROR`.
+* **Test:** `test_FR_EXP_26_create_bottle_return_record`, `test_FR_EXP_26_return_after_refund`, `test_FR_EXP_26_return_waits_for_choice`, `test_FR_EXP_26_rejects_decanted_bottle`
 
 ---
 

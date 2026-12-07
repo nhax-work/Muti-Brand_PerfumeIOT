@@ -15,6 +15,7 @@ import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login, reauth } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
+import { makePlatformBottles } from './helpers/platform-bottle.js';
 import { kioskFlow } from './helpers/kiosk-flow.js';
 import {
   cleanupIsolationFixture,
@@ -165,7 +166,7 @@ async function markDamagedOk(bottleId: string): Promise<DamageResult> {
 }
 
 describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
-  it('test_FR_SLT_44_compute_storage_compensation — chai đang lắp: 60% × giá bán lẻ, PENDING, gắn hóa đơn của slot', async () => {
+  it('test_FR_SLT_44_compute_storage_compensation — chai đang lắp: 60% × giá trị hàng còn trong chai, PENDING, gắn hóa đơn của slot', async () => {
     await cover(0, '60.00', '5000000.0000');
     const bottleId = await installedBottle(0);
 
@@ -181,9 +182,10 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
       brandId: fx.brandA,
       bottleId,
       slotRentalId: fx.rentals[0],
-      bottleRetailPrice: '2400000.0000',
+      // ADR-0038 mục 5.5: chai fixture còn 48/50 ml → 2.400.000 × 48 / 50.
+      bottleRetailPrice: '2304000.0000',
       coveragePercent: 60,
-      amount: '1440000.0000',
+      amount: '1382400.0000',
       status: 'PENDING',
       payoutReference: null,
     });
@@ -221,6 +223,36 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
     const { compensation } = await markDamagedOk(bottleId);
 
     expect(compensation).toMatchObject({ slotRentalId: fx.rentals[1], amount: '1440000.0000' });
+  });
+
+  it('test_FR_SLT_44_value_by_ml — chai nền tảng tính theo ml còn lại; chai gốc đã chiết không ghi hỏng được (ADR-0038 mục 5.5)', async () => {
+    await cover(0, '60.00', '10000000.0000');
+    // Chai nền tảng 500 ml còn 125 ml của sản phẩm chai đầy 50 ml giá 2.400.000 → 6.000.000.
+    const platform = await stockBottle();
+    await client.query(
+      `UPDATE bottles SET initial_volume_ml = 500, current_estimated_ml = 125 WHERE id = $1`,
+      [platform],
+    );
+    await makePlatformBottles(client, [platform], inventoryStaff.userId);
+    const { compensation } = await markDamagedOk(platform);
+    expect(compensation).toMatchObject({
+      bottleRetailPrice: '6000000.0000',
+      amount: '3600000.0000',
+    });
+
+    const decanted = await stockBottle();
+    await client.query(
+      `WITH ds AS (INSERT INTO decant_sessions (brand_id, batch_id, original_count, volume_in_ml,
+                                                volume_out_ml, loss_ml, performed_by)
+                   VALUES ($2, $3, 1, 50, 50, 0, $4) RETURNING id)
+       UPDATE bottles SET status = 'DECANTED', current_estimated_ml = 0,
+                          decant_session_id = (SELECT id FROM ds)
+        WHERE id = $1`,
+      [decanted, fx.brandA, batchA, inventoryStaff.userId],
+    );
+    const res = await markDamaged(decanted);
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
   it('test_FR_SLT_44_compute_storage_compensation — chạm hạn mức: khoản bằng phần hạn mức còn lại (AC3)', async () => {

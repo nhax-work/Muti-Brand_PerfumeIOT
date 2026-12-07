@@ -121,6 +121,12 @@ export const en: SameKeysAs<typeof vi> = {
     doorOpenAlertTitle: 'Machine door open for over {minutes} minutes',
     doorOpenAlertContent:
       'The device reported the door open for over {minutes} minutes outside refill and maintenance sessions.',
+    doorUnauthorizedTitle: 'Machine door opened outside refill and maintenance',
+    doorUnauthorizedContent:
+      'The device reported the door open while the machine had no open refill session, no maintenance ticket in progress and was not in maintenance mode. Check the camera and the stock in the machine.',
+    actuatorFaultTitle: 'Dispensing actuator fault at slot {slot}',
+    actuatorFaultContent:
+      'The device reported the dispensing actuator of slot {slot} in FAULT state.',
     alertAssignedSubject: 'An alert has been assigned to you: {title}',
     alertAssignedContent:
       'You have been assigned a {severity} alert at machine {machine}: {title}.',
@@ -1358,6 +1364,55 @@ export const en: SameKeysAs<typeof vi> = {
     declaredQuantity: 'Declared Qty',
     receivedQuantity: 'Received Qty',
     bottleVolume: 'Bottle Volume (ml)',
+    bottleVolumeFromProduct: 'Taken from the product volume; edit the product to change it.',
+    receivedBottleVolume: 'Volume on the received bottle label (ml)',
+    receivedBottleVolumeHelp:
+      'As printed on the bottle. If it differs from the declared volume, a discrepancy note is required.',
+    batchVolumeChain: 'Volume',
+    volumeDeclared: 'Declared: {ml} ml',
+    volumeReceived: 'Received: {ml} ml',
+    volumeConsumed: 'Dispensed (estimated): {ml} ml',
+    volumeDecanted: 'Decanted: {ml} ml (loss {loss} ml)',
+    bottleKindOriginal: 'Original',
+    bottleKindPlatform: 'Platform bottle',
+    sealCodeValue: 'Seal: {code}',
+    decantTab: 'Decanting',
+    decantIntro:
+      'Open sealed original bottles, pour everything into platform bottles (at most 500 ml each), print the seal labels and stick them on the caps. Only platform bottles can be installed.',
+    decantCreate: 'New decant session',
+    decantCreated: 'Decant session created — print the seals and stick one on each bottle',
+    decantCreatedAt: 'Time',
+    decantBatch: 'Batch',
+    decantBatchPlaceholder: 'Select a batch with original bottles in stock',
+    decantOriginalBottles: 'Originals',
+    decantOriginalCount: 'Original bottles opened',
+    decantOriginalCountHelp:
+      'The server takes in-stock originals of the batch in identifier order.',
+    decantOutputs: 'Platform bottles filled',
+    decantOutputsHelp: 'One line per bottle, with the ml actually poured (at most {max} ml).',
+    decantAddBottle: 'Add bottle',
+    decantRemoveBottle: 'Remove this bottle',
+    decantVolumes: 'Volume',
+    decantVolumeInOut: 'In {volumeIn} ml → out {volumeOut} ml',
+    decantLossValue: 'Loss {loss} ml ({percent}%)',
+    decantPlatformBottles: 'Platform bottles',
+    decantPhotos: 'Photos of the sealed originals',
+    decantPhotosHelp: 'Take them before opening, at most {max} photos.',
+    decantPhotosView: 'Photos',
+    decantPerformedBy: 'Decanted by',
+    decantNotes: 'Notes',
+    decantNotesHelp: 'Required when the loss exceeds {max}%.',
+    sealLabelsTitle: 'Seal labels',
+    sealLabelsPrint: 'Print',
+    sealLabelsReprint: 'Reprint seals',
+    sealLabelExpires: 'Exp {date}',
+    sealCode: 'Seal code on the cap',
+    sealCodeHelp: 'Type the code printed on the seal of the bottle being installed.',
+    sealIntactLabel: 'The seal is intact, with no VOID mark',
+    sealIntactHelp:
+      'If the seal is torn or shows VOID, do not install — report the bottle damaged.',
+    sealIntactRequired: 'Confirm the seal is intact',
+    sameDecanterAndInstaller: 'Same decanter and installer',
     expectedShipDate: 'Expected Ship Date',
     discrepancyNotes: 'Discrepancy Notes',
     authenticityStatusLabel: 'Authenticity Status',
@@ -1379,7 +1434,8 @@ export const en: SameKeysAs<typeof vi> = {
     invNewBottle: 'New bottle',
     invNotes: 'Notes',
     batchExpiresAtLabel: 'Batch expiry date',
-    discrepancyNotesHelp: 'Required when the received quantity differs from the declaration.',
+    discrepancyNotesHelp:
+      'Required when the received bottle count or bottle volume differs from the declaration.',
     approveAuthenticityConfirm: 'Approve the authenticity documents of batch {batch}?',
     documentTypePurchaseInvoice: 'Purchase invoice',
     documentTypeCertificateOfOrigin: 'Certificate of origin',
@@ -1501,6 +1557,38 @@ export const en: SameKeysAs<typeof vi> = {
     revenuePlatform: 'Platform revenue',
     revenueOrderCount: '{count} orders',
     revenuePeriod: 'From {from} to {to}',
+    exportCsv: 'Export CSV',
+    revenueSource: 'Revenue source',
+    revenueAmount: 'Revenue (VND)',
+    revenueOrders: 'Orders',
+    revenueFromCsv: 'From',
+    revenueToCsv: 'To',
+    machineUptime: 'Machine uptime',
+    uptimeHint:
+      'Rebuilt from the machine status history. Sellable = online and in normal mode. Leave the dates empty for the last 30 days; machines created or removed mid-period count only while they existed.',
+    uptimeEmpty: 'No machines in this period.',
+    uptimeDecommissioned: 'Removed',
+    uptimeAvailability: 'Availability',
+    uptimeSellable: 'Sellable',
+    uptimeOffline: 'Offline',
+    uptimeMaintenance: 'Maintenance',
+    uptimeDisabled: 'Disabled',
+    uptimeAlerts: 'Alerts',
+    uptimeAlertCritical: 'Critical {count}',
+    uptimeAlertHigh: 'High {count}',
+    uptimeAlertWarning: 'Warning {count}',
+    uptimeAlertInfo: 'Info {count}',
+    uptimeTickets: 'Maintenance tickets',
+    uptimeSerial: 'Serial number',
+    uptimeLocation: 'Location',
+    uptimeDecommissionedAt: 'Removed at',
+    uptimeAvailabilityCsv: 'Availability (%)',
+    uptimePeriodCsv: 'Time in period (minutes)',
+    uptimeSellableCsv: 'Sellable (minutes)',
+    uptimeOfflineCsv: 'Offline (minutes)',
+    uptimeMaintenanceCsv: 'Maintenance (minutes)',
+    uptimeDisabledCsv: 'Disabled (minutes)',
+    durationHoursMinutes: '{hours} h {minutes} min',
     allMachines: 'All machines',
     renew: 'Renew',
     renewModalTitle: 'Renew slot rental invoice',
@@ -1967,7 +2055,16 @@ export const en: SameKeysAs<typeof vi> = {
     waitingGatewayConfirmation: 'Waiting for confirmation from the payment gateway...',
     selectStaffPlaceholder: 'Select an operations staff member',
     assignStaffLabel: 'Assigned staff',
-    ticketCategoryPlaceholder: 'Nozzle, Screen, Case lock, Sensor...',
+    ticketCategoryPlaceholder: 'Choose a category',
+    ticketWarrantyProvider: 'Warranty provider',
+    ticketWarrantyProviderRequired: 'Enter the provider handling the warranty',
+    ticketWarrantyReference: 'Warranty reference',
+    ticketWarrantyReferenceHint: 'Can be entered later, once the provider issues it',
+    ticketWarrantySend: 'Send for warranty',
+    ticketWarrantySendTitle: 'Send the machine or part for warranty repair',
+    ticketWarrantySendHint:
+      'The ticket moves to "Waiting for Parts" while the provider has it. When it comes back, start the ticket at the machine or record the result as usual.',
+    ticketWarrantySent: 'Warranty shipment recorded',
     ticketDescriptionPlaceholder: 'Describe the fault or maintenance request...',
     ticketDiagnosisPlaceholder: 'What caused the fault...',
     ticketCorrectiveActionPlaceholder: 'What was done to fix it...',
@@ -2364,6 +2461,10 @@ export const en: SameKeysAs<typeof vi> = {
 
   inv: {
     shipmentVolumeMinimum: 'Total shipment volume (ml/bottle × quantity) must be at least {min} ml',
+    productVolumeMissing:
+      'The product has no bottle volume yet. Update the product volume before declaring a shipment',
+    declaredVolumeMismatch: 'The bottle volume must equal the product volume ({volume} ml)',
+    receivedVolumeRequired: 'Enter the volume printed on the received bottles',
     shipmentDeclared: 'Shipment declaration created',
     shipmentReceived: 'Shipment receipt confirmed',
     shipmentDiscrepancy: 'Quantity discrepancy recorded',
@@ -2389,7 +2490,7 @@ export const en: SameKeysAs<typeof vi> = {
     shipmentPhotoLimit: 'At most {max} photos per kind',
     shipmentPhotoNotFound: 'Photo of the declaration not found',
     discrepancyNotesRequired:
-      'Received quantity differs from the declaration — a discrepancy note is required',
+      'The received bottle count or bottle volume differs from the declaration — a note is required',
     batchNumberTaken: "This batch number already exists for the brand's product",
     brandNotFound: 'Brand not found',
     productNotFound: 'Fragrance product not found',
@@ -2430,6 +2531,27 @@ export const en: SameKeysAs<typeof vi> = {
     bottleHandedOver:
       'The bottle has been handed back to the brand; the platform no longer holds it, so it cannot be recorded as damaged',
 
+    batchExpiringSubject: 'Batch {batch} ({product}) expires on {date}',
+    batchExpiringContent:
+      'Batch {batch} ({product}) expires on {date}. {remaining} usable bottles left: {inStock} in the warehouse; installed at: {installed}.',
+    batchExpiringSlot: '{machine} – slot {slot}',
+
+    decantBottleVolumeInvalid: 'Each platform bottle must hold more than 0 and at most {max} ml',
+    decantPhotoRequired: 'A photo of the original bottles with the factory seal intact is required',
+    decantPhotoLimit: 'At most {max} photos per decanting record',
+    decantPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
+    decantNotEnoughOriginals: 'The batch has only {available} original bottles in the warehouse',
+    decantOutExceedsIn:
+      'The poured total ({volumeOut} ml) is larger than the original bottles hold ({volumeIn} ml)',
+    decantLossNotesRequired: 'Loss above {max}% — a note explaining it is required',
+    decantSessionNotFound: 'Decanting record not found',
+    decantLossSubject: 'High loss decanting batch {batch} ({product})',
+    decantLossContent:
+      'The warehouse decanted batch {batch} ({product}): {volumeIn} ml in, {volumeOut} ml out, {loss} ml lost ({percent}%). Reason: {notes}',
+    bottleNotDecanted:
+      'This is an original brand bottle — decant it into a sealed platform bottle before installing',
+    sealCodeInvalid: 'The seal code does not match the selected bottle — do not install it',
+    bottleDecanted: 'This original bottle has been fully decanted and holds no stock',
     newShipmentSubject: 'New shipment declaration: {product}',
     newShipmentContent:
       'A brand has declared {quantity} bottles of {product} on the way to the warehouse.',
@@ -2454,10 +2576,10 @@ export const en: SameKeysAs<typeof vi> = {
     slotEmptyAlertUncalibrated: 'The bottle in slot {slot} is empty, {remainingMl} ml left.',
     shipmentReceivedSubject: 'The warehouse received your goods: {product}',
     shipmentReceivedContent:
-      'The warehouse received all {received} bottles of {product} from your shipment declaration.',
-    shipmentDiscrepancySubject: 'Received quantity differs: {product}',
+      'The warehouse received all {received} bottles of {product} ({receivedVolume} ml each) from your shipment declaration.',
+    shipmentDiscrepancySubject: 'Received goods differ from the declaration: {product}',
     shipmentDiscrepancyContent:
-      'You declared {declared} bottles of {product}; the warehouse received {received}. Warehouse note: {notes}',
+      'You declared {declared} bottles of {product} ({declaredVolume} ml each); the warehouse received {received} bottles ({receivedVolume} ml each). Warehouse note: {notes}',
   },
 
   shipmentStatus: {
@@ -2533,6 +2655,7 @@ export const en: SameKeysAs<typeof vi> = {
     EXPIRED: 'Expired',
     LIQUIDATED: 'Liquidated',
     RETURNED_TO_BRAND: 'Awaiting return to brand',
+    DECANTED: 'Decanted',
   },
 
   refillSessionStatus: {
@@ -2552,6 +2675,7 @@ export const en: SameKeysAs<typeof vi> = {
     REQUEST_NOT_APPROVED: 'Refill request awaiting Super Admin approval',
     NO_STOCK: 'No bottles of this product in stock',
     DOCS_NOT_APPROVED: 'The batch authenticity documents are not approved yet',
+    NEEDS_DECANT: 'Only original bottles in stock — decant into platform bottles first',
   },
 
   mnt: {
@@ -2587,6 +2711,17 @@ export const en: SameKeysAs<typeof vi> = {
     overdueContent:
       'Ticket {ticket} at machine {machine} is past its deadline ({deadline}) and has not been completed.',
     overdueResolved: 'Ticket {ticket} passed the checklist',
+    activityWarrantySent: 'Sent for warranty: {provider}, reference {reference}',
+    systemCategory: 'This category is created by the system only; choose another one',
+    warrantyProviderRequired: 'A warranty ticket must name the provider handling the warranty',
+    warrantyFieldsNotAllowed: 'Only warranty tickets have a warranty provider and reference',
+    notWarrantyTicket: 'This ticket is not a warranty ticket',
+    cannotWarrantyResolved:
+      'The result has already been recorded; the ticket can no longer be sent for warranty',
+    autoTicketDescription: 'Created automatically from alert: {title}',
+    autoTicketSubject: 'Maintenance ticket {ticket} created automatically at machine {machine}',
+    autoTicketContent:
+      'The system created ticket {ticket} at machine {machine} from the alert "{title}". Deadline: {deadline}.',
     ticketAssignedSubject: 'Maintenance ticket {ticket} has been assigned to you',
     ticketAssignedContent:
       'You have been assigned maintenance ticket {ticket} at machine {machine}, priority {priority}. Deadline: {deadline}.',
@@ -2599,6 +2734,17 @@ export const en: SameKeysAs<typeof vi> = {
     RESOLVED: 'Result recorded',
     POST_TEST: 'Post-maintenance check',
     EVIDENCE_UPLOADED: 'Evidence photo uploaded',
+    WARRANTY_SENT: 'Sent for warranty',
+  },
+
+  ticketCategory: {
+    REPAIR: 'Repair',
+    WARRANTY: 'Warranty',
+    OTHER: 'Other',
+    PERIODIC_INSPECTION: 'Periodic inspection',
+    CONSECUTIVE_DISPENSE_FAILURES: 'Consecutive dispense failures',
+    ACTUATOR_FAULT: 'The pump failed',
+    MACHINE_OFFLINE: 'Machine offline',
   },
 
   ticketStatus: {
@@ -2627,6 +2773,8 @@ export const en: SameKeysAs<typeof vi> = {
     bottlesRequired: 'At least one bottle is required to create a return ticket',
     bottleNotFound: 'Perfume bottle not found in system',
     bottleNotOwnedByBrand: 'Perfume bottle is not owned by the renting brand',
+    bottleDecanted:
+      'This original bottle was decanted into platform bottles and holds nothing to return — pick the platform bottles',
     packingPhotoFileRequired: 'Choose an image file to upload',
     packingPhotoTooLarge: 'The image is larger than {maxMb} MB',
     packingPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',

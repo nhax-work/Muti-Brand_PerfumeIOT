@@ -48,6 +48,27 @@ const mockTickets: MaintenanceTicket[] = [
     closedAt: null,
     createdAt: '2026-10-26T07:00:00Z',
   },
+  {
+    id: 'ticket-3',
+    machineId: 'mch-1',
+    ticketNumber: 'MNT-20261205-0003',
+    category: 'WARRANTY',
+    severity: 'HIGH',
+    priority: 'HIGH',
+    status: 'IN_PROGRESS',
+    assignedTo: 'user-tech-1',
+    dueAt: null,
+    diagnosis: null,
+    correctiveAction: null,
+    replacementParts: null,
+    postTestResult: null,
+    postTestedAt: null,
+    resolvedAt: null,
+    closedAt: null,
+    warrantyProvider: 'Công ty Bơm Việt',
+    warrantyReference: null,
+    createdAt: '2026-12-05T07:00:00Z',
+  },
 ];
 
 const mockMutation = () => ({
@@ -56,6 +77,7 @@ const mockMutation = () => ({
 });
 const mockPostTest = vi.fn().mockResolvedValue({});
 const mockStart = vi.fn().mockResolvedValue({});
+const mockWarranty = vi.fn().mockResolvedValue({});
 
 vi.mock('./api', () => ({
   useMaintenanceTickets: () => ({
@@ -87,6 +109,7 @@ vi.mock('./api', () => ({
   useStartMaintenanceTicket: () => ({ mutateAsync: mockStart, isPending: false }),
   useSubmitPostTest: () => ({ mutateAsync: mockPostTest, isPending: false }),
   useUploadMaintenanceEvidence: () => mockMutation(),
+  useSendTicketToWarranty: () => ({ mutateAsync: mockWarranty, isPending: false }),
 }));
 
 vi.mock('@/shared/lookups', () => ({
@@ -166,6 +189,31 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Chi tiết/ })[0]!);
     expect(await screen.findByText('Tạo phiếu')).toBeTruthy();
     expect(screen.queryByText('CREATED')).toBeNull();
+  });
+
+  it('test_FR_MNT_20_send_to_warranty_from_web: chỉ phiếu bảo hành có nút, nhà cung cấp điền sẵn', async () => {
+    renderScreen(<MaintenanceTicketsPage />);
+    expect(screen.getByText('Bảo hành')).toBeTruthy();
+    const buttons = screen.getAllByRole('button', { name: /Gửi bảo hành/ });
+    expect(buttons).toHaveLength(1);
+
+    fireEvent.click(buttons[0]!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByDisplayValue('Công ty Bơm Việt')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Mã phiếu bảo hành'), {
+      target: { value: ' BH-2026-001 ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await waitFor(() =>
+      expect(mockWarranty).toHaveBeenCalledWith({
+        id: 'ticket-3',
+        body: {
+          warrantyProvider: 'Công ty Bơm Việt',
+          warrantyReference: 'BH-2026-001',
+          notes: undefined,
+        },
+      }),
+    );
   });
 
   it('mở modal tạo phiếu mới khi bấm nút Tạo phiếu bảo trì', () => {

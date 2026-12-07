@@ -306,10 +306,17 @@ components:
       enum: [AVAILABLE, UNAVAILABLE, MAINTENANCE, DISABLED]
     BottleStatus:
       type: string
-      enum: [IN_STOCK, INSTALLED, LOW, EMPTY, DAMAGED, EXPIRED, LIQUIDATED, RETURNED_TO_BRAND]
+      enum: [IN_STOCK, INSTALLED, LOW, EMPTY, DAMAGED, EXPIRED, LIQUIDATED, RETURNED_TO_BRAND, DECANTED]
       description: >-
         RETURNED_TO_BRAND (ADR-0014): chai đã tháo của hóa đơn báo không gia hạn, nằm trên phiếu trả
-        hàng chờ thương hiệu nhận (FR-EXP-26).
+        hàng chờ thương hiệu nhận (FR-EXP-26). DECANTED (ADR-0038): chai gốc đã mở và rót hết sang chai
+        nền tảng — trạng thái cuối, chai không còn hàng.
+    BottleKind:
+      type: string
+      enum: [ORIGINAL, PLATFORM]
+      description: >-
+        ADR-0038 mục 5. ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra từ
+        chai gốc, có tem niêm phong; chỉ chai này lắp được vào máy (FR-INV-41).
     RefillStatus:
       type: string
       enum: [STARTED, COMPLETED, CANCELLED]
@@ -1952,6 +1959,82 @@ components:
                 properties:
                   key: { type: string, format: uuid }
                   label: { type: string }
+    MachineUptimeReport:
+      type: object
+      required: [from, to, items]
+      description: Báo cáo thời gian chạy/ngừng và cảnh báo theo máy (FR-RPT-13, ADR-0038 mục 6.1).
+      properties:
+        from: { type: string, format: date-time }
+        to:
+          type: string
+          format: date-time
+          description: Mốc cuối đã áp, không quá thời điểm hiện tại.
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MachineUptimeItem' }
+    MachineUptimeItem:
+      type: object
+      required:
+        - machineId
+        - displayName
+        - serialNumber
+        - locationId
+        - locationName
+        - decommissionedAt
+        - periodMinutes
+        - sellableMinutes
+        - offlineMinutes
+        - maintenanceMinutes
+        - disabledMinutes
+        - availabilityPercent
+        - alertCounts
+        - ticketCount
+      description: >-
+        Bốn khoảng thời gian chia hết thời gian máy tồn tại trong khoảng, theo thứ tự ưu tiên: chế độ
+        DISABLED, rồi DRAINING hoặc MAINTENANCE, rồi kết nối. Phút làm tròn tới phút gần nhất.
+      properties:
+        machineId: { type: string, format: uuid }
+        displayName: { type: string }
+        serialNumber: { type: string }
+        locationId: { type: string, format: uuid }
+        locationName: { type: string }
+        decommissionedAt: { type: [string, 'null'], format: date-time }
+        periodMinutes:
+          type: integer
+          minimum: 0
+          description: Thời gian máy tồn tại trong khoảng.
+        sellableMinutes:
+          type: integer
+          minimum: 0
+          description: Kết nối ONLINE và chế độ NORMAL.
+        offlineMinutes:
+          type: integer
+          minimum: 0
+          description: Chế độ NORMAL nhưng kết nối OFFLINE hoặc UNSTABLE.
+        maintenanceMinutes:
+          type: integer
+          minimum: 0
+          description: Chế độ DRAINING hoặc MAINTENANCE.
+        disabledMinutes:
+          type: integer
+          minimum: 0
+          description: Chế độ DISABLED.
+        availabilityPercent:
+          type: [number, 'null']
+          description: sellable / thời gian tồn tại × 100, làm tròn 1 chữ số; null khi máy không tồn tại trong khoảng.
+        alertCounts:
+          type: object
+          required: [INFO, WARNING, HIGH, CRITICAL]
+          description: Số cảnh báo có firstOccurredAt trong khoảng, theo mức độ.
+          properties:
+            INFO: { type: integer, minimum: 0 }
+            WARNING: { type: integer, minimum: 0 }
+            HIGH: { type: integer, minimum: 0 }
+            CRITICAL: { type: integer, minimum: 0 }
+        ticketCount:
+          type: integer
+          minimum: 0
+          description: Số phiếu bảo trì tạo trong khoảng.
     RentalSalesAmounts:
       type: object
       required: [invoiceCount, rentAmount, storageAmount, graceFeeAmount, totalAmount]
@@ -2071,10 +2154,17 @@ components:
         fragranceProductId: { type: string, format: uuid }
         productName: { type: string, description: 'Tên sản phẩm khai báo (ADR-0017).' }
         declaredQuantity: { type: integer, minimum: 1 }
-        declaredBottleVolumeMl: { type: number }
+        declaredBottleVolumeMl:
+          type: number
+          description: Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4).
         expectedShipDate: { type: [string, 'null'], format: date }
         status: { $ref: '#/components/schemas/ShipmentDeclarationStatus' }
         receivedQuantity: { type: [integer, 'null'] }
+        receivedBottleVolumeMl:
+          type: [number, 'null']
+          description: >-
+            Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai
+            hoặc nhận trước ADR-0038.
         discrepancyNotes: { type: [string, 'null'] }
         receivedBy: { type: [string, 'null'], format: uuid }
         receivedAt: { type: [string, 'null'], format: date-time }
@@ -2096,8 +2186,13 @@ components:
         createdAt: { type: string, format: date-time }
     ShipmentDeclarationCreate:
       type: object
-      description: Tổng declaredBottleVolumeMl × declaredQuantity phải tối thiểu 500 ml.
-      required: [fragranceProductId, declaredQuantity, declaredBottleVolumeMl]
+      description: >-
+        Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038
+        mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`).
+        declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR
+        (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu
+        `SHIPMENT_MIN_TOTAL_VOLUME_ML`.
+      required: [fragranceProductId, declaredQuantity]
       properties:
         fragranceProductId: { type: string, format: uuid }
         declaredQuantity: { type: integer, minimum: 1 }
@@ -2107,21 +2202,40 @@ components:
       type: object
       required: [receivedQuantity, batchNumber]
       description: >-
-        Đối chiếu số thực nhận với khai báo. Lệch số lượng thì khai báo chuyển DISCREPANCY và
-        discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25). Nhận xong hệ thống tự tạo lô liên kết
-        ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô (FR-INV-26, ADR-0025).
+        Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển
+        DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ
+        thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi
+        chai mang dung tích thực nhận (FR-INV-26, ADR-0025).
       properties:
         receivedQuantity:
           type: integer
           minimum: 0
           description: Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025).
+        receivedBottleVolumeMl:
+          type: number
+          exclusiveMinimum: 0
+          description: >-
+            Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì
+            VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua.
         batchNumber: { type: string, maxLength: 100 }
         expiresAt: { type: string, format: date-time }
         discrepancyNotes: { type: string }
     InventoryBatch:
       type: object
       required:
-        [id, brandId, fragranceProductId, batchNumber, receivedAt, quantityReceived, authenticityStatus]
+        [
+          id,
+          brandId,
+          fragranceProductId,
+          batchNumber,
+          receivedAt,
+          quantityReceived,
+          receivedVolumeMl,
+          consumedVolumeMl,
+          decantedVolumeMl,
+          decantLossMl,
+          authenticityStatus,
+        ]
       properties:
         id: { type: string, format: uuid }
         brandId: { type: string, format: uuid }
@@ -2132,6 +2246,27 @@ components:
         receivedAt: { type: string, format: date-time }
         expiresAt: { type: [string, 'null'], format: date-time }
         quantityReceived: { type: integer, minimum: 1 }
+        declaredVolumeMl:
+          type: [number, 'null']
+          description: >-
+            Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3). null với lô nhập
+            thủ công, không có khai báo gửi hàng.
+        receivedVolumeMl:
+          type: number
+          description: >-
+            Tổng ml nhập kho = tổng dung tích ban đầu các chai gốc của lô (ADR-0038 mục 4.3). Không cộng chai
+            nền tảng, vì chúng chiết từ chính các chai gốc này.
+        consumedVolumeMl:
+          type: number
+          description: >-
+            Tổng ml đã xịt ước tính = tổng liều đã trừ khỏi các chai của lô, gồm cả lượt xịt chẩn đoán
+            (FR-INV-09, FR-INV-10, ADR-0038 mục 4.3). Không tính chai gốc đã chiết.
+        decantedVolumeMl:
+          type: number
+          description: Tổng ml đã rót sang chai nền tảng qua các phiếu chiết của lô (ADR-0038 mục 5).
+        decantLossMl:
+          type: number
+          description: Tổng hao hụt khi chiết của lô (ADR-0038 mục 5.2).
         authenticityStatus: { $ref: '#/components/schemas/BatchAuthenticityStatus' }
         authenticityDocumentUrl: { type: [string, 'null'] }
         authenticityDocumentType: { type: [string, 'null'] }
@@ -2168,7 +2303,7 @@ components:
         supplierInfo: { type: object, additionalProperties: true }
     Bottle:
       type: object
-      required: [id, brandId, owner, batchId, identifier, status, currentEstimatedMl]
+      required: [id, brandId, owner, batchId, identifier, status, currentEstimatedMl, kind]
       description: >-
         brandId là thương hiệu gốc, bất biến cho kiểm toán. owner là chủ sở hữu hiện tại, lật sang
         PLATFORM khi thanh lý (FR-INV-03, FR-EXP-15). Câu hỏi "chai này của ai" đọc owner.
@@ -2192,6 +2327,18 @@ components:
           description: Phiếu trả hàng chứa chai (FR-EXP-26). Có giá trị khi status = RETURNED_TO_BRAND.
         damagedAt: { type: [string, 'null'], format: date-time }
         damageReason: { type: [string, 'null'] }
+        kind: { $ref: '#/components/schemas/BottleKind' }
+        decantSessionId:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            Chai gốc: phiếu chiết đã mở nó (khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó
+            (ADR-0038).
+        sealCode:
+          type: [string, 'null']
+          description: >-
+            Mã tem niêm phong của chai nền tảng, dạng XXXXX-XXXXX (ADR-0038 mục 5.3). Luôn null với Brand
+            Admin và với chai gốc.
     BottleDamageReport:
       type: object
       required: [reason]
@@ -2393,6 +2540,17 @@ components:
             Sản phẩm hóa đơn thuê slot đang gán — sản phẩm của chai cần lắp (ADR-0026). Null khi
             thương hiệu chưa gán sản phẩm.
         productName: { type: [string, 'null'], description: 'Tên sản phẩm ở trên (ADR-0026).' }
+        decantedBy:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            Người chiết chai nền tảng đã lắp (ADR-0038 mục 5.4). Null khi phiếu chưa lắp chai hoặc chai
+            lắp là chai gốc cũ.
+        sameDecanterAndInstaller:
+          type: boolean
+          description: >-
+            true khi người chiết chai và người lắp chai là một (performedBy = decantedBy). Không bị chặn,
+            chỉ để kiểm tra ngẫu nhiên ưu tiên (ADR-0038 mục 5.4, 8).
     RefillWorkKind:
       type: string
       enum: [FIRST_INSTALL, REFILL_REQUEST, LOW_STOCK]
@@ -2400,13 +2558,120 @@ components:
         ADR-0026. FIRST_INSTALL: hóa đơn đã thanh toán, chưa lắp chai đầu tiên. REFILL_REQUEST: slot
         có yêu cầu bổ sung đang mở (FR-RFQ). LOW_STOCK: slot đang bán sắp hết hoặc không còn chai mà
         chưa có yêu cầu bổ sung.
+    DecantSessionCreate:
+      type: object
+      required: [batchId, originalCount, outputVolumesMl]
+      description: >-
+        Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Gửi dạng JSON trong trường `payload` của
+        multipart/form-data, kèm ảnh ở trường `photos`.
+      properties:
+        batchId: { type: string, format: uuid }
+        originalCount:
+          type: integer
+          minimum: 1
+          description: Số chai gốc IN_STOCK của lô được mở nguyên và rót hết (xếp theo identifier).
+        outputVolumesMl:
+          type: array
+          minItems: 1
+          maxItems: 200
+          description: >-
+            Dung tích thực rót vào từng chai nền tảng, mỗi chai lớn hơn 0 và không quá
+            `PLATFORM_BOTTLE_MAX_ML`. Tổng không được lớn hơn tổng ml của các chai gốc.
+          items: { type: number, exclusiveMinimum: 0 }
+        notes:
+          type: string
+          maxLength: 2000
+          description: Bắt buộc khi hao hụt vượt `DECANT_LOSS_MAX_PERCENT` phần trăm ml vào.
+    DecantSessionBottle:
+      type: object
+      required: [id, identifier, volumeMl, status]
+      properties:
+        id: { type: string, format: uuid }
+        identifier: { type: string }
+        volumeMl:
+          type: number
+          description: >-
+            Chai gốc — dung tích ban đầu (initialVolumeMl), vì chiết là rót hết chai. Chai nền tảng — số ml
+            rót vào.
+        status: { $ref: '#/components/schemas/BottleStatus' }
+        sealCode:
+          type: [string, 'null']
+          description: Chỉ có với chai nền tảng và người xem không phải Brand Admin; dạng XXXXX-XXXXX.
+    DecantSession:
+      type: object
+      required:
+        [
+          id,
+          brandId,
+          brandName,
+          batchId,
+          batchNumber,
+          fragranceProductId,
+          productName,
+          originalCount,
+          volumeInMl,
+          volumeOutMl,
+          lossMl,
+          lossPercent,
+          notes,
+          photos,
+          performedBy,
+          performedByName,
+          createdAt,
+          originalBottles,
+          platformBottles,
+        ]
+      description: Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Không sửa, không xóa.
+      properties:
+        id: { type: string, format: uuid }
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        batchId: { type: string, format: uuid }
+        batchNumber: { type: string }
+        fragranceProductId: { type: string, format: uuid }
+        productName: { type: string }
+        originalCount: { type: integer }
+        volumeInMl: { type: number }
+        volumeOutMl: { type: number }
+        lossMl: { type: number }
+        lossPercent: { type: number, description: 'lossMl / volumeInMl × 100, làm tròn 2 chữ số.' }
+        notes: { type: [string, 'null'] }
+        photos:
+          type: array
+          items:
+            type: object
+            required: [url]
+            properties:
+              url: { type: string }
+        performedBy: { type: string, format: uuid }
+        performedByName: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        originalBottles:
+          type: array
+          items: { $ref: '#/components/schemas/DecantSessionBottle' }
+        platformBottles:
+          type: array
+          items: { $ref: '#/components/schemas/DecantSessionBottle' }
+    DecantSealLabel:
+      type: object
+      required: [bottleId, identifier, sealCode, brandName, productName, volumeMl, expiresAt]
+      description: Một ô tem in cho chai nền tảng (ADR-0038 mục 5.3).
+      properties:
+        bottleId: { type: string, format: uuid }
+        identifier: { type: string }
+        sealCode: { type: string, description: 'Dạng XXXXX-XXXXX.' }
+        brandName: { type: string }
+        productName: { type: string }
+        volumeMl: { type: number }
+        expiresAt: { type: [string, 'null'], format: date-time }
     RefillWorkBlocker:
       type: string
-      enum: [PRODUCT_NOT_ASSIGNED, REQUEST_NOT_APPROVED, NO_STOCK, DOCS_NOT_APPROVED]
+      enum: [PRODUCT_NOT_ASSIGNED, REQUEST_NOT_APPROVED, NO_STOCK, DOCS_NOT_APPROVED, NEEDS_DECANT]
       description: >-
         ADR-0026 — lý do việc chưa làm được. PRODUCT_NOT_ASSIGNED: thương hiệu chưa gán sản phẩm cho
         slot. REQUEST_NOT_APPROVED: yêu cầu bổ sung còn SUBMITTED. NO_STOCK: kho không có chai còn
-        hạn của sản phẩm. DOCS_NOT_APPROVED: có chai nhưng không lô nào đã duyệt giấy tờ (FR-INV-35).
+        hạn của sản phẩm. DOCS_NOT_APPROVED: có chai nền tảng nhưng không lô nào đã duyệt giấy tờ
+        (FR-INV-35). NEEDS_DECANT: kho chỉ còn chai gốc, phải chiết sang chai nền tảng trước (ADR-0038).
     RefillWorkBottle:
       type: object
       required: [id, identifier, currentEstimatedMl, expiresAt]
@@ -2546,16 +2811,30 @@ components:
           description: Số thông báo trong ứng dụng gửi cho người gọi mà chưa đọc (ADR-0028).
     RefillSessionClose:
       type: object
-      required: [newBottleId, checklistCompleted]
+      required: [newBottleId, checklistCompleted, sealCode, sealIntact]
       description: >-
         Đóng phiếu. checklistCompleted phải là true (FR-INV-14) và newBottleId bắt buộc có giá trị
         tại thời điểm này (FR-INV-29). Chai phải thuộc thương hiệu đang thuê slot (FR-INV-06,
         BOTTLE_NOT_OWNED), chưa quá hạn (FR-INV-08, BOTTLE_EXPIRED) và khớp sản phẩm cấu hình cho
-        slot (FR-INV-07, PRODUCT_MISMATCH).
+        slot (FR-INV-07, PRODUCT_MISMATCH). Chai phải là chai nền tảng (BOTTLE_NOT_DECANTED) và
+        sealCode phải đúng mã tem của chai (SEAL_CODE_INVALID) — FR-INV-41, ADR-0038 mục 5.4.
       properties:
         newBottleId: { type: string, format: uuid }
         checklistCompleted: { type: boolean, const: true }
         notes: { type: string }
+        sealCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: >-
+            Mã trên tem niêm phong của chai. Máy chủ bỏ dấu gạch và khoảng trắng, không phân biệt hoa
+            thường.
+        sealIntact:
+          type: boolean
+          const: true
+          description: >-
+            Nhân viên xác nhận tem còn nguyên vẹn. Tem rách hoặc hiện chữ VOID thì không lắp, ghi chai
+            hỏng (POST /bottles/{id}/mark-damaged).
     BottleRemoval:
       type: object
       description: >-
@@ -3289,17 +3568,39 @@ components:
         postTestedAt: { type: [string, 'null'], format: date-time }
         resolvedAt: { type: [string, 'null'], format: date-time }
         closedAt: { type: [string, 'null'], format: date-time }
+        warrantyProvider:
+          type: [string, 'null']
+          description: Nhà cung cấp nhận sửa theo bảo hành; chỉ phiếu `WARRANTY` có (FR-MNT-20).
+        warrantyReference:
+          type: [string, 'null']
+          description: Mã phiếu bảo hành của nhà cung cấp; chỉ phiếu `WARRANTY` có (FR-MNT-20).
         createdAt: { type: string, format: date-time }
     MaintenanceTicketCreate:
       type: object
       required: [machineId, category, severity, priority]
+      description: >-
+        `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`,
+        `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì
+        trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi
+        `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20).
       properties:
         machineId: { type: string, format: uuid }
-        category: { type: string }
+        category: { type: string, minLength: 1, maxLength: 100 }
         severity: { $ref: '#/components/schemas/AlertSeverity' }
         priority: { $ref: '#/components/schemas/TicketPriority' }
         dueAt: { type: string, format: date-time }
         description: { type: string }
+        warrantyProvider: { type: string, minLength: 1, maxLength: 200 }
+        warrantyReference: { type: string, minLength: 1, maxLength: 100 }
+    MaintenanceTicketWarranty:
+      type: object
+      description: >-
+        Gửi máy hoặc linh kiện cho nhà cung cấp sửa theo bảo hành (FR-MNT-20). Trường bỏ trống thì giữ giá
+        trị cũ.
+      properties:
+        warrantyProvider: { type: string, minLength: 1, maxLength: 200 }
+        warrantyReference: { type: string, minLength: 1, maxLength: 100 }
+        notes: { type: string, maxLength: 1000 }
     MaintenanceTicketResolve:
       type: object
       required: [diagnosis, correctiveAction]
@@ -6401,6 +6702,10 @@ paths:
           in: query
           description: Lọc theo sản phẩm — ô chọn chai khi hoàn tất nạp (ADR-0026).
           schema: { type: string, format: uuid }
+        - name: kind
+          in: query
+          description: Chai gốc hay chai nền tảng (ADR-0038) — ô chọn chai khi nạp chỉ lấy PLATFORM.
+          schema: { $ref: '#/components/schemas/BottleKind' }
       responses:
         '200':
           description: Danh sách chai
@@ -6573,6 +6878,118 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /decant-sessions:
+    get:
+      tags: [INV]
+      summary: Danh sách phiếu chiết
+      operationId: listDecantSessions
+      description: >-
+        FR-INV-40, ADR-0038 mục 5.2: Inventory Staff và Super Admin xem mọi phiếu; Brand Admin chỉ xem
+        phiếu chiết hàng của mình và không thấy mã tem. Mới trước cũ sau.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: batchId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Danh sách phiếu chiết
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DecantSession' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [INV]
+      summary: Tạo phiếu chiết
+      operationId: createDecantSession
+      description: >-
+        FR-INV-40, ADR-0038 mục 5.2, Inventory Staff. Trong một transaction: khóa `originalCount` chai
+        gốc IN_STOCK của lô (xếp theo identifier; không đủ thì VALIDATION_ERROR), ml vào = tổng
+        `currentEstimatedMl` của chúng, ml ra = tổng `outputVolumesMl` (lớn hơn ml vào thì
+        VALIDATION_ERROR), chai gốc chuyển DECANTED, sinh chai nền tảng IN_STOCK có mã tem, kế thừa lô,
+        sản phẩm, chủ sở hữu và hạn dùng. Hao hụt quá `DECANT_LOSS_MAX_PERCENT` phần trăm thì bắt buộc
+        notes và thông báo cho thương hiệu. Bắt buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh chai gốc
+        còn niêm phong trước khi mở, cùng cách kiểm và giới hạn với ảnh gửi hàng. Chiết được cả khi
+        thương hiệu đang bị giữ. Ghi nhật ký, không ghi mã tem.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload, photos]
+              properties:
+                payload:
+                  type: string
+                  description: JSON của DecantSessionCreate.
+                photos:
+                  type: array
+                  items: { type: string, format: binary }
+      responses:
+        '201':
+          description: Đã tạo phiếu chiết
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecantSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /decant-sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [INV]
+      summary: Chi tiết phiếu chiết
+      operationId: getDecantSession
+      description: FR-INV-40. Brand Admin chỉ xem phiếu của mình, không thấy mã tem.
+      responses:
+        '200':
+          description: Phiếu chiết
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecantSession' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /decant-sessions/{id}/seal-labels:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [INV]
+      summary: Dữ liệu in tem niêm phong
+      operationId: getDecantSealLabels
+      description: >-
+        ADR-0038 mục 5.3: mỗi chai nền tảng của phiếu một ô tem, để in hoặc in lại. Inventory Staff và
+        Super Admin.
+      responses:
+        '200':
+          description: Các ô tem
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DecantSealLabel' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /refill-sessions/{id}/close:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -6586,7 +7003,8 @@ paths:
         mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06);
         chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả
         PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE
-        (FR-MCH-07). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35);
+        (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID
+        (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35);
         chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả
         REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi
         nhật ký (FR-AUD-07).
@@ -8455,6 +8873,34 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /maintenance-tickets/{id}/warranty:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [MNT]
+      summary: Gửi bảo hành
+      operationId: sendMaintenanceTicketToWarranty
+      description: >-
+        FR-MNT-20 (ADR-0038 mục 2): ghi nhà cung cấp, mã phiếu bảo hành và chuyển phiếu sang WAITING_PART
+        trong lúc chờ nhà cung cấp. Gọi lại khi đang WAITING_PART để sửa thông tin. Không đổi chế độ máy;
+        nhận hàng về thì mở phiếu tại máy (start) hoặc ghi kết quả xử lý. Phiếu không phải `WARRANTY` trả
+        400; phiếu đã ghi kết quả, đã đạt PASS hoặc đã đóng trả 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaintenanceTicketWarranty' }
+      responses:
+        '200':
+          description: Đã ghi gửi bảo hành
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaintenanceTicket' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /maintenance-tickets/{id}/evidence:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -8625,6 +9071,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RentalSalesReport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/machine-uptime:
+    get:
+      tags: [RPT]
+      summary: Thời gian chạy, ngừng và cảnh báo theo máy
+      operationId: getMachineUptimeReport
+      description: >-
+        FR-RPT-13, FR-RPT-15 (ADR-0038 mục 6.1): tài khoản mức nền tảng có report.platform; thương
+        hiệu bị từ chối FORBIDDEN_SCOPE. Thiếu from/to thì lấy 30 ngày gần nhất; to ở tương lai được
+        cắt về hiện tại. Thời gian dựng lại từ lịch sử trạng thái máy (FR-MCH-13); trạng thái ở đầu
+        khoảng lấy từ thay đổi gần nhất trước from. Máy tạo giữa khoảng chỉ tính từ lúc tạo, máy đã
+        gỡ chỉ tính tới decommissionedAt.
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - name: locationId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Mỗi máy một dòng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineUptimeReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /reports/brand-slots:

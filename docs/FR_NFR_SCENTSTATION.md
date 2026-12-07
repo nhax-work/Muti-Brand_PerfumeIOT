@@ -334,12 +334,12 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-INV-17 | Hệ thống phải lưu lịch sử lắp, nạp, tháo, điều chỉnh, thanh lý và hủy bỏ của từng chai | BR-005, BR-008 | M |
 | FR-INV-18 | ~~Hệ thống phải so sánh lượng tiêu thụ tính theo số lượt xịt với số đo từ load cell của cùng slot~~ — bãi bỏ theo ADR-0019; máy không có load cell | BR-005 | X |
 | FR-INV-19 | ~~Hệ thống phải sinh cảnh báo nghi ngờ rò rỉ khi khối lượng đo được giảm quá 20% so với lượng tiêu thụ tính theo số lượt xịt trong cùng khoảng thời gian~~ — bãi bỏ theo ADR-0019; không có số đo khối lượng | BR-005 | X |
-| FR-INV-20 | Hệ thống phải sinh cảnh báo khi lô nước hoa còn dưới 30 ngày là hết hạn | BR-005 | S |
+| FR-INV-20 | Hệ thống phải gửi thông báo cho Inventory Staff và Brand Admin của lô khi lô nước hoa còn dưới 30 ngày là hết hạn, mỗi lô một lần (ADR-0038) | BR-005 | S |
 | FR-INV-21 | Hệ thống phải cho phép tạo báo cáo tồn kho theo thương hiệu, sản phẩm, lô, máy, slot và khoảng thời gian | BR-005, BR-007 | M |
 | FR-INV-22 | Hệ thống phải cho phép Brand Admin khai báo lô hàng gửi đến kho nền tảng, gồm sản phẩm, số lượng chai, dung tích mỗi chai và ngày dự kiến gửi | BR-005 | M |
 | FR-INV-23 | Hệ thống phải quản lý trạng thái khai báo gửi hàng theo tập: DECLARED, RECEIVED, DISCREPANCY, CANCELLED | BR-005 | M |
 | FR-INV-24 | Hệ thống phải cho phép Inventory Staff đối chiếu số lượng thực nhận với khai báo của Brand Admin khi tiếp nhận lô hàng | BR-005 | M |
-| FR-INV-25 | Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận khác số lượng khai báo | BR-005 | M |
+| FR-INV-25 | Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận hoặc dung tích chai thực nhận khác khai báo (ADR-0038) | BR-005 | M |
 | FR-INV-26 | Hệ thống phải tự động tạo lô nước hoa theo FR-INV-01, liên kết với khai báo gửi hàng, khi Inventory Staff xác nhận đã tiếp nhận | BR-005, BR-008 | M |
 | FR-INV-27 | Hệ thống phải cho phép Brand Admin xem trạng thái và lịch sử các lần gửi hàng của thương hiệu mình | BR-005 | M |
 | FR-INV-28 | Hệ thống phải thông báo cho Inventory Staff khi có khai báo gửi hàng mới | BR-005 | S |
@@ -352,6 +352,8 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-INV-35 | Hệ thống phải từ chối lắp vào slot chai thuộc lô hàng chưa có giấy tờ chính hãng được duyệt (ADR-0013) | BR-005, BR-008 | M |
 | FR-INV-38 | Hệ thống phải cho Operations Staff hoặc Platform Super Admin, không phải người đã nạp, gắn đoạn video hoặc ảnh từ camera an ninh vào phiếu nạp; Brand Admin xem được bằng chứng phiếu nạp của thương hiệu mình | BR-005, BR-012 | M |
 | FR-INV-39 | Hệ thống phải cho Brand Admin yêu cầu trích hình một phiếu nạp của thương hiệu mình trong `CAMERA_FOOTAGE_REQUEST_MAX_DAYS` ngày, và thông báo kết quả: đã đính hình hoặc không có hình kèm lý do | BR-005, BR-012 | M |
+| FR-INV-40 | Hệ thống phải cho Inventory Staff mở nguyên chai gốc của một lô, rót hết sang chai nền tảng (mỗi chai tối đa `PLATFORM_BOTTLE_MAX_ML` ml), ghi phiếu chiết kèm ảnh chai gốc còn niêm phong, và in tem niêm phong cho từng chai nền tảng (ADR-0038) | BR-005, BR-008 | M |
+| FR-INV-41 | Hệ thống phải chỉ cho lắp vào slot chai nền tảng, và yêu cầu nhân viên nhập đúng mã tem niêm phong trên nắp chai và xác nhận tem còn nguyên vẹn khi đóng phiếu nạp (ADR-0038) | BR-005, BR-008 | M |
 
 ## A10. FR-RFQ — Yêu cầu bổ sung nước hoa
 
@@ -475,7 +477,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ALR-02 | Hệ thống phải sinh cảnh báo khi slot đạt ngưỡng sắp hết hoặc chuyển sang rỗng | BR-005, BR-006 | M |
 | FR-ALR-03 | Hệ thống phải sinh cảnh báo khi thiết bị báo cửa mở quá 5 phút ngoài phiên bảo trì và ngoài phiên nạp đang mở (FR-INV-29, FR-INV-30) | BR-006, BR-010 | M |
 | FR-ALR-04 | Hệ thống phải sinh cảnh báo khi có `CONSECUTIVE_FAIL_ALERT` lệnh xịt khách hàng liên tiếp trên cùng một slot kết thúc bằng FAILED, UNKNOWN hoặc REJECTED với mã khác `PRESS_TIMEOUT` và `CMD_DUPLICATE`; slot đồng thời tự tắt theo FR-MCH-18 (ADR-0015) | BR-006 | M |
-| FR-ALR-05 | Hệ thống phải sinh cảnh báo khi thiết bị báo lỗi cảm biến hoặc lỗi cơ cấu | BR-006 | M |
+| FR-ALR-05 | Hệ thống phải sinh cảnh báo khi thiết bị báo lỗi cảm biến hoặc lỗi cơ cấu, kể cả khi telemetry báo cơ cấu xịt ở trạng thái `FAULT` (ADR-0038) | BR-006 | M |
 | FR-ALR-06 | Hệ thống phải phân loại mỗi cảnh báo theo loại, mức độ nghiêm trọng, máy, slot, địa điểm và thời điểm phát sinh | BR-006 | M |
 | FR-ALR-07 | Hệ thống phải không sinh cảnh báo mới cùng loại trên cùng đối tượng khi đã tồn tại một cảnh báo chưa xử lý | BR-006 | M |
 | FR-ALR-08 | Hệ thống phải quản lý trạng thái cảnh báo theo tập: OPEN, ACKNOWLEDGED, RESOLVED, CLOSED | BR-006 | M |
@@ -483,10 +485,11 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ALR-10 | Hệ thống phải thông báo cho Brand Admin các cảnh báo ảnh hưởng đến slot của thương hiệu mình, không tiết lộ thông tin slot của thương hiệu khác | BR-006, BR-012 | M |
 | FR-ALR-11 | Hệ thống phải cho phép Operations Staff tiếp nhận, phân công và đóng cảnh báo | BR-006 | M |
 | FR-ALR-12 | Hệ thống phải lưu người xử lý, thời điểm tiếp nhận, nội dung xử lý và thời điểm hoàn thành của mỗi cảnh báo | BR-006, BR-008 | M |
-| FR-ALR-13 | Hệ thống phải tự động tạo phiếu bảo trì cho các loại cảnh báo được cấu hình là nghiêm trọng | BR-006 | S |
+| FR-ALR-13 | Hệ thống phải tự động tạo phiếu bảo trì cho các loại cảnh báo được cấu hình là nghiêm trọng, mỗi cảnh báo tối đa một phiếu; máy mất kết nối chỉ có phiếu sau `OFFLINE_TICKET_AFTER_MIN` phút (ADR-0038) | BR-006 | S |
 | FR-ALR-14 | Hệ thống phải nâng mức cảnh báo và báo Platform Super Admin khi cảnh báo quá `ALERT_ESCALATE_AFTER_HOURS` giờ chưa xử lý; phiếu bảo trì quá hạn phải sinh cảnh báo và được nhắc lại (ADR-0037) | BR-006 | S |
 | FR-ALR-15 | Hệ thống phải gửi cảnh báo vận hành qua kênh ngoài như email hoặc Zalo cho người chịu trách nhiệm (phần thông báo về tiền và hàng tách sang FR-ALR-16) | BR-006 | W |
 | FR-ALR-16 | Hệ thống phải gửi email cho Brand Admin, và lưu trạng thái gửi làm bằng chứng, các thông báo: thanh toán thuê slot thành công, hóa đơn bắt đầu hiệu lực, sắp hết hạn, vào ân hạn, sắp thanh lý, đã thanh lý, hàng trả về sẵn sàng và kỳ chi trả doanh thu (ADR-0013) | BR-009, BR-013 | M |
+| FR-ALR-18 | Hệ thống phải sinh cảnh báo ngay khi thiết bị báo cửa mở mà máy không ở chế độ MAINTENANCE, không có phiếu nạp đang mở và không có phiếu bảo trì đang xử lý (ADR-0038) | BR-006, BR-010 | M |
 
 ## A15. FR-MNT — Bảo trì
 
@@ -511,6 +514,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MNT-17 | Hệ thống phải cho phép Operations Staff ép máy chuyển thẳng sang MAINTENANCE kèm lý do bắt buộc trong trường hợp khẩn cấp; đơn bị ảnh hưởng đi theo FR-ORD-19 (ADR-0015) | BR-006, BR-010 | M |
 | FR-MNT-18 | Hệ thống phải duy trì lịch kiểm tra định kỳ cho mọi máy, kể cả máy chưa gán nhân viên phụ trách, với chu kỳ mặc định `PERIODIC_MAINTENANCE_DEFAULT_DAYS` ngày (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
 | FR-MNT-19 | Hệ thống phải tự tạo phiếu kiểm tra định kỳ và nhắc người phụ trách trước hạn `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày, mỗi mốc một lần và không tạo phiếu trùng (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
+| FR-MNT-20 | Hệ thống phải cho phép tạo phiếu bảo hành ghi nhà cung cấp nhận bảo hành và mã phiếu bảo hành, và theo dõi phiếu ở trạng thái chờ trong lúc nhà cung cấp sửa (ADR-0038) | BR-006 | M |
 
 ## A16. FR-RPT — Dashboard và báo cáo
 
@@ -528,8 +532,8 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-RPT-10 | Hệ thống phải giới hạn phạm vi dữ liệu trong mọi báo cáo của người dùng thuộc thương hiệu theo tập hóa đơn thuê slot của thương hiệu đó | BR-003, BR-012 | M |
 | FR-RPT-11 | Hệ thống phải không hiển thị cho Brand Admin bất kỳ chỉ số tổng hợp mức máy nào cho phép suy ra số liệu của thương hiệu khác, trừ mức quan tâm của slot còn trống theo FR-SLT-62 | BR-012 | M |
 | FR-RPT-12 | Hệ thống phải chỉ hiển thị cho Brand Admin các slot thuộc hóa đơn của thương hiệu mình khi xem sơ đồ máy; các slot còn lại hiển thị là không khả dụng mà không kèm thông tin | BR-012 | M |
-| FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy | BR-006 | S |
-| FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV | BR-007 | S |
+| FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy (ADR-0038) | BR-006 | S |
+| FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV (ADR-0038) | BR-007 | S |
 | FR-RPT-15 | Hệ thống phải chỉ cho phép Platform Super Admin xem báo cáo tổng hợp toàn nền tảng | BR-003, BR-012 | M |
 
 ## A17. FR-AUD — Nhật ký kiểm toán
@@ -698,10 +702,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 307 |
+| **M — Must** (phạm vi MVP 13 tuần) | 309 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **332** |
+| **Tổng FR** (không tính mức X) | **334** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -715,8 +719,8 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | BND | 10 | ORD | 35 |
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
-| MCH | 18 | ALR | 16 |
-| SLT | 49 | MNT | 17 |
+| MCH | 18 | ALR | 17 |
+| SLT | 49 | MNT | 20 |
 | EXP | 28 | RPT | 15 |
 | REV | 7 | AUD | 11 |
 | INV | 33 | | |
@@ -839,3 +843,29 @@ Contract áp cùng migration `1791800600000_adr-0037-hang-tra-hong.sql`.
 **Ghi chú bổ sung (2026-12-01, 7).** Áp mục 7 của ADR-0037: bản đồ và mức quan tâm. Thêm FR-SLT-62; bổ sung
 FR-MCH-03 (tọa độ địa điểm) và ngoại lệ có giới hạn ở BR-012, FR-BND-08, FR-SLT-19, FR-RPT-11. Thống kê: M +1,
 SLT +1. Thêm ngưỡng `INTEREST_MIN_RANKED_SLOTS`. Contract áp cùng migration `1791800660000_adr-0037-ban-do.sql`.
+
+**Ghi chú bổ sung (2026-12-05).** Áp mục 1 và 3 của ADR-0038 (nhận xét Review 2): phiếu bảo trì tự tạo từ cảnh
+báo nghiêm trọng và cảnh báo ngay khi cửa mở ngoài phiếu. Sửa FR-ALR-05 (lỗi cơ cấu qua telemetry), FR-ALR-13;
+thêm FR-ALR-18. Thống kê: M +1, ALR +1. Thêm ngưỡng `AUTO_TICKET_DUE_HOURS`, `OFFLINE_TICKET_AFTER_MIN`.
+Contract áp cùng migration `1791800720000_adr-0038-phieu-tu-dong.sql`.
+
+**Ghi chú bổ sung (2026-12-05, 2).** Áp mục 2 của ADR-0038: phiếu bảo hành. Thêm FR-MNT-20. Thống kê: M +1;
+dòng MNT trong bảng phân bố sửa thành 20 (bảng chưa cộng FR-MNT-18, 19 ở ghi chú 2026-12-01). Không có ngưỡng
+hay mã lỗi mới. Contract áp cùng migration `1791800780000_adr-0038-phieu-bao-hanh.sql`.
+
+**Ghi chú bổ sung (2026-12-06).** Áp mục 7 của ADR-0038: FR-INV-20 gửi thông báo thay cho cảnh báo, mỗi lô một
+lần. Thống kê không đổi. Dùng ngưỡng có sẵn `BATCH_EXPIRY_WARN_DAYS`; không đổi lược đồ.
+
+**Ghi chú bổ sung (2026-12-06, 2).** Áp mục 4 của ADR-0038: dung tích chai khai báo lấy theo sản phẩm, kho ghi
+dung tích thực nhận, lệch dung tích cũng là DISCREPANCY, lô hiện chuỗi ml. Sửa AC của FR-INV-22, 24, 25, 26.
+Thống kê không đổi. Contract áp cùng migration `1791800840000_adr-0038-dung-tich-nhan.sql`.
+
+**Ghi chú bổ sung (2026-12-07).** Áp mục 5 của ADR-0038: kho chiết chai gốc sang chai nền tảng có tem niêm
+phong, chỉ chai nền tảng được lắp. Thêm FR-INV-40, 41; sửa AC của FR-INV-21, 26, 31, 36, FR-SLT-44 (bồi thường
+theo ml còn trong chai), FR-EXP-15, 26 (bỏ qua chai đã chiết). Thống kê: M +2, INV +2. Thêm hằng
+`PLATFORM_BOTTLE_MAX_ML`, `DECANT_LOSS_MAX_PERCENT`, mã lỗi `BOTTLE_NOT_DECANTED`, `SEAL_CODE_INVALID`. Contract
+áp cùng migration `1791800900000_adr-0038-chai-nen-tang-enum.sql` và `1791800960000_adr-0038-phieu-chiet.sql`.
+
+**Ghi chú bổ sung (2026-12-07, 2).** Áp mục 6 của ADR-0038: báo cáo thời gian chạy/ngừng và cảnh báo theo máy
+(FR-RPT-13, `GET /reports/machine-uptime`) và xuất CSV ở web (FR-RPT-14). Viết AC cho hai FR này. Thống kê
+không đổi. Không đổi lược đồ, không thêm hằng hay mã lỗi.

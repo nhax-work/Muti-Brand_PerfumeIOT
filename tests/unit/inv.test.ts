@@ -83,9 +83,9 @@ const brandAdminA: AuthenticatedUser = {
 
 class FakeInvQueries {
   brands = new Set<string>([BRAND_A, BRAND_B]);
-  products = new Map<string, { brandId: string; name: string }>([
-    [PRODUCT_A, { brandId: BRAND_A, name: 'Santal Nocturne' }],
-    [PRODUCT_B, { brandId: BRAND_B, name: 'Rose Oud' }],
+  products = new Map<string, { brandId: string; name: string; volumeMl: string | null }>([
+    [PRODUCT_A, { brandId: BRAND_A, name: 'Santal Nocturne', volumeMl: '100.0000' }],
+    [PRODUCT_B, { brandId: BRAND_B, name: 'Rose Oud', volumeMl: '100.0000' }],
   ]);
   batches = new Map<string, BatchRecord>();
   shipments = new Map<string, ShipmentRecord>();
@@ -118,6 +118,11 @@ class FakeInvQueries {
     return this.products.get(productId)?.brandId ?? null;
   }
 
+  async findProductForShipment(productId: string) {
+    const product = this.products.get(productId);
+    return product ? { brandId: product.brandId, fullBottleVolumeMl: product.volumeMl } : null;
+  }
+
   async insertShipment(data: Parameters<InvQueries['insertShipment']>[0]): Promise<string> {
     const id = `shipment-${this.shipments.size + 1}`;
     this.shipments.set(id, {
@@ -127,6 +132,7 @@ class FakeInvQueries {
       declaredBottleVolumeMl: String(data.declaredBottleVolumeMl),
       status: 'DECLARED',
       receivedQuantity: null,
+      receivedBottleVolumeMl: null,
       discrepancyNotes: null,
       receivedBy: null,
       receivedAt: null,
@@ -170,6 +176,11 @@ class FakeInvQueries {
       receivedAt: data.receivedAt,
       expiresAt: data.expiresAt,
       quantityReceived: data.quantityReceived,
+      declaredVolumeMl: null,
+      receivedVolumeMl: '0',
+      consumedVolumeMl: '0',
+      decantedVolumeMl: '0',
+      decantLossMl: '0',
       authenticityStatus: 'APPROVED',
       authenticityDocumentUrl: null,
       authenticityDocumentType: null,
@@ -356,6 +367,10 @@ class FakeInvQueries {
       fragranceProductId: b.fragranceProductId,
       batchAuthenticity: batch?.authenticityStatus ?? 'APPROVED',
       currentEstimatedMl: b.currentEstimatedMl,
+      kind: b.kind,
+      sealCode: b.sealCode,
+      decantSessionId: b.decantSessionId,
+      decantedBy: null,
     };
   }
 
@@ -444,6 +459,9 @@ function makeBottle(overrides: Partial<BottleRecord> = {}): BottleRecord {
     bottleReturnId: null,
     damagedAt: null,
     damageReason: null,
+    kind: 'PLATFORM',
+    decantSessionId: 'decant-1',
+    sealCode: 'AB3K79XQ2M',
     ...overrides,
   };
 }
@@ -498,6 +516,13 @@ beforeEach(() => {
 });
 
 describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
+  const withVolume = (ml: number) =>
+    queries.products.set(PRODUCT_A, {
+      brandId: BRAND_A,
+      name: 'Santal Nocturne',
+      volumeMl: ml.toFixed(4),
+    });
+
   it.each([
     [5, 99.99],
     [1, 499],
@@ -505,6 +530,7 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
   ])(
     'chặn %s chai × %s ml và không lưu dữ liệu',
     async (declaredQuantity, declaredBottleVolumeMl) => {
+      withVolume(declaredBottleVolumeMl);
       await expect(
         service.declareShipment(
           brandAdminA,
@@ -529,6 +555,7 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
     [1, 500],
     [10, 75],
   ])('cho phép %s chai × %s ml', async (declaredQuantity, declaredBottleVolumeMl) => {
+    withVolume(declaredBottleVolumeMl);
     const result = await service.declareShipment(
       brandAdminA,
       { kind: 'BRAND', brandId: BRAND_A },
@@ -918,6 +945,11 @@ describe('InvService.getBottleHistory & closeRefillSession audit — FR-INV-17 /
       receivedAt: new Date('2026-10-01T00:00:00Z'),
       expiresAt: null,
       quantityReceived: 10,
+      declaredVolumeMl: null,
+      receivedVolumeMl: '0',
+      consumedVolumeMl: '0',
+      decantedVolumeMl: '0',
+      decantLossMl: '0',
       authenticityStatus: 'APPROVED',
       authenticityDocumentUrl: null,
       authenticityDocumentType: null,
@@ -954,6 +986,7 @@ describe('InvService.getBottleHistory & closeRefillSession audit — FR-INV-17 /
     await service.closeRefillSession(inventoryStaff, SESSION_1, {
       newBottleId: BOTTLE_2,
       notes: 'Thay chai đầy',
+      sealCode: 'ab3k7-9xq2m',
     });
 
     expect(rfqCalls.completedSessions).toEqual([SESSION_1]);

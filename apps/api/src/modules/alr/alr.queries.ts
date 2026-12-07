@@ -748,6 +748,18 @@ export class AlrQueries {
     executor: Executor,
     onDuplicate: AlertDuplicatePolicy = 'COUNT',
   ): Promise<boolean> {
+    return (await this.insertAlert(data, executor, onDuplicate)) !== null;
+  }
+
+  /**
+   * Như `insertOrUpdateAlert`, nhưng trả id của cảnh báo **vừa tạo**; null khi lần này chỉ gộp vào cảnh báo
+   * đang mở hoặc bị bỏ qua (FR-ALR-07).
+   */
+  async insertAlert(
+    data: Parameters<AlrQueries['insertOrUpdateAlert']>[0],
+    executor: Executor,
+    onDuplicate: AlertDuplicatePolicy = 'COUNT',
+  ): Promise<string | null> {
     const firstAt = data.firstOccurredAt ?? new Date();
     const lastAt = data.lastOccurredAt ?? firstAt;
     const insert = sql`
@@ -764,16 +776,16 @@ export class AlrQueries {
         ON CONFLICT (deduplication_key) WHERE status IN ('OPEN', 'ACKNOWLEDGED')
         DO NOTHING
         RETURNING id`.execute(executor);
-      return rows.length > 0;
+      return rows[0]?.id ?? null;
     }
     // xmax = 0 chỉ đúng với dòng vừa INSERT; dòng đi nhánh DO UPDATE mang xmax của transaction này.
-    const { rows } = await sql<{ inserted: boolean }>`${insert}
+    const { rows } = await sql<{ id: string; inserted: boolean }>`${insert}
       ON CONFLICT (deduplication_key) WHERE status IN ('OPEN', 'ACKNOWLEDGED')
       DO UPDATE SET
         last_occurred_at = EXCLUDED.last_occurred_at,
         occurrence_count = alerts.occurrence_count + 1
-      RETURNING (xmax = 0) AS inserted`.execute(executor);
-    return rows[0]?.inserted === true;
+      RETURNING id, (xmax = 0) AS inserted`.execute(executor);
+    return rows[0]?.inserted === true ? rows[0].id : null;
   }
 
   /**
@@ -983,6 +995,61 @@ export class AlrQueries {
     }
 
     return effectiveOpenSince;
+  }
+
+  /**
+   * FR-ALR-18: bản tin cửa mở lúc `measuredAt` là lần mở mới — bản tin trước đó của máy báo cửa đóng,
+   * hoặc chưa có. Cửa mở liên tục qua nhiều chu kỳ telemetry chỉ tính một lần.
+   */
+  async isDoorOpenTransition(
+    machineId: string,
+    measuredAt: Date,
+    executor: Executor,
+  ): Promise<boolean> {
+    const previous = await executor
+      .selectFrom('sensor_readings')
+      .select('numeric_value')
+      .where('machine_id', '=', machineId)
+      .where('reading_type', '=', 'DOOR_OPEN')
+      .where('measured_at', '<', measuredAt)
+      .orderBy('measured_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return !previous || Number(previous.numeric_value) !== 1;
+  }
+
+  /**
+   * FR-ALR-18: cửa mở có lý do khi máy ở MAINTENANCE, có phiếu nạp đang mở, hoặc có phiếu bảo trì
+   * IN_PROGRESS (ADR-0038 mục 3).
+   */
+  async doorOpenAuthorized(machineId: string, executor: Executor): Promise<boolean> {
+    const row = await executor
+      .selectFrom('machines as m')
+      .select((eb) => [
+        'm.operating_mode',
+        eb
+          .exists(
+            eb
+              .selectFrom('refill_sessions as rs')
+              .select('rs.id')
+              .whereRef('rs.machine_id', '=', 'm.id')
+              .where('rs.status', '=', 'STARTED'),
+          )
+          .as('refilling'),
+        eb
+          .exists(
+            eb
+              .selectFrom('maintenance_tickets as t')
+              .select('t.id')
+              .whereRef('t.machine_id', '=', 'm.id')
+              .where('t.status', '=', 'IN_PROGRESS'),
+          )
+          .as('repairing'),
+      ])
+      .where('m.id', '=', machineId)
+      .executeTakeFirst();
+    if (!row) return true;
+    return row.operating_mode === 'MAINTENANCE' || Boolean(row.refilling) || Boolean(row.repairing);
   }
 
   /**

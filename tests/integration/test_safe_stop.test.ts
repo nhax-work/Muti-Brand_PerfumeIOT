@@ -68,6 +68,12 @@ afterEach(async () => {
     `UPDATE machine_slots SET status = 'AVAILABLE' WHERE machine_id = $1 AND status = 'MAINTENANCE'`,
     [fx.machineId],
   );
+  // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
+  await client.query(
+    `DELETE FROM maintenance_tickets
+      WHERE source_alert_id IN (SELECT id FROM alerts WHERE machine_id = $1)`,
+    [fx.machineId],
+  );
   await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
 });
 
@@ -373,6 +379,12 @@ describe('FR-ALR-04, FR-MCH-18 — lỗi liên tiếp trên một slot', () => {
     });
     expect(res.statusCode, res.body).toBe(200);
     expect(await slotStatus(1)).toBe('AVAILABLE');
+    // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
+    await client.query(
+      `DELETE FROM maintenance_tickets
+        WHERE source_alert_id IN (SELECT id FROM alerts WHERE slot_id = $1)`,
+      [fx.slots[1]],
+    );
     await client.query(`DELETE FROM alerts WHERE slot_id = $1`, [fx.slots[1]]);
 
     // Ba lỗi cũ không tính nữa: một lỗi mới chưa làm slot tắt lại.

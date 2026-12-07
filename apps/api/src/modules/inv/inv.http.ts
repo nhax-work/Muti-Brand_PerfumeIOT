@@ -6,6 +6,7 @@
  *   Duyệt/từ chối giấy tờ — `inventory.verify` (Super Admin).
  *   Tiếp nhận lô, đăng ký chai, mở/đóng phiếu nạp — `inventory.manage` (Inventory Staff).
  *   Ghi nhận chai hư hỏng — `inventory.adjust` + xác thực lại (FR-SLT-44, ADR-0018).
+ *   Phiếu chiết, in tem niêm phong — `inventory.manage` (FR-INV-40, ADR-0038 mục 5).
  */
 
 import {
@@ -23,7 +24,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
-import { readImageFile } from '../../shared/http/multipart.js';
+import { readImageFile, readImageForm } from '../../shared/http/multipart.js';
 import { parseBody } from '../../shared/http/validation.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import {
@@ -33,6 +34,7 @@ import {
   RequireReauth,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { DecantService } from './decant.service.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
 
@@ -63,7 +65,7 @@ const ShipmentQuery = z.object({
 const ShipmentCreateBody = z.object({
   fragranceProductId: z.string().uuid(),
   declaredQuantity: z.number().int().min(1),
-  declaredBottleVolumeMl: z.number().positive(),
+  declaredBottleVolumeMl: z.number().positive().optional(),
   expectedShipDate: IsoDate.optional(),
 });
 
@@ -74,6 +76,7 @@ const PhotoParams = z.object({ id: z.string().uuid(), photoId: z.string().uuid()
 /** openapi `ShipmentReceive`. */
 const ShipmentReceiveBody = z.object({
   receivedQuantity: z.number().int().min(0),
+  receivedBottleVolumeMl: z.number().positive().max(1_000_000).optional(),
   batchNumber: z.string().trim().min(1).max(100),
   expiresAt: z.coerce.date().optional(),
   discrepancyNotes: z.string().max(2000).optional(),
@@ -106,10 +109,12 @@ const BottleQuery = z.object({
       'EXPIRED',
       'LIQUIDATED',
       'RETURNED_TO_BRAND',
+      'DECANTED',
     ])
     .optional(),
   batchId: z.string().uuid().optional(),
   fragranceProductId: z.string().uuid().optional(),
+  kind: z.enum(['ORIGINAL', 'PLATFORM']).optional(),
 });
 
 /** openapi `BottleDamageReport` — lý do rỗng sau khi cắt khoảng trắng bị service từ chối. */
@@ -160,10 +165,22 @@ const RefillOpenBody = z.object({
   refillRequestId: z.string().uuid().optional(),
 });
 
-/** openapi `RefillSessionClose` — checklist phải hoàn tất (FR-INV-14). */
+/** openapi `RefillSessionClose` — checklist phải hoàn tất (FR-INV-14), tem còn nguyên (FR-INV-41). */
 const RefillCloseBody = z.object({
   newBottleId: z.string().uuid(),
   checklistCompleted: z.literal(true),
+  notes: z.string().max(2000).optional(),
+  sealCode: z.string().trim().min(1).max(32),
+  sealIntact: z.literal(true),
+});
+
+const DecantQuery = z.object({ ...Page, batchId: z.string().uuid().optional() });
+
+/** openapi `DecantSessionCreate` — gửi dạng JSON trong trường `payload` của multipart. */
+const DecantCreateBody = z.object({
+  batchId: z.string().uuid(),
+  originalCount: z.number().int().min(1).max(2000),
+  outputVolumesMl: z.array(z.number().finite()).min(1).max(200),
   notes: z.string().max(2000).optional(),
 });
 
@@ -309,6 +326,7 @@ export class BottlesController {
   @Get()
   async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
     const query = parseBody(BottleQuery, rawQuery);
+    // Mã tem chỉ trả cho nhân sự nền tảng (ADR-0038 mục 5.3) — service quyết theo phạm vi.
     const { items, total } = await this.inv.listBottles(scope, query);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
@@ -394,6 +412,68 @@ export class RefillSessionsController {
       parseBody(IdParam, params).id,
       parseBody(RefillCancelBody, body).reason,
     );
+  }
+}
+
+@Controller('decant-sessions')
+export class DecantSessionsController {
+  constructor(
+    @Inject(DecantService) private readonly decants: DecantService,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
+  ) {}
+
+  /** FR-INV-40: Brand Admin chỉ thấy phiếu chiết hàng của mình, không thấy mã tem. */
+  @Get()
+  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+    const query = parseBody(DecantQuery, rawQuery);
+    const { items, total } = await this.decants.list(scope, query);
+    return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
+  }
+
+  /**
+   * FR-INV-40, ADR-0038 mục 5.2: multipart gồm `payload` (JSON) và 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND`
+   * ảnh ở `photos`.
+   */
+  @Post()
+  @RequirePermissions(INVENTORY_MANAGE)
+  async create(@CurrentUser() actor: AuthenticatedUser, @Req() request: FastifyRequest) {
+    const { fields, files } = await readImageForm(request, {
+      fileField: 'photos',
+      maxFiles: this.config.constraint('SHIPMENT_PHOTO_MAX_PER_KIND'),
+      maxBytes: this.config.constraint('SHIPMENT_PHOTO_MAX_BYTES'),
+      messages: {
+        required: 'inv.decantPhotoRequired',
+        tooLarge: 'inv.shipmentPhotoTooLarge',
+        tooMany: 'inv.decantPhotoLimit',
+      },
+    });
+    let payload: unknown;
+    try {
+      payload = JSON.parse(fields['payload'] ?? '');
+    } catch {
+      payload = undefined;
+    }
+    return this.decants.create(actor, parseBody(DecantCreateBody, payload), files);
+  }
+
+  @Get(':id')
+  get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    return this.decants.get(actor, scope, parseBody(IdParam, params).id);
+  }
+
+  /** ADR-0038 mục 5.3: in hoặc in lại tem niêm phong. */
+  @Get(':id/seal-labels')
+  @RequirePermissions(INVENTORY_MANAGE)
+  sealLabels(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    return this.decants.sealLabels(actor, scope, parseBody(IdParam, params).id);
   }
 }
 

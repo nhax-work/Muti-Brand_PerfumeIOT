@@ -1,6 +1,6 @@
 # FR-INV — Tồn kho và nạp nước hoa
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A9 · 37 mục = 35 FR hiệu lực + 2 FR bãi bỏ (mức X); FR-INV-36, 37 thêm ngày 2026-11-12 theo ADR-0026, ADR-0028; FR-INV-38, 39 thêm ngày 2026-11-17 theo ADR-0032  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A9 · 41 mục = 39 FR hiệu lực + 2 FR bãi bỏ (mức X); FR-INV-36, 37 thêm ngày 2026-11-12 theo ADR-0026, ADR-0028; FR-INV-38, 39 thêm ngày 2026-11-17 theo ADR-0032; FR-INV-40, 41 thêm ngày 2026-12-07 theo ADR-0038 mục 5  
 > Trạng thái AC: **hoàn thành** (FR-INV-04, 30, 31 soát lại và FR-INV-32÷35 thêm ngày 2026-10-17 theo ADR-0013, ADR-0014, ADR-0015; FR-INV-05, 13, 15 sửa và FR-INV-18, 19 bãi bỏ ngày 2026-10-28 theo ADR-0019 — máy không có load cell)  
 > Phụ trách: Hoàng (TV4) / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
@@ -253,16 +253,19 @@
 
 ## FR-INV-20 — Lô sắp hết hạn
 
-**Tuyên bố:** Hệ thống phải sinh cảnh báo khi lô nước hoa còn dưới 30 ngày là hết hạn.
+**Tuyên bố:** Hệ thống phải gửi thông báo khi lô nước hoa còn dưới `BATCH_EXPIRY_WARN_DAYS` (30) ngày là hết hạn (ADR-0038 mục 7).
 
 **Dấu vết:** BR-005 · **Ưu tiên:** S
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho lô còn dưới 30 ngày đến hạn sử dụng, Khi hệ thống kiểm tra hạn, Thì hệ thống sinh cảnh báo.
-- AC2: Cho lô còn từ 30 ngày trở lên đến hạn sử dụng, Khi hệ thống kiểm tra hạn, Thì hệ thống không sinh cảnh báo theo điều kiện dưới 30 ngày.
+- AC1: Cho lô còn dưới 30 ngày đến hạn sử dụng và còn ít nhất một chai `IN_STOCK`, `INSTALLED` hoặc `LOW`, Khi job kiểm tra hạn chạy, Thì hệ thống gửi thông báo `BATCH_EXPIRING` trong ứng dụng cho Inventory Staff và Brand Admin của lô, kèm số chai còn lại và nơi đang lắp. Hệ thống không sinh cảnh báo (`alerts`).
+- AC2: Cho lô còn từ 30 ngày trở lên đến hạn sử dụng, hoặc đã quá hạn, Khi job chạy, Thì hệ thống không gửi thông báo.
+- AC3: Cho lô đã được báo, Khi job chạy lại hoặc nhiều job chạy song song, Thì hệ thống không báo lần nữa.
+- AC4: Cho lô không còn chai dùng được, Khi job chạy, Thì hệ thống không gửi thông báo.
+- AC5: Hệ thống không tự tháo chai hay chặn bán. Lắp chai đã hết hạn vẫn bị chặn bởi `BOTTLE_EXPIRED`.
 
-**Kiểm tra:** `test_FR_INV_20_batch_expiry_alert`
+**Kiểm tra:** `test_FR_INV_20_batch_expiry_alert`, `test_FR_INV_20_outside_window`, `test_FR_INV_20_notify_once`, `test_FR_INV_20_no_usable_bottles`
 
 ## FR-INV-21 — Báo cáo tồn kho
 
@@ -274,8 +277,9 @@
 
 - AC1: Cho người dùng có quyền xem báo cáo tồn kho, Khi chọn các bộ lọc thương hiệu, sản phẩm, lô, máy, slot và khoảng thời gian, Thì hệ thống trả về báo cáo theo phạm vi đã chọn.
 - AC2: Cho người dùng không có quyền truy cập dữ liệu của thương hiệu/slot, Khi yêu cầu báo cáo chứa dữ liệu ngoài phạm vi, Thì hệ thống không trả về dữ liệu ngoài phạm vi được phép.
+- AC3 (Hai loại chai, ADR-0038 mục 5.5): Cho kho có chai gốc chưa chiết, chai nền tảng và chai gốc đã chiết (`DECANTED`), Khi xem tồn kho chai (`GET /bottles`, lọc `kind`) hoặc chuỗi ml của lô, Thì chai gốc và chai nền tảng tách riêng, và tổng ml không cộng chai `DECANTED` (chai đó còn 0 ml). Báo cáo tồn theo slot không đổi vì chỉ chai nền tảng được lắp.
 
-**Kiểm tra:** `test_FR_INV_21_inventory_report`
+**Kiểm tra:** `test_FR_INV_21_inventory_report`, `test_FR_INV_40_batch_volume_chain`
 
 ## FR-INV-22 — Khai báo lô hàng gửi đến kho nền tảng
 
@@ -288,8 +292,9 @@
 - AC1: Cho Brand Admin của thương hiệu `B` và sản phẩm `P` thuộc `B`, Khi khai báo lô hàng với số lượng > 0 và dung tích > 0, Thì hệ thống tạo bản ghi khai báo ở trạng thái `DECLARED` gắn với `B`.
 - AC2: Cho sản phẩm `P2` thuộc thương hiệu khác, Khi Brand Admin của `B` khai báo lô hàng cho `P2`, Thì hệ thống từ chối với `PRODUCT_NOT_OWNED`.
 - AC3 (Ca biên): Cho số lượng khai báo bằng 0 hoặc âm, Khi gửi khai báo, Thì hệ thống từ chối — ràng buộc `chk_declared_quantity_positive` ở tầng CSDL cũng chặn.
+- AC4 (Dung tích theo sản phẩm, ADR-0038 mục 4.1): Cho sản phẩm có dung tích chai `V`, Khi khai báo không gửi dung tích, Thì khai báo lưu `V`; Khi gửi dung tích khác `V`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.declaredVolumeMismatch`). Cho sản phẩm chưa có dung tích chai, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.productVolumeMissing`).
 
-**Kiểm tra:** `test_FR_INV_22_declare_shipment`
+**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_volume_from_product`, `test_FR_INV_22_product_volume_missing`
 
 ## FR-INV-23 — Trạng thái khai báo gửi hàng
 
@@ -315,12 +320,13 @@
 - AC1: Cho khai báo `D` ở trạng thái `DECLARED` và Inventory Staff nhập số thực nhận bằng số khai báo, Khi xác nhận tiếp nhận, Thì khai báo chuyển `RECEIVED` và hệ thống ghi `received_by`, `received_at`.
 - AC2: Cho người dùng không phải Inventory Staff, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `FORBIDDEN_SCOPE`.
 - AC3: Cho khai báo đã ở trạng thái `RECEIVED` hoặc `CANCELLED`, Khi xác nhận tiếp nhận lần nữa, Thì hệ thống từ chối thao tác.
+- AC4 (Dung tích thực nhận, ADR-0038 mục 4.2): Cho số thực nhận lớn hơn 0, Khi xác nhận tiếp nhận mà thiếu dung tích ghi trên nhãn chai thực nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.receivedVolumeRequired`) và không đổi khai báo. Nhận 0 chai thì không cần dung tích.
 
-**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`
+**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`, `test_FR_INV_24_received_volume_required`
 
-## FR-INV-25 — Ghi chú bắt buộc khi lệch số lượng
+## FR-INV-25 — Ghi chú bắt buộc khi lệch số lượng hoặc dung tích
 
-**Tuyên bố:** Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận khác số lượng khai báo.
+**Tuyên bố:** Hệ thống phải chuyển khai báo sang trạng thái DISCREPANCY và yêu cầu ghi chú bắt buộc khi số lượng thực nhận hoặc dung tích chai thực nhận khác khai báo (ADR-0038 mục 4.2).
 
 **Dấu vết:** BR-005 · **Ưu tiên:** M
 
@@ -329,8 +335,9 @@
 - AC1: Cho số thực nhận khác số khai báo và có ghi chú lệch, Khi xác nhận tiếp nhận, Thì khai báo chuyển `DISCREPANCY` (không phải `RECEIVED`) và lưu `discrepancy_notes`.
 - AC2: Cho số thực nhận khác số khai báo nhưng thiếu ghi chú, Khi xác nhận tiếp nhận, Thì hệ thống từ chối thao tác và không đổi trạng thái khai báo.
 - AC3 (Ca biên - Nhận thiếu hoàn toàn): Cho số thực nhận bằng 0 kèm ghi chú, Khi xác nhận, Thì khai báo chuyển `DISCREPANCY` và hệ thống không tạo lô nước hoa nào.
+- AC4 (Lệch dung tích): Cho số thực nhận bằng số khai báo nhưng dung tích chai thực nhận khác dung tích khai, Khi xác nhận, Thì áp như AC1, AC2; thông báo cho thương hiệu ghi cả dung tích khai và dung tích thực nhận.
 
-**Kiểm tra:** `test_FR_INV_25_shipment_discrepancy`
+**Kiểm tra:** `test_FR_INV_25_shipment_discrepancy`, `test_FR_INV_25_volume_discrepancy`
 
 ## FR-INV-26 — Tự động tạo lô khi tiếp nhận
 
@@ -343,10 +350,12 @@
 - AC1: Cho khai báo `D` được xác nhận tiếp nhận, Khi hệ thống xử lý, Thì trong cùng một transaction hệ thống tạo `InventoryBatch` với `source_declaration_id = D.id`, `brand_id` và `fragrance_product_id` lấy từ khai báo, `quantity_received` bằng số thực nhận.
 - AC2: Cho lô được tạo tự động, Khi kiểm tra bản ghi, Thì `source_declaration_id` khác NULL — phân biệt được với lô nhập thủ công.
 - AC3 (Ràng buộc cùng thương hiệu): Cho nỗ lực tạo lô với `fragrance_product_id` thuộc thương hiệu khác `brand_id`, Khi ghi vào CSDL, Thì composite foreign key `fk_batch_product_same_brand` từ chối thao tác.
-- AC4 (Tự tạo chai, ADR-0025): Cho khai báo `D` được tiếp nhận với số thực nhận `N > 0` và số lô `L`, Khi hệ thống tạo lô, Thì trong cùng transaction hệ thống tạo đúng `N` chai `IN_STOCK` thuộc lô đó, mã `{sku}-{L}-{số thứ tự}` đệm 0 ít nhất 3 chữ số, `initial_volume_ml` bằng `D.declared_bottle_volume_ml`, hạn dùng theo lô.
+- AC4 (Tự tạo chai, ADR-0025): Cho khai báo `D` được tiếp nhận với số thực nhận `N > 0` và số lô `L`, Khi hệ thống tạo lô, Thì trong cùng transaction hệ thống tạo đúng `N` chai gốc (`ORIGINAL`, ADR-0038 mục 5) `IN_STOCK` thuộc lô đó, mã `{sku}-{L}-{số thứ tự}` đệm 0 ít nhất 3 chữ số, `initial_volume_ml` bằng dung tích chai thực nhận `D.received_bottle_volume_ml` (ADR-0038 mục 4.2), hạn dùng theo lô.
 - AC5 (Mã chai trùng, ADR-0025): Cho một chai của thương hiệu đã có mã trùng với mã sẽ sinh, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` trên `batchNumber` và không đổi khai báo, không tạo lô, không tạo chai nào.
 
-**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`
+- AC6 (Chuỗi ml, ADR-0038 mục 4.3): Cho một lô, Khi thương hiệu hoặc kho xem lô, Thì hệ thống trả ml khai báo (số chai khai × dung tích khai, rỗng với lô nhập thủ công), ml nhập kho (tổng dung tích ban đầu các chai gốc của lô), ml đã chiết và hao hụt (tổng của các phiếu chiết, FR-INV-40) và ml đã xịt ước tính (tổng liều đã trừ khỏi các chai, FR-INV-09).
+
+**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_batch_volume_chain`
 
 ## FR-INV-27 — Brand Admin xem lịch sử gửi hàng
 
@@ -418,8 +427,9 @@
 - AC3 (Chai chưa chọn): Cho `new_bottle_id` chưa được cung cấp, Khi yêu cầu đóng phiếu, Thì hệ thống từ chối.
 - AC4 (Khôi phục giám sát): Cho phiếu `F` vừa chuyển `COMPLETED`, Khi cửa tiếp tục mở quá `DOOR_OPEN_ALERT_MIN` sau thời điểm đóng phiếu, Thì hệ thống sinh cảnh báo FR-ALR-03 trở lại.
 - AC5 (Mở nhận đơn trở lại - ADR-0015): Cho phiếu nạp trên máy `M` vừa đóng thành công, Khi kiosk tạo đơn hàng mới hoặc scheduler quét đơn `PAID` đang chờ lượt, Thì hệ thống cho phép tạo đơn và tiếp tục phát lệnh xịt bình thường.
+- AC6 (Tem niêm phong, ADR-0038 mục 5.4): Khi đóng phiếu, yêu cầu phải kèm `sealCode` và `sealIntact = true`; chai mới phải là chai nền tảng và mã tem phải khớp (FR-INV-41).
 
-**Kiểm tra:** `test_FR_INV_31_close_refill_session`
+**Kiểm tra:** `test_FR_INV_31_close_refill_session`, `test_FR_INV_41_*`
 
 ---
 
@@ -492,8 +502,8 @@
 - AC1 (Lắp chai đầu tiên): Cho slot có hóa đơn `DRAFT` đã thanh toán, Khi Inventory Staff xem việc cần nạp, Thì slot có mặt với loại `FIRST_INSTALL`.
 - AC2 (Yêu cầu bổ sung): Cho slot có yêu cầu bổ sung đang mở, Khi xem việc cần nạp, Thì slot có loại `REFILL_REQUEST`; yêu cầu còn `SUBMITTED` thì lý do chặn là `REQUEST_NOT_APPROVED`.
 - AC3 (Sắp hết): Cho slot đang bán dưới ngưỡng sắp hết và không có yêu cầu bổ sung, Khi xem việc cần nạp, Thì slot có loại `LOW_STOCK`. Slot đang bán còn đủ không có trong danh sách.
-- AC4 (Lý do chặn): Cho việc chưa làm được, Khi xem việc cần nạp, Thì lý do là `PRODUCT_NOT_ASSIGNED` nếu chưa gán sản phẩm, `NO_STOCK` nếu kho không có chai còn hạn của sản phẩm, `DOCS_NOT_APPROVED` nếu có chai nhưng không lô nào đã duyệt giấy tờ.
-- AC5 (Chai gợi ý lắp được): Cho kho có nhiều chai lắp được của sản phẩm, Khi xem việc cần nạp, Thì chai gợi ý là chai hết hạn sớm nhất, và đóng phiếu nạp với chai đó thì máy chủ chấp nhận.
+- AC4 (Lý do chặn): Cho việc chưa làm được, Khi xem việc cần nạp, Thì lý do là `PRODUCT_NOT_ASSIGNED` nếu chưa gán sản phẩm, `NO_STOCK` nếu kho không có chai còn hạn của sản phẩm, `NEEDS_DECANT` nếu kho chỉ có chai gốc chưa chiết (ADR-0038 mục 5.4), `DOCS_NOT_APPROVED` nếu có chai nền tảng nhưng không lô nào đã duyệt giấy tờ.
+- AC5 (Chai gợi ý lắp được): Cho kho có nhiều chai lắp được của sản phẩm, Khi xem việc cần nạp, Thì chai gợi ý là chai nền tảng hết hạn sớm nhất, và đóng phiếu nạp với chai đó thì máy chủ chấp nhận.
 - AC6 (Quyền): Cho tài khoản không có `inventory.manage`, Khi gọi `GET /refill-worklist`, Thì hệ thống trả 403.
 
 **Kiểm tra:** `test_FR_INV_36_*` (`tests/integration/test_inv_refill_worklist.test.ts`)
@@ -550,3 +560,38 @@
 - AC6 (Danh sách): Brand Admin chỉ thấy yêu cầu của thương hiệu mình; Inventory Staff không xem được.
 
 **Kiểm tra:** `test_FR_INV_39_*` (`tests/integration/test_evd_camera_evidence.test.ts`)
+
+---
+
+## FR-INV-40 — Chiết chai gốc sang chai nền tảng
+
+**Tuyên bố:** Hệ thống phải cho Inventory Staff mở nguyên một hoặc nhiều chai gốc của một lô, rót hết sang các chai nền tảng (mỗi chai tối đa `PLATFORM_BOTTLE_MAX_ML` ml), ghi phiếu chiết kèm ảnh chai gốc còn niêm phong, và in tem niêm phong cho từng chai nền tảng (ADR-0038 mục 5.2, 5.3).
+
+**Dấu vết:** BR-005, BR-008 · **Ưu tiên:** M · ADR-0038 · **API:** `POST /decant-sessions`, `GET /decant-sessions`, `GET /decant-sessions/{id}`, `GET /decant-sessions/{id}/seal-labels`
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Chiết): Cho lô có ít nhất `n` chai gốc `IN_STOCK`, Khi Inventory Staff tạo phiếu chiết với `originalCount = n`, các dung tích rót ra và ít nhất một ảnh, Thì trong một transaction `n` chai gốc (xếp theo mã) chuyển `DECANTED` còn 0 ml, và mỗi dung tích rót ra thành một chai nền tảng `IN_STOCK` cùng lô, cùng hạn dùng, có mã tem riêng. Một chai gốc ra nhiều chai nền tảng, và nhiều chai gốc vào một chai, đều được.
+- AC2 (Cân ml): Cho tổng ml rót ra lớn hơn tổng ml của các chai gốc, Khi tạo phiếu, Thì hệ thống từ chối với `VALIDATION_ERROR` và không chai nào đổi.
+- AC3 (Hao hụt): Cho hao hụt vượt `DECANT_LOSS_MAX_PERCENT` phần trăm ml vào, Khi tạo phiếu không có ghi chú, Thì hệ thống từ chối; có ghi chú thì tạo được và Brand Admin của thương hiệu nhận thông báo.
+- AC4 (Đầu vào sai): Không đủ chai gốc `IN_STOCK`, thiếu ảnh, hoặc một chai nền tảng vượt `PLATFORM_BOTTLE_MAX_ML` ml thì hệ thống trả `VALIDATION_ERROR`.
+- AC5 (Đồng thời): Cho hai phiếu chiết cùng lúc trên một lô, Khi cả hai chạy, Thì không chai gốc nào bị dùng hai lần.
+- AC6 (Phạm vi): Brand Admin chỉ xem phiếu chiết của thương hiệu mình và không thấy mã tem; phiếu của thương hiệu khác trả `FORBIDDEN_SCOPE`. Chỉ Inventory Staff và Super Admin in lại tem.
+- AC7 (Không lộ mã tem): Mã tem không có trong AuditLog và thông báo.
+
+**Kiểm tra:** `test_FR_INV_40_*` (`tests/integration/test_inv_decant.test.ts`)
+
+## FR-INV-41 — Chỉ lắp chai nền tảng có tem nguyên vẹn
+
+**Tuyên bố:** Hệ thống phải chỉ cho lắp vào slot chai nền tảng, và yêu cầu nhân viên nhập đúng mã tem niêm phong trên nắp chai và xác nhận tem còn nguyên vẹn khi đóng phiếu nạp (ADR-0038 mục 5.4).
+
+**Dấu vết:** BR-005, BR-008 · **Ưu tiên:** M · ADR-0038 · **API:** `POST /refill-sessions/{id}/close`
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Chai gốc): Cho chai mới là chai gốc, Khi đóng phiếu nạp, Thì hệ thống từ chối với `BOTTLE_NOT_DECANTED` (409).
+- AC2 (Mã tem): Cho mã tem không khớp chai đã chọn, Khi đóng phiếu, Thì hệ thống từ chối với `SEAL_CODE_INVALID` (409) và không lắp. Mã so sánh không phân biệt hoa thường, bỏ dấu gạch và khoảng trắng.
+- AC3 (Tem nguyên vẹn): Cho `sealIntact` khác `true`, Khi đóng phiếu, Thì hệ thống trả `VALIDATION_ERROR`.
+- AC4 (Cùng người chiết và lắp): Cho người lắp cũng là người đã chiết chai đó, Khi đóng phiếu, Thì vẫn lắp được, và phiếu nạp, lịch sử chai hiện nhãn "cùng người chiết và lắp".
+
+**Kiểm tra:** `test_FR_INV_41_*` (`tests/integration/test_inv_refill_sessions.test.ts`)

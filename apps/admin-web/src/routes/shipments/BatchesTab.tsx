@@ -37,6 +37,9 @@ import {
   useSubmitAuthenticity,
 } from './api';
 
+/** Số ml dạng 1.234,5 theo tiếng Việt. */
+const ml = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+
 const STATUS_TAGS: Record<AuthenticityStatus, { color: string; icon: React.ReactNode }> = {
   NOT_SUBMITTED: { color: 'default', icon: <FileUnknownOutlined /> },
   PENDING: { color: 'gold', icon: <ClockCircleOutlined /> },
@@ -166,6 +169,34 @@ export function BatchesTab({
       dataIndex: 'quantityReceived',
       key: 'quantityReceived',
       align: 'right',
+    },
+    {
+      // ADR-0038 mục 4.3, 5.4: ml khai, ml nhập kho, ml chiết (hao hụt), ml đã xịt — thương hiệu theo dõi được hàng của mình.
+      title: t('ui.batchVolumeChain'),
+      key: 'volumeChain',
+      render: (_: unknown, record) => (
+        <Space direction="vertical" size={0}>
+          {record.declaredVolumeMl != null && (
+            <Typography.Text type="secondary">
+              {t('ui.volumeDeclared', { ml: ml(record.declaredVolumeMl) })}
+            </Typography.Text>
+          )}
+          <Typography.Text>
+            {t('ui.volumeReceived', { ml: ml(record.receivedVolumeMl) })}
+          </Typography.Text>
+          {record.decantedVolumeMl > 0 && (
+            <Typography.Text type="secondary">
+              {t('ui.volumeDecanted', {
+                ml: ml(record.decantedVolumeMl),
+                loss: ml(record.decantLossMl),
+              })}
+            </Typography.Text>
+          )}
+          <Typography.Text type="secondary">
+            {t('ui.volumeConsumed', { ml: ml(record.consumedVolumeMl) })}
+          </Typography.Text>
+        </Space>
+      ),
     },
     {
       title: t('ui.authenticityStatusLabel'),

@@ -63,6 +63,9 @@ interface OpenValues {
 interface CloseValues {
   newBottleId: string;
   checklistCompleted: boolean;
+  /** Mã trên tem niêm phong của chai (FR-INV-41). */
+  sealCode: string;
+  sealIntact: boolean;
   notes?: string;
 }
 
@@ -206,6 +209,8 @@ export function RefillTab({
         id: closing.id,
         newBottleId: values.newBottleId,
         checklistCompleted: true,
+        sealCode: values.sealCode,
+        sealIntact: true,
         ...(values.notes ? { notes: values.notes } : {}),
       });
       void message.success(t('inv.refillSessionClosed'));
@@ -380,10 +385,16 @@ export function RefillTab({
       title: t('ui.invStatus'),
       dataIndex: 'status',
       key: 'status',
-      render: (status: RefillStatus) => (
-        <Tag color={STATUS_TAGS[status].color} icon={STATUS_TAGS[status].icon}>
-          {t(`refillSessionStatus.${status}` as MessageKey)}
-        </Tag>
+      render: (status: RefillStatus, record) => (
+        <Space size={4} wrap>
+          <Tag color={STATUS_TAGS[status].color} icon={STATUS_TAGS[status].icon}>
+            {t(`refillSessionStatus.${status}` as MessageKey)}
+          </Tag>
+          {/* ADR-0038 mục 5.4: không chặn, chỉ đánh dấu để kiểm tra ngẫu nhiên ưu tiên. */}
+          {record.sameDecanterAndInstaller && (
+            <Tag color="orange">{t('ui.sameDecanterAndInstaller')}</Tag>
+          )}
+        </Space>
       ),
     },
     {
@@ -601,6 +612,27 @@ export function RefillTab({
             ]}
           >
             <Checkbox>{t('ui.checklistCompletedLabel')}</Checkbox>
+          </Form.Item>
+          <Form.Item
+            name="sealCode"
+            label={t('ui.sealCode')}
+            extra={t('ui.sealCodeHelp')}
+            rules={[{ required: true, whitespace: true, message: t('validation.required') }]}
+          >
+            <Input placeholder="XXXXX-XXXXX" maxLength={32} autoComplete="off" />
+          </Form.Item>
+          <Form.Item
+            name="sealIntact"
+            valuePropName="checked"
+            extra={t('ui.sealIntactHelp')}
+            rules={[
+              {
+                validator: (_, value) =>
+                  value ? Promise.resolve() : Promise.reject(new Error(t('ui.sealIntactRequired'))),
+              },
+            ]}
+          >
+            <Checkbox>{t('ui.sealIntactLabel')}</Checkbox>
           </Form.Item>
           <Form.Item name="notes" label={t('ui.invNotes')}>
             <Input.TextArea rows={2} maxLength={2000} />

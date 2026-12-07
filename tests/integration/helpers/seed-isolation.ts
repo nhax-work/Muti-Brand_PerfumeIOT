@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { hash } from 'argon2';
 import type pg from 'pg';
+import { makePlatformBottles } from './platform-bottle.js';
 
 /** Mật khẩu chỉ tồn tại trong test; không đọc từ môi trường để test chạy được ở máy trắng. */
 export const TEST_PASSWORD = 'MatKhauTest#2026';
@@ -82,6 +83,8 @@ export interface IsolationFixture {
   readonly rentals: readonly string[];
   readonly products: readonly string[];
   readonly bottles: readonly string[];
+  /** Mã tem của từng chai trong `bottles` — chai fixture là chai nền tảng (ADR-0038 mục 5). */
+  readonly sealCodes: readonly string[];
   /** Tên sản phẩm của B — dùng để soi rò rỉ trong phần thân phản hồi. */
   readonly brandBProductNames: readonly string[];
   readonly rentalStartsAt: Date;
@@ -332,6 +335,8 @@ export async function seedIsolationFixture(client: pg.Client): Promise<Isolation
         slots[i],
       ]);
     }
+    // Chai đang lắp là chai nền tảng: tháo ra rồi lắp lại vẫn qua được kiểm tra tem (ADR-0038 mục 5.4).
+    const sealCodes = await makePlatformBottles(client, bottles, superAdminId);
 
     // Đơn hàng: mỗi slot 1-4 hai đơn trong kỳ hạn; slot 5 một đơn BRAND trước thanh lý và một đơn
     // PLATFORM sau thanh lý — cả hai đều mang brand_id của A.
@@ -429,6 +434,7 @@ export async function seedIsolationFixture(client: pg.Client): Promise<Isolation
       rentals,
       products,
       bottles,
+      sealCodes,
       brandBProductNames: [productNames[2] as string, productNames[3] as string],
       rentalStartsAt,
       rentalEndsAt,
@@ -603,6 +609,7 @@ export async function cleanupIsolationFixture(
     [`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]],
     [`DELETE FROM bottle_return_damage_reports WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM bottles WHERE brand_id = ANY($1::uuid[])`, [brands]],
+    [`DELETE FROM decant_sessions WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM bottle_returns WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM slot_rentals WHERE slot_id = ANY($1::uuid[])`, [fx.slots]],
     [`DELETE FROM inventory_batches WHERE brand_id = ANY($1::uuid[])`, [brands]],

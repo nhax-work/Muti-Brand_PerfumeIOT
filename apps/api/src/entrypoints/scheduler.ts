@@ -10,7 +10,8 @@ import { AlrService } from '../modules/alr/index.js';
 import { DspJobs } from '../modules/dsp/index.js';
 import { EvdService } from '../modules/evd/index.js';
 import { ExpJobs } from '../modules/exp/index.js';
-import { MntService } from '../modules/mnt/index.js';
+import { BatchExpiryService } from '../modules/inv/index.js';
+import { AutoTicketService, MntService } from '../modules/mnt/index.js';
 import { OrdService, RefundClaimsService } from '../modules/ord/index.js';
 import { RevService } from '../modules/rev/index.js';
 import { OutageService, RelocationService, SltJobs } from '../modules/slt/index.js';
@@ -42,8 +43,16 @@ const EMAIL_TICK_MS = 30_000;
  * ngày nên năm phút một lần là đủ; truy vấn theo mốc thời gian nên chạy bù vẫn đúng.
  */
 const BOTTLE_RETURN_TICK_MS = 5 * 60_000;
-/** Kiểm tra định kỳ và phiếu bảo trì quá hạn (FR-MNT-19, FR-ALR-14) — hạn tính theo ngày, giờ. */
+/**
+ * Kiểm tra định kỳ, phiếu bảo trì quá hạn và phiếu cho máy mất kết nối lâu (FR-MNT-19, FR-ALR-14,
+ * FR-ALR-13) — hạn tính theo ngày, giờ, phút.
+ */
 const MAINTENANCE_TICK_MS = 60_000;
+/**
+ * Lô sắp hết hạn (FR-INV-20) — ngưỡng tính bằng ngày và mỗi lô chỉ báo một lần, nên mỗi giờ quét một lần
+ * là đủ; chạy bù sau downtime vẫn đúng.
+ */
+const BATCH_EXPIRY_TICK_MS = 60 * 60_000;
 
 export interface SchedulerOptions {
   /** Chạy vòng điều phối lệnh xịt — chỉ bật khi đã kết nối MQTT. */
@@ -285,14 +294,21 @@ export function startScheduler(
   timers.push(setInterval(sweepReturns, BOTTLE_RETURN_TICK_MS));
 
   const mnt = app.get(MntService);
+  const autoTickets = app.get(AutoTicketService);
   let sweepingMaintenance = false;
   const sweepMaintenance = () => {
     if (sweepingMaintenance) return;
     sweepingMaintenance = true;
-    Promise.all([mnt.runPeriodicMaintenance(), mnt.remindOverdueTickets()])
-      .then(([periodic, overdue]) => {
-        if (periodic + overdue > 0)
-          logger.log(`Bảo trì: nhắc ${periodic} máy đến hạn kiểm tra, ${overdue} phiếu quá hạn`);
+    Promise.all([
+      mnt.runPeriodicMaintenance(),
+      mnt.remindOverdueTickets(),
+      autoTickets.openOfflineTickets(),
+    ])
+      .then(([periodic, overdue, offline]) => {
+        if (periodic + overdue + offline > 0)
+          logger.log(
+            `Bảo trì: nhắc ${periodic} máy đến hạn kiểm tra, ${overdue} phiếu quá hạn, ${offline} phiếu máy mất kết nối`,
+          );
       })
       .catch((e: unknown) => logger.error(`Quét bảo trì lỗi: ${String(e)}`))
       .finally(() => (sweepingMaintenance = false));
@@ -300,8 +316,22 @@ export function startScheduler(
   sweepMaintenance();
   timers.push(setInterval(sweepMaintenance, MAINTENANCE_TICK_MS));
 
+  const batchExpiry = app.get(BatchExpiryService);
+  let sweepingBatches = false;
+  const sweepBatches = () => {
+    if (sweepingBatches) return;
+    sweepingBatches = true;
+    batchExpiry
+      .notifyExpiringBatches()
+      .then((n) => n > 0 && logger.log(`Đã báo ${n} lô sắp hết hạn`))
+      .catch((e: unknown) => logger.error(`Quét lô sắp hết hạn lỗi: ${String(e)}`))
+      .finally(() => (sweepingBatches = false));
+  };
+  sweepBatches();
+  timers.push(setInterval(sweepBatches, BATCH_EXPIRY_TICK_MS));
+
   logger.log(
-    `Đã bật job: hết hạn đơn, hết hạn phiên thuê slot, tự kích hoạt hóa đơn quá hạn lưu kho, phiếu khiếu nại, kỳ chi trả, gửi email, quét cảnh báo, nhắc hết hạn hợp đồng, phiếu trả hàng, bảo trì${options.dispense ? ', điều phối lệnh xịt' : ''}`,
+    `Đã bật job: hết hạn đơn, hết hạn phiên thuê slot, tự kích hoạt hóa đơn quá hạn lưu kho, phiếu khiếu nại, kỳ chi trả, gửi email, quét cảnh báo, nhắc hết hạn hợp đồng, phiếu trả hàng, bảo trì, lô sắp hết hạn${options.dispense ? ', điều phối lệnh xịt' : ''}`,
   );
   return () => timers.forEach(clearInterval);
 }

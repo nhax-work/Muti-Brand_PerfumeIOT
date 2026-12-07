@@ -13,6 +13,7 @@ import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
+import { makePlatformBottles, sealCodeOf } from './helpers/platform-bottle.js';
 import {
   cleanupIsolationFixture,
   releaseOpenOrders,
@@ -381,7 +382,10 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
       },
     });
     expect(res.statusCode, res.body).toBe(201);
-    return res.json<{ id: string }>().id;
+    const id = res.json<{ id: string }>().id;
+    // Chỉ chai nền tảng lắp được (ADR-0038 mục 5.4).
+    await makePlatformBottles(client, [id], inventoryStaff.userId);
+    return id;
   }
 
   it('test_FR_RFQ_08_link_refill_session — mở phiếu nạp kèm yêu cầu thì liên kết; yêu cầu sai slot hoặc chưa duyệt bị từ chối', async () => {
@@ -430,8 +434,14 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
     expect(opened.statusCode, opened.body).toBe(201);
     const sessionId = opened.json<{ id: string }>().id;
 
+    const bottle = await spareBottle();
     const closed = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: await spareBottle(), checklistCompleted: true },
+      payload: {
+        newBottleId: bottle,
+        checklistCompleted: true,
+        sealCode: await sealCodeOf(client, bottle),
+        sealIntact: true,
+      },
     });
     expect(closed.statusCode, closed.body).toBe(200);
 
@@ -466,7 +476,12 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
       'POST',
       `/refill-sessions/${session.json<{ id: string }>().id}/close`,
       {
-        payload: { newBottleId: randomUUID(), checklistCompleted: true },
+        payload: {
+          newBottleId: randomUUID(),
+          checklistCompleted: true,
+          sealCode: '0000000000',
+          sealIntact: true,
+        },
       },
     );
     expect(closed.statusCode).toBe(403);

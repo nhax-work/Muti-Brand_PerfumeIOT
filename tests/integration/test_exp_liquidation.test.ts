@@ -313,6 +313,49 @@ describe('Liquidation & Close Rental Integration Tests (Task 3 / FR-EXP-14..16, 
       expect(auditBottle.rows.length).toBeGreaterThanOrEqual(1);
     });
 
+    it('test_FR_EXP_15_skips_decanted_bottle — chai gốc đã chiết còn 0 ml, không bị thanh lý (ADR-0038 mục 5.5)', async () => {
+      const { slotId, rentalId } = await createRentalFixture({
+        status: 'GRACE',
+        endsAtOffsetDays: -8,
+        graceEndsAtOffsetDays: -1,
+      });
+      const decanted = await createBottleFixture({
+        slotId,
+        rentalId,
+        status: 'IN_STOCK',
+        currentEstimatedMl: 100,
+      });
+      const spare = await createBottleFixture({
+        slotId,
+        rentalId,
+        status: 'IN_STOCK',
+        currentEstimatedMl: 100,
+      });
+      // Chiết chai gốc: phiếu chiết của cùng lô, chai về DECANTED còn 0 ml.
+      await raw.query(
+        `WITH s AS (
+           INSERT INTO decant_sessions (brand_id, batch_id, original_count, volume_in_ml,
+                                        volume_out_ml, loss_ml, photos, performed_by)
+           SELECT b.brand_id, b.batch_id, 1, 100, 100, 0, '[]', (SELECT id FROM users LIMIT 1)
+             FROM bottles b WHERE b.id = $1
+           RETURNING id)
+         UPDATE bottles SET status = 'DECANTED', current_estimated_ml = 0,
+                            decant_session_id = (SELECT id FROM s)
+          WHERE id = $1`,
+        [decanted],
+      );
+
+      await sltJobs.autoTransitionToLiquidated();
+
+      const rows = await raw.query<{ id: string; owner: string; status: string }>(
+        `SELECT id, owner, status FROM bottles WHERE id = ANY($1::uuid[])`,
+        [[decanted, spare]],
+      );
+      const byId = new Map(rows.rows.map((r) => [r.id, r]));
+      expect(byId.get(decanted)).toMatchObject({ owner: 'BRAND', status: 'DECANTED' });
+      expect(byId.get(spare)).toMatchObject({ owner: 'PLATFORM', status: 'LIQUIDATED' });
+    });
+
     it('test_FR_EXP_21_audit_log_recorded_for_liquidation_and_closure', async () => {
       // Xác nhận audit log ghi nhận đầy đủ action slt.rental.liquidated, slt.bottle.liquidated và slt.rental.closed
       const res = await raw.query(

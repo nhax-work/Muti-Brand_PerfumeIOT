@@ -8,7 +8,7 @@
  *   còn lại (đang bán bình thường)      → không phải việc
  *
  * Lý do chưa làm được xét theo thứ tự người cần xử lý trước: thương hiệu gán sản phẩm → Super Admin
- * duyệt yêu cầu → hàng về kho → giấy tờ lô được duyệt.
+ * duyệt yêu cầu → hàng về kho → giấy tờ lô được duyệt; kho chỉ có chai gốc thì chờ chiết (ADR-0038).
  */
 
 import type { Schema } from '@scentstation/contracts';
@@ -34,7 +34,9 @@ function blockerOf(row: RefillWorklistRow, kind: Kind): Blocker | null {
     return 'REQUEST_NOT_APPROVED';
   }
   if (row.suggested_bottle_id === null) {
-    return row.unexpired_bottle_count > 0 ? 'DOCS_NOT_APPROVED' : 'NO_STOCK';
+    if (row.unexpired_bottle_count > 0) return 'DOCS_NOT_APPROVED';
+    // ADR-0038 mục 5.4: chỉ lắp chai nền tảng — còn chai gốc thì việc của kho là chiết trước.
+    return row.decantable_bottle_count > 0 ? 'NEEDS_DECANT' : 'NO_STOCK';
   }
   return null;
 }

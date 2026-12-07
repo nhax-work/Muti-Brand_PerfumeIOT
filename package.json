@@ -34,6 +34,7 @@
     "sim:many": "tsx scripts/device-simulator.ts --machines=50",
     "pay:mock": "tsx scripts/mock-pay.ts",
     "sim:press": "tsx scripts/press-button.ts",
+    "sim:telemetry": "tsx scripts/send-telemetry.ts",
     "device:test:wifi": "tsx scripts/device-test-wifi.ts",
     "device:test": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/device-test.ps1",
     "device:activate": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/activate-device-button.ps1",

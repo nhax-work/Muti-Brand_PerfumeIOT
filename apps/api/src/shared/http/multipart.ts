@@ -42,3 +42,64 @@ export async function readImageFile(
     throw err;
   }
 }
+
+/** Số trường chữ tối đa của một form `readImageForm`. */
+const MAX_FORM_FIELDS = 4;
+
+export interface FormMessages extends UploadMessages {
+  /** Quá `maxFiles` tệp; nhận tham số `{max}`. */
+  readonly tooMany: MessageKey;
+}
+
+/**
+ * Đọc một form multipart gồm các trường chữ và tối đa `maxFiles` tệp ở trường `fileField`, theo thứ tự
+ * bất kỳ. Mỗi tệp dừng ngay khi vượt `maxBytes`. Tệp ở trường khác bị từ chối.
+ */
+export async function readImageForm(
+  request: FastifyRequest,
+  options: {
+    readonly fileField: string;
+    readonly maxFiles: number;
+    readonly maxBytes: number;
+    readonly messages: FormMessages;
+  },
+): Promise<{ fields: Record<string, string>; files: Buffer[] }> {
+  const { fileField, maxFiles, maxBytes, messages } = options;
+  if (!request.isMultipart()) throw invalidField(fileField, messages.required);
+  const fields: Record<string, string> = {};
+  const files: Buffer[] = [];
+  try {
+    // Plugin đăng ký giới hạn chung một tệp, không trường chữ (register-media-routes.ts) — form này
+    // nới ra: vài trường chữ và tối đa maxFiles + 1 tệp (tệp dư để báo lỗi rõ thay vì cắt ngầm).
+    for await (const part of request.parts({
+      limits: {
+        fileSize: maxBytes,
+        files: maxFiles + 1,
+        fields: MAX_FORM_FIELDS,
+        parts: maxFiles + 1 + MAX_FORM_FIELDS,
+      },
+    })) {
+      if (part.type === 'field') {
+        fields[part.fieldname] = String(part.value);
+        continue;
+      }
+      if (part.fieldname !== fileField) throw invalidField(fileField, messages.required);
+      if (files.length >= maxFiles) {
+        throw invalidField(fileField, messages.tooMany, { max: maxFiles });
+      }
+      files.push(await part.toBuffer());
+    }
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    if ((err as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') {
+      throw new AppError('FILE_TOO_LARGE', messages.tooLarge, {
+        maxMb: Math.floor(maxBytes / (1024 * 1024)),
+      });
+    }
+    if ((err as { code?: string }).code === 'FST_FILES_LIMIT') {
+      throw invalidField(fileField, messages.tooMany, { max: maxFiles });
+    }
+    throw invalidField(fileField, messages.required);
+  }
+  return { fields, files };
+}

@@ -115,6 +115,8 @@ Thêm ngày 2026-10-14 theo ADR-0013.
 | `REFILL_SESSION_OPEN` | 409 | Slot đã có phiếu nạp đang mở (FR-INV-29, ADR-0017) |
 | `REFILL_SESSION_NOT_OPEN` | 409 | Đóng phiếu nạp không ở `STARTED` (FR-INV-31, ADR-0017) |
 | `BOTTLE_NOT_IN_STOCK` | 409 | Chai chọn để lắp không ở `IN_STOCK` (FR-INV-31, ADR-0017) |
+| `BOTTLE_NOT_DECANTED` | 409 | Chai chọn để lắp là chai gốc của thương hiệu, chưa chiết sang chai nền tảng (FR-INV-41, ADR-0038) |
+| `SEAL_CODE_INVALID` | 409 | Mã tem niêm phong nhập lúc lắp không khớp chai được chọn (FR-INV-41, ADR-0038) |
 
 ## Vận hành và thông báo
 

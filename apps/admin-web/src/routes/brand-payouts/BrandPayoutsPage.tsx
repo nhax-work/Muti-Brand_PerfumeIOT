@@ -18,6 +18,7 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
+import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import {
@@ -112,6 +113,23 @@ export default function BrandPayoutsPage() {
     },
   ];
 
+  // FR-RPT-14: xuất đúng trang kỳ chi trả đang hiện, theo bộ lọc hiện tại; tiền để dạng số.
+  const csvColumns: CsvColumn<BrandPayout>[] = [
+    { header: t('ui.payoutPeriod'), value: (p) => periodLabel(p.periodMonth) },
+    ...(isSuperAdmin
+      ? [{ header: t('ui.payoutBrand'), value: (p: BrandPayout) => brandName(p.brandId) }]
+      : []),
+    { header: t('ui.pricingStatus'), value: (p) => codeLabel(t, 'brandPayoutStatus', p.status) },
+    {
+      header: t('ui.payoutDisputed'),
+      value: (p) => (p.disputedAt && !p.disputeResolvedAt ? t('ui.yes') : ''),
+    },
+    { header: t('ui.payoutOrderCount'), value: (p) => p.orderCount },
+    { header: t('ui.payoutAmount'), value: (p) => Number(p.amount) },
+    { header: t('ui.graceFee'), value: (p) => Number(p.graceFeeAmount) },
+    { header: t('ui.payoutNet'), value: (p) => Number(p.netAmount) },
+  ];
+
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
       <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
@@ -149,6 +167,11 @@ export default function BrandPayoutsPage() {
               ]}
             />
           )}
+          <ExportCsvButton
+            fileName={t('ui.brandPayouts')}
+            columns={csvColumns}
+            rows={payouts.data?.items}
+          />
         </Space>
         <Table
           rowKey="id"

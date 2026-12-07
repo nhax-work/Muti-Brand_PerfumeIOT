@@ -13,6 +13,7 @@ import { sql, type ExpressionBuilder, type Kysely, type Transaction } from 'kyse
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type {
   BatchAuthenticityStatus,
+  BottleKind,
   BottleStatus,
   RefillRequestReason,
   RefillRequestStatus,
@@ -43,6 +44,8 @@ export interface ShipmentRecord {
   readonly expectedShipDate: string | null;
   readonly status: ShipmentDeclarationStatus;
   readonly receivedQuantity: number | null;
+  /** Dung tích chai kho thực nhận (ADR-0038 mục 4). */
+  readonly receivedBottleVolumeMl: string | null;
   readonly discrepancyNotes: string | null;
   readonly receivedBy: string | null;
   readonly receivedAt: Date | null;
@@ -69,6 +72,12 @@ export interface BatchRecord {
   readonly receivedAt: Date;
   readonly expiresAt: Date | null;
   readonly quantityReceived: number;
+  /** Chuỗi ml của lô (ADR-0038 mục 4.3) — numeric dạng chuỗi. */
+  readonly declaredVolumeMl: string | null;
+  readonly receivedVolumeMl: string;
+  readonly consumedVolumeMl: string;
+  readonly decantedVolumeMl: string;
+  readonly decantLossMl: string;
   readonly authenticityStatus: BatchAuthenticityStatus;
   readonly authenticityDocumentUrl: string | null;
   readonly authenticityDocumentType: string | null;
@@ -94,6 +103,10 @@ export interface BottleRecord {
   readonly bottleReturnId: string | null;
   readonly damagedAt: Date | null;
   readonly damageReason: string | null;
+  /** ADR-0038 mục 5: chai gốc hay chai nền tảng, phiếu chiết, mã tem (không dấu gạch). */
+  readonly kind: BottleKind;
+  readonly decantSessionId: string | null;
+  readonly sealCode: string | null;
 }
 
 export interface RefillSessionRecord {
@@ -117,6 +130,8 @@ export interface RefillSessionView extends RefillSessionRecord {
   readonly brandName: string;
   readonly fragranceProductId: string | null;
   readonly productName: string | null;
+  /** Người chiết chai nền tảng đã lắp (ADR-0038 mục 5.4). */
+  readonly decantedBy: string | null;
 }
 
 /** Một dòng của `refillWorklist` — tên cột như CSDL; service xếp loại việc (ADR-0026). */
@@ -147,6 +162,8 @@ export interface RefillWorklistRow {
   readonly suggested_bottle_expires_at: Date | null;
   readonly available_bottle_count: number;
   readonly unexpired_bottle_count: number;
+  /** Chai gốc còn hạn trong kho — có thì việc chờ chiết, không phải hết hàng (ADR-0038). */
+  readonly decantable_bottle_count: number;
   readonly pending_shipment: boolean;
 }
 
@@ -224,6 +241,7 @@ const SHIPMENT_COLUMNS = [
   'd.declared_bottle_volume_ml',
   'd.status',
   'd.received_quantity',
+  'd.received_bottle_volume_ml',
   'd.discrepancy_notes',
   'd.received_by',
   'd.received_at',
@@ -248,12 +266,114 @@ const BATCH_COLUMNS = [
   'b.authenticity_rejection_reason',
 ] as const;
 
+/** Loại thông báo lô sắp hết hạn — cũng là dấu đã báo của lô (FR-INV-20, ADR-0038 mục 7). */
+export const BATCH_EXPIRING = 'BATCH_EXPIRING';
+
+/** Chai còn bán được hoặc còn trong kho — gốc hay nền tảng đều tính (ADR-0038 mục 7). */
+const USABLE_BOTTLE_STATUSES: BottleStatus[] = ['IN_STOCK', 'INSTALLED', 'LOW'];
+
+/** Lô sắp hết hạn đã khóa, kèm số chai còn lại và nơi đang lắp. */
+export interface ExpiringBatch {
+  readonly id: string;
+  readonly brandId: string;
+  readonly batchNumber: string;
+  readonly productName: string;
+  readonly expiresAt: Date;
+  readonly inStock: number;
+  readonly installedAt: ReadonlyArray<{
+    readonly machineName: string;
+    readonly slotNumber: number;
+  }>;
+  readonly remaining: number;
+}
+
 @Injectable()
 export class InvQueries {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   transaction<T>(work: (tx: Transaction<DB>) => Promise<T>): Promise<T> {
     return this.db.transaction().execute(work);
+  }
+
+  /**
+   * Lô hết hạn trong `[now, until)`, còn chai dùng được (gốc hoặc nền tảng) và chưa được báo (FR-INV-20,
+   * ADR-0038 mục 7). Đọc không khóa — `lockExpiringBatch` kiểm lại trong transaction.
+   */
+  async listExpiringBatchIds(now: Date, until: Date): Promise<string[]> {
+    const rows = await this.expiringBatches(this.db, now, until).select('b.id').execute();
+    return rows.map((r) => r.id);
+  }
+
+  /** Khóa lô nếu vẫn thỏa điều kiện của `listExpiringBatchIds` — nhiều job song song chỉ báo một lần. */
+  async lockExpiringBatch(
+    batchId: string,
+    now: Date,
+    until: Date,
+    tx: Executor,
+  ): Promise<ExpiringBatch | undefined> {
+    const row = await this.expiringBatches(tx, now, until)
+      .innerJoin('fragrance_products as p', 'p.id', 'b.fragrance_product_id')
+      .select([
+        'b.id',
+        'b.brand_id as brandId',
+        'b.batch_number as batchNumber',
+        'b.expires_at as expiresAt',
+        'p.name as productName',
+      ])
+      .where('b.id', '=', batchId)
+      .forUpdate('b')
+      .executeTakeFirst();
+    if (!row) return undefined;
+
+    const bottles = await tx
+      .selectFrom('bottles as bt')
+      .leftJoin('machine_slots as s', 's.active_bottle_id', 'bt.id')
+      .leftJoin('machines as m', 'm.id', 's.machine_id')
+      .select(['bt.status', 's.slot_number as slotNumber', 'm.display_name as machineName'])
+      .where('bt.batch_id', '=', batchId)
+      .where('bt.status', 'in', USABLE_BOTTLE_STATUSES)
+      .orderBy('m.display_name')
+      .orderBy('s.slot_number')
+      .execute();
+    return {
+      id: row.id,
+      brandId: row.brandId,
+      batchNumber: row.batchNumber,
+      productName: row.productName,
+      expiresAt: row.expiresAt!,
+      inStock: bottles.filter((b) => b.status === 'IN_STOCK').length,
+      installedAt: bottles
+        .filter((b) => b.machineName !== null && b.slotNumber !== null)
+        .map((b) => ({ machineName: b.machineName!, slotNumber: b.slotNumber! })),
+      remaining: bottles.length,
+    };
+  }
+
+  private expiringBatches(executor: Executor, now: Date, until: Date) {
+    return executor
+      .selectFrom('inventory_batches as b')
+      .where('b.expires_at', '>=', now)
+      .where('b.expires_at', '<', until)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('bottles as bt')
+            .select('bt.id')
+            .whereRef('bt.batch_id', '=', 'b.id')
+            .where('bt.status', 'in', USABLE_BOTTLE_STATUSES),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('notifications as n')
+              .select('n.id')
+              .where('n.type', '=', BATCH_EXPIRING)
+              .where('n.reference_id', '=', sql<string>`b.id::text`),
+          ),
+        ),
+      );
   }
 
   // -----------------------------------------------------------------------------------
@@ -407,6 +527,20 @@ export class InvQueries {
     await executor.deleteFrom('shipment_declaration_photos').where('id', '=', photoId).execute();
   }
 
+  /** Thương hiệu và dung tích chai bán lẻ của sản phẩm — khai báo gửi hàng (ADR-0038 mục 4.1). */
+  async findProductForShipment(
+    productId: string,
+    executor: Executor,
+  ): Promise<{ brandId: string; fullBottleVolumeMl: string | null } | null> {
+    const row = await executor
+      .selectFrom('fragrance_products')
+      .select(['brand_id', 'full_bottle_volume_ml'])
+      .where('id', '=', productId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+    return row ? { brandId: row.brand_id, fullBottleVolumeMl: row.full_bottle_volume_ml } : null;
+  }
+
   async findProductBrand(productId: string, executor: Executor = this.db): Promise<string | null> {
     const row = await executor
       .selectFrom('fragrance_products')
@@ -448,6 +582,7 @@ export class InvQueries {
     data: {
       readonly status: 'RECEIVED' | 'DISCREPANCY';
       readonly receivedQuantity: number;
+      readonly receivedBottleVolumeMl: number | null;
       readonly discrepancyNotes: string | null;
       readonly receivedBy: string;
       readonly receivedAt: Date;
@@ -459,6 +594,8 @@ export class InvQueries {
       .set({
         status: data.status,
         received_quantity: data.receivedQuantity,
+        received_bottle_volume_ml:
+          data.receivedBottleVolumeMl === null ? null : String(data.receivedBottleVolumeMl),
         discrepancy_notes: data.discrepancyNotes,
         received_by: data.receivedBy,
         received_at: data.receivedAt,
@@ -472,10 +609,44 @@ export class InvQueries {
   // -----------------------------------------------------------------------------------
 
   private batchQuery(executor: Executor) {
-    return executor
-      .selectFrom('inventory_batches as b')
-      .innerJoin('fragrance_products as fp', 'fp.id', 'b.fragrance_product_id')
-      .select(BATCH_COLUMNS);
+    return (
+      executor
+        .selectFrom('inventory_batches as b')
+        .innerJoin('fragrance_products as fp', 'fp.id', 'b.fragrance_product_id')
+        .select(BATCH_COLUMNS)
+        // ADR-0038 mục 4.3: chuỗi ml thương hiệu xem được — khai, nhập kho, đã xịt.
+        .select(
+          sql<string | null>`(SELECT d.declared_quantity * d.declared_bottle_volume_ml
+                                FROM brand_shipment_declarations d
+                               WHERE d.id = b.source_declaration_id)`.as('declared_volume_ml'),
+        )
+        // Chai nền tảng chiết từ chính các chai gốc của lô nên không cộng vào ml nhập kho; chai gốc đã
+        // chiết không còn hàng và không phải ml đã xịt (ADR-0038 mục 5).
+        .select(
+          sql<string>`(SELECT coalesce(sum(bt.initial_volume_ml), 0)
+                         FROM bottles bt
+                        WHERE bt.batch_id = b.id AND bt.kind = 'ORIGINAL')`.as(
+            'received_volume_ml',
+          ),
+        )
+        .select(
+          sql<string>`(SELECT coalesce(sum(greatest(bt.initial_volume_ml - bt.current_estimated_ml, 0)), 0)
+                         FROM bottles bt
+                        WHERE bt.batch_id = b.id AND bt.status <> 'DECANTED')`.as(
+            'consumed_volume_ml',
+          ),
+        )
+        .select(
+          sql<string>`(SELECT coalesce(sum(ds.volume_out_ml), 0)
+                         FROM decant_sessions ds WHERE ds.batch_id = b.id)`.as(
+            'decanted_volume_ml',
+          ),
+        )
+        .select(
+          sql<string>`(SELECT coalesce(sum(ds.loss_ml), 0)
+                         FROM decant_sessions ds WHERE ds.batch_id = b.id)`.as('decant_loss_ml'),
+        )
+    );
   }
 
   async listBatches(
@@ -693,6 +864,9 @@ export class InvQueries {
         'bt.bottle_return_id',
         'bt.damaged_at',
         'bt.damage_reason',
+        'bt.kind',
+        'bt.decant_session_id',
+        'bt.seal_code',
       ]);
   }
 
@@ -706,6 +880,7 @@ export class InvQueries {
       readonly status?: BottleStatus | undefined;
       readonly batchId?: string | undefined;
       readonly fragranceProductId?: string | undefined;
+      readonly kind?: BottleKind | undefined;
     },
   ): Promise<{ items: BottleRecord[]; total: number }> {
     const ownedByBrand = scope.kind === 'BRAND';
@@ -716,6 +891,7 @@ export class InvQueries {
     if (filter.fragranceProductId) {
       base = base.where('bt.fragrance_product_id', '=', filter.fragranceProductId);
     }
+    if (filter.kind) base = base.where('bt.kind', '=', filter.kind);
     const { total } = await base
       .select((eb) => eb.fn.countAll<string>().as('total'))
       .executeTakeFirstOrThrow();
@@ -728,6 +904,7 @@ export class InvQueries {
       .$if(filter.fragranceProductId !== undefined, (qb) =>
         qb.where('bt.fragrance_product_id', '=', filter.fragranceProductId!),
       )
+      .$if(filter.kind !== undefined, (qb) => qb.where('bt.kind', '=', filter.kind!))
       .orderBy('bt.created_at', 'desc')
       .orderBy('bt.id', 'desc')
       .limit(filter.pageSize)
@@ -824,10 +1001,15 @@ export class InvQueries {
     expiresAt: Date | null;
     currentEstimatedMl: string;
     batchAuthenticity: BatchAuthenticityStatus;
+    kind: BottleKind;
+    sealCode: string | null;
+    decantSessionId: string | null;
+    decantedBy: string | null;
   } | null> {
     const row = await tx
       .selectFrom('bottles as bt')
       .innerJoin('inventory_batches as b', 'b.id', 'bt.batch_id')
+      .leftJoin('decant_sessions as ds', 'ds.id', 'bt.decant_session_id')
       .select([
         'bt.id',
         'bt.brand_id',
@@ -837,6 +1019,10 @@ export class InvQueries {
         'bt.expires_at',
         'bt.current_estimated_ml',
         'b.authenticity_status',
+        'bt.kind',
+        'bt.seal_code',
+        'bt.decant_session_id',
+        'ds.performed_by as decanted_by',
       ])
       .where('bt.id', '=', id)
       .forUpdate('bt')
@@ -851,6 +1037,10 @@ export class InvQueries {
           expiresAt: row.expires_at,
           currentEstimatedMl: row.current_estimated_ml,
           batchAuthenticity: row.authenticity_status,
+          kind: row.kind,
+          sealCode: row.seal_code,
+          decantSessionId: row.decant_session_id,
+          decantedBy: row.decanted_by,
         }
       : null;
   }
@@ -888,6 +1078,7 @@ export class InvQueries {
     expiresAt: Date | null;
     bottleReturnId: string | null;
     returnHandedOver: boolean;
+    currentEstimatedMl: string;
   } | null> {
     const row = await tx
       .selectFrom('bottles as bt')
@@ -901,6 +1092,7 @@ export class InvQueries {
         'bt.expires_at',
         'bt.bottle_return_id',
         'br.handed_over_at',
+        'bt.current_estimated_ml',
       ])
       .where('bt.id', '=', id)
       .forUpdate('bt')
@@ -915,6 +1107,7 @@ export class InvQueries {
           expiresAt: row.expires_at,
           bottleReturnId: row.bottle_return_id,
           returnHandedOver: row.handed_over_at !== null,
+          currentEstimatedMl: row.current_estimated_ml,
         }
       : null;
   }
@@ -1104,9 +1297,9 @@ export class InvQueries {
   /**
    * ADR-0026: mỗi slot có hóa đơn đã thanh toán (đang hiệu lực, hoặc `DRAFT` đã trả tiền chờ lắp chai
    * đầu tiên) cùng các dữ kiện để service xếp loại việc. Mỗi slot một dòng; slot đang bán bình thường
-   * cũng trả về — service lọc bỏ. Chai gợi ý dùng đúng điều kiện của `assertInstallable` (đúng thương
-   * hiệu, đúng sản phẩm, lô đã duyệt giấy tờ, còn hạn), hết hạn sớm nhất trước — gợi ý không bao giờ
-   * bị máy chủ từ chối khi lắp.
+   * cũng trả về — service lọc bỏ. Chai gợi ý dùng đúng điều kiện của `assertInstallable` (chai nền tảng,
+   * đúng thương hiệu, đúng sản phẩm, lô đã duyệt giấy tờ, còn hạn), hết hạn sớm nhất trước — gợi ý không
+   * bao giờ bị máy chủ từ chối khi lắp (trừ mã tem, nhân viên nhập tại máy).
    */
   async refillWorklist(scope: BrandScope, now: Date): Promise<RefillWorklistRow[]> {
     const result = await sql<RefillWorklistRow>`
@@ -1148,6 +1341,7 @@ export class InvQueries {
              sb.expires_at                 AS suggested_bottle_expires_at,
              coalesce(stock.installable, 0)::int AS available_bottle_count,
              coalesce(stock.unexpired, 0)::int   AS unexpired_bottle_count,
+             coalesce(stock.decantable, 0)::int  AS decantable_bottle_count,
              EXISTS (SELECT 1 FROM brand_shipment_declarations d
                       WHERE d.brand_id = r.brand_id
                         AND d.fragrance_product_id = r.fragrance_product_id
@@ -1171,8 +1365,10 @@ export class InvQueries {
            LIMIT 1
         ) rs ON true
         LEFT JOIN LATERAL (
-          SELECT count(*) FILTER (WHERE ib.authenticity_status = 'APPROVED') AS installable,
-                 count(*)                                                    AS unexpired
+          SELECT count(*) FILTER (WHERE bt.kind = 'PLATFORM'
+                                    AND ib.authenticity_status = 'APPROVED') AS installable,
+                 count(*) FILTER (WHERE bt.kind = 'PLATFORM')               AS unexpired,
+                 count(*) FILTER (WHERE bt.kind = 'ORIGINAL')               AS decantable
             FROM bottles bt
             JOIN inventory_batches ib ON ib.id = bt.batch_id
            WHERE bt.brand_id = r.brand_id
@@ -1189,6 +1385,7 @@ export class InvQueries {
              AND bt.owner = 'BRAND'
              AND bt.fragrance_product_id = r.fragrance_product_id
              AND bt.status = 'IN_STOCK'
+             AND bt.kind = 'PLATFORM'
              AND ib.authenticity_status = 'APPROVED'
              AND (bt.expires_at IS NULL OR bt.expires_at > ${now})
            ORDER BY bt.expires_at ASC NULLS LAST, bt.identifier
@@ -1607,6 +1804,7 @@ function toShipment(r: {
   ship_date: string | null;
   status: ShipmentDeclarationStatus;
   received_quantity: number | null;
+  received_bottle_volume_ml: string | null;
   discrepancy_notes: string | null;
   received_by: string | null;
   received_at: Date | null;
@@ -1624,6 +1822,7 @@ function toShipment(r: {
     expectedShipDate: r.ship_date,
     status: r.status,
     receivedQuantity: r.received_quantity,
+    receivedBottleVolumeMl: r.received_bottle_volume_ml,
     discrepancyNotes: r.discrepancy_notes,
     receivedBy: r.received_by,
     receivedAt: r.received_at,
@@ -1656,6 +1855,11 @@ function toBatch(r: {
   received_at: Date;
   expires_at: Date | null;
   quantity_received: number;
+  declared_volume_ml: string | null;
+  received_volume_ml: string;
+  consumed_volume_ml: string;
+  decanted_volume_ml: string;
+  decant_loss_ml: string;
   authenticity_status: BatchAuthenticityStatus;
   authenticity_document_url: string | null;
   authenticity_document_type: string | null;
@@ -1673,6 +1877,11 @@ function toBatch(r: {
     receivedAt: r.received_at,
     expiresAt: r.expires_at,
     quantityReceived: r.quantity_received,
+    declaredVolumeMl: r.declared_volume_ml,
+    receivedVolumeMl: r.received_volume_ml,
+    consumedVolumeMl: r.consumed_volume_ml,
+    decantedVolumeMl: r.decanted_volume_ml,
+    decantLossMl: r.decant_loss_ml,
     authenticityStatus: r.authenticity_status,
     authenticityDocumentUrl: r.authenticity_document_url,
     authenticityDocumentType: r.authenticity_document_type,
@@ -1699,6 +1908,9 @@ function toBottle(r: {
   bottle_return_id: string | null;
   damaged_at: Date | null;
   damage_reason: string | null;
+  kind: BottleKind;
+  decant_session_id: string | null;
+  seal_code: string | null;
 }): BottleRecord {
   return {
     id: r.id,
@@ -1717,6 +1929,9 @@ function toBottle(r: {
     bottleReturnId: r.bottle_return_id,
     damagedAt: r.damaged_at,
     damageReason: r.damage_reason,
+    kind: r.kind,
+    decantSessionId: r.decant_session_id,
+    sealCode: r.seal_code,
   };
 }
 
@@ -1748,6 +1963,14 @@ function refillDisplayColumns(eb: ExpressionBuilder<DB & { rs: DB['refill_sessio
       .innerJoin('fragrance_products as fp', 'fp.id', 'sr.fragrance_product_id')
       .select('fp.name')
       .as('rental_product_name'),
+    // ADR-0038 mục 5.4: người chiết chai nền tảng đã lắp — so với người lắp để gắn nhãn.
+    eb
+      .selectFrom('bottles as nb')
+      .innerJoin('decant_sessions as ds', 'ds.id', 'nb.decant_session_id')
+      .select('ds.performed_by')
+      .whereRef('nb.id', '=', 'rs.new_bottle_id')
+      .where('nb.kind', '=', 'PLATFORM')
+      .as('decanted_by'),
   ];
 }
 
@@ -1757,6 +1980,7 @@ function toRefillSessionView(
     brand_name: string | null;
     rental_product_id: string | null;
     rental_product_name: string | null;
+    decanted_by: string | null;
   },
 ): RefillSessionView {
   return {
@@ -1765,6 +1989,7 @@ function toRefillSessionView(
     brandName: r.brand_name ?? '',
     fragranceProductId: r.rental_product_id,
     productName: r.rental_product_name,
+    decantedBy: r.decanted_by,
   };
 }
 

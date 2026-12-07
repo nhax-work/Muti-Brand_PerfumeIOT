@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login, reauth } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import { kioskFlow, useTestSigningKey } from './helpers/kiosk-flow.js';
+import { makePlatformBottles } from './helpers/platform-bottle.js';
 import {
   cleanupIsolationFixture,
   releaseOpenOrders,
@@ -550,6 +551,8 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     });
     expect(b2Res.statusCode, b2Res.body).toBe(201);
     const b2Id = b2Res.json<BottleDto>().id;
+    // Chỉ chai nền tảng lắp được (ADR-0038 mục 5.4) — đổi thẳng, không sinh bản ghi lịch sử.
+    const [b1Seal, b2Seal] = await makePlatformBottles(client, [b1Id, b2Id], fx.superAdminId);
 
     // AC2: Chai chưa phát sinh sự kiện nào -> mảng rỗng, không sinh bản ghi giả; chai vừa đăng ký -> chỉ inv.bottle.registered
     const unloggedId = randomUUID();
@@ -581,7 +584,13 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     const refillId = openRefill.json<{ id: string }>().id;
 
     const closeRefill = await invStaff('POST', `/refill-sessions/${refillId}/close`, {
-      payload: { newBottleId: b1Id, checklistCompleted: true, notes: 'Lắp mới cho kiểm thử' },
+      payload: {
+        newBottleId: b1Id,
+        checklistCompleted: true,
+        notes: 'Lắp mới cho kiểm thử',
+        sealCode: b1Seal,
+        sealIntact: true,
+      },
     });
     expect(closeRefill.statusCode, closeRefill.body).toBe(200);
 
@@ -606,7 +615,7 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     expect(open2.statusCode, open2.body).toBe(201);
     const refill2Id = open2.json<{ id: string }>().id;
     const close2 = await invStaff('POST', `/refill-sessions/${refill2Id}/close`, {
-      payload: { newBottleId: b1Id, checklistCompleted: true },
+      payload: { newBottleId: b1Id, checklistCompleted: true, sealCode: b1Seal, sealIntact: true },
     });
     expect(close2.statusCode, close2.body).toBe(200);
 
@@ -625,7 +634,12 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
       'POST',
       `/refill-sessions/${open3.json<{ id: string }>().id}/close`,
       {
-        payload: { newBottleId: b2Id, checklistCompleted: true },
+        payload: {
+          newBottleId: b2Id,
+          checklistCompleted: true,
+          sealCode: b2Seal,
+          sealIntact: true,
+        },
       },
     );
     expect(close3.statusCode, close3.body).toBe(200);

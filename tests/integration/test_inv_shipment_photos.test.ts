@@ -72,8 +72,8 @@ async function declare(): Promise<Declaration> {
   const res = await asBrandA('POST', '/shipment-declarations', {
     payload: {
       fragranceProductId: fx.products[0],
-      declaredQuantity: 4,
-      declaredBottleVolumeMl: 500,
+      // Chai 50 ml của fixture: 10 chai mới đủ SHIPMENT_MIN_TOTAL_VOLUME_ML (ADR-0038 mục 4).
+      declaredQuantity: 10,
     },
   });
   expect(res.statusCode, res.body).toBe(201);
@@ -190,7 +190,11 @@ describe('Ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', () => {
 
   it('test_FR_INV_22_photos_locked_after_receive', async () => {
     const received = await asStaff('POST', `/shipment-declarations/${decl.id}/receive`, {
-      payload: { receivedQuantity: 4, batchNumber: `LOT-PHOTO-${fx.runId}` },
+      payload: {
+        receivedQuantity: 10,
+        receivedBottleVolumeMl: 50,
+        batchNumber: `LOT-PHOTO-${fx.runId}`,
+      },
     });
     expect(received.statusCode, received.body).toBe(200);
 

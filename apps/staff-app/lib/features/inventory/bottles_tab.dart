@@ -459,6 +459,11 @@ class _BottlesTabState extends State<BottlesTab> {
                           ),
                           const SizedBox(height: 6),
                           Text(
+                            // ADR-0038 mục 5: chai gốc chỉ để chiết; chai nền tảng mang tem niêm phong.
+                            '${b['kind'] == 'PLATFORM' ? 'Chai nền tảng' : 'Chai gốc'}${b['sealCode'] != null ? ' · Tem ${b['sealCode']}' : ''}',
+                            style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+                          ),
+                          Text(
                             'Còn lại: ${formatMl(b['currentEstimatedMl'])} / ${formatMl(b['initialVolumeMl'])} · HSD: ${formatDate(b['expiresAt'] as String?)}',
                             style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
                           ),
@@ -471,11 +476,14 @@ class _BottlesTabState extends State<BottlesTab> {
                                 onPressed: () => _showHistory(b),
                                 child: const Text('Lịch sử'),
                               ),
-                              OutlinedButton(
-                                onPressed: () => _adjustStock(b),
-                                child: const Text('Điều chỉnh ml'),
-                              ),
-                              if (status != 'DAMAGED' && status != 'RETURNED_TO_BRAND')
+                              if (status != 'DECANTED')
+                                OutlinedButton(
+                                  onPressed: () => _adjustStock(b),
+                                  child: const Text('Điều chỉnh ml'),
+                                ),
+                              if (status != 'DAMAGED' &&
+                                  status != 'RETURNED_TO_BRAND' &&
+                                  status != 'DECANTED')
                                 OutlinedButton(
                                   onPressed: () => _markDamaged(b),
                                   style: OutlinedButton.styleFrom(

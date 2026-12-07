@@ -81,6 +81,33 @@ afterAll(async () => {
 });
 
 describe('FR-ALR-16 AC1 — thông báo phiếu trả hàng', () => {
+  it('test_FR_EXP_26_rejects_decanted_bottle — chai gốc đã chiết không còn hàng, không vào phiếu trả (ADR-0038 mục 5.5)', async () => {
+    const { rows } = await client.query<{ id: string }>(
+      `WITH b AS (SELECT batch_id, fragrance_product_id FROM bottles WHERE id = $1),
+            ds AS (INSERT INTO decant_sessions (brand_id, batch_id, original_count, volume_in_ml,
+                                                volume_out_ml, loss_ml, performed_by)
+                   SELECT $2, batch_id, 1, 50, 50, 0, $3 FROM b RETURNING id)
+       INSERT INTO bottles (brand_id, batch_id, fragrance_product_id, identifier, status,
+                            initial_volume_ml, current_estimated_ml, decant_session_id)
+       SELECT $2, b.batch_id, b.fragrance_product_id, $4, 'DECANTED', 50, 0, (SELECT id FROM ds)
+         FROM b
+       RETURNING id`,
+      [fx.bottles[0], fx.brandA, staff.userId, `DEC-RET-${fx.runId}`],
+    );
+    const token = (await login(app, staff.email, TEST_PASSWORD)).accessToken;
+    const res = await asUser(app, token)('POST', '/bottle-returns', {
+      payload: {
+        slotRentalId: fx.rentals[0],
+        bottles: [{ bottleId: fx.bottles[0] }, { bottleId: rows[0]!.id }],
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { messageKey: 'exp.bottleDecanted' },
+    });
+  });
+
   it('test_FR_EXP_26_bottle_return_ready_notifies_brand_admins — sự kiện 7, IN_APP + EMAIL', async () => {
     const token = (await login(app, staff.email, TEST_PASSWORD)).accessToken;
     const res = await asUser(app, token)('POST', '/bottle-returns', {

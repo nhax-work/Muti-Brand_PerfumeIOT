@@ -9,6 +9,8 @@ export const exp = {
   bottlesRequired: 'Bắt buộc chọn ít nhất một chai để lập phiếu trả hàng',
   bottleNotFound: 'Không tìm thấy chai nước hoa trong hệ thống',
   bottleNotOwnedByBrand: 'Chai nước hoa không thuộc sở hữu của thương hiệu thuê slot',
+  bottleDecanted:
+    'Chai gốc đã chiết sang chai nền tảng, không còn hàng để trả — chọn chai nền tảng',
   packingPhotoFileRequired: 'Chọn một tệp ảnh để tải lên',
   packingPhotoTooLarge: 'Ảnh vượt quá {maxMb} MB',
   packingPhotoUnsupported: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP hợp lệ',

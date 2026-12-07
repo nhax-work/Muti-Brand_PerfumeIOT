@@ -22,7 +22,7 @@ import { AppError, notFoundFor } from '../../shared/errors/index.js';
 import { assertBrandNotHeld, type BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
-import { compensationAmount, toUnits } from './compensation-amount.js';
+import { compensationAmount, goodsValue, toUnits } from './compensation-amount.js';
 import {
   CompensationQueries,
   type CompensationFilter,
@@ -34,8 +34,11 @@ export type StorageCompensation = Schema<'StorageCompensation'>;
 
 type Executor = Kysely<DB>;
 
-/** Trạng thái chai mà hàng không còn giá trị bảo hiểm (FR-SLT-44 AC4, ADR-0018). */
-const UNCOVERED_STATUSES: readonly BottleStatus[] = ['EXPIRED', 'LIQUIDATED', 'EMPTY'];
+/**
+ * Trạng thái chai mà hàng không còn giá trị bảo hiểm (FR-SLT-44 AC4, ADR-0018). Chai gốc đã chiết không
+ * còn hàng (ADR-0038).
+ */
+const UNCOVERED_STATUSES: readonly BottleStatus[] = ['EXPIRED', 'LIQUIDATED', 'EMPTY', 'DECANTED'];
 
 /** Chai vừa được INV chuyển sang DAMAGED — các trường là giá trị TRƯỚC khi chuyển. */
 export interface DamagedBottle {
@@ -43,6 +46,8 @@ export interface DamagedBottle {
   readonly brandId: string;
   readonly owner: RevenueOwnerType;
   readonly previousStatus: BottleStatus;
+  /** ml còn trong chai lúc hỏng — giá trị hàng tính theo ml (ADR-0038 mục 5.5). */
+  readonly currentEstimatedMl: string;
   readonly expiresAt: Date | null;
   readonly fragranceProductId: string;
   /** Slot chai đang lắp lúc hỏng, nếu có. */
@@ -80,8 +85,10 @@ export class CompensationService {
     if (!rental || rental.brandId !== bottle.brandId) return null;
     if (rental.coveragePercent === null || rental.coverageCap === null) return null;
 
-    const retailPrice = await this.queries.retailPriceOf(bottle.fragranceProductId, tx);
-    if (retailPrice === null) return null;
+    const product = await this.queries.retailPriceOf(bottle.fragranceProductId, tx);
+    if (product === null) return null;
+    // Cột giữ tên bottle_retail_price nhưng là giá trị hàng trong chai lúc hỏng (ADR-0038 mục 5.5).
+    const retailPrice = goodsValue(product.price, bottle.currentEstimatedMl, product.fullVolumeMl);
 
     const used = await this.queries.lockRentalAndUsedCoverage(rental.id, tx);
     const amount = compensationAmount({

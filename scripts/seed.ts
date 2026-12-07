@@ -11,7 +11,7 @@
  * id cố định). Chỉ dùng ở máy dev — không chạy trên môi trường có dữ liệu thật.
  */
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { hash } from 'argon2';
 import pg from 'pg';
 import 'dotenv/config';
@@ -209,6 +209,7 @@ async function main(): Promise<void> {
     // Danh mục gói trước: hóa đơn seed chụp giá từ gói thuê, gói bảo quản và giá niêm yết slot.
     await seedRentalCatalog(client);
     await seedRentalsAndBottles(client);
+    await seedDecants(client);
     await seedAgreementV2(client, ID.userSuperAdmin);
     await seedNotifications(client);
 
@@ -605,7 +606,7 @@ async function seedInventory(client: pg.Client): Promise<void> {
     [ID.brandA, ID.products[1], ID.userInventoryStaff, ID.userBrandAdminA],
   );
 
-  // Chai dự phòng trong kho sẵn sàng nạp máy (status = IN_STOCK)
+  // Chai gốc dự phòng trong kho (IN_STOCK) — phải chiết sang chai nền tảng mới lắp được (ADR-0038 mục 5)
   await client.query(
     `INSERT INTO bottles (id, brand_id, owner, batch_id, fragrance_product_id, identifier,
                           status, initial_volume_ml, current_estimated_ml,
@@ -782,6 +783,167 @@ async function seedRentalsAndBottles(client: pg.Client): Promise<void> {
       ID.bottles[plan.bottle],
       ID.slots[plan.slot],
     ]);
+  }
+}
+
+/** Bảng chữ Crockford base32 — không có I, L, O, U (giống apps/api/src/modules/inv/seal-code.ts). */
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Mã tem 10 ký tự ngẫu nhiên; xem ở tab Chai hoặc in lại tem ở tab Chiết chai trên web. */
+function seedSealCode(): string {
+  return [...randomBytes(10)].map((b) => CROCKFORD[b & 31]).join('');
+}
+
+/** Một phiếu chiết mẫu: chai gốc mở ra (DECANTED) và chai nền tảng sinh ra. */
+interface DecantPlan {
+  readonly id: string;
+  readonly brandId: string;
+  readonly batchId: string;
+  readonly productId: string;
+  readonly originals: readonly { readonly id: string; readonly identifier: string }[];
+  /** Chai nền tảng đã có sẵn (chai đang lắp) — chỉ đổi sang PLATFORM và gắn tem. */
+  readonly existingPlatform: readonly string[];
+  /** Chai nền tảng mới, nằm trong kho chờ lắp. */
+  readonly newPlatform: readonly {
+    readonly id: string;
+    readonly identifier: string;
+    readonly volumeMl: number;
+  }[];
+  readonly notes: string | null;
+}
+
+const ORIGINAL_ML = 50;
+
+/**
+ * ADR-0038 mục 5.6: chai lắp lên máy phải là chai nền tảng đã chiết và có tem. Seed dựng lại đúng mô hình
+ * đó: mỗi lô có phiếu chiết, chai gốc đã mở thành DECANTED, chai đang lắp là chai nền tảng sinh từ phiếu.
+ * Lô của Nhà Hương Việt (đã duyệt giấy tờ) còn một chai nền tảng trong kho để demo lắp chai kèm mã tem,
+ * và hai chai gốc chưa chiết để demo tạo phiếu chiết.
+ *
+ * Chạy lại được: phiếu và chai mới có id cố định (ON CONFLICT DO NOTHING); chai đang lắp chỉ đổi sang
+ * PLATFORM khi còn là ORIGINAL, nên mã tem đã sinh không bị đổi.
+ */
+async function seedDecants(client: pg.Client): Promise<void> {
+  const original = (n: number, prefix: string) => ({
+    id: `99999999-9999-4999-8999-0000000001${String(n).padStart(2, '0')}`,
+    identifier: `${prefix}-ORIG-${String(n).padStart(2, '0')}`,
+  });
+  const plans: readonly DecantPlan[] = [
+    {
+      id: 'dcdcdcdc-dcdc-4dcd-8dcd-000000000001',
+      brandId: ID.brandA,
+      batchId: ID.batches[0],
+      productId: ID.products[0],
+      originals: [original(1, 'MA'), original(2, 'MA')],
+      existingPlatform: [ID.bottles[0], ID.bottles[1]],
+      newPlatform: [],
+      notes: null,
+    },
+    {
+      id: 'dcdcdcdc-dcdc-4dcd-8dcd-000000000002',
+      brandId: ID.brandB,
+      batchId: ID.batches[1],
+      productId: ID.products[2],
+      originals: [original(11, 'HV'), original(12, 'HV'), original(13, 'HV')],
+      existingPlatform: [ID.bottles[2], ID.bottles[3], ID.bottles[4]],
+      newPlatform: [],
+      notes: null,
+    },
+    {
+      // Nhiều chai gốc vào một chai nền tảng, hao hụt 2 ml (1,33%, dưới ngưỡng 2%).
+      id: 'dcdcdcdc-dcdc-4dcd-8dcd-000000000003',
+      brandId: ID.brandB,
+      batchId: ID.batches[1],
+      productId: ID.products[2],
+      originals: [original(14, 'HV'), original(15, 'HV'), original(16, 'HV')],
+      existingPlatform: [],
+      newPlatform: [
+        {
+          id: '99999999-9999-4999-8999-000000000201',
+          identifier: 'HV-001-LOT-HV-2026-01-P001',
+          volumeMl: 148,
+        },
+      ],
+      notes: 'Rót ba chai gốc vào một chai nền tảng',
+    },
+  ];
+
+  for (const plan of plans) {
+    const volumeIn = plan.originals.length * ORIGINAL_ML;
+    const volumeOut =
+      plan.existingPlatform.length * ORIGINAL_ML +
+      plan.newPlatform.reduce((sum, b) => sum + b.volumeMl, 0);
+    await client.query(
+      `INSERT INTO decant_sessions (id, brand_id, batch_id, original_count, volume_in_ml, volume_out_ml,
+                                    loss_ml, notes, photos, performed_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, now() - interval '31 days')
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        plan.id,
+        plan.brandId,
+        plan.batchId,
+        plan.originals.length,
+        volumeIn.toFixed(4),
+        volumeOut.toFixed(4),
+        (volumeIn - volumeOut).toFixed(4),
+        plan.notes,
+        JSON.stringify([{ url: 'https://example.com/seed/decant-sealed-originals.jpg' }]),
+        ID.userInventoryStaff,
+      ],
+    );
+
+    for (const o of plan.originals) {
+      await client.query(
+        `INSERT INTO bottles (id, brand_id, owner, batch_id, fragrance_product_id, identifier, kind,
+                              status, initial_volume_ml, current_estimated_ml, opened_at, expires_at,
+                              decant_session_id)
+         VALUES ($1, $2, 'BRAND', $3, $4, $5, 'ORIGINAL', 'DECANTED', $6, 0,
+                 now() - interval '31 days', now() + interval '18 months', $7)
+         ON CONFLICT (id) DO NOTHING`,
+        [o.id, plan.brandId, plan.batchId, plan.productId, o.identifier, ORIGINAL_ML, plan.id],
+      );
+    }
+
+    for (const bottleId of plan.existingPlatform) {
+      await client.query(
+        `UPDATE bottles SET kind = 'PLATFORM', decant_session_id = $2, seal_code = $3
+          WHERE id = $1 AND kind = 'ORIGINAL'`,
+        [bottleId, plan.id, seedSealCode()],
+      );
+    }
+
+    for (const b of plan.newPlatform) {
+      await client.query(
+        `INSERT INTO bottles (id, brand_id, owner, batch_id, fragrance_product_id, identifier, kind,
+                              status, initial_volume_ml, current_estimated_ml, expires_at,
+                              decant_session_id, seal_code)
+         VALUES ($1, $2, 'BRAND', $3, $4, $5, 'PLATFORM', 'IN_STOCK', $6, $6,
+                 now() + interval '18 months', $7, $8)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          b.id,
+          plan.brandId,
+          plan.batchId,
+          plan.productId,
+          b.identifier,
+          b.volumeMl.toFixed(4),
+          plan.id,
+          seedSealCode(),
+        ],
+      );
+    }
+  }
+
+  // Hai chai gốc chưa chiết của lô đã duyệt: demo tạo phiếu chiết trên web.
+  for (const o of [original(17, 'HV'), original(18, 'HV')]) {
+    await client.query(
+      `INSERT INTO bottles (id, brand_id, owner, batch_id, fragrance_product_id, identifier, kind,
+                            status, initial_volume_ml, current_estimated_ml, expires_at)
+       VALUES ($1, $2, 'BRAND', $3, $4, $5, 'ORIGINAL', 'IN_STOCK', $6, $6,
+               now() + interval '18 months')
+       ON CONFLICT (id) DO NOTHING`,
+      [o.id, ID.brandB, ID.batches[1], ID.products[2], o.identifier, ORIGINAL_ML],
+    );
   }
 }
 

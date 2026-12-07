@@ -1,6 +1,6 @@
 # FR-ALR — Cảnh báo
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A14 · 17 FR; FR-ALR-17 thêm ngày 2026-11-12 theo ADR-0028  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A14 · 18 FR; FR-ALR-17 thêm ngày 2026-11-12 theo ADR-0028; FR-ALR-18 thêm và FR-ALR-05, 13 sửa ngày 2026-12-05 theo ADR-0038  
 > Trạng thái AC: **hoàn thành** (FR-ALR-04, 15 soát lại và FR-ALR-16 thêm ngày 2026-10-17 theo ADR-0013, ADR-0015)  
 > Phụ trách: Hoàng (TV4) / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
@@ -79,8 +79,9 @@
 
 - AC1: Cho thiết bị gửi sự kiện lỗi cảm biến, Khi hệ thống tiếp nhận sự kiện hợp lệ, Thì hệ thống sinh cảnh báo.
 - AC2: Cho thiết bị gửi sự kiện lỗi cơ cấu, Khi hệ thống tiếp nhận sự kiện hợp lệ, Thì hệ thống sinh cảnh báo tương ứng.
+- AC3 (Qua telemetry, ADR-0038): Cho telemetry có slot báo `actuator_status = FAULT`, Khi hệ thống lưu bản tin, Thì hệ thống sinh cảnh báo `ACTUATOR_FAULT` mức `HIGH` gắn slot đó và thương hiệu của hóa đơn đang hiệu lực (nếu có); các bản tin `FAULT` tiếp theo khi cảnh báo còn mở không sinh thêm cảnh báo.
 
-**Kiểm tra:** `test_FR_ALR_05_device_error_alert`
+**Kiểm tra:** `test_FR_ALR_05_device_error_alert` (`tests/integration/test_adr_0038_auto_ticket_door.test.ts`)
 
 ## FR-ALR-06 — Phân loại cảnh báo
 
@@ -181,10 +182,16 @@
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho loại cảnh báo được cấu hình là nghiêm trọng, Khi cảnh báo loại đó được tạo, Thì hệ thống tự động tạo phiếu bảo trì liên quan.
-- AC2: Cho loại cảnh báo không được cấu hình là nghiêm trọng, Khi cảnh báo được tạo, Thì hệ thống không tự động tạo phiếu bảo trì theo điều kiện này.
+Loại cảnh báo nghiêm trọng (ADR-0038 mục 1.1), cố định trong code: `CONSECUTIVE_DISPENSE_FAILURES` và `ACTUATOR_FAULT` tạo phiếu ngay; `MACHINE_OFFLINE` tạo phiếu khi máy vẫn `OFFLINE` sau `OFFLINE_TICKET_AFTER_MIN` phút.
 
-**Kiểm tra:** `test_FR_ALR_13_auto_maintenance_ticket`
+- AC1: Cho loại cảnh báo được cấu hình là nghiêm trọng, Khi cảnh báo loại đó được tạo, Thì hệ thống tự động tạo phiếu bảo trì liên quan: `source_alert_id` là cảnh báo đó, `category` là loại cảnh báo, ưu tiên `HIGH`, hạn xử lý sau `AUTO_TICKET_DUE_HOURS` giờ, giao cho nhân viên phụ trách kiểm tra định kỳ của máy (chưa có thì để `OPEN` và báo mọi người có quyền bảo trì).
+- AC2: Cho loại cảnh báo không được cấu hình là nghiêm trọng, Khi cảnh báo được tạo, Thì hệ thống không tự động tạo phiếu bảo trì theo điều kiện này.
+- AC3 (Một phiếu mỗi cảnh báo): Cho cảnh báo đã có phiếu, Khi cùng lỗi xảy ra lại và gộp vào cảnh báo đang mở, hoặc hai lần tạo chạy đồng thời, Thì hệ thống không tạo phiếu thứ hai; ràng buộc `uq_ticket_source_alert` ở CSDL bảo đảm điều này.
+- AC4 (Lỗi đang được xử lý): Cho máy còn phiếu chưa xong tạo từ cảnh báo cùng loại trên cùng slot, Khi cảnh báo mới cùng loại được tạo, Thì hệ thống không tạo thêm phiếu.
+- AC5 (Mất kết nối): Cho máy `OFFLINE` có cảnh báo `MACHINE_OFFLINE` chưa xử lý, Khi lần thấy máy gần nhất chưa quá `OFFLINE_TICKET_AFTER_MIN` phút, hoặc máy ở `DISABLED`, đã gỡ hay đã kết nối lại, Thì hệ thống không tạo phiếu.
+- AC6 (Không đổi chế độ máy): Cho phiếu vừa tự tạo, Thì chế độ máy giữ nguyên; máy chỉ vào `DRAINING` khi nhân viên bắt đầu phiếu (FR-MNT-05).
+
+**Kiểm tra:** `test_FR_ALR_13_*` (`tests/integration/test_adr_0038_auto_ticket_door.test.ts`)
 
 ## FR-ALR-14 — Nâng mức khi quá hạn
 
@@ -251,3 +258,20 @@
 - AC4 (Đọc hết): Cho người dùng có nhiều thông báo chưa đọc, Khi đánh dấu đã đọc tất cả, Thì số chưa đọc về 0.
 
 **Kiểm tra:** `test_FR_ALR_17_*` (`tests/integration/test_adr_0028_sales_stop_cancel_bell.test.ts`)
+
+## FR-ALR-18 — Cửa mở ngoài phiếu
+
+**Tuyên bố:** Hệ thống phải sinh cảnh báo ngay khi thiết bị báo cửa mở mà máy không ở chế độ MAINTENANCE, không có phiếu nạp đang mở và không có phiếu bảo trì đang xử lý (ADR-0038 mục 3).
+
+**Dấu vết:** BR-006, BR-010 · **Ưu tiên:** M · ADR-0038
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho máy ở chế độ khác MAINTENANCE, không có `RefillSession` `STARTED` và không có phiếu bảo trì `IN_PROGRESS`, Khi telemetry báo `door_open = true` sau một bản tin báo cửa đóng (hoặc là bản tin cửa đầu tiên của máy), Thì hệ thống sinh cảnh báo `DOOR_OPEN_UNAUTHORIZED` mức `HIGH` ngay, không chờ `DOOR_OPEN_ALERT_MIN`.
+- AC2 (Một lần mở một cảnh báo): Cho cửa vẫn mở qua nhiều chu kỳ telemetry, Thì chỉ có một cảnh báo; cửa đóng rồi mở lại là lần mới và có cảnh báo mới.
+- AC3 (Có lý do mở cửa): Cho máy ở MAINTENANCE, hoặc có phiếu nạp đang mở, hoặc có phiếu bảo trì `IN_PROGRESS`, Khi cửa mở, Thì hệ thống không sinh cảnh báo theo điều kiện này. Phiếu bảo trì mới tạo hay mới giao mà chưa bắt đầu không phải lý do.
+- AC4 (Nội bộ): Cảnh báo này không gửi cho Brand Admin và không tự tạo phiếu bảo trì. Cảnh báo `DOOR_OPEN_TOO_LONG` (FR-ALR-03) vẫn sinh độc lập.
+
+> Máy hiện chưa lắp công tắc cửa (`DOOR_SENSOR_PIN = -1`, luôn báo cửa đóng). Kiểm bằng `npm run sim:telemetry -- --door open` cho tới khi lắp cảm biến (ADR-0038, Bối cảnh và mục 9).
+
+**Kiểm tra:** `test_FR_ALR_18_*` (`tests/integration/test_adr_0038_auto_ticket_door.test.ts`)

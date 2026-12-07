@@ -2,7 +2,10 @@
  * Hợp đồng khung v2.0 cho dữ liệu mẫu (ADR-0037 mục 9), dùng chung cho `seed.ts` và `seed-agreement.ts`.
  *
  * Chỉ có phần điều khoản. Các điều nói về tính năng mới (4, 5, 6, 8, 9, 11, 12, 14, 16, 17, 18, 19, 21, 24)
- * viết theo quyết định đã duyệt trong ADR-0037. Con số phải khớp `spec/constraints.md`;
+ * viết theo quyết định đã duyệt trong ADR-0037. ADR-0038 mục 5 và 8 thêm chai gốc, chai nền tảng, chiết và
+ * niêm phong (Điều 1, 9, 11), phần dư dưới một liều (Điều 13), điều kiện đặt máy theo nhiệt độ (Điều 14, 15),
+ * bồi thường theo lượng còn trong chai (Điều 16) và giới hạn xác nhận lượt xịt (Điều 18). Dữ liệu mẫu chưa
+ * phát hành cho người dùng thật nên sửa thẳng v2.0. Con số phải khớp `spec/constraints.md`;
  * `tests/contract/agreement-v2.test.ts` kiểm việc này.
  *
  * Bản đã công bố không sửa được (FR-SLT-48). Đổi lời sau khi đã nạp thì phải công bố phiên bản mới.
@@ -31,9 +34,11 @@ CHƯƠNG I. QUY ĐỊNH CHUNG
 6. **Phiên thanh toán:** một lần thanh toán gộp một hoặc nhiều hóa đơn thuê slot.
 7. **Phụ lục:** văn bản hệ thống tự sinh cho mỗi phiên thanh toán, ghi giá và các mức áp dụng cho từng slot.
 8. **Gói bảo quản:** dịch vụ bắt buộc kèm mỗi hóa đơn, quy định tỷ lệ và hạn mức bồi thường hàng hóa.
-9. **Hàng:** chai nước hoa Thương hiệu gửi tới kho của Nền tảng.
+9. **Hàng:** nước hoa Thương hiệu gửi tới kho của Nền tảng, gồm chai gốc và phần nước hoa đã chiết sang chai nền tảng.
 10. **Lượt xịt:** một liều nước hoa Máy xịt ra sau khi Khách thanh toán và bấm nút của slot.
 11. **Khách:** người mua lượt xịt tại Máy.
+12. **Chai gốc:** chai nguyên của nhà sản xuất, do Thương hiệu gửi tới kho.
+13. **Chai nền tảng:** chai của Nền tảng, dung tích tối đa 500 ml, chứa nước hoa kho chiết từ chai gốc để lắp vào Máy. Nắp chai có tem niêm phong do kho dán, bóc ra thì để lại dấu.
 
 Điều 2. Đối tượng và phạm vi
 1. Nền tảng cho Thương hiệu thuê slot trên Máy để trưng bày sản phẩm và bán lượt xịt cho Khách.
@@ -91,6 +96,7 @@ Thương hiệu được đổi sang một slot trống cùng giá, một lần 
 4. Nếu gửi Hàng qua vận chuyển, Nền tảng chụp ảnh đóng gói trước khi bàn giao. Khi nhận được Hàng, Thương hiệu xác nhận trên hệ thống. Sau 7 ngày kể từ lúc bàn giao mà chưa xác nhận, hệ thống tự ghi là đã nhận. Nếu Hàng chưa tới, Thương hiệu phải báo Nền tảng trước hạn này; hai bên xử lý riêng trường hợp thất lạc.
 5. Nếu Hàng bị hỏng khi vận chuyển, Thương hiệu báo trên hệ thống trong 48 giờ sau khi Hàng được ghi nhận đã nhận. Mỗi chai báo một lần, kèm mô tả và liên kết https tới ảnh hoặc video. Liên kết phải xem được cho tới khi xử lý xong. Nền tảng đối chiếu với ảnh đóng gói rồi duyệt, hoặc từ chối kèm lý do. Nếu duyệt thì bồi thường theo Điều 16.
 6. Nếu tự đến lấy, Thương hiệu kiểm hàng ngay lúc bàn giao.
+7. Hàng trả gồm chai gốc chưa chiết và chai nền tảng còn nước hoa. Chai nền tảng là vật tư của Nền tảng, được giao kèm nước hoa bên trong và không tính tiền vỏ.
 
 CHƯƠNG IV. SẢN PHẨM VÀ HÀNG HÓA
 
@@ -103,12 +109,15 @@ CHƯƠNG IV. SẢN PHẨM VÀ HÀNG HÓA
 
 Điều 11. Gửi hàng và tiếp nhận
 1. Trước khi gửi, Thương hiệu khai báo trên hệ thống: sản phẩm, số chai, dung tích mỗi chai. Tổng dung tích mỗi lô tối thiểu 500 ml.
-2. Kho kiểm đếm khi nhận. Số thực nhận khác khai báo thì kho ghi sai lệch kèm ghi chú và báo Thương hiệu.
+2. Kho kiểm đếm khi nhận và ghi dung tích trên nhãn chai thực nhận. Số chai hoặc dung tích thực nhận khác khai báo thì kho ghi sai lệch kèm ghi chú và báo Thương hiệu.
 3. Chai đã nứt, vỡ, rò rỉ hoặc đóng gói sai lúc tới kho không được nhận vào kho và không được bồi thường.
 4. Mỗi lô phải có giấy tờ chứng minh chính hãng. Nền tảng duyệt giấy tờ trước khi lắp; lô bị từ chối thì không được lắp vào Máy.
 5. Chai đã hết hạn dùng không được lắp.
 6. Hàng thuộc sở hữu của Thương hiệu cho tới khi thanh lý theo Điều 8 hoặc Điều 9; Nền tảng giữ hộ.
 7. Lô hàng không gắn với một slot cố định. Chai trong kho có thể lắp vào bất kỳ slot nào của Thương hiệu đang bán đúng sản phẩm đó.
+8. Thương hiệu đồng ý cho kho mở chai gốc để chiết sang chai nền tảng. Mỗi lần chiết, kho chụp ảnh chai gốc còn niêm phong của nhà sản xuất trước khi mở, mở nguyên chai và rót hết, rồi dán tem niêm phong lên từng chai nền tảng. Hao hụt khi chiết không quá 2% lượng nước hoa đã mở; vượt mức này thì kho phải ghi lý do và Nền tảng báo Thương hiệu.
+9. Thương hiệu xem được từng lần chiết hàng của mình trên hệ thống: số chai gốc đã mở, lượng vào, lượng ra, hao hụt, ảnh chai gốc và thời điểm.
+10. Chỉ chai nền tảng có tem niêm phong còn nguyên mới được lắp vào Máy. Nhân viên đối chiếu mã trên tem trước khi lắp. Tem rách hoặc có dấu đã bóc thì chai không được lắp và được xử lý như chai hỏng theo Điều 16.
 
 Điều 12. An toàn sản phẩm và dị ứng
 1. Thương hiệu bảo đảm sản phẩm đúng nguồn gốc, đủ điều kiện lưu hành hợp pháp tại Việt Nam và an toàn khi xịt lên da theo cách dùng thông thường.
@@ -128,23 +137,24 @@ CHƯƠNG V. VẬN HÀNH, BẢO QUẢN VÀ BỒI THƯỜNG
 2. Máy tự tạm dừng bán khi mất kết nối, khi đang bảo trì, hoặc khi đang có phiếu nạp mở. Trước khi vào bảo trì, Máy phục vụ nốt Khách đã trả tiền, trừ trường hợp khẩn cấp.
 3. Một slot xịt lỗi 3 lượt liên tiếp thì tự ngừng bán cho tới khi kỹ thuật kiểm tra.
 4. Nền tảng báo Thương hiệu khi Máy có slot của Thương hiệu chuyển sang bảo trì.
+5. Khi lượng còn lại trong chai nhỏ hơn một liều, slot hết hàng; Máy không bán lượt không đủ liều. Phần dư theo chai nền tảng khi tháo, về kho hoặc trả Thương hiệu theo Điều 9, và không được bán.
 
 Điều 14. Bảo trì định kỳ và vệ sinh
 1. Nền tảng kiểm tra toàn bộ Máy mỗi 30 ngày theo checklist dưới đây. Phiếu sửa sự cố cũng dùng checklist này:
 - Nguồn điện và kết nối mạng ổn định.
-- Khoang máy khô ráo, cửa đóng kín.
+- Khoang máy khô ráo, cửa đóng kín, nơi đặt Máy vẫn đúng điều kiện ở Điều 15 khoản 1.
 - Kiểm tra áp suất và xịt thử đạt chuẩn.
 - Vệ sinh đầu vòi xịt và khu vực xung quanh.
 2. Khi phát hiện chai vỡ hoặc rò rỉ, Nền tảng dừng bán cả Máy, vệ sinh khoang và vòi, kiểm các chai lân cận rồi mới bán lại.
 3. Mọi lần lắp chai, tháo chai và điều chỉnh lượng tồn đều được ghi nhật ký: người thực hiện, thời điểm, lý do.
 
 Điều 15. Bảo quản hàng
-1. Nền tảng bảo quản hàng trong kho và trong Máy ở điều kiện thông thường của nước hoa: trong nhà, tránh nắng trực tiếp.
+1. Nền tảng chỉ đặt Máy và kho trong nhà có điều hòa, tránh nắng chiếu trực tiếp và nguồn nhiệt; nhiệt độ phòng khuyến nghị từ 15 °C đến 25 °C. Nhân viên kiểm tra điều kiện này khi khảo sát địa điểm và mỗi lần kiểm tra định kỳ theo Điều 14 khoản 1. Máy không đo nhiệt độ.
 2. Nền tảng không chịu trách nhiệm về biến đổi tự nhiên của sản phẩm khi đã bảo quản đúng điều kiện trên.
 
 Điều 16. Hư hỏng, mất mát và bồi thường
 1. Hàng bị hư hỏng hoặc mất trong thời gian Nền tảng giữ hộ được bồi thường theo gói bảo quản của hóa đơn chứa chai đó. Phạm vi này gồm cả lúc gửi trả Hàng qua vận chuyển theo Điều 9 khoản 5.
-2. Số tiền bồi thường = tỷ lệ của gói bảo quản × giá bán lẻ chai đầy, không vượt phần hạn mức còn lại của gói.
+2. Số tiền bồi thường = tỷ lệ của gói bảo quản × giá trị hàng trong chai lúc hỏng, không vượt phần hạn mức còn lại của gói. Giá trị hàng trong chai = giá bán lẻ chai đầy × lượng còn trong chai ÷ dung tích chai đầy, làm tròn tới đồng. Với chai gốc chưa mở, giá trị này bằng giá bán lẻ chai đầy.
 3. Chỉ có một mức bồi thường, áp dụng cả khi chai bị ám mùi hoặc mất cắp. Mỗi chai được bồi thường tối đa một lần.
 4. Chai bị ám mùi từ chai của Thương hiệu khác được bồi thường theo gói bảo quản của Thương hiệu sở hữu chai bị ám.
 5. Không bồi thường trong các trường hợp:
@@ -171,6 +181,7 @@ CHƯƠNG VI. DOANH THU VÀ KHÁCH HÀNG
 3. Khách không được hoàn tiền khi: đã xịt thành công; không bấm nút trong 60 giây sau khi đèn sáng (điều này hiển thị cạnh mã QR trước khi Khách trả tiền); hoặc vì lý do nêu ở Điều 12 khoản 5 và khoản 6.
 4. Muốn từ chối một khiếu nại "không nhận được lượt xịt", Nền tảng phải có hình camera làm bằng chứng.
 5. Đơn được hoàn tiền không tính vào doanh thu của Thương hiệu.
+6. Máy xác nhận một lượt xịt qua tín hiệu nhận lệnh, nút bấm của Khách, kết quả thiết bị báo về và thời gian chạy bơm. Máy không có cảm biến đo tia xịt, nên khiếu nại "không ra nước hoa" được xử lý theo khoản 1 và khoản 4.
 
 CHƯƠNG VII. DỮ LIỆU, CHẤM DỨT VÀ ĐIỀU KHOẢN KHÁC
 

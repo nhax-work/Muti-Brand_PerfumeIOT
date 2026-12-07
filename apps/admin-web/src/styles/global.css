@@ -1206,6 +1206,52 @@ body {
   object-fit: cover;
 }
 
+/* Tem niêm phong chai nền tảng (routes/shipments/DecantTab, ADR-0038 mục 5.3) — lưới ô tem; khi in chỉ
+   giữ lại lưới tem, mỗi ô một khung để cắt và dán lên nắp chai. */
+.seal-labels-print {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.seal-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  break-inside: avoid;
+}
+
+.seal-label-code.ant-typography {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .seal-labels-print,
+  .seal-labels-print * {
+    visibility: visible;
+  }
+
+  .seal-labels-print {
+    position: fixed;
+    inset: 0;
+    padding: 8mm;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .seal-label {
+    border: 1px dashed #000;
+  }
+}
+
 /* Màn thuê slot (routes/rentals/RentMachineCard) — mỗi máy một thẻ, mở ra dãy ô như máy thật */
 .rent-machine {
   background: var(--surface);

@@ -47,7 +47,7 @@ import {
   returnDamageNoCompensationReason,
   returnDamageReportStatus,
 } from './exp.js';
-import { maintenanceActivity, mnt, ticketPriority, ticketStatus } from './mnt.js';
+import { maintenanceActivity, mnt, ticketCategory, ticketPriority, ticketStatus } from './mnt.js';
 import { ord } from './ord.js';
 import { prd } from './prd.js';
 import { rev } from './rev.js';
@@ -116,6 +116,7 @@ export const vi = {
   refillRequestReason,
   mnt,
   maintenanceActivity,
+  ticketCategory,
   ticketStatus,
   ticketPriority,
   exp,

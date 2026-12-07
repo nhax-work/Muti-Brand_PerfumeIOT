@@ -170,13 +170,18 @@ export class CompensationQueries {
   }
 
   /** Giá bán lẻ chai đầy do thương hiệu khai (FR-PRD-05) — `null` là chưa chứng minh được giá trị. */
-  async retailPriceOf(productId: string, executor: Executor): Promise<string | null> {
+  /** Giá bán lẻ và dung tích chai đầy của sản phẩm — căn cứ giá trị hàng trong chai (ADR-0038 mục 5.5). */
+  async retailPriceOf(
+    productId: string,
+    executor: Executor,
+  ): Promise<{ price: string; fullVolumeMl: string | null } | null> {
     const row = await executor
       .selectFrom('fragrance_products')
-      .select('full_bottle_retail_price')
+      .select(['full_bottle_retail_price', 'full_bottle_volume_ml'])
       .where('id', '=', productId)
       .executeTakeFirst();
-    return row?.full_bottle_retail_price ?? null;
+    if (!row?.full_bottle_retail_price) return null;
+    return { price: row.full_bottle_retail_price, fullVolumeMl: row.full_bottle_volume_ml };
   }
 
   async insertCompensation(

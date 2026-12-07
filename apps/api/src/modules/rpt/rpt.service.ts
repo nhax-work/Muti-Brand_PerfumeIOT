@@ -13,6 +13,12 @@ import { CLOCK, type Clock } from '../../shared/clock.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import type { BrandScope, Principal } from '../../shared/scoping/index.js';
 import {
+  availabilityPercent,
+  splitUptime,
+  toMinutes,
+  type StatusChange,
+} from './machine-uptime.js';
+import {
   RptQueries,
   type MachineMapRow,
   type ProductRankingFilter,
@@ -24,6 +30,11 @@ export type MachineMapSlotDto = Schema<'MachineMapSlot'>;
 export type BrandSlotReportDto = Schema<'BrandSlotReportItem'>;
 export type ProductRankingDto = Schema<'ProductRankingItem'>;
 export type RentalSalesReportDto = Schema<'RentalSalesReport'>;
+export type MachineUptimeReportDto = Schema<'MachineUptimeReport'>;
+
+/** FR-RPT-13: thiếu `from` thì lấy 30 ngày gần nhất (ADR-0038 mục 6.1). */
+const UPTIME_DEFAULT_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Việt Nam không có giờ mùa hè — lệch cố định UTC+7. */
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -166,6 +177,88 @@ export class RptService {
       throw invalidField('to', 'validation.periodEndBeforeStart');
     }
     return this.queries.platformDashboard(period);
+  }
+
+  /**
+   * FR-RPT-13, FR-RPT-15 (ADR-0038 mục 6.1): thời gian bán được, mất kết nối, bảo trì, vô hiệu hóa, tỷ lệ
+   * sẵn sàng, số cảnh báo theo mức độ và số phiếu bảo trì của từng máy. Chỉ tài khoản mức nền tảng: báo
+   * cáo không có dữ liệu thương hiệu, nhưng là số liệu toàn nền tảng.
+   *
+   * `to` ở tương lai được cắt về hiện tại — chưa xảy ra thì không tính là chạy hay ngừng.
+   */
+  async getMachineUptime(
+    scope: BrandScope,
+    filter: {
+      readonly from?: Date | undefined;
+      readonly to?: Date | undefined;
+      readonly locationId?: string | undefined;
+    },
+  ): Promise<MachineUptimeReportDto> {
+    if (scope.kind !== 'UNRESTRICTED') {
+      throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
+    }
+    const now = this.clock.now();
+    const requestedTo = filter.to ?? now;
+    const from = filter.from ?? new Date(requestedTo.getTime() - UPTIME_DEFAULT_DAYS * DAY_MS);
+    if (from >= requestedTo) throw invalidField('to', 'validation.periodEndBeforeStart');
+    const to = requestedTo > now ? now : requestedTo;
+
+    const machines = await this.queries.uptimeMachines(from, to, filter.locationId);
+    const ids = machines.map((m) => m.machineId);
+    const [connections, modes, changes, alerts, tickets] = await Promise.all([
+      this.queries.uptimeStateAt(ids, from, 'connection'),
+      this.queries.uptimeStateAt(ids, from, 'mode'),
+      this.queries.uptimeChanges(ids, from, to),
+      this.queries.uptimeAlertCounts(ids, from, to),
+      this.queries.uptimeTicketCounts(ids, from, to),
+    ]);
+
+    const connectionAt = new Map(connections.map((r) => [r.machineId, r.value]));
+    const modeAt = new Map(modes.map((r) => [r.machineId, r.value]));
+    const changesOf = new Map<string, StatusChange[]>();
+    for (const c of changes) {
+      const list = changesOf.get(c.machineId) ?? [];
+      list.push({ at: c.at, connection: c.connection, mode: c.mode });
+      changesOf.set(c.machineId, list);
+    }
+    const ticketsOf = new Map(tickets.map((r) => [r.machineId, r.count]));
+
+    const items = machines.map((m) => {
+      const start = m.createdAt > from ? m.createdAt : from;
+      const end = m.decommissionedAt && m.decommissionedAt < to ? m.decommissionedAt : to;
+      // Máy chưa từng đổi trạng thái thì trạng thái hiện tại là trạng thái suốt khoảng. Dòng đầu tiên
+      // không ghi `from_*` (máy mới tạo) thì lấy mặc định lúc tạo máy: OFFLINE, NORMAL.
+      const connection = connectionAt.has(m.machineId)
+        ? (connectionAt.get(m.machineId) ?? 'OFFLINE')
+        : m.connection;
+      const mode = modeAt.has(m.machineId) ? (modeAt.get(m.machineId) ?? 'NORMAL') : m.mode;
+      const split = splitUptime({
+        start,
+        end,
+        connection,
+        mode,
+        changes: changesOf.get(m.machineId) ?? [],
+      });
+      const alertCounts = { INFO: 0, WARNING: 0, HIGH: 0, CRITICAL: 0 };
+      for (const a of alerts) if (a.machineId === m.machineId) alertCounts[a.key] = a.count;
+      return {
+        machineId: m.machineId,
+        displayName: m.displayName,
+        serialNumber: m.serialNumber,
+        locationId: m.locationId,
+        locationName: m.locationName,
+        decommissionedAt: m.decommissionedAt?.toISOString() ?? null,
+        periodMinutes: toMinutes(split.periodMs),
+        sellableMinutes: toMinutes(split.sellableMs),
+        offlineMinutes: toMinutes(split.offlineMs),
+        maintenanceMinutes: toMinutes(split.maintenanceMs),
+        disabledMinutes: toMinutes(split.disabledMs),
+        availabilityPercent: availabilityPercent(split),
+        alertCounts,
+        ticketCount: ticketsOf.get(m.machineId) ?? 0,
+      };
+    });
+    return { from: from.toISOString(), to: to.toISOString(), items };
   }
 
   /**

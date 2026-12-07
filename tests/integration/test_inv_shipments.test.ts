@@ -20,6 +20,9 @@ import {
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
 
+/** Dung tích chai của sản phẩm trong file này. */
+const BOTTLE_ML = 500;
+
 let app: NestFastifyApplication;
 let client: pg.Client;
 let fx: IsolationFixture;
@@ -41,6 +44,12 @@ beforeAll(async () => {
   brandB = asUser(app, (await login(app, fx.brandAdminBEmail, TEST_PASSWORD)).accessToken);
   superAdmin = asUser(app, (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken);
   staff = asUser(app, (await login(app, inventoryStaff.email, TEST_PASSWORD)).accessToken);
+  // ADR-0038 mục 4: dung tích chai khai báo lấy theo sản phẩm — sản phẩm của fixture là chai 50 ml,
+  // file này dùng chai 500 ml để khai vài chai vẫn đủ SHIPMENT_MIN_TOTAL_VOLUME_ML.
+  await client.query(
+    `UPDATE fragrance_products SET full_bottle_volume_ml = $2 WHERE id = ANY($1::uuid[])`,
+    [fx.products, BOTTLE_ML],
+  );
 }, 60_000);
 
 afterAll(async () => {
@@ -54,7 +63,9 @@ interface Declaration {
   id: string;
   brandId: string;
   status: string;
+  declaredBottleVolumeMl: number;
   receivedQuantity: number | null;
+  receivedBottleVolumeMl: number | null;
   discrepancyNotes: string | null;
   receivedBy: string | null;
   receivedAt: string | null;
@@ -68,6 +79,9 @@ interface Batch {
   fragranceProductId: string;
   sourceDeclarationId: string | null;
   quantityReceived: number;
+  declaredVolumeMl: number | null;
+  receivedVolumeMl: number;
+  consumedVolumeMl: number;
   authenticityStatus: string;
   authenticityRejectionReason: string | null;
   authenticityVerifiedAt: string | null;
@@ -79,7 +93,6 @@ async function declare(quantity = 10, product = 0): Promise<Declaration> {
     payload: {
       fragranceProductId: fx.products[product],
       declaredQuantity: quantity,
-      declaredBottleVolumeMl: 500,
       expectedShipDate: '2026-11-01',
     },
   });
@@ -88,12 +101,18 @@ async function declare(quantity = 10, product = 0): Promise<Declaration> {
 }
 
 let batchSeq = 0;
-function receive(id: string, receivedQuantity: number, discrepancyNotes?: string) {
+function receive(
+  id: string,
+  receivedQuantity: number,
+  discrepancyNotes?: string,
+  receivedBottleVolumeMl: number | null = BOTTLE_ML,
+) {
   batchSeq += 1;
   return staff('POST', `/shipment-declarations/${id}/receive`, {
     payload: {
       receivedQuantity,
       batchNumber: `LOT-${fx.runId}-R${batchSeq}`,
+      ...(receivedBottleVolumeMl !== null ? { receivedBottleVolumeMl } : {}),
       ...(discrepancyNotes ? { discrepancyNotes } : {}),
     },
   });
@@ -108,23 +127,80 @@ async function receivedBatch(): Promise<Batch> {
 
 describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
   it('chặn tổng dung tích dưới 500 ml, chấp nhận đúng 500 ml từ nhiều chai nhỏ', async () => {
-    const payload = {
-      fragranceProductId: fx.products[0],
-      declaredQuantity: 5,
-      declaredBottleVolumeMl: 99.99,
-    };
-    const rejected = await brandA('POST', '/shipment-declarations', { payload });
-    expect(rejected.statusCode, rejected.body).toBe(400);
-    expect(rejected.json()).toMatchObject({
-      code: 'VALIDATION_ERROR',
-      details: { messageKey: 'inv.shipmentVolumeMinimum' },
-    });
+    const setVolume = (ml: number) =>
+      client.query(`UPDATE fragrance_products SET full_bottle_volume_ml = $2 WHERE id = $1`, [
+        fx.products[0],
+        ml,
+      ]);
+    const payload = { fragranceProductId: fx.products[0], declaredQuantity: 5 };
+    try {
+      await setVolume(99.99);
+      const rejected = await brandA('POST', '/shipment-declarations', { payload });
+      expect(rejected.statusCode, rejected.body).toBe(400);
+      expect(rejected.json()).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: { messageKey: 'inv.shipmentVolumeMinimum' },
+      });
 
-    const accepted = await brandA('POST', '/shipment-declarations', {
-      payload: { ...payload, declaredBottleVolumeMl: 100 },
+      await setVolume(100);
+      const accepted = await brandA('POST', '/shipment-declarations', { payload });
+      expect(accepted.statusCode, accepted.body).toBe(201);
+      expect(accepted.json()).toMatchObject({ declaredQuantity: 5, declaredBottleVolumeMl: 100 });
+    } finally {
+      await setVolume(BOTTLE_ML);
+    }
+  });
+
+  it('test_FR_INV_22_volume_from_product — dung tích chai theo sản phẩm, gửi số khác bị từ chối', async () => {
+    const declaration = await declare(3);
+    expect(declaration.declaredBottleVolumeMl).toBe(BOTTLE_ML);
+
+    const same = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: fx.products[0],
+        declaredQuantity: 3,
+        declaredBottleVolumeMl: BOTTLE_ML,
+      },
     });
-    expect(accepted.statusCode, accepted.body).toBe(201);
-    expect(accepted.json()).toMatchObject({ declaredQuantity: 5, declaredBottleVolumeMl: 100 });
+    expect(same.statusCode, same.body).toBe(201);
+
+    const other = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: fx.products[0],
+        declaredQuantity: 3,
+        declaredBottleVolumeMl: 250,
+      },
+    });
+    expect(other.statusCode, other.body).toBe(400);
+    expect(other.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: {
+        fields: [{ path: 'declaredBottleVolumeMl', messageKey: 'inv.declaredVolumeMismatch' }],
+      },
+    });
+  });
+
+  it('test_FR_INV_22_product_volume_missing — sản phẩm chưa có dung tích thì không khai báo được', async () => {
+    await client.query(`UPDATE fragrance_products SET full_bottle_volume_ml = NULL WHERE id = $1`, [
+      fx.products[1],
+    ]);
+    try {
+      const res = await brandA('POST', '/shipment-declarations', {
+        payload: { fragranceProductId: fx.products[1], declaredQuantity: 3 },
+      });
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json()).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: {
+          fields: [{ path: 'fragranceProductId', messageKey: 'inv.productVolumeMissing' }],
+        },
+      });
+    } finally {
+      await client.query(`UPDATE fragrance_products SET full_bottle_volume_ml = $2 WHERE id = $1`, [
+        fx.products[1],
+        BOTTLE_ML,
+      ]);
+    }
   });
 
   it('test_FR_INV_22_declare_shipment — Brand Admin khai báo, bản ghi DECLARED gắn đúng thương hiệu', async () => {
@@ -327,13 +403,13 @@ describe('Tiếp nhận và đối chiếu (FR-INV-24, 25, 26)', () => {
     batchSeq += 1;
     const batchNumber = `LOT-${fx.runId}-DUP`;
     const ok = await staff('POST', `/shipment-declarations/${first.id}/receive`, {
-      payload: { receivedQuantity: 3, batchNumber },
+      payload: { receivedQuantity: 3, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
     });
     expect(ok.statusCode, ok.body).toBe(200);
 
     const second = await declare(3);
     const dup = await staff('POST', `/shipment-declarations/${second.id}/receive`, {
-      payload: { receivedQuantity: 3, batchNumber },
+      payload: { receivedQuantity: 3, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
     });
     expect(dup.statusCode).toBe(400);
     expect(dup.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -372,12 +448,12 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
     return rows;
   }
 
-  it('test_FR_INV_26_auto_create_bottles_on_receive — đủ N chai IN_STOCK, mã theo SKU và số lô, dung tích theo khai báo', async () => {
+  it('test_FR_INV_26_auto_create_bottles_on_receive — đủ N chai IN_STOCK, mã theo SKU và số lô, dung tích thực nhận', async () => {
     const declaration = await declare(4, 1);
     const batchNumber = `LOT-${fx.runId}-AUTO`;
     const expiresAt = '2028-06-30T00:00:00.000Z';
     const res = await staff('POST', `/shipment-declarations/${declaration.id}/receive`, {
-      payload: { receivedQuantity: 4, batchNumber, expiresAt },
+      payload: { receivedQuantity: 4, receivedBottleVolumeMl: BOTTLE_ML, batchNumber, expiresAt },
     });
     expect(res.statusCode, res.body).toBe(200);
     const { batch } = res.json<{ batch: Batch }>();
@@ -394,7 +470,7 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
         brand_id: fx.brandA,
         fragrance_product_id: fx.products[1],
       });
-      // declare() khai báo 500 ml mỗi chai.
+      // Kho nhận đúng chai 500 ml như khai báo (ADR-0038 mục 4.2).
       expect(Number(b.initial_volume_ml)).toBe(500);
       expect(Number(b.current_estimated_ml)).toBe(500);
       expect(b.expires_at?.toISOString()).toBe(expiresAt);
@@ -444,7 +520,7 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
 
     const declaration = await declare(3);
     const res = await staff('POST', `/shipment-declarations/${declaration.id}/receive`, {
-      payload: { receivedQuantity: 3, batchNumber },
+      payload: { receivedQuantity: 3, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
     });
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json()).toMatchObject({
@@ -484,6 +560,88 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
       [declaration.id],
     );
     expect(decl.rows[0]).toEqual({ status: 'DECLARED' });
+  });
+});
+
+describe('Dung tích thực nhận và chuỗi ml (ADR-0038 mục 4)', () => {
+  it('test_FR_INV_24_received_volume_required — nhận chai mà thiếu dung tích thực nhận bị từ chối', async () => {
+    const declaration = await declare(4);
+    const res = await receive(declaration.id, 4, undefined, null);
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: {
+        fields: [{ path: 'receivedBottleVolumeMl', messageKey: 'inv.receivedVolumeRequired' }],
+      },
+    });
+    const row = await client.query(`SELECT status FROM brand_shipment_declarations WHERE id = $1`, [
+      declaration.id,
+    ]);
+    expect(row.rows[0]).toEqual({ status: 'DECLARED' });
+
+    // Nhận 0 chai thì không cần dung tích.
+    const zero = await receive(declaration.id, 0, 'Không nhận được kiện', null);
+    expect(zero.statusCode, zero.body).toBe(200);
+    expect(zero.json<{ declaration: Declaration }>().declaration.receivedBottleVolumeMl).toBeNull();
+  });
+
+  it('test_FR_INV_25_volume_discrepancy — đủ số chai nhưng lệch dung tích vẫn là DISCREPANCY', async () => {
+    const declaration = await declare(4);
+    const missing = await receive(declaration.id, 4, undefined, 450);
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toMatchObject({
+      details: {
+        fields: [{ path: 'discrepancyNotes', messageKey: 'inv.discrepancyNotesRequired' }],
+      },
+    });
+
+    const res = await receive(declaration.id, 4, 'Nhãn chai ghi 450 ml', 450);
+    expect(res.statusCode, res.body).toBe(200);
+    const { declaration: after, batch } = res.json<{ declaration: Declaration; batch: Batch }>();
+    expect(after).toMatchObject({
+      status: 'DISCREPANCY',
+      receivedQuantity: 4,
+      declaredBottleVolumeMl: BOTTLE_ML,
+      receivedBottleVolumeMl: 450,
+    });
+
+    // Chai sinh ra mang dung tích thực nhận, không phải dung tích khai.
+    const bottles = await client.query<{ initial: string; current: string }>(
+      `SELECT initial_volume_ml AS initial, current_estimated_ml AS current FROM bottles WHERE batch_id = $1`,
+      [batch.id],
+    );
+    expect(bottles.rows.map((b) => [Number(b.initial), Number(b.current)])).toEqual(
+      Array(4).fill([450, 450]),
+    );
+
+    const notices = await client.query<{ content: string }>(
+      `SELECT content FROM notifications WHERE type = 'SHIPMENT_DISCREPANCY' AND reference_id = $1`,
+      [declaration.id],
+    );
+    expect(notices.rows[0]!.content).toContain('500 ml');
+    expect(notices.rows[0]!.content).toContain('450 ml');
+  });
+
+  it('test_FR_INV_26_batch_volume_chain — lô hiện ml khai, ml nhập kho và ml đã xịt', async () => {
+    const declaration = await declare(6);
+    const received = await receive(declaration.id, 5, 'Vỡ 1 chai khi vận chuyển');
+    const { batch } = received.json<{ batch: Batch }>();
+    expect(batch).toMatchObject({
+      declaredVolumeMl: 6 * BOTTLE_ML,
+      receivedVolumeMl: 5 * BOTTLE_ML,
+      consumedVolumeMl: 0,
+    });
+
+    // Đã xịt = tổng liều đã trừ khỏi các chai của lô (FR-INV-09).
+    await client.query(
+      `UPDATE bottles SET current_estimated_ml = initial_volume_ml - 12.5
+        WHERE id = (SELECT id FROM bottles WHERE batch_id = $1 ORDER BY identifier LIMIT 1)`,
+      [batch.id],
+    );
+    const list = await brandA('GET', `/inventory-batches?pageSize=200`);
+    expect(list.statusCode, list.body).toBe(200);
+    const seen = list.json<{ items: Batch[] }>().items.find((b) => b.id === batch.id);
+    expect(seen).toMatchObject({ receivedVolumeMl: 2500, consumedVolumeMl: 12.5 });
   });
 });
 
