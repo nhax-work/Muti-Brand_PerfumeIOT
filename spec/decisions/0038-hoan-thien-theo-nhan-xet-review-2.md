@@ -557,3 +557,17 @@ dùng đến nó.
 - Sơ đồ ghi phạm vi theo quyền thực tế: Operations Staff có `report.platform` nên thấy dashboard nền tảng và
   doanh số theo thời gian, nhưng menu Báo cáo chỉ có cho Super Admin và Brand Admin nên tab thời gian chạy
   vẫn chỉ Super Admin dùng, đúng mục 6.1.
+
+**Ghi chú khi triển khai mục 9 (2026-12-07), không đổi quyết định:**
+
+- Kịch bản ở `docs/KICH_BAN_DEMO_REVIEW2.md`, chạy nối nhau trên dữ liệu mẫu: R2-8, R2-7, chuỗi chiết và tem
+  (mục 5), R2-10, cửa mở ngoài phiếu (mục 3). Mọi bước đã chạy thử trên một DB tạm vừa migrate và seed, qua
+  API, broker và Device Simulator thật.
+- Device Simulator chỉ gửi heartbeat, không gửi telemetry. Thêm `npm run sim:telemetry`
+  (`scripts/send-telemetry.ts`) gửi một bản tin telemetry đúng `mqtt.md` §3: `--door open|closed`,
+  `--fault <slot>` (lặp được), `--serial`. Dùng cho demo mục 3 và cho đường tự tạo phiếu từ lỗi cơ cấu ở mục 1.
+- Chạy thử thấy hai điểm, ghi ở cuối kịch bản để nhóm quyết, chưa sửa:
+  - Slot hết liều chuyển `UNAVAILABLE`, nạp chai mới không tự về `AVAILABLE`; phải bật tay. `UNAVAILABLE`
+    đang dùng chung cho "hết hàng" và "tắt tay", nên tự bật lại có thể mở bán slot bị tắt có chủ ý.
+  - `DOOR_OPEN_UNAUTHORIZED` không gửi thông báo cho thương hiệu (đúng FR-ALR-18 AC4) nhưng vẫn hiện trong
+    danh sách cảnh báo mức máy của Brand Admin.

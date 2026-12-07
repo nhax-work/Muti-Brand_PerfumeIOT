@@ -272,6 +272,6 @@ Loại cảnh báo nghiêm trọng (ADR-0038 mục 1.1), cố định trong code
 - AC3 (Có lý do mở cửa): Cho máy ở MAINTENANCE, hoặc có phiếu nạp đang mở, hoặc có phiếu bảo trì `IN_PROGRESS`, Khi cửa mở, Thì hệ thống không sinh cảnh báo theo điều kiện này. Phiếu bảo trì mới tạo hay mới giao mà chưa bắt đầu không phải lý do.
 - AC4 (Nội bộ): Cảnh báo này không gửi cho Brand Admin và không tự tạo phiếu bảo trì. Cảnh báo `DOOR_OPEN_TOO_LONG` (FR-ALR-03) vẫn sinh độc lập.
 
-> Máy hiện chưa lắp công tắc cửa (`DOOR_SENSOR_PIN = -1`, luôn báo cửa đóng). Kiểm bằng Device Simulator cho tới khi lắp cảm biến (ADR-0038, Bối cảnh).
+> Máy hiện chưa lắp công tắc cửa (`DOOR_SENSOR_PIN = -1`, luôn báo cửa đóng). Kiểm bằng `npm run sim:telemetry -- --door open` cho tới khi lắp cảm biến (ADR-0038, Bối cảnh và mục 9).
 
 **Kiểm tra:** `test_FR_ALR_18_*` (`tests/integration/test_adr_0038_auto_ticket_door.test.ts`)
