@@ -5,6 +5,8 @@ import { api, unwrap } from '@/shared/api';
 export type ProductRankingItem = components['schemas']['ProductRankingItem'];
 export type RentalSalesReport = components['schemas']['RentalSalesReport'];
 export type RentalSalesGroupBy = RentalSalesReport['groupBy'];
+export type MachineUptimeReport = components['schemas']['MachineUptimeReport'];
+export type MachineUptimeItem = components['schemas']['MachineUptimeItem'];
 
 export interface ReportPeriod {
   readonly from?: string;
@@ -35,6 +37,19 @@ export function useRentalSales(filter: RentalSalesFilter, enabled: boolean) {
   return useQuery({
     queryKey: ['rental-sales', filter],
     queryFn: () => unwrap(api.GET('/reports/rental-sales', { params: { query: filter } })),
+    enabled,
+  });
+}
+
+export interface MachineUptimeFilter extends ReportPeriod {
+  readonly locationId?: string;
+}
+
+/** FR-RPT-13: chỉ tài khoản nền tảng. Bỏ trống khoảng = 30 ngày gần nhất (máy chủ quyết). */
+export function useMachineUptime(filter: MachineUptimeFilter, enabled: boolean) {
+  return useQuery({
+    queryKey: ['machine-uptime', filter],
+    queryFn: () => unwrap(api.GET('/reports/machine-uptime', { params: { query: filter } })),
     enabled,
   });
 }

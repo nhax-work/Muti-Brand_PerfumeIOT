@@ -1959,6 +1959,82 @@ components:
                 properties:
                   key: { type: string, format: uuid }
                   label: { type: string }
+    MachineUptimeReport:
+      type: object
+      required: [from, to, items]
+      description: Báo cáo thời gian chạy/ngừng và cảnh báo theo máy (FR-RPT-13, ADR-0038 mục 6.1).
+      properties:
+        from: { type: string, format: date-time }
+        to:
+          type: string
+          format: date-time
+          description: Mốc cuối đã áp, không quá thời điểm hiện tại.
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MachineUptimeItem' }
+    MachineUptimeItem:
+      type: object
+      required:
+        - machineId
+        - displayName
+        - serialNumber
+        - locationId
+        - locationName
+        - decommissionedAt
+        - periodMinutes
+        - sellableMinutes
+        - offlineMinutes
+        - maintenanceMinutes
+        - disabledMinutes
+        - availabilityPercent
+        - alertCounts
+        - ticketCount
+      description: >-
+        Bốn khoảng thời gian chia hết thời gian máy tồn tại trong khoảng, theo thứ tự ưu tiên: chế độ
+        DISABLED, rồi DRAINING hoặc MAINTENANCE, rồi kết nối. Phút làm tròn tới phút gần nhất.
+      properties:
+        machineId: { type: string, format: uuid }
+        displayName: { type: string }
+        serialNumber: { type: string }
+        locationId: { type: string, format: uuid }
+        locationName: { type: string }
+        decommissionedAt: { type: [string, 'null'], format: date-time }
+        periodMinutes:
+          type: integer
+          minimum: 0
+          description: Thời gian máy tồn tại trong khoảng.
+        sellableMinutes:
+          type: integer
+          minimum: 0
+          description: Kết nối ONLINE và chế độ NORMAL.
+        offlineMinutes:
+          type: integer
+          minimum: 0
+          description: Chế độ NORMAL nhưng kết nối OFFLINE hoặc UNSTABLE.
+        maintenanceMinutes:
+          type: integer
+          minimum: 0
+          description: Chế độ DRAINING hoặc MAINTENANCE.
+        disabledMinutes:
+          type: integer
+          minimum: 0
+          description: Chế độ DISABLED.
+        availabilityPercent:
+          type: [number, 'null']
+          description: sellable / thời gian tồn tại × 100, làm tròn 1 chữ số; null khi máy không tồn tại trong khoảng.
+        alertCounts:
+          type: object
+          required: [INFO, WARNING, HIGH, CRITICAL]
+          description: Số cảnh báo có firstOccurredAt trong khoảng, theo mức độ.
+          properties:
+            INFO: { type: integer, minimum: 0 }
+            WARNING: { type: integer, minimum: 0 }
+            HIGH: { type: integer, minimum: 0 }
+            CRITICAL: { type: integer, minimum: 0 }
+        ticketCount:
+          type: integer
+          minimum: 0
+          description: Số phiếu bảo trì tạo trong khoảng.
     RentalSalesAmounts:
       type: object
       required: [invoiceCount, rentAmount, storageAmount, graceFeeAmount, totalAmount]
@@ -8995,6 +9071,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RentalSalesReport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/machine-uptime:
+    get:
+      tags: [RPT]
+      summary: Thời gian chạy, ngừng và cảnh báo theo máy
+      operationId: getMachineUptimeReport
+      description: >-
+        FR-RPT-13, FR-RPT-15 (ADR-0038 mục 6.1): tài khoản mức nền tảng có report.platform; thương
+        hiệu bị từ chối FORBIDDEN_SCOPE. Thiếu from/to thì lấy 30 ngày gần nhất; to ở tương lai được
+        cắt về hiện tại. Thời gian dựng lại từ lịch sử trạng thái máy (FR-MCH-13); trạng thái ở đầu
+        khoảng lấy từ thay đổi gần nhất trước from. Máy tạo giữa khoảng chỉ tính từ lúc tạo, máy đã
+        gỡ chỉ tính tới decommissionedAt.
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - name: locationId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Mỗi máy một dòng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineUptimeReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /reports/brand-slots:

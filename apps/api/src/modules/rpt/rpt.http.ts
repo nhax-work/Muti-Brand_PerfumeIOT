@@ -51,6 +51,14 @@ const RentalSalesQuery = z
   })
   .strict();
 
+const MachineUptimeQuery = z
+  .object({
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    locationId: z.string().uuid().optional(),
+  })
+  .strict();
+
 const TimeseriesQuery = z
   .object({
     from: z.coerce.date().optional(),
@@ -133,6 +141,16 @@ export class RptController {
   @RequirePermissions(REPORT_BRAND)
   getProductRanking(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
     return this.reports.getProductRanking(scope, parseBody(ProductRankingQuery, query));
+  }
+
+  /**
+   * FR-RPT-13, FR-RPT-15 (ADR-0038 mục 6.1): thời gian chạy/ngừng và cảnh báo theo máy. Quyền như dashboard
+   * nền tảng; service từ chối thêm mọi tài khoản thương hiệu.
+   */
+  @Get('machine-uptime')
+  @RequirePermissions(REPORT_PLATFORM)
+  getMachineUptime(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
+    return this.reports.getMachineUptime(scope, parseBody(MachineUptimeQuery, query));
   }
 
   /** FR-SLT-47, FR-RPT-15: doanh thu bán gói — chỉ Super Admin (`revenue.manage`). */

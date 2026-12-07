@@ -4047,6 +4047,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/machine-uptime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thời gian chạy, ngừng và cảnh báo theo máy
+         * @description FR-RPT-13, FR-RPT-15 (ADR-0038 mục 6.1): tài khoản mức nền tảng có report.platform; thương hiệu bị từ chối FORBIDDEN_SCOPE. Thiếu from/to thì lấy 30 ngày gần nhất; to ở tương lai được cắt về hiện tại. Thời gian dựng lại từ lịch sử trạng thái máy (FR-MCH-13); trạng thái ở đầu khoảng lấy từ thay đổi gần nhất trước from. Máy tạo giữa khoảng chỉ tính từ lúc tạo, máy đã gỡ chỉ tính tới decommissionedAt.
+         */
+        get: operations["getMachineUptimeReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/brand-slots": {
         parameters: {
             query?: never;
@@ -5590,6 +5610,50 @@ export interface components {
                 key: string;
                 label: string;
             })[];
+        };
+        /** @description Báo cáo thời gian chạy/ngừng và cảnh báo theo máy (FR-RPT-13, ADR-0038 mục 6.1). */
+        MachineUptimeReport: {
+            /** Format: date-time */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Mốc cuối đã áp, không quá thời điểm hiện tại.
+             */
+            to: string;
+            items: components["schemas"]["MachineUptimeItem"][];
+        };
+        /** @description Bốn khoảng thời gian chia hết thời gian máy tồn tại trong khoảng, theo thứ tự ưu tiên: chế độ DISABLED, rồi DRAINING hoặc MAINTENANCE, rồi kết nối. Phút làm tròn tới phút gần nhất. */
+        MachineUptimeItem: {
+            /** Format: uuid */
+            machineId: string;
+            displayName: string;
+            serialNumber: string;
+            /** Format: uuid */
+            locationId: string;
+            locationName: string;
+            /** Format: date-time */
+            decommissionedAt: string | null;
+            /** @description Thời gian máy tồn tại trong khoảng. */
+            periodMinutes: number;
+            /** @description Kết nối ONLINE và chế độ NORMAL. */
+            sellableMinutes: number;
+            /** @description Chế độ NORMAL nhưng kết nối OFFLINE hoặc UNSTABLE. */
+            offlineMinutes: number;
+            /** @description Chế độ DRAINING hoặc MAINTENANCE. */
+            maintenanceMinutes: number;
+            /** @description Chế độ DISABLED. */
+            disabledMinutes: number;
+            /** @description sellable / thời gian tồn tại × 100, làm tròn 1 chữ số; null khi máy không tồn tại trong khoảng. */
+            availabilityPercent: number | null;
+            /** @description Số cảnh báo có firstOccurredAt trong khoảng, theo mức độ. */
+            alertCounts: {
+                INFO: number;
+                WARNING: number;
+                HIGH: number;
+                CRITICAL: number;
+            };
+            /** @description Số phiếu bảo trì tạo trong khoảng. */
+            ticketCount: number;
         };
         RentalSalesAmounts: {
             invoiceCount: number;
@@ -13057,6 +13121,34 @@ export interface operations {
                     "application/json": components["schemas"]["RentalSalesReport"];
                 };
             };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getMachineUptimeReport: {
+        parameters: {
+            query?: {
+                /** @description Mốc đầu khoảng thời gian (bao gồm) */
+                from?: components["parameters"]["from"];
+                /** @description Mốc cuối khoảng thời gian (không bao gồm) */
+                to?: components["parameters"]["to"];
+                locationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mỗi máy một dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineUptimeReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
         };
     };

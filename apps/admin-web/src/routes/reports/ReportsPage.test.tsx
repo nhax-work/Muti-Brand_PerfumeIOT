@@ -8,7 +8,7 @@ const SUPER_ADMIN = {
   id: 'sa',
   brandId: null as string | null,
   roles: ['PLATFORM_SUPER_ADMIN'],
-  permissions: ['report.brand', 'revenue.manage'],
+  permissions: ['report.brand', 'revenue.manage', 'report.platform'],
 };
 let mockUser = SUPER_ADMIN;
 vi.mock('@/shared/auth', async (importOriginal) => ({
@@ -70,6 +70,31 @@ vi.mock('./api', async () => ({
       },
     };
   },
+  useMachineUptime: () => ({
+    isLoading: false,
+    data: {
+      from: '2026-11-01T00:00:00Z',
+      to: '2026-12-01T00:00:00Z',
+      items: [
+        {
+          machineId: 'm-1',
+          displayName: 'Kiosk Crescent',
+          serialNumber: 'M001',
+          locationId: 'l-1',
+          locationName: 'Crescent Mall',
+          decommissionedAt: null,
+          periodMinutes: 480,
+          sellableMinutes: 300,
+          offlineMinutes: 60,
+          maintenanceMinutes: 60,
+          disabledMinutes: 60,
+          availabilityPercent: 62.5,
+          alertCounts: { INFO: 0, WARNING: 1, HIGH: 0, CRITICAL: 2 },
+          ticketCount: 1,
+        },
+      ],
+    },
+  }),
   useMachineOptions: () => ({ data: { items: [] } }),
   useLocationOptions: () => ({ data: { items: [] } }),
 }));
@@ -106,5 +131,46 @@ describe('ReportsPage (FR-RPT-06, FR-SLT-47)', () => {
     renderScreen(<ReportsPage />);
     expect(screen.getByText('Aurore No.5')).toBeTruthy();
     expect(screen.queryByText('Doanh thu bán gói')).toBeNull();
+  });
+});
+
+describe('ReportsPage (FR-RPT-13, FR-RPT-14)', () => {
+  it('test_FR_RPT_13_uptime_tab — thời gian chạy theo máy hiện tỷ lệ sẵn sàng, thời lượng và cảnh báo', () => {
+    renderScreen(<ReportsPage />);
+    fireEvent.click(screen.getByText('Thời gian chạy theo máy'));
+    expect(screen.getByText('Kiosk Crescent')).toBeTruthy();
+    expect(screen.getByText('62.5%')).toBeTruthy();
+    expect(screen.getByText('5 giờ 0 phút')).toBeTruthy();
+    expect(screen.getByText('Nghiêm trọng 2')).toBeTruthy();
+  });
+
+  it('test_FR_RPT_13_uptime_tab_hidden_for_brand — Brand Admin không có tab', () => {
+    mockUser = { id: 'ba', brandId: 'b-1', roles: ['BRAND_ADMIN'], permissions: ['report.brand'] };
+    renderScreen(<ReportsPage />);
+    expect(screen.queryByText('Thời gian chạy theo máy')).toBeNull();
+  });
+
+  it('test_FR_RPT_14_export_current_rows — xuất CSV đúng các dòng đang hiện, có BOM', async () => {
+    const blobs: Blob[] = [];
+    const createUrl = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return 'blob:csv';
+    });
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() });
+    renderScreen(<ReportsPage />);
+    fireEvent.click(screen.getAllByText('Xuất CSV')[0]!.closest('button')!);
+    expect(createUrl).toHaveBeenCalledTimes(1);
+    // Blob của jsdom: đọc byte bằng FileReader; giải mã giữ BOM để kiểm.
+    const bytes = await new Promise<ArrayBuffer>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.readAsArrayBuffer(blobs[0]!);
+    });
+    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
+    expect(text.charCodeAt(0)).toBe(0xfeff);
+    const lines = text.slice(1).split('\r\n');
+    expect(lines[0]).toBe('Sản phẩm,Lượt chọn,Lượt xem,Tỷ lệ chọn,Số đơn');
+    expect(lines[1]).toBe('Aurore No.5,5,20,25,3');
+    expect(lines[2]).toBe('Hương Sen,2,0,,0');
   });
 });

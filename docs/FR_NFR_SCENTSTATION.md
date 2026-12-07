@@ -532,8 +532,8 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-RPT-10 | Hệ thống phải giới hạn phạm vi dữ liệu trong mọi báo cáo của người dùng thuộc thương hiệu theo tập hóa đơn thuê slot của thương hiệu đó | BR-003, BR-012 | M |
 | FR-RPT-11 | Hệ thống phải không hiển thị cho Brand Admin bất kỳ chỉ số tổng hợp mức máy nào cho phép suy ra số liệu của thương hiệu khác, trừ mức quan tâm của slot còn trống theo FR-SLT-62 | BR-012 | M |
 | FR-RPT-12 | Hệ thống phải chỉ hiển thị cho Brand Admin các slot thuộc hóa đơn của thương hiệu mình khi xem sơ đồ máy; các slot còn lại hiển thị là không khả dụng mà không kèm thông tin | BR-012 | M |
-| FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy | BR-006 | S |
-| FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV | BR-007 | S |
+| FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy (ADR-0038) | BR-006 | S |
+| FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV (ADR-0038) | BR-007 | S |
 | FR-RPT-15 | Hệ thống phải chỉ cho phép Platform Super Admin xem báo cáo tổng hợp toàn nền tảng | BR-003, BR-012 | M |
 
 ## A17. FR-AUD — Nhật ký kiểm toán
@@ -865,3 +865,7 @@ phong, chỉ chai nền tảng được lắp. Thêm FR-INV-40, 41; sửa AC c�
 theo ml còn trong chai), FR-EXP-15, 26 (bỏ qua chai đã chiết). Thống kê: M +2, INV +2. Thêm hằng
 `PLATFORM_BOTTLE_MAX_ML`, `DECANT_LOSS_MAX_PERCENT`, mã lỗi `BOTTLE_NOT_DECANTED`, `SEAL_CODE_INVALID`. Contract
 áp cùng migration `1791800900000_adr-0038-chai-nen-tang-enum.sql` và `1791800960000_adr-0038-phieu-chiet.sql`.
+
+**Ghi chú bổ sung (2026-12-07, 2).** Áp mục 6 của ADR-0038: báo cáo thời gian chạy/ngừng và cảnh báo theo máy
+(FR-RPT-13, `GET /reports/machine-uptime`) và xuất CSV ở web (FR-RPT-14). Viết AC cho hai FR này. Thống kê
+không đổi. Không đổi lược đồ, không thêm hằng hay mã lỗi.

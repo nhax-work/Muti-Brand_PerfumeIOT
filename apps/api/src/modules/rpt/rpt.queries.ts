@@ -12,7 +12,12 @@ import {
   HOLDING_RENTAL_STATUSES,
   type BrandScope,
 } from '../../shared/scoping/index.js';
-import type { SlotStatus } from '../../shared/db/types.generated.js';
+import type {
+  AlertSeverity,
+  MachineConnectionStatus,
+  MachineOperatingMode,
+  SlotStatus,
+} from '../../shared/db/types.generated.js';
 import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
 
 export interface BrandSlotReportRow {
@@ -90,6 +95,39 @@ const RENTAL_SALES_GROUP_COLUMNS: Readonly<
   MACHINE: { key: 'm.id', label: 'm.display_name' },
   LOCATION: { key: 'l.id', label: 'l.name' },
 };
+
+/** Một máy trong báo cáo thời gian chạy/ngừng (FR-RPT-13). */
+export interface UptimeMachineRow {
+  readonly machineId: string;
+  readonly displayName: string;
+  readonly serialNumber: string;
+  readonly locationId: string;
+  readonly locationName: string;
+  readonly createdAt: Date;
+  readonly decommissionedAt: Date | null;
+  /** Trạng thái hiện tại — chỉ dùng khi máy chưa có dòng lịch sử nào. */
+  readonly connection: MachineConnectionStatus;
+  readonly mode: MachineOperatingMode;
+}
+
+export interface UptimeHistoryRow {
+  readonly machineId: string;
+  readonly at: Date;
+  readonly connection: MachineConnectionStatus | null;
+  readonly mode: MachineOperatingMode | null;
+}
+
+/** Trạng thái một chiều (kết nối hoặc chế độ) của máy, đọc từ lịch sử. */
+export interface UptimeStateRow<T> {
+  readonly machineId: string;
+  readonly value: T | null;
+}
+
+export interface UptimeCountRow {
+  readonly machineId: string;
+  readonly key: string;
+  readonly count: number;
+}
 
 export interface MachineMapRow {
   readonly slotId: string;
@@ -622,6 +660,146 @@ export class RptQueries {
       selectionCount: Number(r.selections),
       orderCount: Number(r.order_count ?? 0),
     }));
+  }
+
+  /**
+   * FR-RPT-13: máy tồn tại ít nhất một lúc trong `[from, to)` — tạo trước `to`, chưa gỡ hoặc gỡ sau `from`.
+   */
+  async uptimeMachines(
+    from: Date,
+    to: Date,
+    locationId: string | undefined,
+  ): Promise<UptimeMachineRow[]> {
+    return this.db
+      .selectFrom('machines as m')
+      .innerJoin('locations as l', 'l.id', 'm.location_id')
+      .where('m.created_at', '<', to)
+      .where((eb) =>
+        eb.or([eb('m.decommissioned_at', 'is', null), eb('m.decommissioned_at', '>', from)]),
+      )
+      .$if(locationId !== undefined, (qb) => qb.where('m.location_id', '=', locationId!))
+      .select([
+        'm.id as machineId',
+        'm.display_name as displayName',
+        'm.serial_number as serialNumber',
+        'm.location_id as locationId',
+        'l.name as locationName',
+        'm.created_at as createdAt',
+        'm.decommissioned_at as decommissionedAt',
+        'm.status as connection',
+        'm.operating_mode as mode',
+      ])
+      .orderBy('l.name')
+      .orderBy('m.display_name')
+      .execute();
+  }
+
+  /**
+   * Trạng thái ở mốc `at` của từng máy, theo một chiều: giá trị `to_*` của dòng gần nhất tại hoặc trước
+   * `at`. Máy chưa có dòng nào trước `at` thì lấy giá trị `from_*` của dòng đầu tiên sau `at` — đó là
+   * trạng thái máy đang ở trước lần đổi đầu tiên. Máy không có dòng nào của chiều này thì không có mặt.
+   */
+  async uptimeStateAt(
+    machineIds: readonly string[],
+    at: Date,
+    dimension: 'connection',
+  ): Promise<UptimeStateRow<MachineConnectionStatus>[]>;
+  async uptimeStateAt(
+    machineIds: readonly string[],
+    at: Date,
+    dimension: 'mode',
+  ): Promise<UptimeStateRow<MachineOperatingMode>[]>;
+  async uptimeStateAt(
+    machineIds: readonly string[],
+    at: Date,
+    dimension: 'connection' | 'mode',
+  ): Promise<UptimeStateRow<string>[]> {
+    if (machineIds.length === 0) return [];
+    const toCol =
+      dimension === 'connection' ? sql.ref('to_connection_status') : sql.ref('to_operating_mode');
+    const fromCol =
+      dimension === 'connection'
+        ? sql.ref('from_connection_status')
+        : sql.ref('from_operating_mode');
+    const { rows } = await sql<{ machine_id: string; value: string | null }>`
+      SELECT DISTINCT ON (machine_id) machine_id, value
+        FROM (
+          SELECT machine_id, ${toCol}::text AS value, 0 AS side, occurred_at AS sort_at
+            FROM machine_status_histories
+           WHERE machine_id = ANY(${[...machineIds]}::uuid[])
+             AND ${toCol} IS NOT NULL
+             AND occurred_at <= ${at}
+          UNION ALL
+          SELECT machine_id, ${fromCol}::text AS value, 1 AS side, occurred_at AS sort_at
+            FROM machine_status_histories
+           WHERE machine_id = ANY(${[...machineIds]}::uuid[])
+             AND ${toCol} IS NOT NULL
+             AND occurred_at > ${at}
+        ) s
+       ORDER BY machine_id, side,
+                CASE WHEN side = 0 THEN sort_at END DESC,
+                CASE WHEN side = 1 THEN sort_at END ASC
+    `.execute(this.db);
+    return rows.map((r) => ({ machineId: r.machine_id, value: r.value }));
+  }
+
+  /** Các lần đổi kết nối hoặc chế độ trong `(from, to)`, xếp theo thời gian. */
+  async uptimeChanges(
+    machineIds: readonly string[],
+    from: Date,
+    to: Date,
+  ): Promise<UptimeHistoryRow[]> {
+    if (machineIds.length === 0) return [];
+    return this.db
+      .selectFrom('machine_status_histories')
+      .where('machine_id', 'in', [...machineIds])
+      .where('occurred_at', '>', from)
+      .where('occurred_at', '<', to)
+      .select([
+        'machine_id as machineId',
+        'occurred_at as at',
+        'to_connection_status as connection',
+        'to_operating_mode as mode',
+      ])
+      .orderBy('occurred_at')
+      .orderBy('id')
+      .execute();
+  }
+
+  /** Số cảnh báo có `first_occurred_at` trong `[from, to)`, theo máy và mức độ. */
+  async uptimeAlertCounts(
+    machineIds: readonly string[],
+    from: Date,
+    to: Date,
+  ): Promise<(UptimeCountRow & { key: AlertSeverity })[]> {
+    if (machineIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('alerts')
+      .where('machine_id', 'in', [...machineIds])
+      .where('first_occurred_at', '>=', from)
+      .where('first_occurred_at', '<', to)
+      .select(['machine_id', 'severity', sql<string>`count(*)`.as('count')])
+      .groupBy(['machine_id', 'severity'])
+      .execute();
+    return rows.map((r) => ({ machineId: r.machine_id, key: r.severity, count: Number(r.count) }));
+  }
+
+  /** Số phiếu bảo trì tạo trong `[from, to)`, theo máy. */
+  async uptimeTicketCounts(
+    machineIds: readonly string[],
+    from: Date,
+    to: Date,
+  ): Promise<UptimeCountRow[]> {
+    if (machineIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('maintenance_tickets')
+      .where('machine_id', 'in', [...machineIds])
+      .where('created_at', '>=', from)
+      .where('created_at', '<', to)
+      .select(['machine_id', sql<string>`count(*)`.as('count')])
+      .groupBy('machine_id')
+      .execute();
+    return rows.map((r) => ({ machineId: r.machine_id, key: 'TICKET', count: Number(r.count) }));
   }
 }
 

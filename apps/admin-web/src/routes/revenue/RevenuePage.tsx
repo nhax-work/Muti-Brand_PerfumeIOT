@@ -1,6 +1,7 @@
 import { Alert, Card, Col, DatePicker, Row, Select, Space, Statistic, Typography } from 'antd';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
 import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useMachineOptions, useRevenueSplit } from './api';
@@ -17,6 +18,31 @@ export default function RevenuePage() {
   const split = useRevenueSplit({ from: range?.[0], to: range?.[1], machineId });
   const machines = useMachineOptions();
   const data = split.data;
+
+  // FR-RPT-14: hai dòng doanh thu đang hiện — thuộc thương hiệu và thuộc nền tảng.
+  interface RevenueRow {
+    readonly source: string;
+    readonly revenue: string | undefined;
+    readonly orders: number | undefined;
+  }
+  const csvRows: RevenueRow[] | undefined = data && [
+    { source: t('ui.revenueBrand'), revenue: data.brandRevenue, orders: data.orderCountBrand },
+    {
+      source: t('ui.revenuePlatform'),
+      revenue: data.platformRevenue,
+      orders: data.orderCountPlatform,
+    },
+  ];
+  const csvColumns: CsvColumn<RevenueRow>[] = [
+    { header: t('ui.revenueSource'), value: (r) => r.source },
+    {
+      header: t('ui.revenueAmount'),
+      value: (r) => (r.revenue === undefined ? null : Number(r.revenue)),
+    },
+    { header: t('ui.revenueOrders'), value: (r) => r.orders ?? 0 },
+    { header: t('ui.revenueFromCsv'), value: () => data?.periodStart ?? null },
+    { header: t('ui.revenueToCsv'), value: () => data?.periodEnd ?? null },
+  ];
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
@@ -55,6 +81,7 @@ export default function RevenuePage() {
               })),
             ]}
           />
+          <ExportCsvButton fileName={t('ui.revenueSplit')} columns={csvColumns} rows={csvRows} />
         </Space>
         {data && (
           <Typography.Paragraph type="secondary">

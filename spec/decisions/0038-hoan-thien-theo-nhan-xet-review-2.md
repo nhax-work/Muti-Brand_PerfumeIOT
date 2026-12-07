@@ -525,3 +525,18 @@ dùng đến nó.
 - Seed dựng lại theo mô hình mới: mỗi lô có phiếu chiết, chai đang lắp là chai nền tảng có tem, lô đã duyệt
   còn một chai nền tảng trong kho và hai chai gốc chưa chiết để demo. Mã tem seed sinh ngẫu nhiên; xem ở tab
   Chai hoặc in lại tem trên web.
+
+**Ghi chú khi triển khai mục 6 (2026-12-07), không đổi quyết định:**
+
+- Quyền của `GET /reports/machine-uptime` giống dashboard nền tảng: `report.platform` và phạm vi
+  `UNRESTRICTED`. Operations Staff cũng có `report.platform` nên gọi được API; tài khoản thương hiệu bị từ
+  chối. Trên web, tab nằm ở trang Báo cáo, trang này chỉ mở cho Super Admin và Brand Admin.
+- Bốn khoảng thời gian chia hết thời gian máy tồn tại, không chồng nhau: chế độ quyết định trước
+  (`DISABLED`, rồi `DRAINING`/`MAINTENANCE`), chỉ ở `NORMAL` thì kết nối mới tách bán được và mất kết nối.
+  Báo cáo trả thêm `periodMinutes` (thời gian tồn tại trong khoảng) để cộng kiểm.
+- `to` ở tương lai được cắt về hiện tại. Máy chưa có dòng lịch sử nào trước `from` thì trạng thái đầu khoảng
+  lấy `from_*` của dòng đầu tiên sau `from`; máy chưa từng đổi trạng thái thì lấy trạng thái hiện tại.
+- Xuất CSV thêm `'` trước ô chữ bắt đầu bằng tab hoặc CR, ngoài bốn ký tự `=`, `+`, `-`, `@`. Số do hệ thống
+  tính (kể cả số âm) giữ nguyên để Excel còn tính. Tiền xuất dạng số, không định dạng VND.
+- Trang Doanh thu không có bảng; nút xuất ghi hai dòng đang hiện (doanh thu thương hiệu, doanh thu nền tảng).
+  Trang kỳ chi trả xuất đúng trang đang hiện, như mọi bảng có phân trang.
