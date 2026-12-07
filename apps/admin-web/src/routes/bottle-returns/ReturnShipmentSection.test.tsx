@@ -14,6 +14,7 @@ const BOTTLE = {
   id: 'bt-1',
   brandId: 'b-1',
   owner: 'BRAND',
+  kind: 'PLATFORM',
   batchId: 'batch-1',
   identifier: 'BTL-001',
   status: 'RETURNED_TO_BRAND',

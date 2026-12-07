@@ -179,6 +179,8 @@ class FakeInvQueries {
       declaredVolumeMl: null,
       receivedVolumeMl: '0',
       consumedVolumeMl: '0',
+      decantedVolumeMl: '0',
+      decantLossMl: '0',
       authenticityStatus: 'APPROVED',
       authenticityDocumentUrl: null,
       authenticityDocumentType: null,
@@ -365,6 +367,10 @@ class FakeInvQueries {
       fragranceProductId: b.fragranceProductId,
       batchAuthenticity: batch?.authenticityStatus ?? 'APPROVED',
       currentEstimatedMl: b.currentEstimatedMl,
+      kind: b.kind,
+      sealCode: b.sealCode,
+      decantSessionId: b.decantSessionId,
+      decantedBy: null,
     };
   }
 
@@ -453,6 +459,9 @@ function makeBottle(overrides: Partial<BottleRecord> = {}): BottleRecord {
     bottleReturnId: null,
     damagedAt: null,
     damageReason: null,
+    kind: 'PLATFORM',
+    decantSessionId: 'decant-1',
+    sealCode: 'AB3K79XQ2M',
     ...overrides,
   };
 }
@@ -939,6 +948,8 @@ describe('InvService.getBottleHistory & closeRefillSession audit — FR-INV-17 /
       declaredVolumeMl: null,
       receivedVolumeMl: '0',
       consumedVolumeMl: '0',
+      decantedVolumeMl: '0',
+      decantLossMl: '0',
       authenticityStatus: 'APPROVED',
       authenticityDocumentUrl: null,
       authenticityDocumentType: null,
@@ -975,6 +986,7 @@ describe('InvService.getBottleHistory & closeRefillSession audit — FR-INV-17 /
     await service.closeRefillSession(inventoryStaff, SESSION_1, {
       newBottleId: BOTTLE_2,
       notes: 'Thay chai đầy',
+      sealCode: 'ab3k7-9xq2m',
     });
 
     expect(rfqCalls.completedSessions).toEqual([SESSION_1]);

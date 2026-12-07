@@ -1922,5 +1922,9 @@ function toBottleDto(r: BottleRecord): Bottle {
     sourceRentalId: r.sourceRentalId,
     liquidatedAt: iso(r.liquidatedAt),
     bottleReturnId: r.bottleReturnId,
+    kind: r.kind,
+    decantSessionId: r.decantSessionId,
+    // Thanh lý trả chai cho thương hiệu xem — không kèm mã tem (ADR-0038 mục 5.3).
+    sealCode: null,
   };
 }

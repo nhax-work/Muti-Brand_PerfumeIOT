@@ -2193,7 +2193,7 @@ export class SltQueries {
         .select('id')
         .where('id', '=', slot.active_bottle_id)
         .where('owner', '=', 'BRAND')
-        .where('status', 'not in', ['EMPTY', 'LIQUIDATED', 'RETURNED_TO_BRAND'])
+        .where('status', 'not in', ['EMPTY', 'LIQUIDATED', 'RETURNED_TO_BRAND', 'DECANTED'])
         .executeTakeFirst();
       if (activeBottle) targetBottleIds.push(activeBottle.id);
     }
@@ -2203,7 +2203,7 @@ export class SltQueries {
       .select('id')
       .where('source_rental_id', '=', rentalId)
       .where('owner', '=', 'BRAND')
-      .where('status', 'not in', ['EMPTY', 'LIQUIDATED', 'RETURNED_TO_BRAND'])
+      .where('status', 'not in', ['EMPTY', 'LIQUIDATED', 'RETURNED_TO_BRAND', 'DECANTED'])
       .execute();
 
     for (const b of assignedBottles) {
@@ -2244,6 +2244,9 @@ export class SltQueries {
         bottleReturnId: r.bottle_return_id,
         damagedAt: r.damaged_at,
         damageReason: r.damage_reason,
+        kind: r.kind,
+        decantSessionId: r.decant_session_id,
+        sealCode: r.seal_code,
       }));
     }
 

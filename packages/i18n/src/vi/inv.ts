@@ -75,6 +75,24 @@ export const inv = {
   batchExpiringContent:
     'Lô {batch} ({product}) hết hạn ngày {date}. Còn {remaining} chai dùng được: {inStock} chai trong kho; đang lắp tại: {installed}.',
   batchExpiringSlot: '{machine} – ngăn {slot}',
+
+  // FR-INV-40, 41 (ADR-0038 mục 5): phiếu chiết, tem niêm phong
+  decantBottleVolumeInvalid: 'Dung tích mỗi chai nền tảng phải lớn hơn 0 và không quá {max} ml',
+  decantPhotoRequired: 'Bắt buộc chụp ảnh chai gốc còn niêm phong trước khi mở',
+  decantPhotoLimit: 'Tối đa {max} ảnh cho một phiếu chiết',
+  decantPhotoUnsupported: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP hợp lệ',
+  decantNotEnoughOriginals: 'Lô chỉ còn {available} chai gốc trong kho',
+  decantOutExceedsIn:
+    'Tổng ml rót ra ({volumeOut} ml) lớn hơn tổng ml của các chai gốc ({volumeIn} ml)',
+  decantLossNotesRequired: 'Hao hụt quá {max}% — bắt buộc ghi chú lý do',
+  decantSessionNotFound: 'Không tìm thấy phiếu chiết',
+  decantLossSubject: 'Hao hụt cao khi chiết lô {batch} ({product})',
+  decantLossContent:
+    'Kho chiết lô {batch} ({product}): {volumeIn} ml vào, {volumeOut} ml ra, hao hụt {loss} ml ({percent}%). Lý do: {notes}',
+  bottleNotDecanted:
+    'Đây là chai gốc của thương hiệu — phải chiết sang chai nền tảng có tem trước khi lắp',
+  sealCodeInvalid: 'Mã tem không khớp chai đã chọn — không lắp chai này',
+  bottleDecanted: 'Chai gốc đã chiết hết sang chai nền tảng, không còn hàng',
   newShipmentSubject: 'Khai báo gửi hàng mới: {product}',
   newShipmentContent: 'Thương hiệu vừa khai báo gửi {quantity} chai {product} đến kho.',
   authenticitySubmittedSubject: 'Lô {batch} chờ duyệt giấy tờ chính hãng',
@@ -127,6 +145,7 @@ export const bottleStatus = {
   EXPIRED: 'Hết hạn',
   LIQUIDATED: 'Đã thanh lý',
   RETURNED_TO_BRAND: 'Chờ trả thương hiệu',
+  DECANTED: 'Đã chiết',
 } as const;
 
 export const refillSessionStatus = {
@@ -148,4 +167,5 @@ export const refillWorkBlocker = {
   REQUEST_NOT_APPROVED: 'Yêu cầu bổ sung chờ Super Admin duyệt',
   NO_STOCK: 'Kho chưa có chai của sản phẩm này',
   DOCS_NOT_APPROVED: 'Lô hàng chưa được duyệt giấy tờ chính hãng',
+  NEEDS_DECANT: 'Kho chỉ còn chai gốc — chiết sang chai nền tảng trước',
 } as const;

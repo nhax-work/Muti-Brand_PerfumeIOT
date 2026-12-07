@@ -162,7 +162,7 @@ Mô hình cho thuê, theo các quyết định nghiệp vụ nền tảng:
   | MCH | `locations`, `machines`, `machine_slots`, `machine_status_histories`, `device_credentials` |
   | SLT | `rental_packages`, `storage_plans`, `rental_checkouts`, `slot_rentals`, `agreement_versions`, `agreement_acceptances`, `storage_compensations`, `rental_grace_fees`, `machine_outages`, `rental_extensions`, `rental_relocations` (`slot_rental_requests` DEPRECATED) |
   | EXP | `bottle_returns`, `bottle_return_damage_reports` |
-  | INV | `brand_shipment_declarations`, `inventory_batches`, `bottles`, `refill_sessions`, `inventory_adjustments` |
+  | INV | `brand_shipment_declarations`, `inventory_batches`, `bottles`, `decant_sessions`, `refill_sessions`, `inventory_adjustments` |
   | RFQ | `refill_requests` |
   | ORD | `orders`, `order_status_histories`, `payments`, `payment_events`, `kiosk_interaction_events`, `refund_claims` |
   | DSP | `dispense_commands`, `dispense_results` |

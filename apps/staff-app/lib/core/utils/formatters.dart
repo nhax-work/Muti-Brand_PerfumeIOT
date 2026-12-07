@@ -123,6 +123,8 @@ String refillBlockerLabel(String? blocker) {
     'REQUEST_NOT_APPROVED' => 'Yêu cầu bổ sung chưa được duyệt',
     'NO_STOCK' => 'Kho hết chai còn hạn của sản phẩm này',
     'DOCS_NOT_APPROVED' => 'Lô hàng chưa được duyệt giấy tờ chính hãng',
+    // ADR-0038 mục 5: chỉ chai nền tảng mới lắp được.
+    'NEEDS_DECANT' => 'Kho chỉ còn chai gốc — chiết sang chai nền tảng trước',
     _ => blocker ?? '',
   };
 }
@@ -187,6 +189,7 @@ String bottleStatusLabel(String? status) {
     'EXPIRED' => 'Hết hạn',
     'LIQUIDATED' => 'Đã thanh lý',
     'RETURNED_TO_BRAND' => 'Đã trả thương hiệu',
+    'DECANTED' => 'Đã chiết',
     _ => status ?? '—',
   };
 }

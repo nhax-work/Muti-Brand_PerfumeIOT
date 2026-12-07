@@ -4,7 +4,8 @@
  *     mỗi slot (cả khi hai người bấm cùng lúc);
  *   - phiếu mở thì cả máy dừng nhận đơn, đóng phiếu thì nhận lại;
  *   - đóng phiếu: chai phải trong kho, đúng chủ, đúng sản phẩm, chưa hết hạn, lô đã duyệt giấy tờ;
- *     chai cũ rời slot, chai mới INSTALLED, tất cả trong một transaction.
+ *     chai cũ rời slot, chai mới INSTALLED, tất cả trong một transaction;
+ *   - chỉ lắp chai nền tảng, mã tem phải khớp và tem còn nguyên (FR-INV-41, ADR-0038 mục 5.4).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -14,6 +15,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import { kioskFlow } from './helpers/kiosk-flow.js';
+import { makePlatformBottles, sealCodeOf } from './helpers/platform-bottle.js';
 import {
   cleanupIsolationFixture,
   releaseOpenOrders,
@@ -95,20 +97,42 @@ async function openOk(slotIndex: number): Promise<Session> {
   return res.json<Session>();
 }
 
-function close(sessionId: string, newBottleId: string, checklistCompleted: boolean = true) {
+/** Mã tem mặc định là mã đúng của chai (ADR-0038 mục 5.4). */
+async function close(
+  sessionId: string,
+  newBottleId: string,
+  checklistCompleted: boolean = true,
+  sealCode?: string,
+) {
   return staff('POST', `/refill-sessions/${sessionId}/close`, {
-    payload: { newBottleId, checklistCompleted, notes: 'Thay chai' },
+    payload: {
+      newBottleId,
+      checklistCompleted,
+      notes: 'Thay chai',
+      sealCode: sealCode ?? (await sealCodeOf(client, newBottleId)),
+      sealIntact: true,
+    },
   });
 }
 
-/** Chai mới trong kho của A, lô `batchId` (mặc định lô sản phẩm 0). */
-async function spareBottle(batchId = batchA): Promise<string> {
+/**
+ * Chai mới trong kho của A, lô `batchId` (mặc định lô sản phẩm 0). Mặc định là chai nền tảng do
+ * Inventory Staff chiết; `original` giữ chai gốc vừa đăng ký.
+ */
+async function spareBottle(batchId = batchA, original = false): Promise<string> {
   const res = await staff('POST', '/bottles', {
     payload: { batchId, identifier: `SPARE-${randomUUID().slice(0, 8)}`, initialVolumeMl: 50 },
   });
   expect(res.statusCode, res.body).toBe(201);
-  expect(res.json()).toMatchObject({ status: 'IN_STOCK', brandId: fx.brandA, owner: 'BRAND' });
-  return res.json<{ id: string }>().id;
+  expect(res.json()).toMatchObject({
+    status: 'IN_STOCK',
+    brandId: fx.brandA,
+    owner: 'BRAND',
+    kind: 'ORIGINAL',
+  });
+  const id = res.json<{ id: string }>().id;
+  if (!original) await makePlatformBottles(client, [id], inventoryStaff.userId);
+  return id;
 }
 
 /** Duyệt giấy tờ chính hãng của lô qua đúng API (FR-INV-33, 34). */
@@ -326,6 +350,70 @@ describe('Đóng phiếu nạp (FR-INV-31, 35; FR-INV-06, 07, 08)', () => {
     // AC5: phiếu đóng thì máy nhận đơn lại.
     const order = await kioskOrder(0);
     expect(order.statusCode, order.body).toBe(201);
+  });
+
+  it('test_FR_INV_41_reject_original_bottle — chai gốc chưa chiết bị từ chối BOTTLE_NOT_DECANTED', async () => {
+    await approveBatch(batchA).catch(() => undefined);
+    const original = await spareBottle(batchA, true);
+    const session = await openOk(0);
+    const res = await close(session.id, original);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'BOTTLE_NOT_DECANTED' });
+    const row = await client.query(`SELECT status FROM bottles WHERE id = $1`, [original]);
+    expect(row.rows[0]).toEqual({ status: 'IN_STOCK' });
+  });
+
+  it('test_FR_INV_41_seal_code_checked — mã tem sai bị từ chối; nhập lại có dấu gạch, chữ thường vẫn khớp', async () => {
+    await approveBatch(batchA).catch(() => undefined);
+    const bottle = await spareBottle();
+    const session = await openOk(0);
+
+    const wrong = await close(session.id, bottle, true, '00000-00000');
+    expect(wrong.statusCode).toBe(409);
+    expect(wrong.json()).toMatchObject({ code: 'SEAL_CODE_INVALID' });
+    const still = await client.query(
+      `SELECT rs.status, bt.status AS bottle_status FROM refill_sessions rs, bottles bt
+        WHERE rs.id = $1 AND bt.id = $2`,
+      [session.id, bottle],
+    );
+    expect(still.rows[0]).toEqual({ status: 'STARTED', bottle_status: 'IN_STOCK' });
+
+    // Tem rách → nhân viên không tích "tem còn nguyên" → API từ chối.
+    const code = await sealCodeOf(client, bottle);
+    const torn = await staff('POST', `/refill-sessions/${session.id}/close`, {
+      payload: { newBottleId: bottle, checklistCompleted: true, sealCode: code, sealIntact: false },
+    });
+    expect(torn.statusCode).toBe(400);
+
+    const typed = `${code.slice(0, 5).toLowerCase()}-${code.slice(5).toLowerCase()}`;
+    const ok = await close(session.id, bottle, true, typed);
+    expect(ok.statusCode, ok.body).toBe(200);
+  });
+
+  it('test_FR_INV_41_same_decanter_and_installer — cùng người chiết và lắp vẫn lắp được, có nhãn; mã tem không vào AuditLog', async () => {
+    await approveBatch(batchA).catch(() => undefined);
+    const bottle = await spareBottle();
+    const code = await sealCodeOf(client, bottle);
+    const session = await openOk(0);
+    const res = await close(session.id, bottle);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({
+      decantedBy: inventoryStaff.userId,
+      sameDecanterAndInstaller: true,
+    });
+
+    const installed = await client.query<{ metadata: Record<string, unknown> }>(
+      `SELECT metadata FROM audit_logs WHERE action = 'inv.bottle.installed' AND target_id = $1`,
+      [bottle],
+    );
+    expect(installed.rows[0]?.metadata).toMatchObject({ sameDecanterAndInstaller: true });
+    const leaked = await client.query(
+      `SELECT 1 FROM audit_logs
+        WHERE coalesce(before_data::text, '') || coalesce(after_data::text, '')
+              || coalesce(metadata::text, '') LIKE $1`,
+      [`%${code}%`],
+    );
+    expect(leaked.rowCount).toBe(0);
   });
 
   it('test_FR_INV_02_register_bottle — mã định danh trùng trong thương hiệu bị từ chối', async () => {

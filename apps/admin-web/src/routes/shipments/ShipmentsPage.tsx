@@ -1,5 +1,6 @@
 import {
   BarChartOutlined,
+  BranchesOutlined,
   ExperimentOutlined,
   InboxOutlined,
   SafetyCertificateOutlined,
@@ -15,6 +16,7 @@ import { useI18n } from '@/shared/i18n';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo } from '@/shared/return-to';
 import { BatchesTab } from './BatchesTab';
 import { BottlesTab } from './BottlesTab';
+import { DecantTab } from './DecantTab';
 import { FootageRequestsTab } from './FootageRequestsTab';
 import { InventoryReportTab } from './InventoryReportTab';
 import { RefillTab } from './RefillTab';
@@ -22,7 +24,7 @@ import { ShipmentsTab } from './ShipmentsTab';
 
 /**
  * Kho: khai báo gửi hàng (FR-INV-22 ÷ 28), lô và giấy tờ chính hãng (FR-INV-33 ÷ 35), phiếu nạp
- * (FR-INV-29 ÷ 32), và báo cáo tồn kho (FR-INV-21). Nút thao tác hiện theo quyền mà máy chủ cũng kiểm (ADR-0017 mục 7) — máy chủ
+ * (FR-INV-29 ÷ 32), phiếu chiết (FR-INV-40), và báo cáo tồn kho (FR-INV-21). Nút thao tác hiện theo quyền mà máy chủ cũng kiểm (ADR-0017 mục 7) — máy chủ
  * mới là nơi chặn (FE5).
  */
 export default function ShipmentsPage() {
@@ -108,6 +110,16 @@ export default function ShipmentsPage() {
                     isPlatform={!isBrand}
                   />
                 ),
+              },
+              // FR-INV-40, ADR-0038 mục 5: chiết chai gốc sang chai nền tảng và in tem niêm phong.
+              {
+                key: 'decant',
+                label: (
+                  <span>
+                    <BranchesOutlined /> {t('ui.decantTab')}
+                  </span>
+                ),
+                children: <DecantTab canManage={!isBrand && can('inventory.manage')} />,
               },
               {
                 key: 'refill',

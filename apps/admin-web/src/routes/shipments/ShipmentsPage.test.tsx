@@ -91,6 +91,8 @@ function batch(id: string, status: InventoryBatch['authenticityStatus']): Invent
     declaredVolumeMl: 500,
     receivedVolumeMl: 450,
     consumedVolumeMl: 12.5,
+    decantedVolumeMl: 0,
+    decantLossMl: 0,
     authenticityStatus: status,
     authenticityDocumentUrl: status === 'NOT_SUBMITTED' ? null : 'https://docs.test/a.pdf',
     authenticityDocumentType: null,
@@ -375,13 +377,36 @@ describe('ShipmentsPage', () => {
     const row = screen.getByText('SEN-1-004').closest('tr')!;
     fireEvent.click(within(row).getByText('Hoàn tất nạp'));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(within(dialog).getByText('Đã hoàn tất kiểm tra an toàn theo checklist'));
+    fireEvent.change(within(dialog).getByPlaceholderText('XXXXX-XXXXX'), {
+      target: { value: 'ab3k7-9xq2m' },
+    });
+    fireEvent.click(within(dialog).getByText('Tem còn nguyên vẹn, không có chữ VOID'));
     fireEvent.click(within(dialog).getByText('OK'));
     await waitFor(() =>
       expect(mockCloseRefill).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'refill-1', newBottleId: 'bottle-low' }),
+        expect.objectContaining({
+          id: 'refill-1',
+          newBottleId: 'bottle-low',
+          sealCode: 'ab3k7-9xq2m',
+          sealIntact: true,
+        }),
       ),
     );
+  });
+
+  it('test_FR_INV_41_close_requires_seal — thiếu mã tem hoặc chưa xác nhận tem thì không gửi', async () => {
+    mockCloseRefill.mockClear();
+    renderScreen(<ShipmentsPage />);
+    const row = screen.getByText('SEN-1-004').closest('tr')!;
+    fireEvent.click(within(row).getByText('Hoàn tất nạp'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Đã hoàn tất kiểm tra an toàn theo checklist'));
+    fireEvent.click(within(dialog).getByText('OK'));
+    await waitFor(() =>
+      expect(within(dialog).getByText('Phải xác nhận tem còn nguyên vẹn')).toBeTruthy(),
+    );
+    expect(mockCloseRefill).not.toHaveBeenCalled();
   });
 
   it('test_FR_INV_37_cancel_requires_reason — hủy phiếu phải nhập lý do, rồi gửi đúng phiếu', async () => {

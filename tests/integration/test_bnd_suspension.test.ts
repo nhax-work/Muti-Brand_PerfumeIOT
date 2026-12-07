@@ -215,7 +215,12 @@ describe('Thao tác khi thương hiệu bị giữ (FR-BND-11 AC1)', () => {
     const id = session.json<{ id: string }>().id;
     await setStatus('SUSPENDED');
     const closed = await inventory('POST', `/refill-sessions/${id}/close`, {
-      payload: { newBottleId: fx.bottles[0], checklistCompleted: true },
+      payload: {
+        newBottleId: fx.bottles[0],
+        checklistCompleted: true,
+        sealCode: fx.sealCodes[0],
+        sealIntact: true,
+      },
     });
     expect(closed.statusCode).toBe(409);
     expect(closed.json()).toMatchObject({ code: 'BRAND_SUSPENDED' });

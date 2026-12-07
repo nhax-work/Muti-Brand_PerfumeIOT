@@ -313,7 +313,14 @@ async function installAt(slotId: string, bottleIndex: number, productRental: str
   const closed = await inventory(
     'POST',
     `/refill-sessions/${session.json<{ id: string }>().id}/close`,
-    { payload: { newBottleId: fx.bottles[bottleIndex], checklistCompleted: true } },
+    {
+      payload: {
+        newBottleId: fx.bottles[bottleIndex],
+        checklistCompleted: true,
+        sealCode: fx.sealCodes[bottleIndex],
+        sealIntact: true,
+      },
+    },
   );
   expect(closed.statusCode, closed.body).toBe(200);
 }

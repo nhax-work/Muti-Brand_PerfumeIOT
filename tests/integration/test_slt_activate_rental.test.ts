@@ -28,6 +28,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SltJobs } from '../../apps/api/src/modules/slt/index.js';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
+import { makePlatformBottles, sealCodeOf } from './helpers/platform-bottle.js';
 import {
   cleanupIsolationFixture,
   releaseOpenOrders,
@@ -237,7 +238,15 @@ async function createSpareBottle(): Promise<string> {
     },
   });
   expect(res.statusCode, res.body).toBe(201);
-  return res.json<{ id: string }>().id;
+  const id = res.json<{ id: string }>().id;
+  // Chỉ chai nền tảng lắp được (ADR-0038 mục 5.4).
+  await makePlatformBottles(client, [id], fx.superAdminId);
+  return id;
+}
+
+/** Mã tem và xác nhận tem còn nguyên cho thân yêu cầu đóng phiếu (FR-INV-41). */
+async function sealOf(bottleId: string) {
+  return { sealCode: await sealCodeOf(client, bottleId), sealIntact: true as const };
 }
 
 describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () => {
@@ -263,6 +272,7 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
       payload: {
         newBottleId: bottleId,
         checklistCompleted: true,
+        ...(await sealOf(bottleId)),
         notes: 'Lắp chai đầu',
       },
     });
@@ -331,7 +341,7 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
 
     // Đóng phiếu nạp -> SLT từ chối vì hóa đơn chưa thanh toán (AC2)
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: bottleId, checklistCompleted: true },
+      payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
     });
     expect(closeRes.statusCode).toBe(409);
     expect(closeRes.json()).toMatchObject({ code: 'RENTAL_NOT_ACTIVE' });
@@ -380,7 +390,7 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     const sessionId = openRes.json<{ id: string }>().id;
 
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: bottleId, checklistCompleted: true },
+      payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
     });
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
@@ -418,7 +428,7 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     const sessionId = openRes.json<{ id: string }>().id;
 
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: bottleId, checklistCompleted: true },
+      payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
     });
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
@@ -548,7 +558,7 @@ describe('FR-SLT-42: Tự động kích hoạt khi chờ nạp hàng quá RENTAL
     // Chạy song song cả đóng phiếu nạp và job tự kích hoạt
     const [closeRes] = await Promise.all([
       staff('POST', `/refill-sessions/${sessionId}/close`, {
-        payload: { newBottleId: bottleId, checklistCompleted: true },
+        payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
       }),
       sltJobs.autoActivateStockingOverdue(),
     ]);

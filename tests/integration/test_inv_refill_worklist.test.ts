@@ -1,7 +1,8 @@
 /**
  * Việc cần nạp (ADR-0026) trên PostgreSQL thật: máy chủ tính từng việc từ hóa đơn, yêu cầu bổ sung,
  * tồn kho và lô — lắp chai đầu tiên, theo yêu cầu bổ sung, sắp hết — kèm lý do chưa làm được và chai
- * gợi ý. Chai gợi ý phải lắp được thật: test đóng phiếu bằng đúng chai đó.
+ * gợi ý. Chai gợi ý phải lắp được thật: test đóng phiếu bằng đúng chai đó. Chỉ chai nền tảng được gợi ý;
+ * kho chỉ còn chai gốc thì việc chờ chiết (ADR-0038 mục 5.4).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -10,6 +11,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
+import { makePlatformBottles, sealCodeOf } from './helpers/platform-bottle.js';
 import {
   cleanupIsolationFixture,
   seedIsolationFixture,
@@ -106,7 +108,8 @@ async function itemFor(slotId: string): Promise<WorkItem | undefined> {
   return (await worklist()).find((i) => i.slotId === slotId);
 }
 
-async function spareBottle(identifier: string, expiresAt: string): Promise<string> {
+/** Chai trong kho của A; mặc định đã chiết thành chai nền tảng, `original` giữ là chai gốc. */
+async function spareBottle(identifier: string, expiresAt: string, original = false) {
   const res = await staff('POST', '/bottles', {
     payload: {
       batchId: batchA,
@@ -116,7 +119,9 @@ async function spareBottle(identifier: string, expiresAt: string): Promise<strin
     },
   });
   expect(res.statusCode, res.body).toBe(201);
-  return res.json<{ id: string }>().id;
+  const id = res.json<{ id: string }>().id;
+  if (!original) await makePlatformBottles(client, [id], inventoryStaff.userId);
+  return id;
 }
 
 describe('Việc cần nạp (ADR-0026)', () => {
@@ -142,7 +147,7 @@ describe('Việc cần nạp (ADR-0026)', () => {
     });
   });
 
-  it('test_FR_INV_36_blockers_follow_stock_and_docs — không có chai → NO_STOCK, có chai lô chưa duyệt → DOCS_NOT_APPROVED', async () => {
+  it('test_FR_INV_36_blockers_follow_stock_and_docs — không có chai → NO_STOCK, chỉ có chai gốc → NEEDS_DECANT, có chai nền tảng lô chưa duyệt → DOCS_NOT_APPROVED', async () => {
     await client.query(
       `UPDATE slot_rentals SET fragrance_product_id = $1, product_assigned_at = now() WHERE id = $2`,
       [fx.products[0], extraRental],
@@ -153,7 +158,14 @@ describe('Việc cần nạp (ADR-0026)', () => {
       availableBottleCount: 0,
     });
 
-    await spareBottle('WL-LATE', '2029-01-01T00:00:00.000Z');
+    const late = await spareBottle('WL-LATE', '2029-01-01T00:00:00.000Z', true);
+    expect(await itemFor(extraSlot)).toMatchObject({
+      blocker: 'NEEDS_DECANT',
+      suggestedBottle: null,
+      availableBottleCount: 0,
+    });
+
+    await makePlatformBottles(client, [late], inventoryStaff.userId);
     expect(await itemFor(extraSlot)).toMatchObject({
       blocker: 'DOCS_NOT_APPROVED',
       suggestedBottle: null,
@@ -191,7 +203,12 @@ describe('Việc cần nạp (ADR-0026)', () => {
 
     // Chai gợi ý lắp được thật — máy chủ không từ chối.
     const closed = await staff('POST', `/refill-sessions/${session.id}/close`, {
-      payload: { newBottleId: item!.suggestedBottle!.id, checklistCompleted: true },
+      payload: {
+        newBottleId: item!.suggestedBottle!.id,
+        checklistCompleted: true,
+        sealCode: await sealCodeOf(client, item!.suggestedBottle!.id),
+        sealIntact: true,
+      },
     });
     expect(closed.statusCode, closed.body).toBe(200);
     expect(await itemFor(extraSlot)).toBeUndefined();

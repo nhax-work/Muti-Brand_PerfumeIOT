@@ -46,6 +46,7 @@ const BOTTLE_STATUSES: readonly BottleStatus[] = [
   'EXPIRED',
   'LIQUIDATED',
   'RETURNED_TO_BRAND',
+  'DECANTED',
 ];
 
 /** Giá trị DatePicker của antd — tránh kéo thêm kiểu trực tiếp từ dayjs. */
@@ -200,7 +201,22 @@ export function BottlesTab({
       title: t('ui.bottleIdentifierLabel'),
       dataIndex: 'identifier',
       key: 'identifier',
-      render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
+      // ADR-0038 mục 5: chai gốc chỉ để chiết; chai nền tảng mới lên máy. Mã tem chỉ nhân sự nền tảng thấy.
+      render: (value: string, record) => (
+        <Space orientation="vertical" size={0}>
+          <Space size={4}>
+            <Typography.Text strong>{value}</Typography.Text>
+            <Tag color={record.kind === 'PLATFORM' ? 'geekblue' : 'default'}>
+              {t(record.kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal')}
+            </Tag>
+          </Space>
+          {record.sealCode && (
+            <Typography.Text type="secondary" copyable>
+              {t('ui.sealCodeValue', { code: record.sealCode })}
+            </Typography.Text>
+          )}
+        </Space>
+      ),
     },
     ...(isPlatform
       ? [
@@ -273,7 +289,7 @@ export function BottlesTab({
           <Button size="small" onClick={() => setHistoryBottle(record)}>
             {t('ui.bottleHistory')}
           </Button>
-          {canAdjust && (
+          {canAdjust && record.status !== 'DECANTED' && (
             <Button
               size="small"
               onClick={() => {

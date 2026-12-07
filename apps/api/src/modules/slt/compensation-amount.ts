@@ -23,6 +23,24 @@ export function fromUnits(units: bigint): string {
   return `${negative ? '-' : ''}${digits.slice(0, -SCALE)}.${digits.slice(-SCALE)}`;
 }
 
+/**
+ * Giá trị hàng trong chai lúc hỏng (ADR-0038 mục 5.5) = giá bán lẻ × ml còn lại / dung tích chai đầy của
+ * sản phẩm, làm tròn nửa lên tới đồng. Chai gốc chưa mở thì bằng giá bán lẻ. Sản phẩm chưa có dung tích
+ * thì lấy nguyên giá bán lẻ như trước ADR-0038.
+ */
+export function goodsValue(
+  retailPrice: string,
+  currentMl: string,
+  fullVolumeMl: string | null,
+): string {
+  if (fullVolumeMl === null || toUnits(fullVolumeMl) === 0n) return fromUnits(toUnits(retailPrice));
+  const volume = toUnits(fullVolumeMl);
+  const raw = toUnits(retailPrice) * toUnits(currentMl);
+  const divisor = volume * UNIT;
+  const wholeDong = (raw + divisor / 2n) / divisor;
+  return fromUnits(wholeDong * UNIT);
+}
+
 export interface CompensationInput {
   /** `numeric(5,2)`, ví dụ `"60.00"`. */
   readonly coveragePercent: string;

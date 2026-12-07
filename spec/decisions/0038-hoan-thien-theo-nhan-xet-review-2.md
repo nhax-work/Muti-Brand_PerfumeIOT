@@ -506,3 +506,22 @@ dùng đến nó.
   tích ở form khai báo chỉ để xem, lấy theo sản phẩm; web không gửi trường này.
 - Chai được tạo khi nhận hàng chưa có `kind = ORIGINAL`, vì cột `bottles.kind` thuộc mục 5.
 
+
+**Ghi chú khi triển khai mục 5 (2026-12-07), không đổi quyết định:**
+
+- `POST /decant-sessions` nhận một form multipart: `payload` (JSON của `DecantSessionCreate`) cùng các ảnh ở
+  `photos`. Phiếu và ảnh tạo trong một bước, vì phiếu không sửa được nên không có bước gắn ảnh sau như khai
+  báo gửi hàng. Ảnh lỗi giữa chừng thì gỡ ảnh đã lưu.
+- `refill-worklist` thêm lý do chặn `NEEDS_DECANT`: sản phẩm chỉ còn chai gốc chưa chiết trong kho. Thứ tự:
+  `NO_STOCK`, rồi `NEEDS_DECANT`, rồi `DOCS_NOT_APPROVED` (đã có chai nền tảng nhưng lô chưa duyệt).
+- Trong phiếu chiết, `volumeMl` của chai gốc là `initial_volume_ml`: chai gốc chưa từng lắp nên ml hiện tại
+  bằng ml ban đầu, và chai đã chiết còn 0 ml nên không đọc lại được con số lúc chiết.
+- Báo cáo tồn theo slot (FR-RPT-07, FR-INV-21) không đổi: chỉ chai nền tảng được lắp. Phần "tách hai loại"
+  nằm ở danh sách chai (`GET /bottles?kind=`) và chuỗi ml của lô (`decantedVolumeMl`, `decantLossMl`).
+- Khi so mã tem, ngoài bỏ dấu gạch, khoảng trắng và không phân biệt hoa thường, hệ thống đọc `I`, `L` thành
+  `1` và `O` thành `0` theo quy ước Crockford, vì bảng chữ không có các ký tự này.
+- Chai `DECANTED` không ghi hỏng (`mark-damaged`) và không điều chỉnh tồn kho được, vì chai còn 0 ml và đã
+  ra khỏi vòng đời.
+- Seed dựng lại theo mô hình mới: mỗi lô có phiếu chiết, chai đang lắp là chai nền tảng có tem, lô đã duyệt
+  còn một chai nền tảng trong kho và hai chai gốc chưa chiết để demo. Mã tem seed sinh ngẫu nhiên; xem ở tab
+  Chai hoặc in lại tem trên web.

@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **56 bảng**, **36 kiểu enum**.
+Tổng: **57 bảng**, **37 kiểu enum**.
 
 ---
 
@@ -28,8 +28,9 @@ Tổng: **56 bảng**, **36 kiểu enum**.
 | `alert_severity` | `INFO` · `WARNING` · `HIGH` · `CRITICAL` |
 | `alert_status` | `OPEN` · `ACKNOWLEDGED` · `IN_PROGRESS` · `RESOLVED` · `CLOSED` |
 | `batch_authenticity_status` | `NOT_SUBMITTED` · `PENDING` · `APPROVED` · `REJECTED` |
+| `bottle_kind` | `ORIGINAL` · `PLATFORM` |
 | `bottle_return_method` | `WAREHOUSE_PICKUP` · `SHIP_TO_BRAND` |
-| `bottle_status` | `IN_STOCK` · `INSTALLED` · `LOW` · `EMPTY` · `DAMAGED` · `EXPIRED` · `LIQUIDATED` · `RETURNED_TO_BRAND` |
+| `bottle_status` | `IN_STOCK` · `INSTALLED` · `LOW` · `EMPTY` · `DAMAGED` · `EXPIRED` · `LIQUIDATED` · `RETURNED_TO_BRAND` · `DECANTED` |
 | `brand_payout_status` | `DRAFT` · `CONFIRMED` · `PAID` |
 | `brand_status` | `ACTIVE` · `SUSPENDED` · `DISABLED` |
 | `command_status` | `CREATED` · `SENT` · `ACKNOWLEDGED` · `SUCCEEDED` · `FAILED` · `REJECTED` · `EXPIRED` · `UNKNOWN` |
@@ -954,11 +955,16 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `bottle_return_id` | `uuid` | có |  | Phiếu trả hàng chứa chai này (FR-EXP-26). Bắt buộc khi status = RETURNED_TO_BRAND. |
 | `damaged_at` | `timestamp with time zone` | có |  | Thời điểm Inventory Staff ghi nhận chai hư hỏng (POST /bottles/{id}/mark-damaged, ADR-0018). |
 | `damage_reason` | `text` | có |  | Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44). |
+| `kind` | `bottle_kind` | — | `'ORIGINAL'::bottle_kind` | ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra; chỉ chai này lắp được vào máy (FR-INV-41, ADR-0038 mục 5). |
+| `decant_session_id` | `uuid` | có |  | Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó. |
+| `seal_code` | `character varying(16)` | có |  | Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_bottle_current_nonnegative` — `CHECK ((current_estimated_ml >= (0)::numeric))`
 - `chk_bottle_initial_nonnegative` — `CHECK ((initial_volume_ml >= (0)::numeric))`
+- `chk_bottle_original_decanted` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((seal_code IS NULL) AND ((decant_session_id IS NOT NULL) = ((status)::text = 'DECANTED'::text)))))`
+- `chk_bottle_platform_sealed` — `CHECK (((kind = 'ORIGINAL'::bottle_kind) OR ((decant_session_id IS NOT NULL) AND (seal_code IS NOT NULL) AND ((status)::text <> 'DECANTED'::text))))`
 - `chk_bottle_returned_has_return` — `CHECK ((((status)::text <> 'RETURNED_TO_BRAND'::text) OR (bottle_return_id IS NOT NULL)))`
 
 **Khóa ngoại**
@@ -968,6 +974,7 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 - `bottles_fragrance_product_id_fkey` — `FOREIGN KEY (fragrance_product_id) REFERENCES fragrance_products(id)`
 - `bottles_source_rental_id_fkey` — `FOREIGN KEY (source_rental_id) REFERENCES slot_rentals(id)`
 - `fk_bottle_batch_same_brand` — `FOREIGN KEY (batch_id, brand_id) REFERENCES inventory_batches(id, brand_id)` — *ràng buộc cùng thương hiệu*
+- `fk_bottle_decant_same_brand` — `FOREIGN KEY (decant_session_id, brand_id) REFERENCES decant_sessions(id, brand_id)` — *ràng buộc cùng thương hiệu*
 - `fk_bottle_return_same_brand` — `FOREIGN KEY (bottle_return_id, brand_id) REFERENCES bottle_returns(id, brand_id)` — *ràng buộc cùng thương hiệu*
 
 **Index**
@@ -975,9 +982,11 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 - `bottles_pkey` (UNIQUE) — `USING btree (id)`
 - `idx_bottles_batch` — `USING btree (batch_id)`
 - `idx_bottles_brand_status_expiry` — `USING btree (brand_id, status, expires_at)`
+- `idx_bottles_decant_session` — `USING btree (decant_session_id)`
 - `idx_bottles_return` — `USING btree (bottle_return_id) WHERE (bottle_return_id IS NOT NULL)`
 - `uq_bottle_brand_identifier` (UNIQUE) — `USING btree (brand_id, identifier)`
 - `uq_bottle_id_brand` (UNIQUE) — `USING btree (id, brand_id)`
+- `uq_bottle_seal_code` (UNIQUE) — `USING btree (seal_code)`
 
 ### `refill_sessions`
 
@@ -1056,7 +1065,7 @@ Khoản bồi thường khi chai của thương hiệu chuyển DAMAGED lúc n�
 | `brand_id` | `uuid` | — |  |  |
 | `bottle_id` | `uuid` | — |  |  |
 | `slot_rental_id` | `uuid` | — |  | Hóa đơn có gói bảo quản được áp: hóa đơn của slot chai đang lắp, hoặc — với chai trong kho — hóa đơn hiệu lực có coverage_percent cao nhất của thương hiệu. Hạn mức cộng dồn theo cột này. |
-| `bottle_retail_price` | `numeric(19,4)` | — |  |  |
+| `bottle_retail_price` | `numeric(19,4)` | — |  | Giá trị hàng trong chai lúc hỏng = full_bottle_retail_price × current_estimated_ml / full_bottle_volume_ml, làm tròn nửa lên tới đồng (ADR-0038 mục 5.5). Với chai gốc chưa mở bằng giá bán lẻ. Giữ tên cột cũ. |
 | `coverage_percent` | `numeric(5,2)` | — |  |  |
 | `amount` | `numeric(19,4)` | — |  | min(coverage_percent × bottle_retail_price, hạn mức còn lại của hóa đơn). Domain service tính. |
 | `currency` | `character(3)` | — | `'VND'::bpchar` |  |
@@ -1932,6 +1941,47 @@ Phần phí ân hạn đã trừ vào từng kỳ chi trả (FR-REV-08). Chỉ R
 
 - `brand_payout_grace_fees_pkey` (UNIQUE) — `USING btree (payout_id, rental_grace_fee_id)`
 - `idx_payout_grace_fees_fee` — `USING btree (rental_grace_fee_id)`
+
+### `decant_sessions`
+
+Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount chai gốc của một lô, rót hết sang các chai nền tảng. Chỉ thêm, không sửa, không xóa; chiết sai thì ghi điều chỉnh tồn kho.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `brand_id` | `uuid` | — |  |  |
+| `batch_id` | `uuid` | — |  |  |
+| `original_count` | `integer` | — |  |  |
+| `volume_in_ml` | `numeric(14,4)` | — |  | Tổng current_estimated_ml của các chai gốc đã mở, đọc lúc chiết. |
+| `volume_out_ml` | `numeric(14,4)` | — |  | Tổng dung tích thực rót vào các chai nền tảng sinh ra. |
+| `loss_ml` | `numeric(14,4)` | — |  | Hao hụt = volume_in_ml − volume_out_ml. Quá DECANT_LOSS_MAX_PERCENT phần trăm thì bắt buộc notes và thông báo cho thương hiệu. |
+| `notes` | `text` | có |  |  |
+| `photos` | `jsonb` | — | `'[]'::jsonb` | Mảng {"url": …}: ảnh chai gốc còn niêm phong của nhà sản xuất trước khi mở. Ít nhất một ảnh. |
+| `performed_by` | `uuid` | — |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_decant_loss_nonnegative` — `CHECK ((loss_ml >= (0)::numeric))`
+- `chk_decant_original_count_positive` — `CHECK ((original_count > 0))`
+- `chk_decant_photos_array` — `CHECK ((jsonb_typeof(photos) = 'array'::text))`
+- `chk_decant_volume_balance` — `CHECK ((volume_in_ml = (volume_out_ml + loss_ml)))`
+- `chk_decant_volume_in_positive` — `CHECK ((volume_in_ml > (0)::numeric))`
+- `chk_decant_volume_out_positive` — `CHECK ((volume_out_ml > (0)::numeric))`
+
+**Khóa ngoại**
+
+- `decant_sessions_batch_id_fkey` — `FOREIGN KEY (batch_id) REFERENCES inventory_batches(id)`
+- `decant_sessions_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `decant_sessions_performed_by_fkey` — `FOREIGN KEY (performed_by) REFERENCES users(id)`
+- `fk_decant_batch_same_brand` — `FOREIGN KEY (batch_id, brand_id) REFERENCES inventory_batches(id, brand_id)` — *ràng buộc cùng thương hiệu*
+
+**Index**
+
+- `decant_sessions_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_decant_sessions_batch` — `USING btree (batch_id)`
+- `idx_decant_sessions_brand_created` — `USING btree (brand_id, created_at)`
+- `uq_decant_session_id_brand` (UNIQUE) — `USING btree (id, brand_id)`
 
 ### `machine_outages`
 

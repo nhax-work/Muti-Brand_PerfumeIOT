@@ -87,6 +87,10 @@ function mapBottleRow(row: Record<string, unknown>): BottleDto {
       ? new Date(row.liquidated_at as string | Date).toISOString()
       : null,
     bottleReturnId: row.bottle_return_id ? String(row.bottle_return_id) : null,
+    kind: (row.kind as BottleDto['kind']) ?? 'ORIGINAL',
+    decantSessionId: row.decant_session_id ? String(row.decant_session_id) : null,
+    // Phiếu trả hàng thương hiệu xem được — không kèm mã tem (ADR-0038 mục 5.3).
+    sealCode: null,
   };
 }
 

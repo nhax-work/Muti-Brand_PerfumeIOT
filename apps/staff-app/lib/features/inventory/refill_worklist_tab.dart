@@ -231,6 +231,9 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
       '4. Đã đóng kín cửa máy và kiểm tra đèn sẵn sàng',
     ];
     final notesCtrl = TextEditingController();
+    // ADR-0038 mục 5.5: gõ mã trên tem niêm phong của chai sắp lắp và xác nhận tem còn nguyên vẹn.
+    final sealCtrl = TextEditingController();
+    bool sealIntact = false;
 
     Future<void> fetchEligibleBottles(StateSetter setDialogState) async {
       try {
@@ -239,6 +242,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
             'page': 1,
             'pageSize': 200,
             'status': 'IN_STOCK',
+            'kind': 'PLATFORM',
             'fragranceProductId': ?productId,
           }),
           api.get('/inventory-batches', query: {
@@ -254,6 +258,8 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
 
         final filtered = bottleItems.where((b) {
           if (b['status'] != 'IN_STOCK') return false;
+          // Chai gốc chỉ để chiết, không lắp lên máy (FR-INV-41).
+          if (b['kind'] != 'PLATFORM') return false;
           if (!approvedBatchIds.contains(b['batchId'])) return false;
           // Loại bỏ chai đã qua sử dụng (từng lắp vào máy / tháo ra / đã tiêu hao dung tích)
           if (b['installedAt'] != null || b['removedAt'] != null) return false;
@@ -305,7 +311,8 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
               initialized = true;
               Future.microtask(() => fetchEligibleBottles(setDialogState));
             }
-            final allChecked = checks.every((c) => c);
+            final allChecked =
+                checks.every((c) => c) && sealIntact && sealCtrl.text.trim().isNotEmpty;
             return AlertDialog(
               title: const Text('Đóng phiếu nạp & Lắp chai mới'),
               content: SingleChildScrollView(
@@ -325,7 +332,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Text(
-                          'Không có chai mới hợp lệ trong kho (cần chai mới chưa qua sử dụng, IN_STOCK, còn hạn và lô đã duyệt giấy tờ chính hãng - FR-INV-35).',
+                          'Không có chai nền tảng hợp lệ trong kho (cần chai nền tảng đã chiết và dán tem, chưa qua sử dụng, còn hạn, lô đã duyệt giấy tờ chính hãng - FR-INV-35, FR-INV-41).',
                           style: TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C)),
                         ),
                       )
@@ -361,6 +368,34 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                       ),
                     const SizedBox(height: 8),
                     TextField(
+                      controller: sealCtrl,
+                      textCapitalization: TextCapitalization.characters,
+                      autocorrect: false,
+                      maxLength: 32,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Mã tem trên nắp chai *',
+                        hintText: 'XXXXX-XXXXX',
+                        helperText: 'Gõ mã in trên tem niêm phong của chai sắp lắp.',
+                        counterText: '',
+                      ),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: sealIntact,
+                      title: const Text(
+                        'Tem còn nguyên vẹn, không có chữ VOID',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: const Text(
+                        'Tem rách hoặc hiện VOID thì không lắp — báo hư hỏng chai.',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      onChanged: (v) => setDialogState(() => sealIntact = v ?? false),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
                       controller: notesCtrl,
                       maxLines: 2,
                       decoration: const InputDecoration(labelText: 'Ghi chú (tùy chọn)'),
@@ -386,6 +421,8 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                             await api.post('/refill-sessions/$sessionId/close', body: {
                               'newBottleId': selectedBottleId,
                               'checklistCompleted': true,
+                              'sealCode': sealCtrl.text.trim(),
+                              'sealIntact': true,
                               if (notesCtrl.text.trim().isNotEmpty) 'notes': notesCtrl.text.trim(),
                             });
                             if (ctx.mounted) Navigator.pop(ctx, true);
@@ -717,7 +754,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                         ),
                         subtitle: Text(
-                          'Mở: ${formatDateTime(s['startedAt'] as String?)}${s['notes'] != null ? '\nGhi chú: ${s['notes']}' : ''}',
+                          'Mở: ${formatDateTime(s['startedAt'] as String?)}${s['notes'] != null ? '\nGhi chú: ${s['notes']}' : ''}${s['sameDecanterAndInstaller'] == true ? '\nCùng người chiết và lắp' : ''}',
                           style: const TextStyle(fontSize: 12),
                         ),
                         trailing: StatusBadge.fromCode(status, refillSessionStatusLabel(status)),

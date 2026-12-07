@@ -1372,6 +1372,47 @@ export const en: SameKeysAs<typeof vi> = {
     volumeDeclared: 'Declared: {ml} ml',
     volumeReceived: 'Received: {ml} ml',
     volumeConsumed: 'Dispensed (estimated): {ml} ml',
+    volumeDecanted: 'Decanted: {ml} ml (loss {loss} ml)',
+    bottleKindOriginal: 'Original',
+    bottleKindPlatform: 'Platform bottle',
+    sealCodeValue: 'Seal: {code}',
+    decantTab: 'Decanting',
+    decantIntro:
+      'Open sealed original bottles, pour everything into platform bottles (at most 500 ml each), print the seal labels and stick them on the caps. Only platform bottles can be installed.',
+    decantCreate: 'New decant session',
+    decantCreated: 'Decant session created — print the seals and stick one on each bottle',
+    decantCreatedAt: 'Time',
+    decantBatch: 'Batch',
+    decantBatchPlaceholder: 'Select a batch with original bottles in stock',
+    decantOriginalBottles: 'Originals',
+    decantOriginalCount: 'Original bottles opened',
+    decantOriginalCountHelp:
+      'The server takes in-stock originals of the batch in identifier order.',
+    decantOutputs: 'Platform bottles filled',
+    decantOutputsHelp: 'One line per bottle, with the ml actually poured (at most {max} ml).',
+    decantAddBottle: 'Add bottle',
+    decantRemoveBottle: 'Remove this bottle',
+    decantVolumes: 'Volume',
+    decantVolumeInOut: 'In {volumeIn} ml → out {volumeOut} ml',
+    decantLossValue: 'Loss {loss} ml ({percent}%)',
+    decantPlatformBottles: 'Platform bottles',
+    decantPhotos: 'Photos of the sealed originals',
+    decantPhotosHelp: 'Take them before opening, at most {max} photos.',
+    decantPhotosView: 'Photos',
+    decantPerformedBy: 'Decanted by',
+    decantNotes: 'Notes',
+    decantNotesHelp: 'Required when the loss exceeds {max}%.',
+    sealLabelsTitle: 'Seal labels',
+    sealLabelsPrint: 'Print',
+    sealLabelsReprint: 'Reprint seals',
+    sealLabelExpires: 'Exp {date}',
+    sealCode: 'Seal code on the cap',
+    sealCodeHelp: 'Type the code printed on the seal of the bottle being installed.',
+    sealIntactLabel: 'The seal is intact, with no VOID mark',
+    sealIntactHelp:
+      'If the seal is torn or shows VOID, do not install — report the bottle damaged.',
+    sealIntactRequired: 'Confirm the seal is intact',
+    sameDecanterAndInstaller: 'Same decanter and installer',
     expectedShipDate: 'Expected Ship Date',
     discrepancyNotes: 'Discrepancy Notes',
     authenticityStatusLabel: 'Authenticity Status',
@@ -2462,6 +2503,23 @@ export const en: SameKeysAs<typeof vi> = {
     batchExpiringContent:
       'Batch {batch} ({product}) expires on {date}. {remaining} usable bottles left: {inStock} in the warehouse; installed at: {installed}.',
     batchExpiringSlot: '{machine} – slot {slot}',
+
+    decantBottleVolumeInvalid: 'Each platform bottle must hold more than 0 and at most {max} ml',
+    decantPhotoRequired: 'A photo of the original bottles with the factory seal intact is required',
+    decantPhotoLimit: 'At most {max} photos per decanting record',
+    decantPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
+    decantNotEnoughOriginals: 'The batch has only {available} original bottles in the warehouse',
+    decantOutExceedsIn:
+      'The poured total ({volumeOut} ml) is larger than the original bottles hold ({volumeIn} ml)',
+    decantLossNotesRequired: 'Loss above {max}% — a note explaining it is required',
+    decantSessionNotFound: 'Decanting record not found',
+    decantLossSubject: 'High loss decanting batch {batch} ({product})',
+    decantLossContent:
+      'The warehouse decanted batch {batch} ({product}): {volumeIn} ml in, {volumeOut} ml out, {loss} ml lost ({percent}%). Reason: {notes}',
+    bottleNotDecanted:
+      'This is an original brand bottle — decant it into a sealed platform bottle before installing',
+    sealCodeInvalid: 'The seal code does not match the selected bottle — do not install it',
+    bottleDecanted: 'This original bottle has been fully decanted and holds no stock',
     newShipmentSubject: 'New shipment declaration: {product}',
     newShipmentContent:
       'A brand has declared {quantity} bottles of {product} on the way to the warehouse.',
@@ -2565,6 +2623,7 @@ export const en: SameKeysAs<typeof vi> = {
     EXPIRED: 'Expired',
     LIQUIDATED: 'Liquidated',
     RETURNED_TO_BRAND: 'Awaiting return to brand',
+    DECANTED: 'Decanted',
   },
 
   refillSessionStatus: {
@@ -2584,6 +2643,7 @@ export const en: SameKeysAs<typeof vi> = {
     REQUEST_NOT_APPROVED: 'Refill request awaiting Super Admin approval',
     NO_STOCK: 'No bottles of this product in stock',
     DOCS_NOT_APPROVED: 'The batch authenticity documents are not approved yet',
+    NEEDS_DECANT: 'Only original bottles in stock — decant into platform bottles first',
   },
 
   mnt: {
@@ -2681,6 +2741,8 @@ export const en: SameKeysAs<typeof vi> = {
     bottlesRequired: 'At least one bottle is required to create a return ticket',
     bottleNotFound: 'Perfume bottle not found in system',
     bottleNotOwnedByBrand: 'Perfume bottle is not owned by the renting brand',
+    bottleDecanted:
+      'This original bottle was decanted into platform bottles and holds nothing to return — pick the platform bottles',
     packingPhotoFileRequired: 'Choose an image file to upload',
     packingPhotoTooLarge: 'The image is larger than {maxMb} MB',
     packingPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',

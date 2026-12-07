@@ -2346,6 +2346,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/decant-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách phiếu chiết
+         * @description FR-INV-40, ADR-0038 mục 5.2: Inventory Staff và Super Admin xem mọi phiếu; Brand Admin chỉ xem phiếu chiết hàng của mình và không thấy mã tem. Mới trước cũ sau.
+         */
+        get: operations["listDecantSessions"];
+        put?: never;
+        /**
+         * Tạo phiếu chiết
+         * @description FR-INV-40, ADR-0038 mục 5.2, Inventory Staff. Trong một transaction: khóa `originalCount` chai gốc IN_STOCK của lô (xếp theo identifier; không đủ thì VALIDATION_ERROR), ml vào = tổng `currentEstimatedMl` của chúng, ml ra = tổng `outputVolumesMl` (lớn hơn ml vào thì VALIDATION_ERROR), chai gốc chuyển DECANTED, sinh chai nền tảng IN_STOCK có mã tem, kế thừa lô, sản phẩm, chủ sở hữu và hạn dùng. Hao hụt quá `DECANT_LOSS_MAX_PERCENT` phần trăm thì bắt buộc notes và thông báo cho thương hiệu. Bắt buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh chai gốc còn niêm phong trước khi mở, cùng cách kiểm và giới hạn với ảnh gửi hàng. Chiết được cả khi thương hiệu đang bị giữ. Ghi nhật ký, không ghi mã tem.
+         */
+        post: operations["createDecantSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decant-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Chi tiết phiếu chiết
+         * @description FR-INV-40. Brand Admin chỉ xem phiếu của mình, không thấy mã tem.
+         */
+        get: operations["getDecantSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decant-sessions/{id}/seal-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Dữ liệu in tem niêm phong
+         * @description ADR-0038 mục 5.3: mỗi chai nền tảng của phiếu một ô tem, để in hoặc in lại. Inventory Staff và Super Admin.
+         */
+        get: operations["getDecantSealLabels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/refill-sessions/{id}/close": {
         parameters: {
             query?: never;
@@ -2359,7 +2427,7 @@ export interface paths {
         put?: never;
         /**
          * Đóng phiếu nạp
-         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07).
+         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07).
          */
         post: operations["closeRefillSession"];
         delete?: never;
@@ -4265,10 +4333,15 @@ export interface components {
         /** @enum {string} */
         SlotStatus: "AVAILABLE" | "UNAVAILABLE" | "MAINTENANCE" | "DISABLED";
         /**
-         * @description RETURNED_TO_BRAND (ADR-0014): chai đã tháo của hóa đơn báo không gia hạn, nằm trên phiếu trả hàng chờ thương hiệu nhận (FR-EXP-26).
+         * @description RETURNED_TO_BRAND (ADR-0014): chai đã tháo của hóa đơn báo không gia hạn, nằm trên phiếu trả hàng chờ thương hiệu nhận (FR-EXP-26). DECANTED (ADR-0038): chai gốc đã mở và rót hết sang chai nền tảng — trạng thái cuối, chai không còn hàng.
          * @enum {string}
          */
-        BottleStatus: "IN_STOCK" | "INSTALLED" | "LOW" | "EMPTY" | "DAMAGED" | "EXPIRED" | "LIQUIDATED" | "RETURNED_TO_BRAND";
+        BottleStatus: "IN_STOCK" | "INSTALLED" | "LOW" | "EMPTY" | "DAMAGED" | "EXPIRED" | "LIQUIDATED" | "RETURNED_TO_BRAND" | "DECANTED";
+        /**
+         * @description ADR-0038 mục 5. ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra từ chai gốc, có tem niêm phong; chỉ chai này lắp được vào máy (FR-INV-41).
+         * @enum {string}
+         */
+        BottleKind: "ORIGINAL" | "PLATFORM";
         /** @enum {string} */
         RefillStatus: "STARTED" | "COMPLETED" | "CANCELLED";
         /**
@@ -5683,10 +5756,14 @@ export interface components {
             quantityReceived: number;
             /** @description Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3). null với lô nhập thủ công, không có khai báo gửi hàng. */
             declaredVolumeMl?: number | null;
-            /** @description Tổng ml nhập kho = tổng dung tích ban đầu các chai của lô (ADR-0038 mục 4.3). */
+            /** @description Tổng ml nhập kho = tổng dung tích ban đầu các chai gốc của lô (ADR-0038 mục 4.3). Không cộng chai nền tảng, vì chúng chiết từ chính các chai gốc này. */
             receivedVolumeMl: number;
-            /** @description Tổng ml đã xịt ước tính = tổng liều đã trừ khỏi các chai của lô, gồm cả lượt xịt chẩn đoán (FR-INV-09, FR-INV-10, ADR-0038 mục 4.3). */
+            /** @description Tổng ml đã xịt ước tính = tổng liều đã trừ khỏi các chai của lô, gồm cả lượt xịt chẩn đoán (FR-INV-09, FR-INV-10, ADR-0038 mục 4.3). Không tính chai gốc đã chiết. */
             consumedVolumeMl: number;
+            /** @description Tổng ml đã rót sang chai nền tảng qua các phiếu chiết của lô (ADR-0038 mục 5). */
+            decantedVolumeMl: number;
+            /** @description Tổng hao hụt khi chiết của lô (ADR-0038 mục 5.2). */
+            decantLossMl: number;
             authenticityStatus: components["schemas"]["BatchAuthenticityStatus"];
             authenticityDocumentUrl?: string | null;
             authenticityDocumentType?: string | null;
@@ -5752,6 +5829,14 @@ export interface components {
             /** Format: date-time */
             damagedAt?: string | null;
             damageReason?: string | null;
+            kind: components["schemas"]["BottleKind"];
+            /**
+             * Format: uuid
+             * @description Chai gốc: phiếu chiết đã mở nó (khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó (ADR-0038).
+             */
+            decantSessionId?: string | null;
+            /** @description Mã tem niêm phong của chai nền tảng, dạng XXXXX-XXXXX (ADR-0038 mục 5.3). Luôn null với Brand Admin và với chai gốc. */
+            sealCode?: string | null;
         };
         /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. */
         BottleDamageReport: {
@@ -5914,17 +5999,89 @@ export interface components {
             fragranceProductId?: string | null;
             /** @description Tên sản phẩm ở trên (ADR-0026). */
             productName?: string | null;
+            /**
+             * Format: uuid
+             * @description Người chiết chai nền tảng đã lắp (ADR-0038 mục 5.4). Null khi phiếu chưa lắp chai hoặc chai lắp là chai gốc cũ.
+             */
+            decantedBy?: string | null;
+            /** @description true khi người chiết chai và người lắp chai là một (performedBy = decantedBy). Không bị chặn, chỉ để kiểm tra ngẫu nhiên ưu tiên (ADR-0038 mục 5.4, 8). */
+            sameDecanterAndInstaller?: boolean;
         };
         /**
          * @description ADR-0026. FIRST_INSTALL: hóa đơn đã thanh toán, chưa lắp chai đầu tiên. REFILL_REQUEST: slot có yêu cầu bổ sung đang mở (FR-RFQ). LOW_STOCK: slot đang bán sắp hết hoặc không còn chai mà chưa có yêu cầu bổ sung.
          * @enum {string}
          */
         RefillWorkKind: "FIRST_INSTALL" | "REFILL_REQUEST" | "LOW_STOCK";
+        /** @description Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Gửi dạng JSON trong trường `payload` của multipart/form-data, kèm ảnh ở trường `photos`. */
+        DecantSessionCreate: {
+            /** Format: uuid */
+            batchId: string;
+            /** @description Số chai gốc IN_STOCK của lô được mở nguyên và rót hết (xếp theo identifier). */
+            originalCount: number;
+            /** @description Dung tích thực rót vào từng chai nền tảng, mỗi chai lớn hơn 0 và không quá `PLATFORM_BOTTLE_MAX_ML`. Tổng không được lớn hơn tổng ml của các chai gốc. */
+            outputVolumesMl: number[];
+            /** @description Bắt buộc khi hao hụt vượt `DECANT_LOSS_MAX_PERCENT` phần trăm ml vào. */
+            notes?: string;
+        };
+        DecantSessionBottle: {
+            /** Format: uuid */
+            id: string;
+            identifier: string;
+            /** @description Chai gốc — dung tích ban đầu (initialVolumeMl), vì chiết là rót hết chai. Chai nền tảng — số ml rót vào. */
+            volumeMl: number;
+            status: components["schemas"]["BottleStatus"];
+            /** @description Chỉ có với chai nền tảng và người xem không phải Brand Admin; dạng XXXXX-XXXXX. */
+            sealCode?: string | null;
+        };
+        /** @description Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Không sửa, không xóa. */
+        DecantSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            /** Format: uuid */
+            batchId: string;
+            batchNumber: string;
+            /** Format: uuid */
+            fragranceProductId: string;
+            productName: string;
+            originalCount: number;
+            volumeInMl: number;
+            volumeOutMl: number;
+            lossMl: number;
+            /** @description lossMl / volumeInMl × 100, làm tròn 2 chữ số. */
+            lossPercent: number;
+            notes: string | null;
+            photos: {
+                url: string;
+            }[];
+            /** Format: uuid */
+            performedBy: string;
+            performedByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            originalBottles: components["schemas"]["DecantSessionBottle"][];
+            platformBottles: components["schemas"]["DecantSessionBottle"][];
+        };
+        /** @description Một ô tem in cho chai nền tảng (ADR-0038 mục 5.3). */
+        DecantSealLabel: {
+            /** Format: uuid */
+            bottleId: string;
+            identifier: string;
+            /** @description Dạng XXXXX-XXXXX. */
+            sealCode: string;
+            brandName: string;
+            productName: string;
+            volumeMl: number;
+            /** Format: date-time */
+            expiresAt: string | null;
+        };
         /**
-         * @description ADR-0026 — lý do việc chưa làm được. PRODUCT_NOT_ASSIGNED: thương hiệu chưa gán sản phẩm cho slot. REQUEST_NOT_APPROVED: yêu cầu bổ sung còn SUBMITTED. NO_STOCK: kho không có chai còn hạn của sản phẩm. DOCS_NOT_APPROVED: có chai nhưng không lô nào đã duyệt giấy tờ (FR-INV-35).
+         * @description ADR-0026 — lý do việc chưa làm được. PRODUCT_NOT_ASSIGNED: thương hiệu chưa gán sản phẩm cho slot. REQUEST_NOT_APPROVED: yêu cầu bổ sung còn SUBMITTED. NO_STOCK: kho không có chai còn hạn của sản phẩm. DOCS_NOT_APPROVED: có chai nền tảng nhưng không lô nào đã duyệt giấy tờ (FR-INV-35). NEEDS_DECANT: kho chỉ còn chai gốc, phải chiết sang chai nền tảng trước (ADR-0038).
          * @enum {string}
          */
-        RefillWorkBlocker: "PRODUCT_NOT_ASSIGNED" | "REQUEST_NOT_APPROVED" | "NO_STOCK" | "DOCS_NOT_APPROVED";
+        RefillWorkBlocker: "PRODUCT_NOT_ASSIGNED" | "REQUEST_NOT_APPROVED" | "NO_STOCK" | "DOCS_NOT_APPROVED" | "NEEDS_DECANT";
         /** @description Chai gợi ý lắp — hết hạn sớm nhất trước (ADR-0026). */
         RefillWorkBottle: {
             /** Format: uuid */
@@ -6018,13 +6175,20 @@ export interface components {
             /** @description Số thông báo trong ứng dụng gửi cho người gọi mà chưa đọc (ADR-0028). */
             unread: number;
         };
-        /** @description Đóng phiếu. checklistCompleted phải là true (FR-INV-14) và newBottleId bắt buộc có giá trị tại thời điểm này (FR-INV-29). Chai phải thuộc thương hiệu đang thuê slot (FR-INV-06, BOTTLE_NOT_OWNED), chưa quá hạn (FR-INV-08, BOTTLE_EXPIRED) và khớp sản phẩm cấu hình cho slot (FR-INV-07, PRODUCT_MISMATCH). */
+        /** @description Đóng phiếu. checklistCompleted phải là true (FR-INV-14) và newBottleId bắt buộc có giá trị tại thời điểm này (FR-INV-29). Chai phải thuộc thương hiệu đang thuê slot (FR-INV-06, BOTTLE_NOT_OWNED), chưa quá hạn (FR-INV-08, BOTTLE_EXPIRED) và khớp sản phẩm cấu hình cho slot (FR-INV-07, PRODUCT_MISMATCH). Chai phải là chai nền tảng (BOTTLE_NOT_DECANTED) và sealCode phải đúng mã tem của chai (SEAL_CODE_INVALID) — FR-INV-41, ADR-0038 mục 5.4. */
         RefillSessionClose: {
             /** Format: uuid */
             newBottleId: string;
             /** @constant */
             checklistCompleted: true;
             notes?: string;
+            /** @description Mã trên tem niêm phong của chai. Máy chủ bỏ dấu gạch và khoảng trắng, không phân biệt hoa thường. */
+            sealCode: string;
+            /**
+             * @description Nhân viên xác nhận tem còn nguyên vẹn. Tem rách hoặc hiện chữ VOID thì không lắp, ghi chai hỏng (POST /bottles/{id}/mark-damaged).
+             * @constant
+             */
+            sealIntact: true;
         };
         /** @description Tháo chai khỏi slot và trả về kho (FR-INV-15). Lượng còn lại lấy theo ước tính `currentEstimatedMl` của chai, không nhập tay; lệch thực tế thì ghi điều chỉnh tồn kho (FR-INV-16, ADR-0019). */
         BottleRemoval: {
@@ -10228,6 +10392,8 @@ export interface operations {
                 batchId?: string;
                 /** @description Lọc theo sản phẩm — ô chọn chai khi hoàn tất nạp (ADR-0026). */
                 fragranceProductId?: string;
+                /** @description Chai gốc hay chai nền tảng (ADR-0038) — ô chọn chai khi nạp chỉ lấy PLATFORM. */
+                kind?: components["schemas"]["BottleKind"];
             };
             header?: never;
             path?: never;
@@ -10424,6 +10590,132 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listDecantSessions: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+                batchId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách phiếu chiết */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["DecantSession"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createDecantSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON của DecantSessionCreate. */
+                    payload: string;
+                    photos: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Đã tạo phiếu chiết */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecantSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getDecantSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiếu chiết */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecantSession"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDecantSealLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Các ô tem */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecantSealLabel"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     closeRefillSession: {

@@ -3,6 +3,7 @@ import { RfqModule } from '../rfq/index.js';
 import { SltCompensationModule, SltModule } from '../slt/index.js';
 import {
   BottlesController,
+  DecantSessionsController,
   InventoryAdjustmentsController,
   InventoryBatchesController,
   RefillSessionsController,
@@ -11,6 +12,8 @@ import {
   SlotBottleController,
 } from './inv.http.js';
 import { BatchExpiryService } from './batch-expiry.service.js';
+import { DecantQueries } from './decant.queries.js';
+import { DecantService } from './decant.service.js';
 import { InvQueries } from './inv.queries.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
@@ -27,8 +30,16 @@ import { ShipmentPhotoService } from './shipment-photo.service.js';
     SlotBottleController,
     InventoryAdjustmentsController,
     RefillWorklistController,
+    DecantSessionsController,
   ],
-  providers: [InvQueries, InvService, ShipmentPhotoService, BatchExpiryService],
+  providers: [
+    InvQueries,
+    InvService,
+    ShipmentPhotoService,
+    BatchExpiryService,
+    DecantQueries,
+    DecantService,
+  ],
   exports: [InvService, BatchExpiryService],
 })
 export class InvModule {}

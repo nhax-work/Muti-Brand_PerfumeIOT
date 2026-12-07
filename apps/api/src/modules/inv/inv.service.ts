@@ -15,6 +15,9 @@
  *
  *   chai hư hỏng ─tx─▶ khóa chai (+ máy, slot nếu đang lắp) → DAMAGED → SLT tính bồi thường cùng tx
  *                      (FR-SLT-44, ADR-0018)
+ *
+ * ADR-0038 mục 5: chỉ chai nền tảng (chiết từ chai gốc, xem decant.service.ts) lắp được, và mã tem nhập
+ * tại máy phải khớp. Mã tem không vào AuditLog.
  */
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -27,6 +30,7 @@ import { APP_CONFIG, SPEC_CONSTRAINTS, type AppConfig } from '../../shared/confi
 import type { DB } from '../../shared/db/index.js';
 import type {
   BatchAuthenticityStatus,
+  BottleKind,
   BottleStatus,
   RefillStatus,
   ShipmentDeclarationStatus,
@@ -47,6 +51,7 @@ import {
   type ShipmentRecord,
 } from './inv.queries.js';
 import { buildRefillWorklist, type RefillWorkItem } from './refill-worklist.js';
+import { formatSealCode, normalizeSealCode } from './seal-code.js';
 
 export type ShipmentDeclaration = Schema<'ShipmentDeclaration'>;
 export type InventoryBatch = Schema<'InventoryBatch'>;
@@ -98,6 +103,8 @@ export interface OpenRefillInput {
 export interface CloseRefillInput {
   readonly newBottleId: string;
   readonly notes?: string | undefined;
+  /** Mã trên tem niêm phong của chai (FR-INV-41); tem còn nguyên đã được tầng HTTP buộc. */
+  readonly sealCode: string;
 }
 
 export interface CreateBatchInput {
@@ -563,10 +570,11 @@ export class InvService {
       readonly status?: BottleStatus | undefined;
       readonly batchId?: string | undefined;
       readonly fragranceProductId?: string | undefined;
+      readonly kind?: BottleKind | undefined;
     },
   ): Promise<{ items: Bottle[]; total: number }> {
     const { items, total } = await this.queries.listBottles(scope, filter);
-    return { items: items.map(toBottleDto), total };
+    return { items: items.map((b) => toBottleDto(b, scope)), total };
   }
 
   /** FR-INV-02: chai lấy thương hiệu và sản phẩm từ lô; mã định danh duy nhất trong thương hiệu. */
@@ -635,6 +643,9 @@ export class InvService {
       if (!bottle) throw notFoundFor(actor);
       if (bottle.status === 'DAMAGED') {
         throw new AppError('VALIDATION_ERROR', 'inv.bottleAlreadyDamaged');
+      }
+      if (bottle.status === 'DECANTED') {
+        throw new AppError('VALIDATION_ERROR', 'inv.bottleDecanted');
       }
       if (bottle.status === 'RETURNED_TO_BRAND' && bottle.returnHandedOver) {
         throw new AppError('VALIDATION_ERROR', 'inv.bottleHandedOver');
@@ -712,6 +723,7 @@ export class InvService {
         brandId: bottle.brandId,
         owner: bottle.owner,
         previousStatus: bottle.status,
+        currentEstimatedMl: bottle.currentEstimatedMl,
         expiresAt: bottle.expiresAt,
         fragranceProductId: bottle.fragranceProductId,
         installedSlotId: damage.installedSlotId,
@@ -864,6 +876,10 @@ export class InvService {
       }
       const now = this.clock.now();
       const bottle = await this.assertInstallable(tx, input.newBottleId, rental, now);
+      // FR-INV-41: mã tem sai thì không lắp. Kiểm sau mọi điều kiện khác của chai.
+      if (bottle.sealCode === null || normalizeSealCode(input.sealCode) !== bottle.sealCode) {
+        throw new AppError('SEAL_CODE_INVALID', 'inv.sealCodeInvalid');
+      }
 
       const oldBottleId = slot.activeBottleId;
       const oldBottle =
@@ -939,7 +955,15 @@ export class InvService {
             currentEstimatedMl: Number(bottle.currentEstimatedMl),
             refillSessionId: session.id,
           },
-          metadata: { machineId: slot.machineId, slotId: slot.id },
+          // ADR-0038 mục 5.4: không chặn khi cùng người chiết và lắp, chỉ ghi để kiểm tra ngẫu nhiên.
+          metadata: {
+            machineId: slot.machineId,
+            slotId: slot.id,
+            decantSessionId: bottle.decantSessionId,
+            decantedBy: bottle.decantedBy,
+            sameDecanterAndInstaller: bottle.decantedBy === actor.userId,
+            sealIntact: true,
+          },
         },
         tx,
       );
@@ -1009,6 +1033,10 @@ export class InvService {
     if (!bottle) throw invalidField('newBottleId', 'inv.bottleNotFound');
     if (bottle.brandId !== rental.brandId || bottle.owner !== 'BRAND') {
       throw new AppError('BOTTLE_NOT_OWNED', 'inv.bottleNotOwned');
+    }
+    // ADR-0038 mục 5.4: chai gốc phải chiết sang chai nền tảng có tem trước khi lắp.
+    if (bottle.kind !== 'PLATFORM') {
+      throw new AppError('BOTTLE_NOT_DECANTED', 'inv.bottleNotDecanted');
     }
     if (bottle.status !== 'IN_STOCK') {
       throw new AppError('BOTTLE_NOT_IN_STOCK', 'inv.bottleNotInStock');
@@ -1207,6 +1235,10 @@ export class InvService {
       if (actor.brandId !== null && bottle.brandId !== actor.brandId) {
         throw notFoundFor(actor);
       }
+      // Chai gốc đã chiết không còn hàng; chiết sai thì điều chỉnh chai nền tảng (ADR-0038 mục 5.2).
+      if (bottle.status === 'DECANTED') {
+        throw new AppError('VALIDATION_ERROR', 'inv.bottleDecanted');
+      }
 
       const stillInstalled = slot !== null && slot.activeBottleId === bottle.id;
       const effectiveSlotId = stillInstalled ? slot.id : (input.slotId ?? null);
@@ -1375,6 +1407,8 @@ export function toBatchDto(r: BatchRecord): InventoryBatch {
     declaredVolumeMl: r.declaredVolumeMl === null ? null : Number(r.declaredVolumeMl),
     receivedVolumeMl: Number(r.receivedVolumeMl),
     consumedVolumeMl: Number(r.consumedVolumeMl),
+    decantedVolumeMl: Number(r.decantedVolumeMl),
+    decantLossMl: Number(r.decantLossMl),
     authenticityStatus: r.authenticityStatus,
     authenticityDocumentUrl: r.authenticityDocumentUrl,
     authenticityDocumentType: r.authenticityDocumentType,
@@ -1384,7 +1418,8 @@ export function toBatchDto(r: BatchRecord): InventoryBatch {
   };
 }
 
-export function toBottleDto(r: BottleRecord): Bottle {
+/** Mã tem chỉ trả cho nhân sự nền tảng (ADR-0038 mục 5.3); không truyền `scope` thì không trả. */
+export function toBottleDto(r: BottleRecord, scope?: BrandScope): Bottle {
   return {
     id: r.id,
     brandId: r.brandId,
@@ -1402,6 +1437,10 @@ export function toBottleDto(r: BottleRecord): Bottle {
     bottleReturnId: r.bottleReturnId,
     damagedAt: iso(r.damagedAt),
     damageReason: r.damageReason,
+    kind: r.kind,
+    decantSessionId: r.decantSessionId,
+    sealCode:
+      scope?.kind === 'UNRESTRICTED' && r.sealCode !== null ? formatSealCode(r.sealCode) : null,
   };
 }
 
@@ -1413,6 +1452,8 @@ export function toRefillDto(r: RefillSessionRecord | RefillSessionView): RefillS
           brandName: r.brandName,
           fragranceProductId: r.fragranceProductId,
           productName: r.productName,
+          decantedBy: r.decantedBy,
+          sameDecanterAndInstaller: r.decantedBy !== null && r.decantedBy === r.performedBy,
         }
       : {}),
     id: r.id,

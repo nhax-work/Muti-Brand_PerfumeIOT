@@ -352,6 +352,8 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-INV-35 | Hệ thống phải từ chối lắp vào slot chai thuộc lô hàng chưa có giấy tờ chính hãng được duyệt (ADR-0013) | BR-005, BR-008 | M |
 | FR-INV-38 | Hệ thống phải cho Operations Staff hoặc Platform Super Admin, không phải người đã nạp, gắn đoạn video hoặc ảnh từ camera an ninh vào phiếu nạp; Brand Admin xem được bằng chứng phiếu nạp của thương hiệu mình | BR-005, BR-012 | M |
 | FR-INV-39 | Hệ thống phải cho Brand Admin yêu cầu trích hình một phiếu nạp của thương hiệu mình trong `CAMERA_FOOTAGE_REQUEST_MAX_DAYS` ngày, và thông báo kết quả: đã đính hình hoặc không có hình kèm lý do | BR-005, BR-012 | M |
+| FR-INV-40 | Hệ thống phải cho Inventory Staff mở nguyên chai gốc của một lô, rót hết sang chai nền tảng (mỗi chai tối đa `PLATFORM_BOTTLE_MAX_ML` ml), ghi phiếu chiết kèm ảnh chai gốc còn niêm phong, và in tem niêm phong cho từng chai nền tảng (ADR-0038) | BR-005, BR-008 | M |
+| FR-INV-41 | Hệ thống phải chỉ cho lắp vào slot chai nền tảng, và yêu cầu nhân viên nhập đúng mã tem niêm phong trên nắp chai và xác nhận tem còn nguyên vẹn khi đóng phiếu nạp (ADR-0038) | BR-005, BR-008 | M |
 
 ## A10. FR-RFQ — Yêu cầu bổ sung nước hoa
 
@@ -857,3 +859,9 @@ lần. Thống kê không đổi. Dùng ngưỡng có sẵn `BATCH_EXPIRY_WARN_D
 **Ghi chú bổ sung (2026-12-06, 2).** Áp mục 4 của ADR-0038: dung tích chai khai báo lấy theo sản phẩm, kho ghi
 dung tích thực nhận, lệch dung tích cũng là DISCREPANCY, lô hiện chuỗi ml. Sửa AC của FR-INV-22, 24, 25, 26.
 Thống kê không đổi. Contract áp cùng migration `1791800840000_adr-0038-dung-tich-nhan.sql`.
+
+**Ghi chú bổ sung (2026-12-07).** Áp mục 5 của ADR-0038: kho chiết chai gốc sang chai nền tảng có tem niêm
+phong, chỉ chai nền tảng được lắp. Thêm FR-INV-40, 41; sửa AC của FR-INV-21, 26, 31, 36, FR-SLT-44 (bồi thường
+theo ml còn trong chai), FR-EXP-15, 26 (bỏ qua chai đã chiết). Thống kê: M +2, INV +2. Thêm hằng
+`PLATFORM_BOTTLE_MAX_ML`, `DECANT_LOSS_MAX_PERCENT`, mã lỗi `BOTTLE_NOT_DECANTED`, `SEAL_CODE_INVALID`. Contract
+áp cùng migration `1791800900000_adr-0038-chai-nen-tang-enum.sql` và `1791800960000_adr-0038-phieu-chiet.sql`.

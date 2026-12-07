@@ -847,7 +847,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC4 (Không bồi thường):** Given chai hết hạn (`EXPIRED`), đã `LIQUIDATED`, hoặc `B` không có hóa đơn hiệu lực nào,  
     When chai chuyển `DAMAGED`,  
     Then hệ thống không tạo khoản bồi thường.
-* **Test:** `test_FR_SLT_44_compute_storage_compensation`
+  * **AC5 (Theo ml, ADR-0038 mục 5.5):** Given chai `Z` còn `current_estimated_ml` lúc hỏng, sản phẩm có giá bán lẻ `P` cho dung tích `V`,  
+    When `Z` chuyển `DAMAGED`,  
+    Then giá trị chai đã được chứng minh là `P × current_estimated_ml / V`, làm tròn nửa lên tới đồng (chai gốc còn nguyên bằng đúng `P`). Chai gốc đã chiết (`DECANTED`) không ghi hỏng được.
+* **Test:** `test_FR_SLT_44_compute_storage_compensation`, `test_FR_SLT_44_value_by_ml`
 
 ---
 

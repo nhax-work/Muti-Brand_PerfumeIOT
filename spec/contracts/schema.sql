@@ -53,7 +53,10 @@
 --                  maintenance_tickets.warranty_provider, warranty_reference; áp bằng
 --                  migrations/1791800780000_*. ADR-0038 (dung tích thực nhận) —
 --                  brand_shipment_declarations.received_bottle_volume_ml; áp bằng
---                  migrations/1791800840000_*.
+--                  migrations/1791800840000_*. ADR-0038 (chiết sang chai nền tảng, tem niêm phong) —
+--                  enum bottle_kind, bottle_status thêm DECANTED, bảng decant_sessions,
+--                  bottles.kind/decant_session_id/seal_code; áp bằng migrations/1791800900000_* và
+--                  migrations/1791800960000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -105,8 +108,10 @@ CREATE TYPE machine_operating_mode AS ENUM ('NORMAL', 'DRAINING', 'MAINTENANCE',
 CREATE TYPE slot_status AS ENUM ('AVAILABLE', 'UNAVAILABLE', 'MAINTENANCE', 'DISABLED');
 
 -- RETURNED_TO_BRAND thêm theo ADR-0014: chai đã tháo, nằm trên phiếu trả hàng chờ thương hiệu nhận.
+-- DECANTED thêm theo ADR-0038: chai gốc đã mở và rót hết sang chai nền tảng — trạng thái cuối.
 CREATE TYPE bottle_status AS ENUM (
-    'IN_STOCK', 'INSTALLED', 'LOW', 'EMPTY', 'DAMAGED', 'EXPIRED', 'LIQUIDATED', 'RETURNED_TO_BRAND'
+    'IN_STOCK', 'INSTALLED', 'LOW', 'EMPTY', 'DAMAGED', 'EXPIRED', 'LIQUIDATED', 'RETURNED_TO_BRAND',
+    'DECANTED'
 );
 
 CREATE TYPE refill_status AS ENUM ('STARTED', 'COMPLETED', 'CANCELLED');
@@ -192,6 +197,9 @@ CREATE TYPE footage_request_status AS ENUM ('OPEN', 'FULFILLED', 'UNAVAILABLE');
 CREATE TYPE machine_outage_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
 CREATE TYPE rental_relocation_status AS ENUM ('PENDING', 'RELOCATED', 'REFUND_PENDING', 'REFUNDED');
 CREATE TYPE return_damage_report_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
+
+-- ADR-0038 mục 5: chai gốc thương hiệu gửi tới, hay chai nền tảng kho chiết ra để lắp vào máy.
+CREATE TYPE bottle_kind AS ENUM ('ORIGINAL', 'PLATFORM');
 
 
 -- =====================================================================================
@@ -974,12 +982,28 @@ CREATE TABLE bottles (
 
     -- ADR-0018: ghi nhận chai hư hỏng — căn cứ khoản bồi thường (FR-SLT-44).
     damaged_at                timestamptz,
-    damage_reason             text
+    damage_reason             text,
+
+    -- ADR-0038 mục 5: chai gốc / chai nền tảng, phiếu chiết, tem niêm phong. Khóa ngoại kép tới
+    -- decant_sessions khai ngay sau bảng đó.
+    kind                      bottle_kind        NOT NULL DEFAULT 'ORIGINAL',
+    decant_session_id         uuid,
+    seal_code                 varchar(16),
+    CONSTRAINT uq_bottle_seal_code UNIQUE (seal_code),
+    CONSTRAINT chk_bottle_platform_sealed
+        CHECK (kind = 'ORIGINAL'
+               OR (decant_session_id IS NOT NULL AND seal_code IS NOT NULL
+                   AND status::text <> 'DECANTED')),
+    CONSTRAINT chk_bottle_original_decanted
+        CHECK (kind = 'PLATFORM'
+               OR (seal_code IS NULL
+                   AND (decant_session_id IS NOT NULL) = (status::text = 'DECANTED')))
 );
 
 CREATE UNIQUE INDEX uq_bottle_brand_identifier ON bottles (brand_id, identifier);
 CREATE INDEX idx_bottles_brand_status_expiry  ON bottles (brand_id, status, expires_at);
 CREATE INDEX idx_bottles_batch                ON bottles (batch_id);
+CREATE INDEX idx_bottles_decant_session       ON bottles (decant_session_id);
 
 COMMENT ON COLUMN bottles.brand_id IS
     'Thương hiệu gốc, bất biến để phục vụ kiểm toán kể cả sau khi quyền sở hữu chuyển về nền tảng.';
@@ -994,6 +1018,59 @@ COMMENT ON COLUMN bottles.damaged_at IS
     'Thời điểm Inventory Staff ghi nhận chai hư hỏng (POST /bottles/{id}/mark-damaged, ADR-0018).';
 COMMENT ON COLUMN bottles.damage_reason IS
     'Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44).';
+COMMENT ON COLUMN bottles.kind IS
+    'ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra; chỉ chai này lắp được '
+    'vào máy (FR-INV-41, ADR-0038 mục 5).';
+COMMENT ON COLUMN bottles.decant_session_id IS
+    'Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó.';
+COMMENT ON COLUMN bottles.seal_code IS
+    'Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho '
+    'thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3).';
+
+-- ADR-0038 mục 5.2: phiếu chiết. Chỉ thêm, không sửa, không xóa.
+CREATE TABLE decant_sessions (
+    id                uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
+    brand_id          uuid          NOT NULL REFERENCES brands (id),
+    batch_id          uuid          NOT NULL REFERENCES inventory_batches (id),
+    original_count    int           NOT NULL,
+    volume_in_ml      numeric(14,4) NOT NULL,
+    volume_out_ml     numeric(14,4) NOT NULL,
+    loss_ml           numeric(14,4) NOT NULL,
+    notes             text,
+    photos            jsonb         NOT NULL DEFAULT '[]',
+    performed_by      uuid          NOT NULL REFERENCES users (id),
+    created_at        timestamptz   NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_decant_original_count_positive CHECK (original_count > 0),
+    CONSTRAINT chk_decant_volume_in_positive      CHECK (volume_in_ml > 0),
+    CONSTRAINT chk_decant_volume_out_positive     CHECK (volume_out_ml > 0),
+    CONSTRAINT chk_decant_loss_nonnegative        CHECK (loss_ml >= 0),
+    CONSTRAINT chk_decant_volume_balance          CHECK (volume_in_ml = volume_out_ml + loss_ml),
+    CONSTRAINT chk_decant_photos_array            CHECK (jsonb_typeof(photos) = 'array'),
+    CONSTRAINT uq_decant_session_id_brand         UNIQUE (id, brand_id),
+    CONSTRAINT fk_decant_batch_same_brand
+        FOREIGN KEY (batch_id, brand_id) REFERENCES inventory_batches (id, brand_id)
+);
+
+CREATE INDEX idx_decant_sessions_brand_created ON decant_sessions (brand_id, created_at);
+CREATE INDEX idx_decant_sessions_batch         ON decant_sessions (batch_id);
+
+ALTER TABLE bottles
+    ADD CONSTRAINT fk_bottle_decant_same_brand
+        FOREIGN KEY (decant_session_id, brand_id) REFERENCES decant_sessions (id, brand_id);
+
+COMMENT ON TABLE decant_sessions IS
+    'Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount chai gốc của một lô, rót hết '
+    'sang các chai nền tảng. Chỉ thêm, không sửa, không xóa; chiết sai thì ghi điều chỉnh tồn kho.';
+COMMENT ON COLUMN decant_sessions.volume_in_ml IS
+    'Tổng current_estimated_ml của các chai gốc đã mở, đọc lúc chiết.';
+COMMENT ON COLUMN decant_sessions.volume_out_ml IS
+    'Tổng dung tích thực rót vào các chai nền tảng sinh ra.';
+COMMENT ON COLUMN decant_sessions.loss_ml IS
+    'Hao hụt = volume_in_ml − volume_out_ml. Quá DECANT_LOSS_MAX_PERCENT phần trăm thì bắt buộc notes và '
+    'thông báo cho thương hiệu.';
+COMMENT ON COLUMN decant_sessions.photos IS
+    'Mảng {"url": …}: ảnh chai gốc còn niêm phong của nhà sản xuất trước khi mở. Ít nhất một ảnh.';
 
 CREATE TABLE refill_sessions (
     id                   uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1084,6 +1161,10 @@ COMMENT ON TABLE storage_compensations IS
 COMMENT ON COLUMN storage_compensations.slot_rental_id IS
     'Hóa đơn có gói bảo quản được áp: hóa đơn của slot chai đang lắp, hoặc — với chai trong kho — hóa '
     'đơn hiệu lực có coverage_percent cao nhất của thương hiệu. Hạn mức cộng dồn theo cột này.';
+COMMENT ON COLUMN storage_compensations.bottle_retail_price IS
+    'Giá trị hàng trong chai lúc hỏng = full_bottle_retail_price × current_estimated_ml / '
+    'full_bottle_volume_ml, làm tròn nửa lên tới đồng (ADR-0038 mục 5.5). Với chai gốc chưa mở bằng giá bán '
+    'lẻ. Giữ tên cột cũ.';
 COMMENT ON COLUMN storage_compensations.amount IS
     'min(coverage_percent × bottle_retail_price, hạn mức còn lại của hóa đơn). Domain service tính.';
 

@@ -116,6 +116,10 @@ export class ExpService {
       if (b.brand_id !== rental.brandId) {
         throw new AppError('BOTTLE_NOT_OWNED', 'exp.bottleNotOwnedByBrand');
       }
+      // Chai gốc đã chiết không còn hàng để trả; trả chai nền tảng chiết từ nó (ADR-0038 mục 5.5).
+      if (b.status === 'DECANTED') {
+        throw new AppError('VALIDATION_ERROR', 'exp.bottleDecanted');
+      }
     }
 
     // 3. Tính toán phương thức trả hàng & deadline

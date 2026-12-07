@@ -50,6 +50,7 @@ const ENUM_MAP: Record<string, string> = {
   MachineOutageStatus: 'machine_outage_status',
   RentalRelocationStatus: 'rental_relocation_status',
   ReturnDamageReportStatus: 'return_damage_report_status',
+  BottleKind: 'bottle_kind',
 };
 
 interface OpenApiDoc {
@@ -75,13 +76,14 @@ const sqlEnums = parseSqlEnums(readFileSync('spec/contracts/schema.sql', 'utf8')
 const openapi = loadYaml(readFileSync('spec/contracts/openapi.yaml', 'utf8')) as OpenApiDoc;
 
 describe('openapi.yaml khớp schema.sql', () => {
-  it('schema.sql khai báo đủ 36 enum', () => {
+  it('schema.sql khai báo đủ 37 enum', () => {
     // 24 enum ban đầu + storage_compensation_status (ADR-0006) + refund_claim_status (ADR-0012)
     // + agreement_kind, brand_payout_status (ADR-0013) + bottle_return_method (ADR-0014)
     // + batch_authenticity_status (ADR-0017) + shipment_photo_kind (ADR-0024)
     // + evidence_kind, footage_request_status (ADR-0032)
     // + machine_outage_status, rental_relocation_status, return_damage_report_status (ADR-0037).
-    expect(sqlEnums.size).toBe(36);
+    // + bottle_kind (ADR-0038).
+    expect(sqlEnums.size).toBe(37);
   });
 
   it('mọi enum trong schema.sql đều có schema tương ứng trong openapi.yaml', () => {

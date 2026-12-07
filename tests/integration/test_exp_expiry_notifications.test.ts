@@ -12,6 +12,7 @@ import type { AuthenticatedUser } from '../../apps/api/src/modules/auth/index.js
 import { InvService } from '../../apps/api/src/modules/inv/index.js';
 import { createTestApp } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
+import { makePlatformBottles } from './helpers/platform-bottle.js';
 import {
   cleanupIsolationFixture,
   seedIsolationFixture,
@@ -220,10 +221,14 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
         scope: { type: 'PLATFORM' },
       };
 
+      const [sealCode] = await makePlatformBottles(client, [bottleId], opsStaff.userId);
       const session = await inv.openRefillSession(staffActor, { slotId: testSlotId });
       sessionId = session.id;
 
-      await inv.closeRefillSession(staffActor, session.id, { newBottleId: bottleId });
+      await inv.closeRefillSession(staffActor, session.id, {
+        newBottleId: bottleId,
+        sealCode: sealCode!,
+      });
 
       const rentalCheck = await client.query(`SELECT status FROM slot_rentals WHERE id = $1`, [
         draftRentalId,
@@ -245,6 +250,7 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
         testSlotId,
       ]);
       await client.query(`DELETE FROM bottles WHERE id = $1`, [bottleId]);
+      await client.query(`DELETE FROM decant_sessions WHERE batch_id = $1`, [batchId]);
       await client.query(`DELETE FROM inventory_batches WHERE id = $1`, [batchId]);
       await client.query(`DELETE FROM slot_rentals WHERE id = $1`, [draftRentalId]);
       await client.query(`DELETE FROM machine_slots WHERE id = $1`, [testSlotId]);

@@ -171,7 +171,7 @@ export function BatchesTab({
       align: 'right',
     },
     {
-      // ADR-0038 mục 4.3: ml khai, ml nhập kho, ml đã xịt — thương hiệu theo dõi được hàng của mình.
+      // ADR-0038 mục 4.3, 5.4: ml khai, ml nhập kho, ml chiết (hao hụt), ml đã xịt — thương hiệu theo dõi được hàng của mình.
       title: t('ui.batchVolumeChain'),
       key: 'volumeChain',
       render: (_: unknown, record) => (
@@ -184,6 +184,14 @@ export function BatchesTab({
           <Typography.Text>
             {t('ui.volumeReceived', { ml: ml(record.receivedVolumeMl) })}
           </Typography.Text>
+          {record.decantedVolumeMl > 0 && (
+            <Typography.Text type="secondary">
+              {t('ui.volumeDecanted', {
+                ml: ml(record.decantedVolumeMl),
+                loss: ml(record.decantLossMl),
+              })}
+            </Typography.Text>
+          )}
           <Typography.Text type="secondary">
             {t('ui.volumeConsumed', { ml: ml(record.consumedVolumeMl) })}
           </Typography.Text>

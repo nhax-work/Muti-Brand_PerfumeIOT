@@ -23,6 +23,10 @@ export type Brand = components['schemas']['Brand'];
 export type Product = components['schemas']['Product'];
 export type Machine = components['schemas']['Machine'];
 export type MachineSlot = components['schemas']['MachineSlot'];
+export type BottleKind = components['schemas']['BottleKind'];
+export type DecantSession = components['schemas']['DecantSession'];
+export type DecantSessionCreate = components['schemas']['DecantSessionCreate'];
+export type DecantSealLabel = components['schemas']['DecantSealLabel'];
 
 /** Màu trạng thái chai theo bảng màu chuẩn (QUY_TAC_GIAO_DIEN §2.4). */
 export const BOTTLE_STATUS_COLOR: Record<BottleStatus, string> = {
@@ -34,6 +38,7 @@ export const BOTTLE_STATUS_COLOR: Record<BottleStatus, string> = {
   EXPIRED: 'red',
   LIQUIDATED: 'purple',
   RETURNED_TO_BRAND: 'default',
+  DECANTED: 'cyan',
 };
 
 /** Trang đầu đủ lớn cho bảng có phân trang phía client. */
@@ -275,6 +280,8 @@ export function useStockBottles(fragranceProductId: string | null | undefined) {
               pageSize: LIST_PAGE_SIZE,
               status: 'IN_STOCK',
               fragranceProductId: fragranceProductId!,
+              // ADR-0038 mục 5.4: chỉ chai nền tảng có tem lắp được vào máy.
+              kind: 'PLATFORM',
             },
           },
         }),
@@ -423,6 +430,58 @@ export function useBottleHistory(bottleId: string | undefined, page: number, pag
       unwrap(
         api.GET('/bottles/{id}/history', {
           params: { path: { id: bottleId! }, query: { page, pageSize } },
+        }),
+      ),
+  });
+}
+
+/** FR-INV-40: phiếu chiết — Brand Admin chỉ nhận phiếu của mình, không kèm mã tem. */
+export function useDecantSessions(batchId?: string) {
+  return useQuery({
+    queryKey: ['decant-sessions', batchId ?? null],
+    queryFn: () =>
+      unwrap(
+        api.GET('/decant-sessions', {
+          params: { query: { page: 1, pageSize: LIST_PAGE_SIZE, ...(batchId ? { batchId } : {}) } },
+        }),
+      ),
+  });
+}
+
+/**
+ * FR-INV-40, ADR-0038 mục 5.2: tạo phiếu chiết — multipart gồm `payload` (JSON) và ảnh chai gốc còn
+ * niêm phong ở `photos`. Chai gốc thành DECANTED, chai nền tảng vào kho: tải lại kho chai và lô.
+ */
+export function useCreateDecantSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ photos, ...payload }: DecantSessionCreate & { photos: File[] }) => {
+      const form = new FormData();
+      form.append('payload', JSON.stringify(payload));
+      for (const photo of photos) form.append('photos', photo);
+      return unwrap(
+        api.POST('/decant-sessions', {
+          body: form as unknown as { payload: string; photos: string[] },
+        }),
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['decant-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['batches'] });
+      invalidateBottleStock(queryClient);
+    },
+  });
+}
+
+/** ADR-0038 mục 5.3: dữ liệu in (lại) tem niêm phong — chỉ nhân sự kho. */
+export function useSealLabels(decantSessionId: string | null) {
+  return useQuery({
+    queryKey: ['decant-seal-labels', decantSessionId],
+    enabled: decantSessionId !== null,
+    queryFn: () =>
+      unwrap(
+        api.GET('/decant-sessions/{id}/seal-labels', {
+          params: { path: { id: decantSessionId! } },
         }),
       ),
   });

@@ -81,6 +81,11 @@ async function reset(): Promise<void> {
     `UPDATE fragrance_products SET full_bottle_retail_price = 1000000 WHERE brand_id = $1`,
     [fx.brandA],
   );
+  // Giá trị hàng tính theo ml còn trong chai (ADR-0038 mục 5.5): chai đầy 50/50 ml đáng đúng giá bán lẻ.
+  await client.query(
+    `UPDATE bottles SET current_estimated_ml = initial_volume_ml WHERE id = ANY($1::uuid[])`,
+    [[fx.bottles[0], fx.bottles[1]]],
+  );
   // Gói bồi thường 60%, hạn mức 1.000.000 đ: đủ một chai (600.000) và một phần chai thứ hai.
   await client.query(
     `UPDATE slot_rentals SET storage_coverage_percent = 60, storage_coverage_cap = 1000000

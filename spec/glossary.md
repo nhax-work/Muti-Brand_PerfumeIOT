@@ -165,7 +165,14 @@ INSTALLED ──> LIQUIDATED   (hóa đơn chuyển LIQUIDATED, chủ sở hữu
 INSTALLED / LOW / EMPTY ──> RETURNED_TO_BRAND ──> LIQUIDATED
                             (tháo chai của hóa đơn     (quá RETURN_PICKUP_MAX_DAYS
                              báo không gia hạn)          chưa nhận hàng)
+IN_STOCK ──> DECANTED      (chỉ chai gốc: phiếu chiết mở nguyên chai, rót hết sang chai nền tảng)
 ```
+
+Hai loại chai (`bottles.kind`, ADR-0038 mục 5): **chai gốc** (`ORIGINAL`) là chai nhà sản xuất thương hiệu
+gửi tới, sinh lúc nhận hàng; **chai nền tảng** (`PLATFORM`, tối đa `PLATFORM_BOTTLE_MAX_ML` ml) sinh từ
+phiếu chiết, mang mã tem niêm phong dán trên nắp. Chỉ chai nền tảng được lắp lên máy, và lúc lắp nhân viên
+phải gõ đúng mã tem (FR-INV-41). `DECANTED` là trạng thái cuối của chai gốc đã chiết: còn 0 ml, không lắp,
+không trả hàng, không thanh lý, không ghi hỏng hay điều chỉnh tồn kho.
 
 `RETURNED_TO_BRAND` (ADR-0014): chai đã tháo, nằm trên phiếu trả hàng chờ thương hiệu nhận. Bàn giao ghi
 người nhận, thời điểm, mã vận đơn; quá `RETURN_PICKUP_MAX_DAYS` ngày kể từ lúc sẵn sàng mà chưa nhận thì
