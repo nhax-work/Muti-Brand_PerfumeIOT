@@ -540,3 +540,20 @@ dùng đến nó.
   tính (kể cả số âm) giữ nguyên để Excel còn tính. Tiền xuất dạng số, không định dạng VND.
 - Trang Doanh thu không có bảng; nút xuất ghi hai dòng đang hiện (doanh thu thương hiệu, doanh thu nền tảng).
   Trang kỳ chi trả xuất đúng trang đang hiện, như mọi bảng có phân trang.
+
+**Ghi chú khi triển khai mục 8 (2026-12-07), không đổi quyết định:**
+
+- Hợp đồng v2.0 (`scripts/lib/agreement-v2.ts`) sửa tại chỗ: Điều 1 thêm định nghĩa "Chai gốc" và "Chai nền
+  tảng"; Điều 9 khoản 7 (trả hàng gồm chai nền tảng, không tính tiền vỏ); Điều 11 khoản 8 tới 10 (chiết, xem
+  phiếu chiết, tem); Điều 13 khoản 5 (phần dư dưới một liều); Điều 14 (bước checklist xem điều kiện đặt máy);
+  Điều 15 khoản 1 (nhiệt độ); Điều 18 khoản 6 (giới hạn xác nhận lượt xịt). Điều 16 khoản 2 ghi thêm giá trị
+  hàng tính theo ml như mục 5.5, cho hợp đồng khớp với cách bồi thường đang chạy. Test hợp đồng kiểm thêm hai
+  con số `PLATFORM_BOTTLE_MAX_ML` và `DECANT_LOSS_MAX_PERCENT`.
+- Nội dung v2.0 đổi nên mã băm đổi: DB dev hoặc staging đã nạp v2.0 cũ phải dựng lại (`npm run db:reset`)
+  trước khi seed, vì seed dừng khi mã băm lệch.
+- SRS (file Word ngoài repo) không sửa trực tiếp. Các đoạn tiếng Anh viết sẵn để dán nằm ở
+  `docs/BO_SUNG_SRS_REVIEW2.md`: BR-38 sửa, BR-41 tới BR-48, mục 3.4.2 và 3.9.1, hàng chức năng nền 39 tới 41,
+  MSG51 tới MSG53. Sơ đồ luồng báo cáo ở `docs/srs-report-flow.drawio`.
+- Sơ đồ ghi phạm vi theo quyền thực tế: Operations Staff có `report.platform` nên thấy dashboard nền tảng và
+  doanh số theo thời gian, nhưng menu Báo cáo chỉ có cho Super Admin và Brand Admin nên tab thời gian chạy
+  vẫn chỉ Super Admin dùng, đúng mục 6.1.
