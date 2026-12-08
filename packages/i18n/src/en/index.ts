@@ -1100,6 +1100,13 @@ export const en: SameKeysAs<typeof vi> = {
     brandAccountHolderHint: 'Business name or legal representative',
     brandLegalNotice:
       'Notice: Editing after verification will reset status to Unverified for Platform Admin review.',
+    brandLegalRequiredTitle: 'Verify your legal entity to receive revenue',
+    brandLegalRequiredDesc:
+      'Enter your tax code, business license number and the bank account that receives revenue. The platform only transfers spray revenue to a brand after its legal entity is verified.',
+    brandLegalPendingTitle: 'Legal profile awaiting verification',
+    brandLegalPendingDesc:
+      'Your details are complete. The platform admin will review and verify them; meanwhile revenue is still recorded per period but not transferred yet.',
+    brandLegalDeclareNow: 'Declare now',
     brandVerifyLegal: 'Verify legal entity',
     brandVerifyLegalTitle: 'Verify Brand Legal Entity',
     brandVerifyLegalConfirm: 'Confirm this brand has met legal requirements to receive payouts?',

@@ -512,6 +512,13 @@ export const ui = {
   brandAccountHolderHint: 'Tên doanh nghiệp hoặc người đại diện',
   brandLegalNotice:
     'Lưu ý: Chỉnh sửa hồ sơ sau khi đã xác minh sẽ đưa trạng thái về Chưa xác minh để Quản trị nền tảng đối soát lại.',
+  brandLegalRequiredTitle: 'Cần xác minh pháp nhân để nhận doanh thu',
+  brandLegalRequiredDesc:
+    'Hãy khai báo mã số thuế, số giấy phép kinh doanh và tài khoản ngân hàng nhận doanh thu. Nền tảng chỉ chuyển tiền doanh thu lượt xịt cho thương hiệu sau khi đã xác minh pháp nhân.',
+  brandLegalPendingTitle: 'Hồ sơ pháp nhân đang chờ xác minh',
+  brandLegalPendingDesc:
+    'Bạn đã khai báo đủ thông tin. Quản trị nền tảng sẽ đối soát rồi xác minh; trong lúc chờ, doanh thu vẫn được ghi nhận theo kỳ nhưng chưa được chuyển tiền.',
+  brandLegalDeclareNow: 'Khai báo ngay',
   brandVerifyLegal: 'Xác minh pháp nhân',
   brandVerifyLegalTitle: 'Xác minh pháp nhân thương hiệu',
   brandVerifyLegalConfirm:

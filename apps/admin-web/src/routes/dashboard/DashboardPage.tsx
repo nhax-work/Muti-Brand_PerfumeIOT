@@ -34,6 +34,9 @@ import { Link } from 'react-router';
 import { useAuth } from '@/shared/auth';
 import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { useMyBrand } from '@/routes/brand-profile/api';
+import { LEGAL_PROFILE_ANCHOR } from '@/routes/brand-profile/legal';
+import { LegalStatusAlert } from '@/routes/brand-profile/LegalStatusAlert';
 import { InventoryReportTab } from '@/routes/shipments/InventoryReportTab';
 import {
   type TimeSeriesPoint,
@@ -57,6 +60,7 @@ export default function DashboardPage() {
   // Thương hiệu chưa có slot nào thì Tổng quan mời thuê slot đầu tiên thay vì chỉ một bảng trống.
   const isBrandAdmin = user?.roles?.includes('BRAND_ADMIN') ?? false;
   const { hasSlot } = useBrandHasSlot(isBrandAdmin);
+  const { data: myBrand } = useMyBrand(isBrandAdmin);
 
   const [dateRange, setDateRange] = useState<[string | undefined, string | undefined]>([
     dayjs().subtract(29, 'day').format('YYYY-MM-DD'),
@@ -314,6 +318,17 @@ export default function DashboardPage() {
           )}
         </Row>
       </Card>
+
+      {isBrandAdmin && myBrand && (
+        <LegalStatusAlert
+          brand={myBrand}
+          action={
+            <Link to={`/brand-profile#${LEGAL_PROFILE_ANCHOR}`}>
+              <Button type="primary">{t('ui.brandLegalDeclareNow')}</Button>
+            </Link>
+          }
+        />
+      )}
 
       {isBrandAdmin && hasSlot === false && (
         <Card>

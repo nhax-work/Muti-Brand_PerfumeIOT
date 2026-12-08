@@ -89,6 +89,15 @@ const SUPER_ADMIN = {
 };
 let mockUser: Record<string, unknown> = SUPER_ADMIN;
 let mockHasSlot: boolean | undefined = true;
+const VERIFIED_BRAND = {
+  id: 'b-1',
+  name: 'Brand Test',
+  taxCode: '0123456789',
+  businessLicenseNumber: 'GP-1',
+  payoutAccountMasked: { bankCode: 'VCB', maskedAccountNumber: '****9999', accountHolder: 'CTY' },
+  legalVerifiedAt: '2026-11-01T00:00:00Z',
+};
+let mockBrand: Record<string, unknown> | undefined = VERIFIED_BRAND;
 
 vi.mock('@/shared/auth', () => ({
   useAuth: () => ({ user: mockUser }),
@@ -96,6 +105,10 @@ vi.mock('@/shared/auth', () => ({
 
 vi.mock('@/routes/shipments/InventoryReportTab', () => ({
   InventoryReportTab: () => <div>inventory-report-tab</div>,
+}));
+
+vi.mock('@/routes/brand-profile/api', () => ({
+  useMyBrand: (enabled: boolean) => ({ data: enabled ? mockBrand : undefined }),
 }));
 
 vi.mock('./api', () => ({
@@ -120,6 +133,7 @@ afterEach(() => {
   cleanup();
   mockUser = SUPER_ADMIN;
   mockHasSlot = true;
+  mockBrand = VERIFIED_BRAND;
 });
 
 const BRAND_ADMIN = {
@@ -205,5 +219,39 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
     renderScreen(<DashboardPage />);
 
     expect(screen.queryByText('Thuê slot ngay')).toBeNull();
+  });
+});
+
+describe('DashboardPage — nhắc xác minh pháp nhân (FR-BND-09, FR-BND-10)', () => {
+  it('test_FR_BND_09_dashboard_prompts_brand_to_declare_legal_profile', () => {
+    mockUser = BRAND_ADMIN;
+    mockBrand = {
+      ...VERIFIED_BRAND,
+      taxCode: null,
+      payoutAccountMasked: null,
+      legalVerifiedAt: null,
+    };
+    renderScreen(<DashboardPage />);
+
+    expect(screen.getByText('Cần xác minh pháp nhân để nhận doanh thu')).toBeTruthy();
+    const declare = screen.getByRole('link', { name: /Khai báo ngay/ });
+    expect(declare.getAttribute('href')).toBe('/brand-profile#legal-profile');
+  });
+
+  it('test_FR_BND_10_dashboard_shows_pending_without_action_when_declared', () => {
+    mockUser = BRAND_ADMIN;
+    mockBrand = { ...VERIFIED_BRAND, legalVerifiedAt: null };
+    renderScreen(<DashboardPage />);
+
+    expect(screen.getByText('Hồ sơ pháp nhân đang chờ xác minh')).toBeTruthy();
+    expect(screen.queryByText('Khai báo ngay')).toBeNull();
+  });
+
+  it('test_FR_BND_10_dashboard_hides_legal_notice_when_verified', () => {
+    mockUser = BRAND_ADMIN;
+    renderScreen(<DashboardPage />);
+
+    expect(screen.queryByText('Cần xác minh pháp nhân để nhận doanh thu')).toBeNull();
+    expect(screen.queryByText('Hồ sơ pháp nhân đang chờ xác minh')).toBeNull();
   });
 });
