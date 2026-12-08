@@ -36,11 +36,11 @@ import {
 
 class CapturingEmailSender implements EmailVerificationSender {
   lastEmail: string | null = null;
-  lastToken: string | null = null;
+  lastCode: string | null = null;
 
-  async sendVerificationEmail(email: string, token: string): Promise<void> {
+  async sendVerificationEmail(email: string, code: string): Promise<void> {
     this.lastEmail = email;
-    this.lastToken = token;
+    this.lastCode = code;
   }
 }
 
@@ -167,16 +167,16 @@ describe('Golden Path Integration Test (Task 6)', () => {
     expect(regData.userId).toBeDefined();
     expect(regData.email).toBe(brandEmail);
 
-    // Kiểm tra test double nhận được rawToken (không dùng cờ env dev)
+    // Kiểm tra test double nhận được mã 6 số (không dùng cờ env dev)
     expect(capturingSender.lastEmail).toBe(brandEmail);
-    expect(capturingSender.lastToken).toBeTruthy();
-    const rawVerificationToken = capturingSender.lastToken!;
+    expect(capturingSender.lastCode).toMatch(/^[0-9]{6}$/);
+    const verificationCode = capturingSender.lastCode!;
 
-    // 2. Xác minh email (FR-USR-07)
+    // 2. Xác minh email bằng mã 6 số (FR-USR-07, ADR-0040)
     const verifyRes = await app.inject({
       method: 'POST',
-      url: '/api/v1/auth/verify-email',
-      payload: { token: rawVerificationToken },
+      url: '/api/v1/auth/verify-email/code',
+      payload: { email: brandEmail, code: verificationCode },
     });
     expect(verifyRes.statusCode).toBe(204);
     // Super Admin (có brand.manage) được báo có thương hiệu mới để xác minh pháp nhân (ADR-0013).

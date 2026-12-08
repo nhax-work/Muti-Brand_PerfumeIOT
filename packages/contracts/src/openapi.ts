@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Đăng nhập
-         * @description FR-AUTH-01, FR-AUTH-02, FR-AUTH-03: đăng nhập bằng email và mật khẩu, cấp access token (ACCESS_TOKEN_TTL_MIN) và refresh token (REFRESH_TOKEN_TTL_DAYS). Sau LOGIN_LOCKOUT_ATTEMPTS lần sai liên tiếp, tài khoản bị khóa LOGIN_LOCKOUT_MIN phút và trả ACCOUNT_LOCKED. Mọi lần đăng nhập thành công hay thất bại đều ghi nhật ký (FR-AUD-01).
+         * @description FR-AUTH-01, FR-AUTH-02, FR-AUTH-03: đăng nhập bằng email và mật khẩu, cấp access token (ACCESS_TOKEN_TTL_MIN) và refresh token (REFRESH_TOKEN_TTL_DAYS). Sau LOGIN_LOCKOUT_ATTEMPTS lần sai liên tiếp, tài khoản bị khóa LOGIN_LOCKOUT_MIN phút và trả ACCOUNT_LOCKED. Tài khoản tự đăng ký chưa xác minh email (sau khi mật khẩu đúng và tài khoản không bị khóa) trả 403 EMAIL_NOT_VERIFIED (ADR-0040). Mọi lần đăng nhập thành công hay thất bại đều ghi nhật ký (FR-AUD-01).
          */
         post: operations["login"];
         delete?: never;
@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Thương hiệu tự đăng ký
-         * @description FR-USR-06, FR-AUTH-05 (ADR-0013): tạo cùng lúc một Brand ACTIVE và một tài khoản Brand Admin ACTIVE gắn với nó, gửi mã xác minh tới email. Đăng nhập được ngay; chưa xác minh email thì chưa tạo được phiên thanh toán thuê slot (EMAIL_NOT_VERIFIED, FR-USR-07). Email đã có tài khoản trả VALIDATION_ERROR với chi tiết ở trường email. Giới hạn tần suất theo IP — vượt trả RATE_LIMITED. Ghi nhật ký (FR-AUD-01).
+         * @description FR-USR-06, FR-AUTH-05 (ADR-0013, ADR-0040): tạo cùng lúc một Brand ACTIVE và một tài khoản Brand Admin ACTIVE gắn với nó, gửi mã xác minh 6 số tới email. Tài khoản chưa đăng nhập được cho tới khi xác minh email (403 EMAIL_NOT_VERIFIED, FR-USR-07). Email đã có tài khoản trả VALIDATION_ERROR với chi tiết ở trường email. Giới hạn tần suất theo IP — vượt trả RATE_LIMITED. Ghi nhật ký (FR-AUD-01).
          */
         post: operations["registerBrand"];
         delete?: never;
@@ -154,10 +154,51 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Xác minh email bằng mã đã gửi
-         * @description FR-USR-07 (ADR-0013): mã đúng và còn hạn thì ghi nhận email đã xác minh. Mã sai, quá hạn hoặc đã dùng trả VALIDATION_ERROR. Gọi lại với mã đã dùng của email đã xác minh trả 204.
+         * Xác minh email bằng token liên kết cũ (legacy)
+         * @deprecated
+         * @description FR-USR-07 (ADR-0013, legacy trước ADR-0040): chỉ còn xử lý token liên kết đã phát trước khi chuyển sang mã 6 số. Mã đúng và còn hạn thì ghi nhận email đã xác minh. Mã sai, quá hạn hoặc đã dùng trả VALIDATION_ERROR. Gọi lại với mã đã dùng của email đã xác minh trả 204.
          */
         post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/verify-email/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xác minh email bằng mã 6 số
+         * @description FR-USR-07 (ADR-0040): xác minh email bằng mã 6 chữ số gửi qua email. Mã đúng và còn hạn thì ghi nhận đã xác minh (204). Email đã xác minh trước đó cũng trả 204 (idempotent). Email không tồn tại/không cần xác minh, mã sai, mã hết hạn (EMAIL_VERIFICATION_CODE_TTL_MIN phút) hoặc đã sai quá EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS lần trả 400 VALIDATION_ERROR (chi tiết ở trường code, dùng cùng thông báo cho email không tồn tại và mã sai). Vượt giới hạn IP trả 429 RATE_LIMITED.
+         */
+        post: operations["verifyEmailCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/verify-email/resend-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi lại mã xác minh 6 số (công khai)
+         * @description FR-USR-07 (ADR-0040): gửi lại mã xác minh 6 số theo email. Luôn trả 204 dù email không tồn tại, không cần xác minh, đã xác minh, hay chưa qua EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC giây từ lần gửi gần nhất (không gửi thêm email). Vượt giới hạn IP trả 429 RATE_LIMITED.
+         */
+        post: operations["resendEmailVerificationCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -174,8 +215,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Gửi lại mã xác minh email
-         * @description FR-USR-07: sinh mã mới thay mã cũ cho tài khoản đang đăng nhập. Tài khoản không cần xác minh hoặc đã xác minh trả 204 mà không gửi gì. Vượt giới hạn tần suất trả RATE_LIMITED.
+         * Gửi lại mã xác minh email (đã đăng nhập)
+         * @description FR-USR-07 (ADR-0040): sinh mã 6 số mới thay mã cũ cho tài khoản đang đăng nhập. Tài khoản không cần xác minh hoặc đã xác minh trả 204 mà không gửi gì. Vượt giới hạn tần suất trả RATE_LIMITED.
          */
         post: operations["resendEmailVerification"];
         delete?: never;
@@ -4611,7 +4652,7 @@ export interface components {
             /** Format: password */
             password: string;
         };
-        /** @description Tài khoản ở ACTIVE và đăng nhập được ngay; mã xác minh đã gửi tới email. Chưa xác minh thì chưa tạo được phiên thanh toán thuê slot (EMAIL_NOT_VERIFIED, FR-USR-07). */
+        /** @description Tài khoản ở ACTIVE nhưng chưa đăng nhập được cho tới khi xác minh email bằng mã 6 số gửi tới email (EMAIL_NOT_VERIFIED, FR-USR-07, ADR-0040). Chưa xác minh cũng chưa tạo được phiên thanh toán thuê slot. */
         BrandRegistered: {
             /** Format: uuid */
             brandId: string;
@@ -4621,8 +4662,18 @@ export interface components {
             email: string;
         };
         EmailVerificationConfirm: {
-            /** @description Mã trong email xác minh. Sai hoặc quá hạn trả VALIDATION_ERROR. */
+            /** @description Token liên kết cũ (legacy trước ADR-0040). Sai hoặc quá hạn trả VALIDATION_ERROR. */
             token: string;
+        };
+        EmailVerificationCodeConfirm: {
+            /** Format: email */
+            email: string;
+            /** @description Mã xác minh 6 chữ số gửi qua email (ADR-0040). */
+            code: string;
+        };
+        EmailVerificationCodeResend: {
+            /** Format: email */
+            email: string;
         };
         ForgotPasswordRequest: {
             /** Format: email */
@@ -7369,6 +7420,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            /** @description Tài khoản tự đăng ký chưa xác minh email — mã EMAIL_NOT_VERIFIED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             423: components["responses"]["Locked"];
         };
     };
@@ -7525,6 +7585,58 @@ export interface operations {
         responses: {
             204: components["responses"]["NoContent"];
             400: components["responses"]["BadRequest"];
+        };
+    };
+    verifyEmailCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationCodeConfirm"];
+            };
+        };
+        responses: {
+            204: components["responses"]["NoContent"];
+            400: components["responses"]["BadRequest"];
+            /** @description Vượt giới hạn tần suất thử mã — mã RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resendEmailVerificationCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationCodeResend"];
+            };
+        };
+        responses: {
+            204: components["responses"]["NoContent"];
+            400: components["responses"]["BadRequest"];
+            /** @description Gửi lại quá nhiều lần — mã RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     resendEmailVerification: {

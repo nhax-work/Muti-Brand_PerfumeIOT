@@ -69,7 +69,7 @@ export const ui = {
   agreementLater: 'Để sau',
   // Thanh nhắc xác minh email trên mọi trang (ADR-0021)
   emailVerificationBanner:
-    'Email {email} chưa được xác minh. Bạn cần xác minh trước khi thuê slot — hãy kiểm tra hộp thư (cả mục thư rác) hoặc gửi lại email xác minh.',
+    'Email {email} chưa được xác minh. Bạn cần xác minh trước khi thuê slot — nhập mã 6 số đã gửi tới hộp thư (kiểm tra cả mục thư rác) hoặc gửi lại mã.',
   onboardingEmailTitle: 'Trước tiên – Xác minh email',
   onboardingEmailDesc:
     'Mở email chúng tôi đã gửi và bấm vào liên kết xác minh. Chưa xác minh thì chưa thanh toán thuê slot được. Không thấy email thì bấm Gửi lại email xác minh.',
@@ -347,21 +347,32 @@ export const ui = {
   claimPayoutRecorded: 'Đã ghi nhận hoàn tiền',
   claimRejectedNotice: 'Đã từ chối phiếu',
   claimAssignedNotice: 'Đã phân công phiếu',
-  // Tự đăng ký & xác minh email (ADR-0013)
+  // Tự đăng ký & xác minh email (ADR-0013, ADR-0040)
   register: 'Đăng ký',
   registerTitle: 'Đăng ký tài khoản thương hiệu',
   registerBrandLink: 'Chưa có tài khoản? Đăng ký thương hiệu ngay',
   registerConfirmPassword: 'Xác nhận mật khẩu',
+  registerStepInfo: 'Thông tin',
+  registerStepVerify: 'Xác minh email',
   registerSuccessTitle: 'Đăng ký thành công!',
   registerSuccessDesc:
-    'Chúng tôi đã gửi mã xác minh đến {email}. Bạn có thể đăng nhập ngay; cần xác minh email trước khi thuê slot.',
+    'Chúng tôi đã gửi mã xác minh 6 chữ số đến {email}. Vui lòng nhập mã để hoàn tất đăng ký.',
   backToLogin: 'Quay lại đăng nhập',
+  loginSubmitNow: 'Đăng nhập',
   verifyEmailTitle: 'Xác minh email',
   verifyingEmail: 'Đang tiến hành xác minh email...',
-  verifyEmailSuccess: 'Xác minh email thành công!',
-  verifyEmailSuccessDesc: 'Email đã được xác minh. Bạn có thể tạo phiên thuê slot.',
+  verifyEmailSuccess: 'Email đã được xác minh',
+  verifyEmailSuccessDesc: 'Tài khoản của bạn đã sẵn sàng. Vui lòng đăng nhập để sử dụng hệ thống.',
   verifyEmailFailed: 'Xác minh email thất bại',
   verifyEmailFailedDesc: 'Mã xác minh không hợp lệ hoặc đã hết hạn.',
+  verifyEmailMissingEmail:
+    'Không tìm thấy địa chỉ email cần xác minh. Vui lòng quay lại trang đăng nhập.',
+  verifyCodePrompt: 'Chúng tôi đã gửi mã 6 số tới {email}. Kiểm tra cả mục thư rác.',
+  verifyCodeResend: 'Gửi lại mã',
+  verifyCodeResendCountdown: 'Gửi lại mã ({seconds}s)',
+  verifyCodeResent: 'Đã gửi lại mã xác minh mới tới email của bạn.',
+  loginEmailNotVerifiedTitle: 'Email chưa được xác minh',
+  loginEnterVerificationCode: 'Nhập mã xác minh',
   invalidToken: 'Đường dẫn xác minh thiếu mã token hợp lệ.',
   resendVerification: 'Gửi lại email xác minh',
   resendVerificationSuccess: 'Đã gửi lại email xác minh. Vui lòng kiểm tra hộp thư.',

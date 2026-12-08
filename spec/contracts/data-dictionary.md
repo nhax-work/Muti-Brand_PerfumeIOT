@@ -249,15 +249,21 @@ Xác minh email của tài khoản Brand Admin tự đăng ký (FR-USR-07, ADR-0
 | `id` | `uuid` | — | `gen_random_uuid()` |  |
 | `user_id` | `uuid` | — |  |  |
 | `email` | `citext` | — |  | Địa chỉ đã gửi mã — đổi email thì phải xác minh lại địa chỉ mới. |
-| `token_hash` | `character(64)` | — |  | SHA-256 (hex) của mã gửi trong email. Không lưu mã gốc (NFR-SEC-05). |
-| `expires_at` | `timestamp with time zone` | — |  |  |
+| `token_hash` | `character(64)` | có |  | SHA-256 (hex) của token liên kết cũ (legacy trước ADR-0040). NULL với bản ghi chỉ dùng mã 6 số. |
+| `expires_at` | `timestamp with time zone` | có |  | Thời điểm hết hạn của token liên kết cũ (legacy trước ADR-0040). NULL với bản ghi chỉ dùng mã 6 số. |
 | `verified_at` | `timestamp with time zone` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `code_hash` | `character(64)` | có |  | SHA-256 (hex) của `${id}:${code}` cho mã 6 số gửi qua email (ADR-0040). NULL = không có mã hiệu lực. |
+| `code_expires_at` | `timestamp with time zone` | có |  | Thời điểm hết hạn của mã 6 số (EMAIL_VERIFICATION_CODE_TTL_MIN phút). NULL cùng lúc với code_hash. |
+| `code_failed_attempts` | `smallint` | — | `0` | Số lần nhập sai mã 6 số liên tiếp; đạt EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS thì hủy mã (code_hash = NULL). |
+| `last_sent_at` | `timestamp with time zone` | — | `now()` | Thời điểm gửi mã xác minh gần nhất — dùng kiểm tra cooldown EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC. |
 
 **Ràng buộc kiểm tra**
 
-- `chk_email_verification_expiry` — `CHECK ((expires_at > created_at))`
+- `chk_email_verification_code` — `CHECK (((code_hash IS NULL) = (code_expires_at IS NULL)))`
+- `chk_email_verification_code_attempts` — `CHECK ((code_failed_attempts >= 0))`
+- `chk_email_verification_expiry` — `CHECK (((expires_at IS NULL) OR (expires_at > created_at)))`
 
 **Khóa ngoại**
 

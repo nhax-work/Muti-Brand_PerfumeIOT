@@ -156,7 +156,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-USR-04 | Hệ thống phải cho phép Platform Super Admin đặt lại mật khẩu cho bất kỳ tài khoản nào trên nền tảng | BR-003 | M |
 | FR-USR-05 | Hệ thống phải ngăn tài khoản không có vai trò Platform Super Admin tạo, sửa hoặc vô hiệu hóa tài khoản của người khác; tự đăng ký thương hiệu (FR-USR-06) là cách duy nhất tạo tài khoản mà không cần Super Admin | BR-003, BR-012 | M |
 | FR-USR-06 | Hệ thống phải cho phép thương hiệu tự đăng ký bằng tên thương hiệu, email và mật khẩu, tạo cùng lúc một thương hiệu và một tài khoản Brand Admin gắn với thương hiệu đó (ADR-0013) | BR-011 | M |
-| FR-USR-07 | Hệ thống phải yêu cầu xác minh email của tài khoản tự đăng ký trước khi cho phép tạo phiên thanh toán thuê slot (ADR-0013) | BR-003, BR-011 | M |
+| FR-USR-07 | Hệ thống phải yêu cầu tài khoản tự đăng ký xác minh email bằng mã gửi qua email trước khi đăng nhập và trước khi tạo phiên thanh toán thuê slot (ADR-0013, ADR-0040) | BR-003, BR-011 | M |
 
 ## A4. FR-PRD — Danh mục sản phẩm
 
@@ -877,3 +877,10 @@ không đổi. Không đổi lược đồ, không thêm hằng hay mã lỗi.
 14 và viết AC. Thống kê: M +3; dòng BND trong bảng phân bố sửa thành 14 (bảng chưa cộng FR-BND-11 ở ghi chú
 của ADR-0037). Thêm mã lỗi `COMPLAINT_CLOSED`; không có ngưỡng mới. Contract áp cùng migration
 `1791801020000_adr-0039-khieu-nai-thuong-hieu.sql`.
+
+**Ghi chú bổ sung (2026-12-08, 2).** Áp ADR-0040: xác minh email chỉ dùng mã 6 số ngay trong bước đăng ký và
+chặn đăng nhập (`403 EMAIL_NOT_VERIFIED`) khi tài khoản tự đăng ký chưa xác minh. Sửa nội dung FR-USR-07 và
+AC của FR-USR-06, 07 (số FR không đổi). Thêm ngưỡng `EMAIL_VERIFICATION_CODE_TTL_MIN`,
+`EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS`, `EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC`; bổ sung trường hợp cho
+`EMAIL_NOT_VERIFIED` (không thêm mã lỗi mới). Contract áp cùng migration
+`1791801080000_adr-0040-ma-xac-minh-email.sql`.

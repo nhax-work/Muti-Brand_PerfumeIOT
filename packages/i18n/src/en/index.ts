@@ -75,14 +75,24 @@ export const en: SameKeysAs<typeof vi> = {
     newPasswordMustDiffer: 'The new password must differ from the current one',
     newPasswordSameAsCurrent: 'Same as the current password',
     registerRateLimited: 'Too many registration requests. Please try again in a few minutes.',
+    verifyCodeRateLimited: 'Too many verification attempts. Please try again in a minute.',
     invalidVerificationToken: 'Invalid or nonexistent verification token',
     verificationTokenExpired: 'Verification token has expired',
+    invalidVerificationCode: 'Verification code is invalid or incorrect',
+    verificationCodeExpired:
+      'Verification code has expired or was invalidated. Please request a new code.',
+    verificationCodeLocked: 'Too many incorrect attempts. Please request a new verification code.',
+    emailNotVerified:
+      'Your email is not verified yet. Please enter the verification code sent to your email.',
     brandCodeTaken: 'Brand code is already taken',
     verificationEmailSubject: 'Verify your ScentStation brand account',
     verificationEmailEyebrow: 'Account verification',
     verificationEmailHeading: 'Welcome to ScentStation',
     verificationEmailIntro:
-      'Thank you for registering a brand account with ScentStation. To complete your registration and start renting slots to showcase your products on our fragrance experience machines, please verify your email address using the button below.',
+      'Thank you for registering a brand account with ScentStation. Please enter the 6-digit verification code below on the registration page to verify your email address.',
+    verificationEmailCodeLabel: 'Verification code',
+    verificationEmailCodeExpiry:
+      'This verification code is valid for {minutes} minutes from the time it was sent.',
     verificationEmailAction: 'Verify email',
     verificationEmailExpiry:
       'This verification link is valid for {hours} hours from the time it was sent.',
@@ -738,7 +748,7 @@ export const en: SameKeysAs<typeof vi> = {
     agreementLater: 'Later',
     // Thanh nhắc xác minh email trên mọi trang (ADR-0021)
     emailVerificationBanner:
-      'Your email {email} is not verified yet. You must verify it before renting a slot — check your inbox (and spam folder) or resend the verification email.',
+      'Your email {email} is not verified yet. You must verify it before renting a slot — enter the 6-digit code sent to your inbox (check the spam folder too) or resend it.',
     onboardingEmailTitle: 'First – Verify your email',
     onboardingEmailDesc:
       'Open the email we sent and click the verification link. You cannot pay for a slot rental until it is verified. Cannot find it? Click Resend verification email.',
@@ -1315,22 +1325,31 @@ export const en: SameKeysAs<typeof vi> = {
     passwordMismatch: 'Passwords do not match',
     passwordChanged: 'Password changed — sign in again with the new password',
     claimAssignedNotice: 'Claim assigned',
-    // Self-registration & email verification (ADR-0013)
+    // Self-registration & email verification (ADR-0013, ADR-0040)
     register: 'Register',
     registerTitle: 'Brand Self-Registration',
     registerBrandLink: "Don't have an account? Register your brand now",
     registerConfirmPassword: 'Confirm password',
+    registerStepInfo: 'Details',
+    registerStepVerify: 'Verify email',
     registerSuccessTitle: 'Registration successful!',
     registerSuccessDesc:
-      'We have sent a verification code to {email}. You can sign in now; verify your email before renting slots.',
+      'We have sent a 6-digit verification code to {email}. Please enter the code to complete registration.',
     backToLogin: 'Back to login',
+    loginSubmitNow: 'Sign in',
     verifyEmailTitle: 'Verify Email',
     verifyingEmail: 'Verifying email...',
-    verifyEmailSuccess: 'Email verified successfully!',
-    verifyEmailSuccessDesc:
-      'Your email has been verified. You can now create slot rental checkouts.',
+    verifyEmailSuccess: 'Email verified',
+    verifyEmailSuccessDesc: 'Your account is ready. Please sign in to start using the platform.',
     verifyEmailFailed: 'Email verification failed',
-    verifyEmailFailedDesc: 'The verification token is invalid or has expired.',
+    verifyEmailFailedDesc: 'The verification code is invalid or has expired.',
+    verifyEmailMissingEmail: 'No email address provided for verification. Please return to login.',
+    verifyCodePrompt: 'We sent a 6-digit code to {email}. Check your spam folder as well.',
+    verifyCodeResend: 'Resend code',
+    verifyCodeResendCountdown: 'Resend code ({seconds}s)',
+    verifyCodeResent: 'A new verification code has been sent to your email.',
+    loginEmailNotVerifiedTitle: 'Email not verified',
+    loginEnterVerificationCode: 'Enter verification code',
     invalidToken: 'Verification link is missing a valid token.',
     resendVerification: 'Resend verification email',
     resendVerificationSuccess: 'Verification email resent. Please check your inbox.',

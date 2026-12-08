@@ -23,6 +23,8 @@ export interface EmailContent {
   readonly heading: string;
   readonly greeting: string;
   readonly paragraphs: readonly string[];
+  /** Mã xác minh 6 số hiển thị nổi bật (ADR-0040). */
+  readonly code?: string;
   /** Bảng thông tin ngắn (mã, số tiền, hạn…) đặt sau phần nội dung. */
   readonly details?: readonly EmailDetail[];
   readonly action?: { readonly label: string; readonly url: string };
@@ -77,6 +79,10 @@ function chrome(locale: Locale) {
 function renderText(content: EmailContent): string {
   const c = chrome(content.locale);
   const blocks: string[] = [content.heading, content.greeting, ...content.paragraphs];
+  if (content.code) {
+    const label = translate(content.locale, 'auth.verificationEmailCodeLabel');
+    blocks.push(`${label}: ${content.code}`);
+  }
   if (content.details?.length) {
     blocks.push(content.details.map((d) => `${d.label}: ${d.value}`).join('\n'));
   }
@@ -103,6 +109,15 @@ function renderHtml(content: EmailContent): string {
         `<p style="margin:0 0 16px;font-family:${FONT_BODY};font-size:15px;line-height:1.7;color:${TEXT};">${paragraphHtml(p)}</p>`,
     )
     .join('');
+
+  const codeBox = content.code
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 28px;background:${CANVAS};border:1px solid ${LINE};">
+        <tr><td style="padding:20px 24px;text-align:center;">
+          <div style="font-family:${FONT_BODY};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTED};margin-bottom:8px;">${escapeHtml(translate(content.locale, 'auth.verificationEmailCodeLabel'))}</div>
+          <div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:8px;color:${INK};">${escapeHtml(content.code)}</div>
+        </td></tr>
+      </table>`
+    : '';
 
   const details = content.details?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-top:1px solid ${LINE};">
@@ -166,6 +181,7 @@ function renderHtml(content: EmailContent): string {
           <tr><td>
             <p style="margin:0 0 16px;font-family:${FONT_BODY};font-size:15px;line-height:1.7;color:${TEXT};">${escapeHtml(content.greeting)}</p>
             ${paragraphs}
+            ${codeBox}
             ${details}
             ${action}
             ${notes}

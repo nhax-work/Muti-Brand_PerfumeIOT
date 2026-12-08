@@ -71,6 +71,22 @@ describe('renderEmail', () => {
     expect(text).toContain('Mã khiếu nại: KN-001\nSố tiền: 50000 VND');
   });
 
+  it('test_FR_USR_07_email_renders_6_digit_code_in_html_and_text', () => {
+    const { html, text } = renderEmail({
+      locale: 'vi',
+      eyebrow: 'Xác minh tài khoản',
+      heading: 'Chào mừng',
+      greeting: 'Kính gửi Quý đối tác,',
+      paragraphs: ['Nhập mã bên dưới.'],
+      code: '042918',
+      notes: ['Hiệu lực 15 phút'],
+    });
+
+    expect(text).toContain('Mã xác minh: 042918');
+    expect(html).toContain('042918');
+    expect(html).not.toContain('<a ');
+  });
+
   it('escapeHtml thoát đủ năm ký tự đặc biệt', () => {
     expect(escapeHtml(`&<>"'`)).toBe('&amp;&lt;&gt;&quot;&#39;');
   });

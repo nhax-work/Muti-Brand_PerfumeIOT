@@ -20,14 +20,23 @@ export const auth = {
   newPasswordMustDiffer: 'Mật khẩu mới phải khác mật khẩu hiện tại',
   newPasswordSameAsCurrent: 'Trùng mật khẩu hiện tại',
   registerRateLimited: 'Quá nhiều yêu cầu đăng ký, vui lòng thử lại sau ít phút',
+  verifyCodeRateLimited: 'Bạn thử xác minh quá nhiều lần. Vui lòng thử lại sau một phút.',
   invalidVerificationToken: 'Mã xác minh email không hợp lệ hoặc không tồn tại',
   verificationTokenExpired: 'Mã xác minh email đã hết hạn',
+  invalidVerificationCode: 'Mã xác minh không hợp lệ hoặc không đúng',
+  verificationCodeExpired: 'Mã xác minh đã hết hạn hoặc bị hủy. Vui lòng yêu cầu gửi lại mã mới.',
+  verificationCodeLocked:
+    'Bạn đã nhập sai mã quá số lần cho phép. Vui lòng yêu cầu gửi lại mã mới.',
+  emailNotVerified: 'Email chưa được xác minh. Vui lòng nhập mã xác minh đã gửi tới email của bạn.',
   brandCodeTaken: 'Mã thương hiệu đã tồn tại',
   verificationEmailSubject: 'Xác minh tài khoản thương hiệu ScentStation',
   verificationEmailEyebrow: 'Xác minh tài khoản',
   verificationEmailHeading: 'Chào mừng Quý thương hiệu đến với ScentStation',
   verificationEmailIntro:
-    'Cảm ơn Quý đối tác đã đăng ký tài khoản thương hiệu trên ScentStation. Để hoàn tất đăng ký và bắt đầu thuê slot trưng bày sản phẩm trên hệ thống máy trải nghiệm nước hoa, vui lòng xác minh địa chỉ email bằng cách bấm nút bên dưới.',
+    'Cảm ơn Quý đối tác đã đăng ký tài khoản thương hiệu trên ScentStation. Vui lòng nhập mã xác minh 6 chữ số bên dưới tại trang đăng ký để hoàn tất xác minh email.',
+  verificationEmailCodeLabel: 'Mã xác minh',
+  verificationEmailCodeExpiry:
+    'Mã xác minh có hiệu lực trong {minutes} phút kể từ khi email được gửi.',
   verificationEmailAction: 'Xác minh email',
   verificationEmailExpiry:
     'Liên kết xác minh có hiệu lực trong {hours} giờ kể từ khi email được gửi.',

@@ -10,7 +10,7 @@
  * là vô hiệu token của đúng một phiên (FR-AUTH-04).
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import { AppError } from '../../shared/errors/index.js';
 
@@ -111,4 +111,26 @@ export function newVerificationToken(): string {
 /** Băm token xác minh email để lưu CSDL (ADR-0013). */
 export function hashVerificationToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+/** Mã xác minh email 6 chữ số (ADR-0040). */
+export function newVerificationCode(): string {
+  return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+/** Băm mã 6 số kèm id bản ghi để hai tài khoản cùng mã không trùng hash (ADR-0040). */
+export function hashVerificationCode(recordId: string, code: string): string {
+  return createHash('sha256').update(`${recordId}:${code}`).digest('hex');
+}
+
+/** So sánh an toàn thời gian hằng giữa mã nhập vào và hash đã lưu (ADR-0040). */
+export function verifyVerificationCodeHash(
+  recordId: string,
+  code: string,
+  expectedHash: string,
+): boolean {
+  const actual = Buffer.from(hashVerificationCode(recordId, code), 'hex');
+  const expected = Buffer.from(expectedHash, 'hex');
+  if (actual.length !== expected.length || actual.length === 0) return false;
+  return timingSafeEqual(actual, expected);
 }

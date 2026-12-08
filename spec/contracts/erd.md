@@ -90,8 +90,12 @@ erDiagram
         uuid id PK
         uuid user_id FK,UK "chỉ tài khoản tự đăng ký"
         citext email
-        char token_hash UK
-        timestamptz expires_at
+        char token_hash UK "legacy, NULL với mã 6 số"
+        timestamptz expires_at "legacy"
+        char code_hash "SHA-256 id:code (ADR-0040)"
+        timestamptz code_expires_at
+        smallint code_failed_attempts
+        timestamptz last_sent_at
         timestamptz verified_at
     }
     PASSWORD_RESET_TOKENS {
@@ -176,9 +180,10 @@ Brand Admin (`docs/FR_NFR_SCENTSTATION.md` Phần D).
 
 `users.brand_id` NULL với tài khoản mức nền tảng, bắt buộc có giá trị với Brand Admin (FR-AUTH-05).
 
-**Tự đăng ký** (ADR-0013, FR-USR-06, 07): tạo một `brands` và một `users` Brand Admin trong cùng
-transaction, kèm một hàng `email_verifications`. Tài khoản do Super Admin tạo không có hàng nào ở đó
-và không phải xác minh — có hàng mà `verified_at` NULL thì chưa tạo được phiên thanh toán thuê slot.
+**Tự đăng ký** (ADR-0013, ADR-0040, FR-USR-06, 07): tạo một `brands` và một `users` Brand Admin trong cùng
+transaction, kèm một hàng `email_verifications` lưu mã 6 số (`code_hash`, `code_expires_at`). Tài khoản do
+Super Admin tạo không có hàng nào ở đó và không phải xác minh — có hàng mà `verified_at` NULL thì
+chưa đăng nhập được và chưa tạo được phiên thanh toán thuê slot (`EMAIL_NOT_VERIFIED`).
 `brands.legal_verified_at` chỉ chặn chuyển kỳ chi trả sang `PAID`, không chặn việc thuê slot.
 
 **Quên mật khẩu** (ADR-0030, FR-AUTH-13): mỗi yêu cầu thay mã của dòng `password_reset_tokens` duy

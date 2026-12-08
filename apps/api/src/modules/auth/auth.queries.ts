@@ -11,6 +11,8 @@ export const LOGIN_SUCCEEDED = 'auth.login.succeeded';
 export const LOGIN_FAILED = 'auth.login.failed';
 /** Lần thử trong lúc đang bị khóa. KHÔNG tính vào chuỗi sai liên tiếp — xem AuthService.login. */
 export const LOGIN_REJECTED_LOCKED = 'auth.login.locked';
+/** Từ chối đăng nhập vì tài khoản tự đăng ký chưa xác minh email (ADR-0040). Không tính vào chuỗi khóa. */
+export const LOGIN_REJECTED_UNVERIFIED = 'auth.login.rejected_unverified';
 /**
  * Đặt lại mật khẩu qua email (ADR-0030). Nằm trong chuỗi đếm của FR-AUTH-03 để ngắt chuỗi đăng nhập
  * sai liên tiếp — người vừa đặt lại mật khẩu không phải chờ hết thời gian khóa.
@@ -302,8 +304,8 @@ export class AuthQueries {
   }
 
   /**
-   * FR-USR-06 (ADR-0013): trong một transaction tạo Brand ACTIVE, tài khoản Brand Admin ACTIVE và
-   * dòng `email_verifications` duy nhất của tài khoản đó (FR-USR-07).
+   * FR-USR-06 (ADR-0013, ADR-0040): trong một transaction tạo Brand ACTIVE, tài khoản Brand Admin ACTIVE
+   * và dòng `email_verifications` duy nhất của tài khoản đó với mã 6 số (FR-USR-07).
    */
   async registerBrandAndAdmin(params: {
     brandName: string;
@@ -311,8 +313,10 @@ export class AuthQueries {
     email: string;
     fullName: string;
     passwordHash: string;
-    tokenHash: string;
-    expiresAt: Date;
+    verificationId: string;
+    codeHash: string;
+    codeExpiresAt: Date;
+    now: Date;
   }): Promise<{ brandId: string; userId: string; email: string }> {
     return this.db.transaction().execute(async (tx) => {
       const brand = await tx
@@ -358,15 +362,33 @@ export class AuthQueries {
       await tx
         .insertInto('email_verifications')
         .values({
+          id: params.verificationId,
           user_id: user.id,
           email: user.email,
-          token_hash: params.tokenHash,
-          expires_at: params.expiresAt,
+          token_hash: null,
+          expires_at: null,
+          code_hash: params.codeHash,
+          code_expires_at: params.codeExpiresAt,
+          code_failed_attempts: 0,
+          last_sent_at: params.now,
+          created_at: params.now,
+          updated_at: params.now,
         })
         .execute();
 
       return { brandId: brand.id, userId: user.id, email: user.email };
     });
+  }
+
+  /** Tài khoản tự đăng ký còn bản ghi xác minh chưa hoàn tất — chặn login và thuê slot (ADR-0040). */
+  async isEmailVerificationPending(userId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('email_verifications')
+      .select('id')
+      .where('user_id', '=', userId)
+      .where('verified_at', 'is', null)
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   async findEmailVerificationByTokenHash(tokenHash: string): Promise<EmailVerificationRow | null> {
@@ -376,6 +398,24 @@ export class AuthQueries {
       .where('token_hash', '=', tokenHash)
       .executeTakeFirst();
     return row ? toEmailVerification(row) : null;
+  }
+
+  async findEmailVerificationByEmail(email: string): Promise<EmailVerificationCodeRow | null> {
+    const row = await this.db
+      .selectFrom('email_verifications')
+      .select([
+        'id',
+        'user_id',
+        'email',
+        'code_hash',
+        'code_expires_at',
+        'code_failed_attempts',
+        'last_sent_at',
+        'verified_at',
+      ])
+      .where('email', '=', email)
+      .executeTakeFirst();
+    return row ? toEmailVerificationCode(row) : null;
   }
 
   /** Không có dòng = tài khoản do Super Admin tạo, không cần xác minh (FR-USR-07). */
@@ -391,21 +431,83 @@ export class AuthQueries {
   async markEmailVerified(verificationId: string, verifiedAt: Date): Promise<void> {
     await this.db
       .updateTable('email_verifications')
-      .set({ verified_at: verifiedAt, updated_at: verifiedAt })
+      .set({
+        verified_at: verifiedAt,
+        code_hash: null,
+        code_expires_at: null,
+        updated_at: verifiedAt,
+      })
       .where('id', '=', verificationId)
       .execute();
   }
 
-  /** Gửi lại mã: ghi đè mã cũ trên dòng duy nhất của tài khoản — mã cũ mất hiệu lực ngay. */
-  async replaceEmailVerificationToken(
+  /**
+   * Thử một mã 6 số (ADR-0040). Khóa dòng `FOR UPDATE` rồi kiểm, đếm sai và ghi xác minh trong CÙNG
+   * transaction: nhiều yêu cầu song song phải xếp hàng, nên tổng số lần thử của một mã không vượt
+   * `maxAttempts` (kiểm ngoài khóa thì các yêu cầu đã đọc mã cũ vẫn được so tiếp sau khi mã bị hủy).
+   * `matches` do service truyền vào để việc băm và so sánh hằng thời gian nằm ở một chỗ.
+   */
+  async attemptVerificationCode(
     verificationId: string,
-    tokenHash: string,
-    expiresAt: Date,
+    matches: (codeHash: string) => boolean,
+    maxAttempts: number,
+    now: Date,
+  ): Promise<VerificationCodeOutcome> {
+    return this.db.transaction().execute(async (tx) => {
+      const row = await tx
+        .selectFrom('email_verifications')
+        .select(['code_hash', 'code_expires_at', 'code_failed_attempts', 'verified_at'])
+        .where('id', '=', verificationId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!row) return 'EXPIRED';
+      if (row.verified_at !== null) return 'ALREADY_VERIFIED';
+      if (row.code_hash === null || row.code_expires_at === null) return 'EXPIRED';
+      if (new Date(row.code_expires_at) <= now) return 'EXPIRED';
+
+      if (matches(row.code_hash)) {
+        await tx
+          .updateTable('email_verifications')
+          .set({ verified_at: now, code_hash: null, code_expires_at: null, updated_at: now })
+          .where('id', '=', verificationId)
+          .execute();
+        return 'VERIFIED';
+      }
+
+      const nextAttempts = row.code_failed_attempts + 1;
+      const locked = nextAttempts >= maxAttempts;
+      await tx
+        .updateTable('email_verifications')
+        .set({
+          code_failed_attempts: nextAttempts,
+          ...(locked ? { code_hash: null, code_expires_at: null } : {}),
+          updated_at: now,
+        })
+        .where('id', '=', verificationId)
+        .execute();
+      return locked ? 'LOCKED' : 'WRONG';
+    });
+  }
+
+  /** Gửi lại mã 6 số: ghi đè mã cũ trên dòng duy nhất của tài khoản và reset bộ đếm thử sai. */
+  async replaceEmailVerificationCode(
+    verificationId: string,
+    codeHash: string,
+    codeExpiresAt: Date,
     now: Date,
   ): Promise<void> {
     await this.db
       .updateTable('email_verifications')
-      .set({ token_hash: tokenHash, expires_at: expiresAt, updated_at: now })
+      .set({
+        token_hash: null,
+        expires_at: null,
+        code_hash: codeHash,
+        code_expires_at: codeExpiresAt,
+        code_failed_attempts: 0,
+        last_sent_at: now,
+        updated_at: now,
+      })
       .where('id', '=', verificationId)
       .where('verified_at', 'is', null)
       .execute();
@@ -486,7 +588,22 @@ export interface EmailVerificationRow {
   readonly id: string;
   readonly userId: string;
   readonly email: string;
-  readonly expiresAt: Date;
+  readonly expiresAt: Date | null;
+  readonly verifiedAt: Date | null;
+}
+
+/** Kết quả một lần thử mã 6 số (ADR-0040). */
+export type VerificationCodeOutcome =
+  'VERIFIED' | 'ALREADY_VERIFIED' | 'EXPIRED' | 'WRONG' | 'LOCKED';
+
+export interface EmailVerificationCodeRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly email: string;
+  readonly codeHash: string | null;
+  readonly codeExpiresAt: Date | null;
+  readonly codeFailedAttempts: number;
+  readonly lastSentAt: Date;
   readonly verifiedAt: Date | null;
 }
 
@@ -494,14 +611,36 @@ function toEmailVerification(row: {
   id: string;
   user_id: string;
   email: string;
-  expires_at: Date;
+  expires_at: Date | null;
   verified_at: Date | null;
 }): EmailVerificationRow {
   return {
     id: row.id,
     userId: row.user_id,
     email: row.email,
-    expiresAt: row.expires_at,
-    verifiedAt: row.verified_at,
+    expiresAt: row.expires_at ? new Date(row.expires_at) : null,
+    verifiedAt: row.verified_at ? new Date(row.verified_at) : null,
+  };
+}
+
+function toEmailVerificationCode(row: {
+  id: string;
+  user_id: string;
+  email: string;
+  code_hash: string | null;
+  code_expires_at: Date | null;
+  code_failed_attempts: number;
+  last_sent_at: Date;
+  verified_at: Date | null;
+}): EmailVerificationCodeRow {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    email: row.email,
+    codeHash: row.code_hash,
+    codeExpiresAt: row.code_expires_at ? new Date(row.code_expires_at) : null,
+    codeFailedAttempts: row.code_failed_attempts,
+    lastSentAt: new Date(row.last_sent_at),
+    verifiedAt: row.verified_at ? new Date(row.verified_at) : null,
   };
 }

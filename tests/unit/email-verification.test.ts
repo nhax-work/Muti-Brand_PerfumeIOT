@@ -1,11 +1,11 @@
 /**
- * Unit test cho DefaultEmailVerificationSender (W7-23, FR-USR-07, ADR-0013).
+ * Unit test cho DefaultEmailVerificationSender (W7-23, FR-USR-07, ADR-0013, ADR-0040).
  *
  * Kiểm tra:
  *   - Gửi thư xác minh qua kênh dùng chung EMAIL_PROVIDER với tiêu đề và nội dung từ packages/i18n.
- *   - Nội dung chứa link verify-email và số giờ hết hạn EMAIL_VERIFICATION_TOKEN_TTL_HOURS.
+ *   - Nội dung chỉ chứa mã 6 số và số phút hết hạn EMAIL_VERIFICATION_CODE_TTL_MIN (không có link).
  *   - Không làm vỡ tiến trình đăng ký khi nhà cung cấp email gặp lỗi (resilience).
- *   - Xử lý cờ DEV_LOG_EMAIL_VERIFICATION_TOKEN và an toàn bảo mật token.
+ *   - Xử lý cờ DEV_LOG_EMAIL_VERIFICATION_TOKEN ở dev.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ function fakeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     adminWebBaseUrl: 'https://admin.scentstation.vn',
     devLogEmailVerificationToken: false,
     constraint: (name: string) => {
-      if (name === 'EMAIL_VERIFICATION_TOKEN_TTL_HOURS') return 24;
+      if (name === 'EMAIL_VERIFICATION_CODE_TTL_MIN') return 15;
       return 0 as never;
     },
     ...overrides,
@@ -67,34 +67,31 @@ class FakeEmailProvider implements EmailProvider {
   }
 }
 
-describe('DefaultEmailVerificationSender (W7-23)', () => {
+describe('DefaultEmailVerificationSender (ADR-0040)', () => {
   it('tương thích ngược: LoggingEmailVerificationSender trỏ tới DefaultEmailVerificationSender', () => {
     expect(LoggingEmailVerificationSender).toBe(DefaultEmailVerificationSender);
   });
 
-  it('gửi email xác minh thành công qua EMAIL_PROVIDER với tiêu đề và nội dung từ i18n', async () => {
+  it('test_FR_USR_07_sender_sends_only_6_digit_code_and_expiry_minutes', async () => {
     const config = fakeConfig();
     const provider = new FakeEmailProvider();
     const sender = new DefaultEmailVerificationSender(config, provider);
 
     const email = 'brand@example.com';
-    const rawToken = 'secret-token-xyz-123';
+    const code = '084219';
 
-    await sender.sendVerificationEmail(email, rawToken);
+    await sender.sendVerificationEmail(email, code);
 
     expect(provider.sentOptions).toHaveLength(1);
     const sent = provider.sentOptions[0]!;
     expect(sent.to).toBe(email);
     expect(sent.subject).toContain('ScentStation');
-    expect(sent.text).toContain(
-      'https://admin.scentstation.vn/verify-email?token=secret-token-xyz-123',
-    );
-    expect(sent.text).toContain('24 giờ');
-    // Bản HTML có nút xác minh trỏ đúng liên kết.
-    expect(sent.html).toContain(
-      'href="https://admin.scentstation.vn/verify-email?token=secret-token-xyz-123"',
-    );
-    expect(sent.html).toContain('Xác minh email');
+    expect(sent.text).toContain('Mã xác minh: 084219');
+    expect(sent.text).toContain('15 phút');
+    expect(sent.text).not.toContain('/verify-email?token=');
+    expect(sent.html).toContain('084219');
+    expect(sent.html).not.toContain('/verify-email?token=');
+    expect(sent.html).not.toContain('<a ');
   });
 
   it('không làm hỏng đăng ký khi provider trả về thất bại (success: false)', async () => {
@@ -103,9 +100,8 @@ describe('DefaultEmailVerificationSender (W7-23)', () => {
     provider.shouldFail = true;
     const sender = new DefaultEmailVerificationSender(config, provider);
 
-    // Không được throw lỗi ra ngoài
     await expect(
-      sender.sendVerificationEmail('fail@example.com', 'token-123'),
+      sender.sendVerificationEmail('fail@example.com', '123456'),
     ).resolves.toBeUndefined();
   });
 
@@ -116,7 +112,7 @@ describe('DefaultEmailVerificationSender (W7-23)', () => {
     const sender = new DefaultEmailVerificationSender(config, provider);
 
     await expect(
-      sender.sendVerificationEmail('error@example.com', 'token-123'),
+      sender.sendVerificationEmail('error@example.com', '123456'),
     ).resolves.toBeUndefined();
   });
 
@@ -125,25 +121,22 @@ describe('DefaultEmailVerificationSender (W7-23)', () => {
     const sender = new DefaultEmailVerificationSender(config, undefined);
 
     await expect(
-      sender.sendVerificationEmail('nobackend@example.com', 'token-123'),
+      sender.sendVerificationEmail('nobackend@example.com', '123456'),
     ).resolves.toBeUndefined();
   });
 
-  it('in link ra log console khi bật cờ DEV_LOG_EMAIL_VERIFICATION_TOKEN ở môi trường dev', async () => {
+  it('in mã 6 số ra log console khi bật cờ DEV_LOG_EMAIL_VERIFICATION_TOKEN ở môi trường dev', async () => {
     const config = fakeConfig({ devLogEmailVerificationToken: true, env: 'development' });
     const provider = new FakeEmailProvider();
     const sender = new DefaultEmailVerificationSender(config, provider);
 
-    // Spy vào Logger
     const logSpy = vi.spyOn(
       (sender as unknown as { logger: { log: (msg: string) => void } }).logger,
       'log',
     );
 
-    await sender.sendVerificationEmail('brand@example.com', 'token-dev-456');
+    await sender.sendVerificationEmail('brand@example.com', '654321');
 
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('https://admin.scentstation.vn/verify-email?token=token-dev-456'),
-    );
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('654321'));
   });
 });
