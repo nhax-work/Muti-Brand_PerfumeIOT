@@ -90,6 +90,11 @@ describe('DefaultEmailVerificationSender (W7-23)', () => {
       'https://admin.scentstation.vn/verify-email?token=secret-token-xyz-123',
     );
     expect(sent.text).toContain('24 giờ');
+    // Bản HTML có nút xác minh trỏ đúng liên kết.
+    expect(sent.html).toContain(
+      'href="https://admin.scentstation.vn/verify-email?token=secret-token-xyz-123"',
+    );
+    expect(sent.html).toContain('Xác minh email');
   });
 
   it('không làm hỏng đăng ký khi provider trả về thất bại (success: false)', async () => {

@@ -186,9 +186,10 @@ describe('ADR-0038 mục 1 — phiếu bảo trì tự tạo (FR-ALR-13)', () =>
     expect(await ticketsOfMachine()).toHaveLength(1);
 
     // Phiếu cũ đạt checklist → lỗi mới lại có phiếu.
-    await client.query(`UPDATE maintenance_tickets SET post_test_result = 'PASS' WHERE machine_id = $1`, [
-      fx.machineId,
-    ]);
+    await client.query(
+      `UPDATE maintenance_tickets SET post_test_result = 'PASS' WHERE machine_id = $1`,
+      [fx.machineId],
+    );
     await client.query(
       `UPDATE alerts SET status = 'RESOLVED', resolved_at = now() WHERE machine_id = $1`,
       [fx.machineId],
@@ -289,7 +290,10 @@ describe('ADR-0038 mục 1.2 — lỗi cơ cấu qua telemetry (FR-ALR-05)', () 
 
     const tickets = await ticketsOfMachine();
     expect(tickets).toHaveLength(1);
-    expect(tickets[0]).toMatchObject({ category: 'ACTUATOR_FAULT', source_alert_id: alerts[0]!.id });
+    expect(tickets[0]).toMatchObject({
+      category: 'ACTUATOR_FAULT',
+      source_alert_id: alerts[0]!.id,
+    });
   });
 
   it('test_FR_ALR_05_idle_actuator_no_alert: cơ cấu IDLE hoặc RUNNING không sinh cảnh báo', async () => {

@@ -10,4 +10,14 @@ export const common = {
   routeNotFound: 'Không tìm thấy đường dẫn yêu cầu',
   unauthenticated: 'Cần đăng nhập để thực hiện thao tác này',
   forbidden: 'Không có quyền thực hiện thao tác này',
+  // Khung email dùng chung (apps/api/src/adapters/email/email-template.ts)
+  emailTagline: 'Nền tảng trải nghiệm nước hoa',
+  emailGreetingPartner: 'Kính gửi Quý đối tác,',
+  emailGreetingCustomer: 'Kính gửi Quý khách,',
+  emailGreetingGeneric: 'Kính gửi Quý vị,',
+  emailSignOff: 'Trân trọng,',
+  emailSignature: 'Đội ngũ ScentStation',
+  emailLinkFallback:
+    'Nếu nút trên không hoạt động, vui lòng sao chép đường dẫn sau và dán vào trình duyệt:',
+  emailAutomatedNotice: 'Đây là email tự động từ ScentStation, vui lòng không trả lời email này.',
 } as const;

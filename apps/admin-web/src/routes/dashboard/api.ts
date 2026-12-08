@@ -37,6 +37,26 @@ export function usePlatformDashboard(from?: string, to?: string, enabled = true)
   });
 }
 
+/** Hóa đơn ở các giai đoạn này không còn giữ slot nào cho thương hiệu. */
+const CLOSED_STAGES = new Set(['ENDED', 'CANCELLED']);
+
+/**
+ * Thương hiệu đã có slot đang thuê (kể cả đang chờ thanh toán / chờ lắp chai) hay chưa — để
+ * Tổng quan mời thuê slot đầu tiên. `undefined` khi chưa tải xong hoặc không bật.
+ */
+export function useBrandHasSlot(enabled = true) {
+  const query = useQuery({
+    queryKey: ['slot-rentals', { purpose: 'dashboard-has-slot' }],
+    enabled,
+    queryFn: () =>
+      unwrap(api.GET('/slot-rentals', { params: { query: { page: 1, pageSize: 200 } } })),
+  });
+  const hasSlot = query.data
+    ? query.data.items.some((rental) => !CLOSED_STAGES.has(rental.stage ?? ''))
+    : undefined;
+  return { hasSlot, isLoading: query.isLoading };
+}
+
 export function useOrdersTimeseries(
   from?: string,
   to?: string,

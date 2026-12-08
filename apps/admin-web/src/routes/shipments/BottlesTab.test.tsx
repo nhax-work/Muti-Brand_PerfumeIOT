@@ -211,9 +211,7 @@ vi.mock('./api', async (importOriginal) => ({
   useBottles: (filter: BottlesFilter) => {
     mockUseBottlesSpy(filter);
     const items = BOTTLES.filter(
-      (b) =>
-        (!filter.status || b.status === filter.status) &&
-        (!filter.batchId || b.batchId === filter.batchId),
+      (b) => (!filter.status || b.status === filter.status) && inScope(b, filter),
     );
     return {
       data: { items, meta: { page: filter.page, pageSize: filter.pageSize, total: items.length } },
@@ -223,6 +221,16 @@ vi.mock('./api', async (importOriginal) => ({
   useRegisterBottle: () => ({ mutateAsync: mockRegisterBottle, isPending: false }),
   useRemoveBottleFromSlot: () => ({ mutateAsync: mockRemoveBottle, isPending: false }),
   useCreateInventoryAdjustment: () => ({ mutateAsync: mockAdjustInventory, isPending: false }),
+  useBottleStatusCounts: (
+    statuses: readonly string[],
+    scope: Omit<BottlesFilter, 'page' | 'pageSize'>,
+  ) =>
+    Object.fromEntries(
+      statuses.map((status) => [
+        status,
+        BOTTLES.filter((b) => b.status === status && inScope(b, scope)).length,
+      ]),
+    ),
   useBottleHistory: (bottleId: string | undefined, page: number, pageSize = 20) => {
     mockUseBottleHistorySpy({ bottleId, page, pageSize });
     return {
@@ -234,6 +242,14 @@ vi.mock('./api', async (importOriginal) => ({
     };
   },
 }));
+
+function inScope(bottle: Bottle, scope: Omit<BottlesFilter, 'page' | 'pageSize'>): boolean {
+  return (
+    (!scope.batchId || bottle.batchId === scope.batchId) &&
+    (!scope.kind || bottle.kind === scope.kind) &&
+    (!scope.fragranceProductId || bottle.fragranceProductId === scope.fragranceProductId)
+  );
+}
 
 /** Tránh `ByRole('button')` vì quét accessible name qua jsdom `getComputedStyle` trên nhiều tab AntD rất chậm. */
 function buttonsNamed(label: string): HTMLButtonElement[] {
@@ -362,35 +378,66 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     renderScreen(<ShipmentsPage />);
     switchTab('Quản lý chai');
 
+    // Mặc định chỉ chai trong kho; nút trạng thái có số đếm, trạng thái không có chai thì ẩn.
     expect(await screen.findByText('BTL-001')).toBeTruthy();
-    expect(screen.getByText('BTL-002')).toBeTruthy();
-    expect(screen.getByText('Kiosk Vincom · Slot #2')).toBeTruthy();
-    expect(screen.getAllByText('Trong kho').length).toBeGreaterThanOrEqual(2);
-    expect(document.body.textContent).not.toContain(BRAND_1_ID);
-    expect(document.body.textContent).not.toContain(SLOT_2_ID);
+    expect(screen.queryByText('BTL-002')).toBeNull();
+    expect(mockUseBottlesSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, pageSize: 20, status: 'IN_STOCK' }),
+    );
+    expect(buttonAt('Trong kho').textContent).toBe('Trong kho1');
+    expect(buttonAt('Đang lắp').textContent).toBe('Đang lắp1');
+    expect(buttonAt('Tất cả trạng thái').textContent).toBe('Tất cả trạng thái2');
+    expect(buttonsNamed('Đã thanh lý')).toHaveLength(0);
 
-    await pickSelectOption(comboboxAt(null, 0), 'Đang lắp');
-
+    fireEvent.click(buttonAt('Đang lắp'));
     await waitFor(() =>
-      expect(mockUseBottlesSpy).toHaveBeenLastCalledWith({
-        page: 1,
-        pageSize: 20,
-        status: 'INSTALLED',
-        batchId: undefined,
-      }),
+      expect(mockUseBottlesSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'INSTALLED' }),
+      ),
     );
     expect(screen.queryByText('BTL-001')).toBeNull();
     expect(screen.getByText('BTL-002')).toBeTruthy();
+    expect(screen.getByText('Kiosk Vincom · Slot #2')).toBeTruthy();
+    expect(screen.getByText('45 / 100 ml')).toBeTruthy();
+    expect(document.body.textContent).not.toContain(BRAND_1_ID);
+    expect(document.body.textContent).not.toContain(SLOT_2_ID);
+
+    fireEvent.click(buttonAt('Tất cả trạng thái'));
+    await waitFor(() =>
+      expect(mockUseBottlesSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: undefined }),
+      ),
+    );
+    expect(screen.getByText('BTL-001')).toBeTruthy();
+    expect(screen.getByText('BTL-002')).toBeTruthy();
+  });
+
+  it('test_FR_INV_04_bottle_tab_filters_by_kind_and_product', async () => {
+    renderScreen(<ShipmentsPage />);
+    switchTab('Quản lý chai');
+    expect(await screen.findByText('BTL-001')).toBeTruthy();
+
+    await pickSelectOption(screen.getByLabelText('Loại chai'), 'Chai gốc');
+    await waitFor(() =>
+      expect(mockUseBottlesSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'IN_STOCK', kind: 'ORIGINAL' }),
+      ),
+    );
+    // Không còn chai nào khớp: số đếm về 0, nút trạng thái đang chọn vẫn giữ.
+    expect(screen.queryByText('BTL-001')).toBeNull();
+    expect(buttonAt('Trong kho').textContent).toBe('Trong kho0');
 
     fireEvent.click(buttonAt('Bỏ lọc'));
     await waitFor(() =>
-      expect(mockUseBottlesSpy).toHaveBeenLastCalledWith({
-        page: 1,
-        pageSize: 20,
-        status: undefined,
-        batchId: undefined,
-      }),
+      expect(mockUseBottlesSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: 'IN_STOCK',
+          kind: undefined,
+          fragranceProductId: undefined,
+        }),
+      ),
     );
+    expect(await screen.findByText('BTL-001')).toBeTruthy();
   });
 
   it('Inventory Staff đăng ký chai mới từ lô đã có (FR-INV-02)', async () => {
@@ -425,6 +472,7 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
   it('Inventory Staff tháo chai đang gắn khỏi slot về kho (FR-INV-15)', async () => {
     renderScreen(<ShipmentsPage />);
     switchTab('Quản lý chai');
+    fireEvent.click(await waitFor(() => buttonAt('Đang lắp')));
     expect(await screen.findByText('BTL-002')).toBeTruthy();
 
     expect(buttonsNamed('Tháo về kho')).toHaveLength(1);
@@ -493,9 +541,10 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
   it('Mở Drawer lịch sử vòng đời chai hiển thị timeline hành động, diễn giải ml và lý do (FR-INV-17)', async () => {
     renderScreen(<ShipmentsPage />);
     switchTab('Quản lý chai');
+    fireEvent.click(await waitFor(() => buttonAt('Đang lắp')));
     expect(await screen.findByText('BTL-002')).toBeTruthy();
 
-    fireEvent.click(buttonAt('Lịch sử', 1));
+    fireEvent.click(buttonAt('Lịch sử'));
 
     await waitFor(() =>
       expect(mockUseBottleHistorySpy).toHaveBeenCalledWith({

@@ -99,7 +99,7 @@ export default function RegisterPage() {
           label={t('ui.password')}
           rules={[
             { required: true, message: t('validation.required') },
-            { min: 8, message: t('validation.tooSmall') },
+            { min: 8, message: t('ui.passwordMinLength') },
           ]}
         >
           <Input.Password autoComplete="new-password" />

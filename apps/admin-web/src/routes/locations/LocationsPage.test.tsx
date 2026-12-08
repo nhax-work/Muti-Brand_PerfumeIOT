@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { message } from 'antd';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
@@ -8,7 +9,17 @@ vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
-const mocks = vi.hoisted(() => ({ POST: vi.fn(), PUT: vi.fn() }));
+// Bản đồ thật có test riêng (LocationPicker.test.tsx); ở đây chỉ cần nút giả "bấm bản đồ".
+vi.mock('./LocationPicker', () => ({
+  LocationPicker: ({ onPick }: { onPick: (latitude: number, longitude: number) => void }) => (
+    <button type="button" onClick={() => onPick(10.795123, 106.721988)}>
+      pick-on-map
+    </button>
+  ),
+}));
+
+const mocks = vi.hoisted(() => ({ POST: vi.fn(), PUT: vi.fn(), geocode: vi.fn() }));
+vi.mock('./geocode', () => ({ geocodeAddress: mocks.geocode }));
 vi.mock('@/shared/api', () => {
   const base = { address: 'Quận 1', timezone: 'Asia/Ho_Chi_Minh', status: 'ACTIVE' };
   const items = [
@@ -110,5 +121,61 @@ describe('LocationsPage — tọa độ (FR-MCH-03, FR-SLT-62)', () => {
       },
     ]);
     expect(mocks.PUT).not.toHaveBeenCalled();
+  });
+
+  it('test_FR_SLT_62_pick_on_map_fills_both_coordinates', async () => {
+    renderScreen(<LocationsPage />);
+    await openEdit(1);
+    // Đang lỗi "nhập cả hai" vì mới gõ một ô; chọn trên bản đồ điền cả hai và xóa lỗi.
+    type(latitude(), '10.7');
+    save();
+    expect(await screen.findByText(/đủ cả vĩ độ và kinh độ/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pick-on-map' }));
+    await waitFor(() => expect((latitude() as HTMLInputElement).value).toBe('10.795123'));
+    expect((longitude() as HTMLInputElement).value).toBe('106.721988');
+    await waitFor(() => expect(screen.queryByText(/đủ cả vĩ độ và kinh độ/)).toBeNull());
+
+    save();
+    await waitFor(() => expect(mocks.PUT).toHaveBeenCalledTimes(1));
+    expect(mocks.PUT.mock.calls[0]![1]).toMatchObject({
+      body: { latitude: 10.795123, longitude: 106.721988 },
+    });
+  });
+
+  it('test_FR_SLT_62_find_address_on_map_fills_coordinates', async () => {
+    mocks.geocode.mockResolvedValue([
+      { label: 'Vincom Center, 72 Lê Thánh Tôn', latitude: 10.778, longitude: 106.7019 },
+      { label: 'Lê Thánh Tôn, Bến Thành', latitude: 10.7731, longitude: 106.6984 },
+    ]);
+    renderScreen(<LocationsPage />);
+    await openEdit(1);
+    type(screen.getByLabelText('Địa chỉ'), '72 Lê Thánh Tôn, Quận 1');
+    fireEvent.click(screen.getByRole('button', { name: /Tìm trên bản đồ/ }));
+
+    // Tra đúng chuỗi địa chỉ, kết quả đầu điền ngay vào hai ô.
+    await waitFor(() => expect((latitude() as HTMLInputElement).value).toBe('10.778000'));
+    expect(mocks.geocode).toHaveBeenCalledWith('72 Lê Thánh Tôn, Quận 1', 'vi');
+    expect((longitude() as HTMLInputElement).value).toBe('106.701900');
+
+    // Sai chỗ thì chọn kết quả khác.
+    fireEvent.click(screen.getByRole('button', { name: 'Lê Thánh Tôn, Bến Thành' }));
+    await waitFor(() => expect((latitude() as HTMLInputElement).value).toBe('10.773100'));
+    expect(screen.queryByText('Không đúng chỗ? Chọn kết quả khác:')).toBeNull();
+  });
+
+  it('test_FR_SLT_62_find_address_not_found_keeps_coordinates', async () => {
+    mocks.geocode.mockResolvedValue([]);
+    const warning = vi.spyOn(message, 'warning');
+    renderScreen(<LocationsPage />);
+    await openEdit(0);
+    fireEvent.click(screen.getByRole('button', { name: /Tìm trên bản đồ/ }));
+
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith(expect.stringMatching(/^Không tìm thấy địa chỉ này/)),
+    );
+    // Địa điểm đã có tọa độ thì giữ nguyên; trang dùng địa chỉ sẵn có để tra.
+    expect(mocks.geocode).toHaveBeenCalledWith('Quận 1', 'vi');
+    expect((latitude() as HTMLInputElement).value).toBe('10.770000');
   });
 });

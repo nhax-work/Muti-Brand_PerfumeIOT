@@ -9,7 +9,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
-import { EMAIL_PROVIDER, type EmailProvider } from '../../adapters/email/index.js';
+import { EMAIL_PROVIDER, renderEmail, type EmailProvider } from '../../adapters/email/index.js';
 
 export interface EmailVerificationSender {
   sendVerificationEmail(email: string, rawToken: string): Promise<void>;
@@ -41,10 +41,19 @@ export class DefaultEmailVerificationSender implements EmailVerificationSender {
     }
 
     const hours = this.config.constraint('EMAIL_VERIFICATION_TOKEN_TTL_HOURS');
-    const subject = translate(DEFAULT_LOCALE, 'auth.verificationEmailSubject');
-    const text = translate(DEFAULT_LOCALE, 'auth.verificationEmailBody', {
-      link,
-      hours,
+    const locale = DEFAULT_LOCALE;
+    const subject = translate(locale, 'auth.verificationEmailSubject');
+    const { text, html } = renderEmail({
+      locale,
+      eyebrow: translate(locale, 'auth.verificationEmailEyebrow'),
+      heading: translate(locale, 'auth.verificationEmailHeading'),
+      greeting: translate(locale, 'common.emailGreetingPartner'),
+      paragraphs: [translate(locale, 'auth.verificationEmailIntro')],
+      action: { label: translate(locale, 'auth.verificationEmailAction'), url: link },
+      notes: [
+        translate(locale, 'auth.verificationEmailExpiry', { hours }),
+        translate(locale, 'auth.verificationEmailIgnore'),
+      ],
     });
 
     try {
@@ -52,6 +61,7 @@ export class DefaultEmailVerificationSender implements EmailVerificationSender {
         to: email,
         subject,
         text,
+        html,
       });
 
       if (!result.success) {

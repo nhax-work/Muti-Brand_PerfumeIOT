@@ -7,6 +7,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Progress,
   Select,
   Space,
   Table,
@@ -19,14 +20,16 @@ import { useMemo, useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { ReauthCancelled } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
-import { formatDateTime } from '@/shared/format';
+import { formatDate } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useNameLookups } from '@/shared/lookups';
 import { BottleHistoryDrawer } from './BottleHistoryDrawer';
 import {
   BOTTLE_STATUS_COLOR,
   type Bottle,
+  type BottleKind,
   type BottleStatus,
+  useBottleStatusCounts,
   useBottles,
   useBrandProducts,
   useCreateInventoryAdjustment,
@@ -37,6 +40,10 @@ import {
 
 const PAGE_SIZE = 20;
 
+/**
+ * Thứ tự nút lọc: chai đang dùng → cần xử lý → đã đóng (đã chiết, đã trả, đã thanh lý). Nút của trạng
+ * thái không còn chai nào được ẩn để thanh lọc gọn.
+ */
 const BOTTLE_STATUSES: readonly BottleStatus[] = [
   'IN_STOCK',
   'INSTALLED',
@@ -44,10 +51,21 @@ const BOTTLE_STATUSES: readonly BottleStatus[] = [
   'EMPTY',
   'DAMAGED',
   'EXPIRED',
-  'LIQUIDATED',
-  'RETURNED_TO_BRAND',
   'DECANTED',
+  'RETURNED_TO_BRAND',
+  'LIQUIDATED',
 ];
+/** Mở tab là thấy chai đang nằm trong kho — việc chính của thủ kho; trạng thái khác bấm một lần. */
+const DEFAULT_STATUS: BottleStatus = 'IN_STOCK';
+const BOTTLE_KINDS: readonly BottleKind[] = ['ORIGINAL', 'PLATFORM'];
+
+/** Màu thanh dung tích: sắp hết vàng, hết / hỏng / quá hạn đỏ, còn lại theo màu chính. */
+const VOLUME_STROKE: Partial<Record<BottleStatus, string>> = {
+  LOW: '#faad14',
+  EMPTY: '#ff4d4f',
+  DAMAGED: '#ff4d4f',
+  EXPIRED: '#ff4d4f',
+};
 
 /** Giá trị DatePicker của antd — tránh kéo thêm kiểu trực tiếp từ dayjs. */
 interface PickedDate {
@@ -85,15 +103,25 @@ export function BottlesTab({
 }) {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<BottleStatus | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState<BottleStatus | undefined>(DEFAULT_STATUS);
   const [batchFilter, setBatchFilter] = useState<string | undefined>(undefined);
+  const [kindFilter, setKindFilter] = useState<BottleKind | undefined>(undefined);
+  const [productFilter, setProductFilter] = useState<string | undefined>(undefined);
 
-  const bottles = useBottles({
-    page,
-    pageSize: PAGE_SIZE,
-    status: statusFilter,
-    batchId: batchFilter,
-  });
+  // Bộ lọc ngoài trạng thái — dùng chung cho danh sách và số đếm trên nút trạng thái.
+  const scope = { batchId: batchFilter, kind: kindFilter, fragranceProductId: productFilter };
+  const bottles = useBottles({ page, pageSize: PAGE_SIZE, status: statusFilter, ...scope });
+  const statusCounts = useBottleStatusCounts(BOTTLE_STATUSES, scope);
+  const countsReady = BOTTLE_STATUSES.every((status) => statusCounts[status] !== undefined);
+  const totalCount = BOTTLE_STATUSES.reduce((sum, status) => sum + (statusCounts[status] ?? 0), 0);
+  // Chưa đếm xong thì hiện đủ nút để thanh lọc không nhảy; đếm xong ẩn trạng thái không có chai.
+  const visibleStatuses = BOTTLE_STATUSES.filter(
+    (status) => !countsReady || (statusCounts[status] ?? 0) > 0 || status === statusFilter,
+  );
+  const selectStatus = (status: BottleStatus | undefined) => {
+    setStatusFilter(status);
+    setPage(1);
+  };
   const batches = useInventoryBatches();
   const products = useBrandProducts(true);
   const { brandName, slotLabel } = useNameLookups();
@@ -202,20 +230,23 @@ export function BottlesTab({
       dataIndex: 'identifier',
       key: 'identifier',
       // ADR-0038 mục 5: chai gốc chỉ để chiết; chai nền tảng mới lên máy. Mã tem chỉ nhân sự nền tảng thấy.
+      // Mã chai không bẻ dòng; mã tem chữ nhỏ ngay dưới — mỗi chai tối đa hai dòng thấp.
       render: (value: string, record) => (
-        <Space orientation="vertical" size={0}>
-          <Space size={4}>
+        <div style={{ whiteSpace: 'nowrap' }}>
+          <Space size={6}>
             <Typography.Text strong>{value}</Typography.Text>
             <Tag color={record.kind === 'PLATFORM' ? 'geekblue' : 'default'}>
               {t(record.kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal')}
             </Tag>
           </Space>
           {record.sealCode && (
-            <Typography.Text type="secondary" copyable>
-              {t('ui.sealCodeValue', { code: record.sealCode })}
-            </Typography.Text>
+            <div>
+              <Typography.Text type="secondary" copyable style={{ fontSize: 12 }}>
+                {t('ui.sealCodeValue', { code: record.sealCode })}
+              </Typography.Text>
+            </div>
           )}
-        </Space>
+        </div>
       ),
     },
     ...(isPlatform
@@ -242,9 +273,23 @@ export function BottlesTab({
       title: t('ui.bottleRemainingMl'),
       dataIndex: 'currentEstimatedMl',
       key: 'currentEstimatedMl',
-      align: 'right',
       render: (ml: number, record) =>
-        record.initialVolumeMl ? `${ml} / ${record.initialVolumeMl} ml` : `${ml} ml`,
+        record.initialVolumeMl ? (
+          <div style={{ minWidth: 120 }}>
+            <Progress
+              percent={Math.min(100, Math.round((ml / record.initialVolumeMl) * 100))}
+              size="small"
+              showInfo={false}
+              strokeColor={VOLUME_STROKE[record.status]}
+              style={{ margin: 0 }}
+            />
+            <Typography.Text style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+              {`${ml} / ${record.initialVolumeMl} ml`}
+            </Typography.Text>
+          </div>
+        ) : (
+          `${ml} ml`
+        ),
     },
     {
       title: t('ui.slot'),
@@ -271,7 +316,9 @@ export function BottlesTab({
       title: t('ui.bottleExpiresAt'),
       dataIndex: 'expiresAt',
       key: 'expiresAt',
-      render: (iso: string | null | undefined) => (iso ? formatDateTime(iso) : '—'),
+      render: (iso: string | null | undefined) => (
+        <span style={{ whiteSpace: 'nowrap' }}>{iso ? formatDate(iso) : '—'}</span>
+      ),
     },
     {
       title: t('ui.invStatus'),
@@ -285,7 +332,7 @@ export function BottlesTab({
       title: t('ui.actions'),
       key: 'actions',
       render: (_, record) => (
-        <Space size="small">
+        <Space size="small" wrap={false}>
           <Button size="small" onClick={() => setHistoryBottle(record)}>
             {t('ui.bottleHistory')}
           </Button>
@@ -320,7 +367,8 @@ export function BottlesTab({
     },
   ];
 
-  const hasFilters = statusFilter !== undefined || batchFilter !== undefined;
+  const hasFilters =
+    batchFilter !== undefined || kindFilter !== undefined || productFilter !== undefined;
 
   const adjustmentDiff =
     adjusting !== null && typeof watchedAfterMl === 'number'
@@ -329,22 +377,65 @@ export function BottlesTab({
 
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+      <Space wrap size={[8, 8]} role="group" aria-label={t('ui.invStatus')}>
+        {visibleStatuses.map((status) => (
+          <Button
+            key={status}
+            size="small"
+            type={statusFilter === status ? 'primary' : 'default'}
+            aria-pressed={statusFilter === status}
+            onClick={() => selectStatus(status)}
+          >
+            {codeLabel(t, 'bottleStatus', status)}
+            <span className="bottle-status-count">{statusCounts[status] ?? '…'}</span>
+          </Button>
+        ))}
+        <Button
+          size="small"
+          type={statusFilter === undefined ? 'primary' : 'default'}
+          aria-pressed={statusFilter === undefined}
+          onClick={() => selectStatus(undefined)}
+        >
+          {t('ui.filterAllStatuses')}
+          <span className="bottle-status-count">{countsReady ? totalCount : '…'}</span>
+        </Button>
+      </Space>
+
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <Space wrap>
-          <Select<BottleStatus | 'ALL'>
-            style={{ width: 220 }}
-            value={statusFilter ?? 'ALL'}
+          <Select<BottleKind | 'ALL'>
+            style={{ width: 180 }}
+            aria-label={t('ui.bottleKindFilter')}
+            value={kindFilter ?? 'ALL'}
             onChange={(value) => {
-              setStatusFilter(value === 'ALL' ? undefined : value);
+              setKindFilter(value === 'ALL' ? undefined : value);
               setPage(1);
             }}
             options={[
-              { value: 'ALL', label: t('ui.filterAllStatuses') },
-              ...BOTTLE_STATUSES.map((status) => ({
-                value: status,
-                label: codeLabel(t, 'bottleStatus', status),
+              { value: 'ALL', label: t('ui.bottleKindAll') },
+              ...BOTTLE_KINDS.map((kind) => ({
+                value: kind,
+                label: t(kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal'),
               })),
             ]}
+          />
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            style={{ width: 240 }}
+            aria-label={t('ui.invProduct')}
+            placeholder={t('ui.bottleProductFilter')}
+            value={productFilter}
+            loading={products.isLoading}
+            onChange={(value: string | undefined) => {
+              setProductFilter(value);
+              setPage(1);
+            }}
+            options={(products.data?.items ?? []).map((product) => ({
+              value: product.id,
+              label: isPlatform ? `${product.name} — ${brandName(product.brandId)}` : product.name,
+            }))}
           />
           <Select
             allowClear
@@ -366,8 +457,9 @@ export function BottlesTab({
           {hasFilters && (
             <Button
               onClick={() => {
-                setStatusFilter(undefined);
                 setBatchFilter(undefined);
+                setKindFilter(undefined);
+                setProductFilter(undefined);
                 setPage(1);
               }}
             >
@@ -387,6 +479,8 @@ export function BottlesTab({
         columns={columns}
         dataSource={bottles.data ? [...bottles.data.items] : []}
         rowKey="id"
+        size="middle"
+        scroll={{ x: 'max-content' }}
         loading={bottles.isLoading}
         locale={{ emptyText: t('ui.noBottlesFound') }}
         pagination={{
