@@ -576,17 +576,36 @@ export interface DispenseResults {
 }
 
 export interface EmailVerifications {
+  /**
+   * Thời điểm hết hạn của mã 6 số (EMAIL_VERIFICATION_CODE_TTL_MIN phút). NULL cùng lúc với code_hash.
+   */
+  code_expires_at: Timestamp | null;
+  /**
+   * Số lần nhập sai mã 6 số liên tiếp; đạt EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS thì hủy mã (code_hash = NULL).
+   */
+  code_failed_attempts: Generated<number>;
+  /**
+   * SHA-256 (hex) của `${id}:${code}` cho mã 6 số gửi qua email (ADR-0040). NULL = không có mã hiệu lực.
+   */
+  code_hash: string | null;
   created_at: Generated<Timestamp>;
   /**
    * Địa chỉ đã gửi mã — đổi email thì phải xác minh lại địa chỉ mới.
    */
   email: string;
-  expires_at: Timestamp;
+  /**
+   * Thời điểm hết hạn của token liên kết cũ (legacy trước ADR-0040). NULL với bản ghi chỉ dùng mã 6 số.
+   */
+  expires_at: Timestamp | null;
   id: Generated<string>;
   /**
-   * SHA-256 (hex) của mã gửi trong email. Không lưu mã gốc (NFR-SEC-05).
+   * Thời điểm gửi mã xác minh gần nhất — dùng kiểm tra cooldown EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC.
    */
-  token_hash: string;
+  last_sent_at: Generated<Timestamp>;
+  /**
+   * SHA-256 (hex) của token liên kết cũ (legacy trước ADR-0040). NULL với bản ghi chỉ dùng mã 6 số.
+   */
+  token_hash: string | null;
   updated_at: Generated<Timestamp>;
   user_id: string;
   verified_at: Timestamp | null;

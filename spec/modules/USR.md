@@ -138,7 +138,7 @@ không ghi vào nhật ký kiểm toán. Tài khoản ở `INVITED` cho tới kh
 * **Acceptance criteria:**
   * **AC1:** Given tên thương hiệu, họ tên, email hợp lệ và mật khẩu hợp lệ (tối thiểu 8 ký tự),  
     When gọi `POST /auth/register-brand`,  
-    Then trong cùng một transaction: tạo `Brand` ở trạng thái `ACTIVE` (với `code` tự sinh từ tên thương hiệu), tạo `User` ở trạng thái `ACTIVE` (không qua `INVITED`) với vai trò `BRAND_ADMIN`, tạo bản ghi `email_verifications` duy nhất của tài khoản với `expires_at = now() + EMAIL_VERIFICATION_TOKEN_TTL_HOURS`, và trả về `201 Created` kèm `brandId`, `userId`, `email`. Tài khoản đăng nhập được ngay.
+    Then trong cùng một transaction: tạo `Brand` ở trạng thái `ACTIVE` (với `code` tự sinh từ tên thương hiệu), tạo `User` ở trạng thái `ACTIVE` (không qua `INVITED`) với vai trò `BRAND_ADMIN`, tạo bản ghi `email_verifications` duy nhất của tài khoản với mã 6 số có hạn `code_expires_at = now() + EMAIL_VERIFICATION_CODE_TTL_MIN` (15 phút), và trả về `201 Created` kèm `brandId`, `userId`, `email`. Tài khoản chưa đăng nhập được cho tới khi xác minh email (ADR-0040).
   * **AC2 (Ca biên - Email trùng):** Given email đã tồn tại trong hệ thống (không phân biệt hoa thường),  
     When gọi đăng ký,  
     Then hệ thống từ chối với HTTP 400 `VALIDATION_ERROR`, chỉ ra lỗi ở trường `email`.
@@ -153,27 +153,39 @@ không ghi vào nhật ký kiểm toán. Tài khoản ở `INVITED` cho tới kh
 ---
 
 ## FR-USR-07 — Xác minh email của tài khoản tự đăng ký
-* **Statement:** Hệ thống phải yêu cầu xác minh email của tài khoản tự đăng ký trước khi cho phép tạo phiên thanh toán thuê slot (ADR-0013).
-* **Traces:** BR-003, BR-011, ADR-0013 · **Priority:** M
-* **API:** `POST /auth/verify-email`, `POST /auth/verify-email/resend`
+* **Statement:** Hệ thống phải yêu cầu tài khoản tự đăng ký xác minh email bằng mã gửi qua email trước khi đăng nhập và trước khi tạo phiên thanh toán thuê slot (ADR-0013, ADR-0040).
+* **Traces:** BR-003, BR-011, ADR-0013, ADR-0040 · **Priority:** M
+* **API:** `POST /auth/verify-email/code`, `POST /auth/verify-email/resend-code`, `POST /auth/verify-email/resend` (và `POST /auth/verify-email` legacy cho token liên kết cũ)
 * **Acceptance criteria:**
-  * **AC1:** Given tài khoản tự đăng ký có mã xác minh chưa hết hạn,  
-    When gọi `POST /auth/verify-email` với mã xác minh hợp lệ,  
+  * **AC1:** Given tài khoản tự đăng ký có mã 6 số hoặc token xác minh cũ còn hạn,  
+    When gọi `POST /auth/verify-email/code` với `{ email, code }` hợp lệ (hoặc `POST /auth/verify-email` với token cũ còn hạn),  
     Then hệ thống cập nhật `verified_at = now()` và trả về `204`.
   * **AC2 (Idempotency):** Given email đã được xác minh thành công trước đó,  
-    When gọi lại `POST /auth/verify-email` với cùng mã xác minh,  
+    When gọi lại `POST /auth/verify-email/code` (hoặc `POST /auth/verify-email` với token cũ đã dùng),  
     Then hệ thống vẫn trả về `204`, không báo lỗi.
-  * **AC3 (Ca biên - Mã sai hoặc quá hạn):** Given mã xác minh không tồn tại hoặc đã quá thời hạn `EMAIL_VERIFICATION_TOKEN_TTL_HOURS` (24 giờ),  
-    When gọi xác minh,  
-    Then hệ thống từ chối với HTTP 400 `VALIDATION_ERROR`.
+  * **AC3 (Ca biên - Mã sai, quá hạn hoặc email không tồn tại):** Given email không tồn tại/không cần xác minh, mã 6 số sai hoặc đã quá thời hạn `EMAIL_VERIFICATION_CODE_TTL_MIN` (15 phút),  
+    When gọi `POST /auth/verify-email/code`,  
+    Then hệ thống từ chối với HTTP 400 `VALIDATION_ERROR` (chi tiết ở trường `code`), và dùng cùng thông báo cho email không tồn tại với mã sai để không lộ tài khoản đã đăng ký.
   * **AC4 (Gửi lại mã xác minh):** Given tài khoản đang đăng nhập chưa xác minh email,  
     When gọi `POST /auth/verify-email/resend`,  
-    Then hệ thống sinh mã ngẫu nhiên mới thay thế mã cũ trên bản ghi, cập nhật lại hạn dùng `expires_at = now() + 24 giờ`, và mã cũ lập tức mất hiệu lực.
+    Then hệ thống sinh mã 6 số mới thay thế mã cũ trên bản ghi, cập nhật lại `code_expires_at = now() + EMAIL_VERIFICATION_CODE_TTL_MIN`, reset `code_failed_attempts = 0`, cập nhật `last_sent_at = now()`, và mã cũ lập tức mất hiệu lực.
   * **AC5 (Chặn tạo phiên thuê slot khi chưa xác minh):** Given tài khoản tự đăng ký có bản ghi `email_verifications` mà `verified_at` đang NULL,  
     When gọi `POST /rental-checkouts`,  
     Then hệ thống từ chối với HTTP 403 `EMAIL_NOT_VERIFIED`.
   * **AC6 (Tài khoản Super Admin tạo không bị chặn):** Given tài khoản Brand Admin do Platform Super Admin tạo (không có dòng `email_verifications`),  
-    When gọi `POST /rental-checkouts`,  
+    When gọi `POST /auth/login` hoặc `POST /rental-checkouts`,  
     Then hệ thống **không** từ chối lỗi `EMAIL_NOT_VERIFIED`.
-* **Test:** `tests/unit/auth.test.ts` — các test `test_FR_USR_07_*`, `tests/unit/slt.test.ts`
+  * **AC7 (Đăng ký gửi mã 6 số):** Given thương hiệu tự đăng ký thành công qua `POST /auth/register-brand`,  
+    When kiểm tra email xác minh được gửi đi,  
+    Then email chỉ chứa mã 6 số (hạn `EMAIL_VERIFICATION_CODE_TTL_MIN` = 15 phút), không gửi liên kết xác minh mới.
+  * **AC8 (Khóa mã sau số lần nhập sai):** Given tài khoản tự đăng ký chưa xác minh đã nhập sai mã quá `EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS` (5) lần qua `POST /auth/verify-email/code`,  
+    When kiểm tra bản ghi `email_verifications` hoặc gửi tiếp yêu cầu xác minh,  
+    Then `code_hash` và `code_expires_at` bị hủy về `NULL`, kể cả mã đúng trước đó cũng bị từ chối với `400 VALIDATION_ERROR` cho tới khi người dùng yêu cầu gửi lại mã.
+  * **AC9 (Chặn đăng nhập khi chưa xác minh):** Given tài khoản tự đăng ký có `email_verifications.verified_at` đang `NULL`,  
+    When gọi `POST /auth/login` với đúng mật khẩu và tài khoản không bị khóa,  
+    Then hệ thống từ chối với HTTP 403 `EMAIL_NOT_VERIFIED`, không cấp token và không tăng bộ đếm khóa đăng nhập; nhập sai mật khẩu vẫn trả `401 INVALID_CREDENTIALS`.
+  * **AC10 (Cooldown gửi lại mã công khai):** Given người dùng gọi `POST /auth/verify-email/resend-code` trong vòng `EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC` (60 giây) kể từ `last_sent_at`, hoặc gọi với email không tồn tại / đã xác minh,  
+    When yêu cầu được xử lý,  
+    Then hệ thống không gửi thêm email nào và vẫn trả về `204`.
+* **Test:** `tests/unit/auth.test.ts`, `tests/unit/email-verification.test.ts`, `tests/integration/test_usr_email_code.test.ts` — các test `test_FR_USR_07_*`, `tests/unit/slt.test.ts`
 

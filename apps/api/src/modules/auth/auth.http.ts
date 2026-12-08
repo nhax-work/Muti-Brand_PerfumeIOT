@@ -47,6 +47,17 @@ const RegisterBrandBody = z.object({
 /** openapi.yaml: EmailVerificationConfirm — token có minLength 16. */
 const VerifyEmailBody = z.object({ token: z.string().min(16) });
 
+/** openapi.yaml: EmailVerificationCodeConfirm — mã 6 chữ số (ADR-0040). */
+const VerifyEmailCodeBody = z.object({
+  email: z.string().email(),
+  code: z.string().regex(/^[0-9]{6}$/),
+});
+
+/** openapi.yaml: EmailVerificationCodeResend (ADR-0040). */
+const ResendVerificationCodeBody = z.object({
+  email: z.string().email(),
+});
+
 /** openapi.yaml: ForgotPasswordRequest. */
 const ForgotPasswordBody = z.object({ email: z.string().email() });
 
@@ -71,13 +82,31 @@ export class AuthController {
     return this.auth.registerBrand(data, originOf(request));
   }
 
-  /** FR-USR-07 */
+  /** FR-USR-07 (legacy) */
   @Public()
   @Post('verify-email')
   @HttpCode(204)
   async verifyEmail(@Body() body: unknown): Promise<void> {
     const { token } = parseBody(VerifyEmailBody, body);
     await this.auth.verifyEmail(token);
+  }
+
+  /** FR-USR-07 (ADR-0040) */
+  @Public()
+  @Post('verify-email/code')
+  @HttpCode(204)
+  async verifyEmailCode(@Body() body: unknown, @Req() request: HttpRequest): Promise<void> {
+    const { email, code } = parseBody(VerifyEmailCodeBody, body);
+    await this.auth.verifyEmailCode(email, code, originOf(request));
+  }
+
+  /** FR-USR-07 (ADR-0040) */
+  @Public()
+  @Post('verify-email/resend-code')
+  @HttpCode(204)
+  async resendVerificationCode(@Body() body: unknown, @Req() request: HttpRequest): Promise<void> {
+    const { email } = parseBody(ResendVerificationCodeBody, body);
+    await this.auth.resendVerificationCode(email, originOf(request));
   }
 
   /** FR-USR-07 */

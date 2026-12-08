@@ -59,6 +59,9 @@
 --                  migrations/1791800960000_*.
 --                  ADR-0039 (kênh khiếu nại của thương hiệu) — enum brand_complaint_*, bảng
 --                  brand_complaints, brand_complaint_messages, §10i; áp bằng migrations/1791801020000_*.
+--                  ADR-0040 (xác minh email chỉ dùng mã 6 số khi đăng ký) — cột code_hash,
+--                  code_expires_at, code_failed_attempts, last_sent_at trên email_verifications,
+--                  nới NULL cho token_hash/expires_at (legacy); áp bằng migrations/1791801080000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -2176,31 +2179,48 @@ COMMENT ON COLUMN refund_claims.locale IS
 -- ADR-0014: phiếu trả hàng khi thương hiệu chủ động không gia hạn.
 -- =====================================================================================
 
--- Xác minh email của tài khoản tự đăng ký (FR-USR-06, 07). Một dòng mỗi tài khoản: gửi lại mã thì
--- ghi đè token_hash và expires_at. Tài khoản do Super Admin tạo KHÔNG có dòng nào ở đây và không phải
--- xác minh; có dòng mà verified_at NULL thì POST /rental-checkouts trả EMAIL_NOT_VERIFIED.
+-- Xác minh email của tài khoản tự đăng ký (FR-USR-06, 07, ADR-0013, ADR-0040). Một dòng mỗi tài khoản:
+-- gửi lại mã thì ghi đè code_hash và code_expires_at. Tài khoản do Super Admin tạo KHÔNG có dòng nào ở đây
+-- và không phải xác minh; có dòng mà verified_at NULL thì POST /auth/login và POST /rental-checkouts trả
+-- EMAIL_NOT_VERIFIED. Cột token_hash/expires_at chỉ còn giữ NULL cho bản ghi mới (legacy trước ADR-0040).
 CREATE TABLE email_verifications (
-    id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id     uuid        NOT NULL REFERENCES users (id),
-    email       citext      NOT NULL,
-    token_hash  char(64)    NOT NULL,
-    expires_at  timestamptz NOT NULL,
-    verified_at timestamptz,
-    created_at  timestamptz NOT NULL DEFAULT now(),
-    updated_at  timestamptz NOT NULL DEFAULT now(),
+    id                   uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id              uuid        NOT NULL REFERENCES users (id),
+    email                citext      NOT NULL,
+    token_hash           char(64),
+    expires_at           timestamptz,
+    verified_at          timestamptz,
+    created_at           timestamptz NOT NULL DEFAULT now(),
+    updated_at           timestamptz NOT NULL DEFAULT now(),
+    code_hash            char(64),
+    code_expires_at      timestamptz,
+    code_failed_attempts smallint    NOT NULL DEFAULT 0,
+    last_sent_at         timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT uq_email_verification_user UNIQUE (user_id),
     CONSTRAINT uq_email_verification_token UNIQUE (token_hash),
-    CONSTRAINT chk_email_verification_expiry CHECK (expires_at > created_at)
+    CONSTRAINT chk_email_verification_expiry CHECK (expires_at IS NULL OR expires_at > created_at),
+    CONSTRAINT chk_email_verification_code CHECK ((code_hash IS NULL) = (code_expires_at IS NULL)),
+    CONSTRAINT chk_email_verification_code_attempts CHECK (code_failed_attempts >= 0)
 );
 
 COMMENT ON TABLE email_verifications IS
-    'Xác minh email của tài khoản Brand Admin tự đăng ký (FR-USR-07, ADR-0013). Không có dòng = tài '
+    'Xác minh email của tài khoản Brand Admin tự đăng ký (FR-USR-07, ADR-0013, ADR-0040). Không có dòng = tài '
     'khoản do Super Admin tạo, không cần xác minh. Có dòng, verified_at NULL = chưa xác minh.';
 COMMENT ON COLUMN email_verifications.token_hash IS
-    'SHA-256 (hex) của mã gửi trong email. Không lưu mã gốc (NFR-SEC-05).';
+    'SHA-256 (hex) của token liên kết cũ (legacy trước ADR-0040). NULL với bản ghi chỉ dùng mã 6 số.';
+COMMENT ON COLUMN email_verifications.expires_at IS
+    'Thời điểm hết hạn của token liên kết cũ (legacy trước ADR-0040). NULL với bản ghi chỉ dùng mã 6 số.';
 COMMENT ON COLUMN email_verifications.email IS
     'Địa chỉ đã gửi mã — đổi email thì phải xác minh lại địa chỉ mới.';
+COMMENT ON COLUMN email_verifications.code_hash IS
+    'SHA-256 (hex) của `${id}:${code}` cho mã 6 số gửi qua email (ADR-0040). NULL = không có mã hiệu lực.';
+COMMENT ON COLUMN email_verifications.code_expires_at IS
+    'Thời điểm hết hạn của mã 6 số (EMAIL_VERIFICATION_CODE_TTL_MIN phút). NULL cùng lúc với code_hash.';
+COMMENT ON COLUMN email_verifications.code_failed_attempts IS
+    'Số lần nhập sai mã 6 số liên tiếp; đạt EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS thì hủy mã (code_hash = NULL).';
+COMMENT ON COLUMN email_verifications.last_sent_at IS
+    'Thời điểm gửi mã xác minh gần nhất — dùng kiểm tra cooldown EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC.';
 
 -- ADR-0030: mã đặt lại mật khẩu qua email (FR-AUTH-13).
 CREATE TABLE password_reset_tokens (

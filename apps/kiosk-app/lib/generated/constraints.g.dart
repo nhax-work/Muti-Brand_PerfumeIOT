@@ -27,6 +27,9 @@ abstract final class SpecConstraints {
   static const int REAUTH_TOKEN_TTL_SEC = 300;
   static const int BRAND_REGISTER_RATE_LIMIT_PER_MIN = 5;
   static const int EMAIL_VERIFICATION_TOKEN_TTL_HOURS = 24;
+  static const int EMAIL_VERIFICATION_CODE_TTL_MIN = 15;
+  static const int EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS = 5;
+  static const int EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC = 60;
   static const int PASSWORD_RESET_TOKEN_TTL_MIN = 30;
   static const int PASSWORD_RESET_RATE_LIMIT_PER_MIN = 5;
   static const int RENTAL_EXPIRING_DAYS = 7;

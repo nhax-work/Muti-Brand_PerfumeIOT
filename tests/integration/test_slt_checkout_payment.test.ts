@@ -549,16 +549,18 @@ describe('FR-SLT-38 & FR-SLT-43 — Xác nhận webhook và thông báo', () => 
         `INSERT INTO user_roles (id, user_id, role_id, scope_type) VALUES ($1, $2, $3, 'BRAND')`,
         [randomUUID(), unverifiedUserId, roleRow.rows[0]!.role_id],
       );
-      await raw.query(
-        `INSERT INTO email_verifications (user_id, email, token_hash, expires_at)
-         VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'), now() + interval '24 hours')`,
-        [unverifiedUserId, unverifiedEmail, randomUUID()],
-      );
 
       try {
+        // Giả lập phiên đã đăng nhập trước khi áp ADR-0040 rồi mới phát sinh bản ghi chưa xác minh:
+        // lớp phòng thủ ở POST /rental-checkouts vẫn phải chặn EMAIL_NOT_VERIFIED.
         const unverifiedUser = asUser(
           app,
           (await login(app, unverifiedEmail, TEST_PASSWORD)).accessToken,
+        );
+        await raw.query(
+          `INSERT INTO email_verifications (user_id, email, code_hash, code_expires_at)
+           VALUES ($1, $2, encode(sha256(convert_to($3, 'UTF8')), 'hex'), now() + interval '15 minutes')`,
+          [unverifiedUserId, unverifiedEmail, randomUUID()],
         );
 
         const res = await unverifiedUser('POST', '/rental-checkouts', {

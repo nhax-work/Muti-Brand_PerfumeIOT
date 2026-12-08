@@ -6,6 +6,7 @@
  * Nhờ vậy unit test khởi tạo service trực tiếp với các phụ thuộc giả, không cần dựng server.
  */
 
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type {
   BrandRegistered,
@@ -24,6 +25,7 @@ import {
   AuthQueries,
   LOGIN_FAILED,
   LOGIN_REJECTED_LOCKED,
+  LOGIN_REJECTED_UNVERIFIED,
   LOGIN_SUCCEEDED,
   PASSWORD_RESET,
   type PrincipalRow,
@@ -49,9 +51,12 @@ import { PASSWORD_RESET_SENDER, type PasswordResetSender } from './password-rese
 import { TOKEN_SERVICE } from './auth.tokens.provider.js';
 import {
   hashRefreshToken,
+  hashVerificationCode,
   hashVerificationToken,
   newRefreshToken,
+  newVerificationCode,
   newVerificationToken,
+  verifyVerificationCodeHash,
   type TokenService,
 } from './tokens.js';
 
@@ -75,10 +80,13 @@ type Queries = Pick<
   | 'emailExists'
   | 'brandCodeExists'
   | 'registerBrandAndAdmin'
+  | 'isEmailVerificationPending'
   | 'findEmailVerificationByTokenHash'
+  | 'findEmailVerificationByEmail'
   | 'findEmailVerificationByUser'
   | 'markEmailVerified'
-  | 'replaceEmailVerificationToken'
+  | 'attemptVerificationCode'
+  | 'replaceEmailVerificationCode'
   | 'upsertPasswordResetToken'
   | 'findPasswordResetByTokenHash'
   | 'consumePasswordResetToken'
@@ -100,6 +108,9 @@ export class AuthService {
   /** FR-AUTH-13: theo IP (chặn dò email) và theo email (chặn dội thư vào một hòm). */
   private readonly resetIpLimiter: PerMinuteRateLimiter;
   private readonly resetEmailLimiter: PerMinuteRateLimiter;
+  /** FR-USR-07 (ADR-0040): giới hạn thử mã 6 số và gửi lại mã công khai theo IP. */
+  private readonly verifyCodeLimiter: PerMinuteRateLimiter;
+  private readonly resendCodeIpLimiter: PerMinuteRateLimiter;
 
   constructor(
     @Inject(AuthQueries) private readonly queries: Queries,
@@ -124,6 +135,8 @@ export class AuthService {
     const resetLimit = () => config.constraint('PASSWORD_RESET_RATE_LIMIT_PER_MIN');
     this.resetIpLimiter = new PerMinuteRateLimiter(clock, resetLimit);
     this.resetEmailLimiter = new PerMinuteRateLimiter(clock, resetLimit);
+    this.verifyCodeLimiter = new PerMinuteRateLimiter(clock, resetLimit);
+    this.resendCodeIpLimiter = new PerMinuteRateLimiter(clock, resetLimit);
   }
 
   setEmailSender(sender?: EmailVerificationSender): void {
@@ -191,6 +204,13 @@ export class AuthService {
         metadata: { reason: `status_${user.status.toLowerCase()}` },
       });
       throw new AppError('INVALID_CREDENTIALS', 'auth.invalidCredentials');
+    }
+
+    // ADR-0040: tài khoản tự đăng ký chưa xác minh email bị chặn đăng nhập sau khi đã kiểm đúng
+    // mật khẩu và trạng thái — không lộ trạng thái email khi sai mật khẩu, không tăng bộ đếm khóa.
+    if (await this.queries.isEmailVerificationPending(user.id)) {
+      await this.audit.log({ ...base, action: LOGIN_REJECTED_UNVERIFIED, severity: 'WARNING' });
+      throw new AppError('EMAIL_NOT_VERIFIED', 'auth.emailNotVerified');
     }
 
     const now = this.clock.now();
@@ -367,8 +387,9 @@ export class AuthService {
   }
 
   /**
-   * FR-USR-06, FR-AUTH-05 (ADR-0013): thương hiệu tự đăng ký — Brand ACTIVE kèm tài khoản Brand Admin
-   * ACTIVE, đăng nhập được ngay. Mã xác minh email (FR-USR-07) ghi cùng transaction.
+   * FR-USR-06, FR-AUTH-05 (ADR-0013, ADR-0040): thương hiệu tự đăng ký — tạo Brand ACTIVE kèm tài
+   * khoản Brand Admin ACTIVE; sinh mã xác minh 6 số trong cùng transaction. Tài khoản chỉ đăng nhập
+   * được sau khi xác minh email.
    */
   async registerBrand(input: BrandRegistration, origin: RequestOrigin): Promise<BrandRegistered> {
     const clientIp = origin.ip ?? 'unknown';
@@ -397,16 +418,20 @@ export class AuthService {
       brandCode = `${baseCode.slice(0, 24)}_${counter++}`;
     }
 
+    const now = this.clock.now();
     const passwordHash = await hashPassword(input.password);
-    const rawToken = newVerificationToken();
+    const verificationId = randomUUID();
+    const code = newVerificationCode();
     const result = await this.queries.registerBrandAndAdmin({
       brandName: input.brandName,
       brandCode,
       email: input.email,
       fullName: input.fullName,
       passwordHash,
-      tokenHash: hashVerificationToken(rawToken),
-      expiresAt: this.verificationExpiry(),
+      verificationId,
+      codeHash: hashVerificationCode(verificationId, code),
+      codeExpiresAt: this.verificationCodeExpiry(now),
+      now,
     });
 
     await this.audit.log({
@@ -419,14 +444,14 @@ export class AuthService {
       metadata: { brandCode, email: result.email, userId: result.userId },
     });
 
-    await this.emailSender?.sendVerificationEmail(input.email, rawToken);
+    await this.emailSender?.sendVerificationEmail(input.email, code);
 
     return result;
   }
 
   /**
-   * FR-USR-07 (ADR-0013): mã đúng và còn hạn → ghi nhận đã xác minh. Mã sai, quá hạn hoặc đã bị thay
-   * bởi mã mới → VALIDATION_ERROR. Gọi lại với mã đã dùng của email đã xác minh → thành công.
+   * FR-USR-07 (ADR-0013, legacy trước ADR-0040): xác minh qua token liên kết cũ nếu còn tồn tại
+   * và còn hạn.
    */
   async verifyEmail(token: string): Promise<void> {
     const record = await this.queries.findEmailVerificationByTokenHash(
@@ -438,33 +463,97 @@ export class AuthService {
     if (record.verifiedAt !== null) return;
 
     const now = this.clock.now();
-    if (record.expiresAt <= now) {
+    if (!record.expiresAt || record.expiresAt <= now) {
       throw new AppError('VALIDATION_ERROR', 'auth.verificationTokenExpired');
     }
 
     await this.queries.markEmailVerified(record.id, now);
-    // Phiên đang mở của tài khoản phải thấy ngay emailVerificationPending = false (ADR-0021).
-    this.loader.invalidateUser(record.userId);
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: record.userId,
-      action: 'auth.email.verified',
-      targetType: 'user',
-      targetId: record.userId,
-      metadata: { email: record.email },
-    });
+    await this.afterEmailVerified(record.userId, record.email, now);
+  }
 
-    // Báo Super Admin có thương hiệu mới. Xác minh đã ghi xong — lỗi báo tin chỉ ghi log.
-    try {
-      await this.signupListener?.onBrandEmailVerified(record.userId, now);
-    } catch (err: unknown) {
-      this.logger.warn(`Không báo được thương hiệu mới đăng ký: ${String(err)}`);
+  /**
+   * FR-USR-07 (ADR-0040): xác minh email bằng mã 6 số.
+   *
+   * - Email không tồn tại/không cần xác minh và mã sai trả cùng một thông báo lỗi trên trường `code`
+   *   để không lộ email đã đăng ký.
+   * - Đã xác minh rồi → trả thành công (idempotent).
+   * - Kiểm mã, tăng bộ đếm sai và ghi xác minh trong một transaction `FOR UPDATE`; đạt ngưỡng tối đa
+   *   thì hủy mã.
+   */
+  async verifyEmailCode(email: string, code: string, origin: RequestOrigin): Promise<void> {
+    if (!this.verifyCodeLimiter.tryAcquire(origin.ip ?? 'unknown')) {
+      throw new AppError('RATE_LIMITED', 'auth.verifyCodeRateLimited');
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const record = await this.queries.findEmailVerificationByEmail(normalizedEmail);
+    if (!record) {
+      throw invalidField('code', 'auth.invalidVerificationCode');
+    }
+    if (record.verifiedAt !== null) return;
+
+    const now = this.clock.now();
+    const outcome = await this.queries.attemptVerificationCode(
+      record.id,
+      (codeHash) => verifyVerificationCodeHash(record.id, code, codeHash),
+      this.config.constraint('EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS'),
+      now,
+    );
+    switch (outcome) {
+      case 'ALREADY_VERIFIED':
+        return;
+      case 'EXPIRED':
+        throw invalidField('code', 'auth.verificationCodeExpired');
+      case 'LOCKED':
+        throw invalidField('code', 'auth.verificationCodeLocked');
+      case 'WRONG':
+        throw invalidField('code', 'auth.invalidVerificationCode');
+      case 'VERIFIED':
+        await this.afterEmailVerified(record.userId, record.email, now);
     }
   }
 
   /**
-   * FR-USR-07: sinh mã mới thay mã cũ cho tài khoản đang đăng nhập. Tài khoản không cần xác minh
-   * (không có dòng) hoặc đã xác minh → không làm gì.
+   * FR-USR-07 (ADR-0040): gửi lại mã 6 số theo email (công khai). Luôn trả 204 dù email không tồn
+   * tại, đã xác minh, hay chưa hết cooldown để tránh dò email và chống gửi dồn dập.
+   */
+  async resendVerificationCode(email: string, origin: RequestOrigin): Promise<void> {
+    if (!this.resendCodeIpLimiter.tryAcquire(origin.ip ?? 'unknown')) {
+      throw new AppError('RATE_LIMITED', 'auth.registerRateLimited');
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const record = await this.queries.findEmailVerificationByEmail(normalizedEmail);
+    if (!record || record.verifiedAt !== null) return;
+
+    const now = this.clock.now();
+    const cooldownMs = this.config.constraint('EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC') * 1_000;
+    if (now.getTime() - record.lastSentAt.getTime() < cooldownMs) return;
+
+    const code = newVerificationCode();
+    await this.queries.replaceEmailVerificationCode(
+      record.id,
+      hashVerificationCode(record.id, code),
+      this.verificationCodeExpiry(now),
+      now,
+    );
+
+    await this.audit.log({
+      actorType: 'ANONYMOUS',
+      action: 'auth.email.verification_resent',
+      targetType: 'user',
+      targetId: record.userId,
+      sourceIp: origin.ip,
+      userAgent: origin.userAgent,
+      metadata: { email: record.email },
+    });
+
+    await this.emailSender?.sendVerificationEmail(record.email, code);
+  }
+
+  /**
+   * FR-USR-07: sinh mã 6 số mới thay mã cũ cho tài khoản đang đăng nhập. Tài khoản không cần xác
+   * minh (không có dòng) hoặc đã xác minh → không làm gì.
    */
   async resendVerification(actor: AuthenticatedUser, origin: RequestOrigin): Promise<void> {
     if (!this.resendLimiter.tryAcquire(actor.userId)) {
@@ -474,12 +563,13 @@ export class AuthService {
     const record = await this.queries.findEmailVerificationByUser(actor.userId);
     if (!record || record.verifiedAt !== null) return;
 
-    const rawToken = newVerificationToken();
-    await this.queries.replaceEmailVerificationToken(
+    const now = this.clock.now();
+    const code = newVerificationCode();
+    await this.queries.replaceEmailVerificationCode(
       record.id,
-      hashVerificationToken(rawToken),
-      this.verificationExpiry(),
-      this.clock.now(),
+      hashVerificationCode(record.id, code),
+      this.verificationCodeExpiry(now),
+      now,
     );
 
     await this.audit.log({
@@ -493,7 +583,28 @@ export class AuthService {
       metadata: { email: record.email },
     });
 
-    await this.emailSender?.sendVerificationEmail(record.email, rawToken);
+    await this.emailSender?.sendVerificationEmail(record.email, code);
+  }
+
+  /** Việc làm sau khi đã ghi `verified_at` — dùng chung cho xác minh qua liên kết cũ và mã 6 số. */
+  private async afterEmailVerified(userId: string, email: string, now: Date): Promise<void> {
+    // Phiên đang mở của tài khoản phải thấy ngay emailVerificationPending = false (ADR-0021).
+    this.loader.invalidateUser(userId);
+    await this.audit.log({
+      actorType: 'USER',
+      actorId: userId,
+      action: 'auth.email.verified',
+      targetType: 'user',
+      targetId: userId,
+      metadata: { email },
+    });
+
+    // Báo Super Admin có thương hiệu mới. Xác minh đã ghi xong — lỗi báo tin chỉ ghi log.
+    try {
+      await this.signupListener?.onBrandEmailVerified(userId, now);
+    } catch (err: unknown) {
+      this.logger.warn(`Không báo được thương hiệu mới đăng ký: ${String(err)}`);
+    }
   }
 
   /**
@@ -566,9 +677,9 @@ export class AuthService {
     });
   }
 
-  private verificationExpiry(): Date {
-    const ttlHours = this.config.constraint('EMAIL_VERIFICATION_TOKEN_TTL_HOURS');
-    return new Date(this.clock.now().getTime() + ttlHours * 3_600_000);
+  private verificationCodeExpiry(now: Date): Date {
+    const ttlMin = this.config.constraint('EMAIL_VERIFICATION_CODE_TTL_MIN');
+    return new Date(now.getTime() + ttlMin * MS_PER_MINUTE);
   }
 
   /**

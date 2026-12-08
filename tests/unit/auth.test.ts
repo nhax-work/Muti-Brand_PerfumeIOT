@@ -32,7 +32,9 @@ import {
 import {
   TokenService,
   hashRefreshToken,
+  hashVerificationCode,
   hashVerificationToken,
+  newVerificationCode,
 } from '../../apps/api/src/modules/auth/tokens.js';
 
 const PASSWORD = 'correct-password-1';
@@ -67,8 +69,12 @@ interface FakeVerification {
   id: string;
   userId: string;
   email: string;
-  tokenHash: string;
-  expiresAt: Date;
+  tokenHash: string | null;
+  expiresAt: Date | null;
+  codeHash: string | null;
+  codeExpiresAt: Date | null;
+  codeFailedAttempts: number;
+  lastSentAt: Date;
   verifiedAt: Date | null;
 }
 
@@ -173,8 +179,10 @@ class FakeQueries {
     email: string;
     fullName: string;
     passwordHash: string;
-    tokenHash: string;
-    expiresAt: Date;
+    verificationId: string;
+    codeHash: string;
+    codeExpiresAt: Date;
+    now: Date;
   }) {
     const brandId = `brand-${this.brandCodes.size + 1}`;
     const userId = `user-${this.users.size + 1}`;
@@ -190,25 +198,72 @@ class FakeQueries {
       roles: ['BRAND_ADMIN'],
       permissions: ['bnd.self.update', 'slt.view'],
     });
-    this.addVerification(userId, params.email, params.tokenHash, params.expiresAt);
+    const row: FakeVerification = {
+      id: params.verificationId,
+      userId,
+      email: params.email,
+      tokenHash: null,
+      expiresAt: null,
+      codeHash: params.codeHash,
+      codeExpiresAt: params.codeExpiresAt,
+      codeFailedAttempts: 0,
+      lastSentAt: params.now,
+      verifiedAt: null,
+    };
+    this.verifications.set(userId, row);
     return { brandId, userId, email: params.email };
   }
 
   addVerification(userId: string, email: string, tokenHash: string, expiresAt: Date) {
+    const id = `ev-${this.verifications.size + 1}`;
     const row: FakeVerification = {
-      id: `ev-${this.verifications.size + 1}`,
+      id,
       userId,
       email,
       tokenHash,
       expiresAt,
+      codeHash: null,
+      codeExpiresAt: null,
+      codeFailedAttempts: 0,
+      lastSentAt: this.clock.now(),
       verifiedAt: null,
     };
     this.verifications.set(userId, row);
     return row;
   }
 
+  addCodeVerification(userId: string, email: string, code: string, codeExpiresAt: Date) {
+    const id = `ev-${this.verifications.size + 1}`;
+    const row: FakeVerification = {
+      id,
+      userId,
+      email,
+      tokenHash: null,
+      expiresAt: null,
+      codeHash: hashVerificationCode(id, code),
+      codeExpiresAt,
+      codeFailedAttempts: 0,
+      lastSentAt: this.clock.now(),
+      verifiedAt: null,
+    };
+    this.verifications.set(userId, row);
+    return row;
+  }
+
+  async isEmailVerificationPending(userId: string) {
+    const v = this.verifications.get(userId);
+    return v !== undefined && v.verifiedAt === null;
+  }
+
   async findEmailVerificationByTokenHash(tokenHash: string) {
     return [...this.verifications.values()].find((v) => v.tokenHash === tokenHash) ?? null;
+  }
+
+  async findEmailVerificationByEmail(email: string) {
+    return (
+      [...this.verifications.values()].find((v) => v.email.toLowerCase() === email.toLowerCase()) ??
+      null
+    );
   }
 
   async findEmailVerificationByUser(userId: string) {
@@ -217,14 +272,47 @@ class FakeQueries {
 
   async markEmailVerified(id: string, verifiedAt: Date) {
     const v = [...this.verifications.values()].find((x) => x.id === id);
-    if (v) v.verifiedAt = verifiedAt;
+    if (v) {
+      v.verifiedAt = verifiedAt;
+      v.codeHash = null;
+      v.codeExpiresAt = null;
+    }
   }
 
-  async replaceEmailVerificationToken(id: string, tokenHash: string, expiresAt: Date) {
+  async attemptVerificationCode(
+    id: string,
+    matches: (codeHash: string) => boolean,
+    maxAttempts: number,
+    now: Date,
+  ) {
+    const v = [...this.verifications.values()].find((x) => x.id === id);
+    if (!v) return 'EXPIRED' as const;
+    if (v.verifiedAt !== null) return 'ALREADY_VERIFIED' as const;
+    if (v.codeHash === null || v.codeExpiresAt === null || v.codeExpiresAt <= now) {
+      return 'EXPIRED' as const;
+    }
+    if (matches(v.codeHash)) {
+      v.verifiedAt = now;
+      v.codeHash = null;
+      v.codeExpiresAt = null;
+      return 'VERIFIED' as const;
+    }
+    v.codeFailedAttempts += 1;
+    if (v.codeFailedAttempts < maxAttempts) return 'WRONG' as const;
+    v.codeHash = null;
+    v.codeExpiresAt = null;
+    return 'LOCKED' as const;
+  }
+
+  async replaceEmailVerificationCode(id: string, codeHash: string, codeExpiresAt: Date, now: Date) {
     const v = [...this.verifications.values()].find((x) => x.id === id);
     if (v && v.verifiedAt === null) {
-      v.tokenHash = tokenHash;
-      v.expiresAt = expiresAt;
+      v.tokenHash = null;
+      v.expiresAt = null;
+      v.codeHash = codeHash;
+      v.codeExpiresAt = codeExpiresAt;
+      v.codeFailedAttempts = 0;
+      v.lastSentAt = now;
     }
   }
 
@@ -856,7 +944,17 @@ describe('ADR-0004 — tài khoản INVITED và đổi mật khẩu', () => {
       const verification = queries.verifications.get(res.userId)!;
       expect(verification.email).toBe('brand@test.local');
       expect(verification.verifiedAt).toBeNull();
-      expect(verification.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(verification.tokenHash).toBeNull();
+      expect(verification.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('test_FR_USR_07_verification_code_format_and_salted_hash', () => {
+      for (let i = 0; i < 30; i++) {
+        expect(newVerificationCode()).toMatch(/^[0-9]{6}$/);
+      }
+      expect(hashVerificationCode('id-1', '123456')).not.toBe(
+        hashVerificationCode('id-2', '123456'),
+      );
     });
 
     it('test_FR_USR_06_brand_registration_rate_limiting', async () => {
@@ -961,24 +1059,48 @@ describe('ADR-0004 — tài khoản INVITED và đổi mật khẩu', () => {
     });
 
     it('test_FR_USR_07_current_user_reports_pending_verification_until_verified', async () => {
-      // ADR-0021: CurrentUser báo chưa xác minh để giao diện nhắc trên mọi trang.
+      // ADR-0021 + ADR-0040: phiên đã mở trước khi có dòng xác minh vẫn báo pending tới khi xác minh xong.
       const user = addUser({ email: 'pending@test.local', roles: ['BRAND_ADMIN'] });
-      const rawToken = 'pending-verification-token';
-      queries.addVerification(
+      const pair = await auth.login('pending@test.local', PASSWORD, origin);
+
+      queries.addCodeVerification(
         user.id,
         'pending@test.local',
-        hashVerificationToken(rawToken),
-        new Date(clock.now().getTime() + 24 * 3600_000),
+        '123456',
+        new Date(clock.now().getTime() + 15 * MS_PER_MINUTE),
       );
-
-      const pair = await auth.login('pending@test.local', PASSWORD, origin);
-      expect(pair.user.emailVerificationPending).toBe(true);
       const claims = tokens.verifyAccess(pair.accessToken);
       expect(auth.toCurrentUser(await loader.load(claims)).emailVerificationPending).toBe(true);
 
-      await auth.verifyEmail(rawToken);
+      await auth.verifyEmailCode('pending@test.local', '123456', origin);
       // Không đợi hết SESSION_REVOKE_MAX_SEC: xác minh xong là xóa nhớ đệm của tài khoản.
       expect(auth.toCurrentUser(await loader.load(claims)).emailVerificationPending).toBe(false);
+    });
+
+    it('test_FR_USR_07_login_blocked_when_unverified_but_wrong_password_still_invalid_credentials', async () => {
+      const user = addUser({ email: 'blocked@test.local', roles: ['BRAND_ADMIN'] });
+      queries.addCodeVerification(
+        user.id,
+        'blocked@test.local',
+        '654321',
+        new Date(clock.now().getTime() + 15 * MS_PER_MINUTE),
+      );
+
+      // Sai mật khẩu phải trả INVALID_CREDENTIALS như bình thường, không lộ trạng thái chờ xác minh.
+      await expectAppError(
+        auth.login('blocked@test.local', 'wrong-password-1', origin),
+        'INVALID_CREDENTIALS',
+      );
+      // Đúng mật khẩu khi chưa xác minh trả EMAIL_NOT_VERIFIED.
+      await expectAppError(
+        auth.login('blocked@test.local', PASSWORD, origin),
+        'EMAIL_NOT_VERIFIED',
+      );
+
+      await auth.verifyEmailCode('blocked@test.local', '654321', origin);
+      await expect(auth.login('blocked@test.local', PASSWORD, origin)).resolves.toMatchObject({
+        user: { emailVerificationPending: false },
+      });
     });
 
     it('test_FR_USR_07_current_user_not_pending_without_verification_record', async () => {
@@ -1004,20 +1126,24 @@ describe('ADR-0004 — tài khoản INVITED và đổi mật khẩu', () => {
       await expectAppError(auth.verifyEmail(rawToken), 'VALIDATION_ERROR');
     });
 
-    it('test_FR_USR_07_resend_replaces_token_and_old_token_stops_working', async () => {
-      const oldToken = 'old-verification-token';
-      const row = queries.addVerification(
+    it('test_FR_USR_07_resend_replaces_code_and_old_code_stops_working', async () => {
+      const oldCode = '111222';
+      const row = queries.addCodeVerification(
         'usr-resend',
         'resend@test.local',
-        hashVerificationToken(oldToken),
+        oldCode,
         new Date(clock.now().getTime() + 1000),
       );
+      const oldHash = row.codeHash;
 
       await auth.resendVerification(actorOf('usr-resend'), origin);
 
-      expect(row.tokenHash).not.toBe(hashVerificationToken(oldToken));
-      expect(row.expiresAt.getTime()).toBe(clock.now().getTime() + 24 * 3600_000);
-      await expectAppError(auth.verifyEmail(oldToken), 'VALIDATION_ERROR');
+      expect(row.codeHash).not.toBe(oldHash);
+      expect(row.codeExpiresAt?.getTime()).toBe(clock.now().getTime() + 15 * MS_PER_MINUTE);
+      await expectAppError(
+        auth.verifyEmailCode('resend@test.local', oldCode, origin),
+        'VALIDATION_ERROR',
+      );
     });
 
     it('test_FR_USR_07_resend_noop_when_not_required_or_already_verified', async () => {
@@ -1025,16 +1151,16 @@ describe('ADR-0004 — tài khoản INVITED và đổi mật khẩu', () => {
       await auth.resendVerification(actorOf('usr-admin-created'), origin);
       expect(queries.verifications.has('usr-admin-created')).toBe(false);
 
-      const row = queries.addVerification(
+      const row = queries.addCodeVerification(
         'usr-verified',
         'verified@test.local',
-        hashVerificationToken('used-token-1234567'),
+        '999888',
         new Date(clock.now().getTime() + 1000),
       );
       row.verifiedAt = clock.now();
-      const before = row.tokenHash;
+      const before = row.codeHash;
       await auth.resendVerification(actorOf('usr-verified'), origin);
-      expect(row.tokenHash).toBe(before);
+      expect(row.codeHash).toBe(before);
     });
 
     it('test_FR_USR_07_resend_rate_limited_per_account', async () => {

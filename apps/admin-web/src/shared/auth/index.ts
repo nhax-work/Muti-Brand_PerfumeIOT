@@ -1,4 +1,5 @@
 export { AuthProvider } from './AuthProvider';
+export { EmailCodeForm } from './EmailCodeForm';
 export { ReauthProvider } from './ReauthProvider';
 export { ReauthCancelled } from './reauth-context';
 export { useAuth } from './useAuth';

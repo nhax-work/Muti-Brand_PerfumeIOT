@@ -1,5 +1,6 @@
-import { Alert, Button, message } from 'antd';
+import { Alert, Button, Space, message } from 'antd';
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
 import { useAuth, useResendVerification } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
@@ -12,6 +13,7 @@ export function EmailVerificationBanner() {
   const { t } = useI18n();
   const { user, reloadUser } = useAuth();
   const resend = useResendVerification();
+  const navigate = useNavigate();
   const pending = user?.emailVerificationPending ?? false;
 
   // Liên kết xác minh thường mở ở tab khác (không có phiên của tab này): quay lại tab thì hỏi lại
@@ -48,9 +50,19 @@ export function EmailVerificationBanner() {
         className="email-verification-banner"
         message={t('ui.emailVerificationBanner', { email: user.email })}
         action={
-          <Button size="small" loading={resend.isPending} onClick={() => void handleResend()}>
-            {t('ui.resendVerification')}
-          </Button>
+          <Space size={8}>
+            {/* Mã 6 số (ADR-0040) nhập ở trang xác minh; gửi lại cũng là gửi mã mới. */}
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => void navigate(`/verify-email?email=${encodeURIComponent(user.email)}`)}
+            >
+              {t('ui.loginEnterVerificationCode')}
+            </Button>
+            <Button size="small" loading={resend.isPending} onClick={() => void handleResend()}>
+              {t('ui.resendVerification')}
+            </Button>
+          </Space>
         }
       />
     </div>

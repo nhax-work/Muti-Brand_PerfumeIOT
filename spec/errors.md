@@ -56,7 +56,7 @@ Thêm ngày 2026-10-14 theo ADR-0013.
 
 | Mã | HTTP | Khi nào |
 |---|---|---|
-| `EMAIL_NOT_VERIFIED` | 403 | Tài khoản tự đăng ký chưa xác minh email mà tạo phiên thanh toán thuê slot (FR-USR-07) |
+| `EMAIL_NOT_VERIFIED` | 403 | Tài khoản tự đăng ký chưa xác minh email khi đăng nhập (ADR-0040) hoặc khi tạo phiên thanh toán thuê slot (FR-USR-07) |
 | `AGREEMENT_NOT_ACCEPTED` | 403 | Tạo phiên thanh toán khi chưa đồng ý hợp đồng khung hiện hành, hoặc thanh toán khi chưa đồng ý phụ lục (FR-SLT-49, 50) |
 | `BRAND_SUSPENDED` | 409 | Chi trả doanh thu, bồi thường hay hoàn tiền thuê, lắp chai hoặc bàn giao hàng trả khi thương hiệu không ở trạng thái ACTIVE (FR-BND-11, ADR-0037) |
 | `OUTAGE_ALREADY_DECIDED` | 409 | Lần ngừng bán này đã được duyệt hoặc từ chối |
