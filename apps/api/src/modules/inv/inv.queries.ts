@@ -638,13 +638,15 @@ export class InvQueries {
         )
         .select(
           sql<string>`(SELECT coalesce(sum(ds.volume_out_ml), 0)
-                         FROM decant_sessions ds WHERE ds.batch_id = b.id)`.as(
+                         FROM decant_sessions ds
+                        WHERE ds.batch_id = b.id AND ds.cancelled_at IS NULL)`.as(
             'decanted_volume_ml',
           ),
         )
         .select(
           sql<string>`(SELECT coalesce(sum(ds.loss_ml), 0)
-                         FROM decant_sessions ds WHERE ds.batch_id = b.id)`.as('decant_loss_ml'),
+                         FROM decant_sessions ds
+                        WHERE ds.batch_id = b.id AND ds.cancelled_at IS NULL)`.as('decant_loss_ml'),
         )
     );
   }

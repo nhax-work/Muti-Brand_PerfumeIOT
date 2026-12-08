@@ -1,4 +1,9 @@
-import { MinusCircleOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import {
+  CloseCircleOutlined,
+  MinusCircleOutlined,
+  PlusOutlined,
+  PrinterOutlined,
+} from '@ant-design/icons';
 import {
   Button,
   Form,
@@ -10,6 +15,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
   message,
   type UploadFile,
@@ -19,9 +25,12 @@ import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDate, formatDateTime } from '@/shared/format';
+import { ReauthCancelled } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 import {
   type DecantSession,
+  type InventoryBatch,
+  useCancelDecantSession,
   useCreateDecantSession,
   useDecantSessions,
   useInventoryBatches,
@@ -54,6 +63,15 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
   const [form] = Form.useForm<CreateValues>();
   const [creating, setCreating] = useState(false);
   const [labelsFor, setLabelsFor] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<DecantSession | null>(null);
+  const batchId = Form.useWatch('batchId', form);
+  const originalCount = Form.useWatch('originalCount', form);
+  const outputVolumes = Form.useWatch('outputVolumesMl', form);
+  const estimate = estimateDecant(
+    batches.data?.items.find((b) => b.id === batchId),
+    originalCount,
+    outputVolumes,
+  );
 
   const startCreate = () => {
     form.resetFields();
@@ -95,10 +113,22 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
       key: 'batch',
       render: (_, s) => (
         <Space orientation="vertical" size={0}>
-          <Typography.Text>{s.batchNumber}</Typography.Text>
+          <Typography.Text>
+            {s.batchNumber}{' '}
+            {s.cancelledAt && <Tag color="default">{t('ui.decantCancelledTag')}</Tag>}
+          </Typography.Text>
           <Typography.Text type="secondary">
             {s.brandName} · {s.productName}
           </Typography.Text>
+          {s.cancelledAt && (
+            <Typography.Text type="secondary" data-testid="decant-cancelled-info">
+              {t('ui.decantCancelledInfo', {
+                at: formatDateTime(s.cancelledAt),
+                name: s.cancelledByName ?? '—',
+                reason: s.cancelReason ?? '',
+              })}
+            </Typography.Text>
+          )}
         </Space>
       ),
     },
@@ -136,6 +166,16 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
               {b.identifier} · {ml(b.volumeMl)} ml
             </Tag>
           ))}
+          {/* Phiếu đã hủy: chai nền tảng đã bị xóa, chỉ còn mã gạch ngang để đối chiếu tem cũ. */}
+          {s.cancelledBottles
+            .filter((b) => b.kind === 'PLATFORM')
+            .map((b) => (
+              <Tag key={b.identifier}>
+                <Typography.Text delete type="secondary">
+                  {b.identifier} · {ml(b.volumeMl)} ml
+                </Typography.Text>
+              </Tag>
+            ))}
         </Space>
       ),
     },
@@ -174,16 +214,34 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
           {
             title: t('ui.actions'),
             key: 'actions',
-            render: (_: unknown, s: DecantSession) => (
-              <Button
-                type="link"
-                size="small"
-                icon={<PrinterOutlined />}
-                onClick={() => setLabelsFor(s.id)}
-              >
-                {t('ui.sealLabelsReprint')}
-              </Button>
-            ),
+            render: (_: unknown, s: DecantSession) => {
+              if (s.cancelledAt) return null;
+              const inStock = s.platformBottles.every((b) => b.status === 'IN_STOCK');
+              return (
+                <Space orientation="vertical" size={0} align="start">
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<PrinterOutlined />}
+                    onClick={() => setLabelsFor(s.id)}
+                  >
+                    {t('ui.sealLabelsReprint')}
+                  </Button>
+                  <Tooltip title={inStock ? undefined : t('ui.decantCancelUnavailable')}>
+                    <Button
+                      type="link"
+                      size="small"
+                      danger
+                      icon={<CloseCircleOutlined />}
+                      disabled={!inStock}
+                      onClick={() => setCancelling(s)}
+                    >
+                      {t('ui.decantCancel')}
+                    </Button>
+                  </Tooltip>
+                </Space>
+              );
+            },
           },
         ]
       : []),
@@ -238,7 +296,20 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
           <Form.Item
             name="originalCount"
             label={t('ui.decantOriginalCount')}
-            extra={t('ui.decantOriginalCountHelp')}
+            extra={
+              <>
+                <div>{t('ui.decantOriginalCountHelp')}</div>
+                {estimate && (
+                  <div data-testid="decant-original-estimate">
+                    {t('ui.decantOriginalEstimate', {
+                      total: ml(estimate.volumeIn),
+                      count: estimate.count,
+                      each: ml(estimate.each),
+                    })}
+                  </div>
+                )}
+              </>
+            }
             rules={[{ required: true, message: t('validation.required') }]}
           >
             <InputNumber
@@ -265,9 +336,9 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
                         <InputNumber
                           min={0.0001}
                           max={SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML}
-                          addonBefore={`#${index + 1}`}
+                          addonBefore={t('ui.decantOutputBottle', { index: index + 1 })}
                           addonAfter="ml"
-                          aria-label={`${t('ui.decantOutputs')} ${index + 1}`}
+                          aria-label={t('ui.decantOutputBottle', { index: index + 1 })}
                         />
                       </Form.Item>
                       {fields.length > 1 && (
@@ -281,6 +352,28 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
                   <Button type="dashed" icon={<PlusOutlined />} onClick={() => add(null)}>
                     {t('ui.decantAddBottle')}
                   </Button>
+                  {estimate && estimate.volumeOut > 0 && (
+                    <Typography.Text
+                      data-testid="decant-summary"
+                      type={
+                        estimate.volumeOut > estimate.volumeIn ||
+                        estimate.lossPercent > SPEC_CONSTRAINTS.DECANT_LOSS_MAX_PERCENT
+                          ? 'warning'
+                          : 'secondary'
+                      }
+                    >
+                      {estimate.volumeOut > estimate.volumeIn
+                        ? t('ui.decantSummaryOver', {
+                            volumeIn: ml(estimate.volumeIn),
+                            volumeOut: ml(estimate.volumeOut),
+                          })
+                        : t('ui.decantSummary', {
+                            volumeIn: ml(estimate.volumeIn),
+                            volumeOut: ml(estimate.volumeOut),
+                            loss: ml(estimate.volumeIn - estimate.volumeOut),
+                          })}
+                    </Typography.Text>
+                  )}
                 </Space>
               )}
             </Form.List>
@@ -312,8 +405,98 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
       </Modal>
 
       <SealLabelsModal sessionId={labelsFor} onClose={() => setLabelsFor(null)} />
+      <CancelDecantModal session={cancelling} onClose={() => setCancelling(null)} />
     </Space>
   );
+}
+
+/**
+ * FR-INV-40 AC8, ADR-0041: hủy phiếu nhập sai. Hộp xác nhận nói rõ chai nào về kho, chai nào bị xóa, và nhắc
+ * bóc tem đã in. Máy chủ mới quyết định có hủy được không.
+ */
+function CancelDecantModal({
+  session,
+  onClose,
+}: {
+  readonly session: DecantSession | null;
+  readonly onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const cancel = useCancelDecantSession();
+  const [form] = Form.useForm<{ reason: string }>();
+
+  const handleOk = async () => {
+    if (!session) return;
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return;
+    try {
+      await cancel.mutateAsync({ id: session.id, reason: values.reason.trim() });
+      void message.success(t('ui.decantCancelDone'));
+      onClose();
+    } catch (error) {
+      if (!(error instanceof ReauthCancelled)) void message.error(errorMessage(error, t));
+    }
+  };
+
+  return (
+    <Modal
+      title={t('ui.decantCancelTitle')}
+      open={session !== null}
+      onOk={handleOk}
+      okText={t('ui.decantCancelConfirm')}
+      okButtonProps={{ danger: true }}
+      confirmLoading={cancel.isPending}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      {session && (
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+          <Typography.Paragraph>
+            {t('ui.decantCancelExplain', {
+              originals: session.originalBottles.map((b) => b.identifier).join(', '),
+              platform: session.platformBottles.map((b) => b.identifier).join(', '),
+            })}
+          </Typography.Paragraph>
+          <Form form={form} layout="vertical" preserve={false}>
+            <Form.Item
+              name="reason"
+              label={t('ui.decantCancelReason')}
+              rules={[{ required: true, whitespace: true, message: t('validation.required') }]}
+            >
+              <Input.TextArea
+                rows={3}
+                maxLength={2000}
+                placeholder={t('ui.decantCancelReasonPlaceholder')}
+              />
+            </Form.Item>
+          </Form>
+        </Space>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Ước tính để người kho tự đối chiếu trước khi gửi: chai gốc chưa mở nên dung tích mỗi chai lấy trung bình
+ * của lô (tổng ml nhập kho / số chai nhận). Số chính thức vẫn do máy chủ tính từ đúng các chai nó chọn.
+ */
+function estimateDecant(
+  batch: InventoryBatch | undefined,
+  count: number | null | undefined,
+  outputs: readonly (number | null | undefined)[] | undefined,
+): {
+  count: number;
+  each: number;
+  volumeIn: number;
+  volumeOut: number;
+  lossPercent: number;
+} | null {
+  if (!batch || !count || count < 1 || batch.quantityReceived <= 0) return null;
+  const each = batch.receivedVolumeMl / batch.quantityReceived;
+  const volumeIn = each * count;
+  const volumeOut = (outputs ?? []).reduce<number>((sum, v) => sum + (v ?? 0), 0);
+  const lossPercent = volumeIn > 0 ? ((volumeIn - volumeOut) * 100) / volumeIn : 0;
+  return { count, each, volumeIn, volumeOut, lossPercent };
 }
 
 /**

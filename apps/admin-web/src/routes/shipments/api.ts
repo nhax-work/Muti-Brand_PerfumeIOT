@@ -508,6 +508,31 @@ export function useCreateDecantSession() {
   });
 }
 
+/**
+ * FR-INV-40 AC8, ADR-0041: hủy phiếu chiết nhập sai — cần xác thực lại. Chai gốc về kho, chai nền tảng của
+ * phiếu bị xóa: tải lại kho chai và lô.
+ */
+export function useCancelDecantSession() {
+  const queryClient = useQueryClient();
+  const requestReauth = useReauth();
+  return useMutation({
+    mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
+      const reauthToken = await requestReauth();
+      return unwrap(
+        api.POST('/decant-sessions/{id}/cancel', {
+          params: { path: { id }, header: { 'X-Reauth-Token': reauthToken } },
+          body: { reason },
+        }),
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['decant-sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['batches'] });
+      invalidateBottleStock(queryClient);
+    },
+  });
+}
+
 /** ADR-0038 mục 5.3: dữ liệu in (lại) tem niêm phong — chỉ nhân sự kho. */
 export function useSealLabels(decantSessionId: string | null) {
   return useQuery({

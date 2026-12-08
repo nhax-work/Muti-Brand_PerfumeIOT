@@ -287,6 +287,10 @@ export interface Bottles {
    * Chủ sở hữu hiện tại. Lật sang PLATFORM khi thanh lý (FR-EXP-15). Đây mới là cột quyết định quyền sở hữu, không phải brand_id.
    */
   owner: Generated<RevenueOwnerType>;
+  /**
+   * Chai gốc đã chiết: current_estimated_ml ngay trước khi chiết, để hủy phiếu chiết trả lại đúng số ml (ADR-0041). NULL với chai chưa chiết và chai nền tảng.
+   */
+  pre_decant_ml: Numeric | null;
   removed_at: Timestamp | null;
   /**
    * Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3).
@@ -481,6 +485,16 @@ export interface CameraEvidence {
 export interface DecantSessions {
   batch_id: string;
   brand_id: string;
+  cancel_reason: string | null;
+  /**
+   * Thời điểm hủy phiếu (ADR-0041). Ba cột cancelled_at, cancelled_by, cancel_reason cùng NULL hoặc cùng có giá trị.
+   */
+  cancelled_at: Timestamp | null;
+  /**
+   * Mảng {"identifier", "kind", "volumeMl"}: các chai phiếu đã đổi, ghi lúc hủy (ADR-0041). Không chứa mã tem. Số chai PLATFORM trong mảng được cộng vào số thứ tự chai nền tảng để mã chai không dùng lại.
+   */
+  cancelled_bottles: Generated<Json>;
+  cancelled_by: string | null;
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   /**

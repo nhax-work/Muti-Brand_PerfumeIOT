@@ -62,6 +62,9 @@
 --                  ADR-0040 (xác minh email chỉ dùng mã 6 số khi đăng ký) — cột code_hash,
 --                  code_expires_at, code_failed_attempts, last_sent_at trên email_verifications,
 --                  nới NULL cho token_hash/expires_at (legacy); áp bằng migrations/1791801080000_*.
+--                  ADR-0041 (hủy phiếu chiết nhập sai) — cột cancelled_*, cancel_reason,
+--                  cancelled_bottles trên decant_sessions, bottles.pre_decant_ml; áp bằng
+--                  migrations/1791801140000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -1009,7 +1012,13 @@ CREATE TABLE bottles (
     CONSTRAINT chk_bottle_original_decanted
         CHECK (kind = 'PLATFORM'
                OR (seal_code IS NULL
-                   AND (decant_session_id IS NOT NULL) = (status::text = 'DECANTED')))
+                   AND (decant_session_id IS NOT NULL) = (status::text = 'DECANTED'))),
+
+    -- ADR-0041: số ml chai gốc lúc chiết, để hủy phiếu chiết trả lại đúng số ml.
+    pre_decant_ml             numeric(14,4),
+    CONSTRAINT chk_bottle_pre_decant_ml
+        CHECK (kind = 'PLATFORM'
+               OR (pre_decant_ml IS NOT NULL) = (status::text = 'DECANTED'))
 );
 
 CREATE UNIQUE INDEX uq_bottle_brand_identifier ON bottles (brand_id, identifier);
@@ -1038,8 +1047,11 @@ COMMENT ON COLUMN bottles.decant_session_id IS
 COMMENT ON COLUMN bottles.seal_code IS
     'Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho '
     'thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3).';
+COMMENT ON COLUMN bottles.pre_decant_ml IS
+    'Chai gốc đã chiết: current_estimated_ml ngay trước khi chiết, để hủy phiếu chiết trả lại đúng số ml '
+    '(ADR-0041). NULL với chai chưa chiết và chai nền tảng.';
 
--- ADR-0038 mục 5.2: phiếu chiết. Chỉ thêm, không sửa, không xóa.
+-- ADR-0038 mục 5.2: phiếu chiết. Không sửa, không xóa; nhập sai thì hủy (ADR-0041).
 CREATE TABLE decant_sessions (
     id                uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
     brand_id          uuid          NOT NULL REFERENCES brands (id),
@@ -1052,6 +1064,11 @@ CREATE TABLE decant_sessions (
     photos            jsonb         NOT NULL DEFAULT '[]',
     performed_by      uuid          NOT NULL REFERENCES users (id),
     created_at        timestamptz   NOT NULL DEFAULT now(),
+    -- ADR-0041: hủy phiếu nhập sai.
+    cancelled_at      timestamptz,
+    cancelled_by      uuid          REFERENCES users (id),
+    cancel_reason     text,
+    cancelled_bottles jsonb         NOT NULL DEFAULT '[]',
 
     CONSTRAINT chk_decant_original_count_positive CHECK (original_count > 0),
     CONSTRAINT chk_decant_volume_in_positive      CHECK (volume_in_ml > 0),
@@ -1061,7 +1078,12 @@ CREATE TABLE decant_sessions (
     CONSTRAINT chk_decant_photos_array            CHECK (jsonb_typeof(photos) = 'array'),
     CONSTRAINT uq_decant_session_id_brand         UNIQUE (id, brand_id),
     CONSTRAINT fk_decant_batch_same_brand
-        FOREIGN KEY (batch_id, brand_id) REFERENCES inventory_batches (id, brand_id)
+        FOREIGN KEY (batch_id, brand_id) REFERENCES inventory_batches (id, brand_id),
+    CONSTRAINT chk_decant_cancel_complete
+        CHECK ((cancelled_at IS NULL) = (cancelled_by IS NULL)
+               AND (cancelled_at IS NULL) = (cancel_reason IS NULL)),
+    CONSTRAINT chk_decant_cancelled_bottles_array
+        CHECK (jsonb_typeof(cancelled_bottles) = 'array')
 );
 
 CREATE INDEX idx_decant_sessions_brand_created ON decant_sessions (brand_id, created_at);
@@ -1073,7 +1095,8 @@ ALTER TABLE bottles
 
 COMMENT ON TABLE decant_sessions IS
     'Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount chai gốc của một lô, rót hết '
-    'sang các chai nền tảng. Chỉ thêm, không sửa, không xóa; chiết sai thì ghi điều chỉnh tồn kho.';
+    'sang các chai nền tảng. Không sửa, không xóa; nhập sai thì hủy khi chai nền tảng chưa dùng (ADR-0041), '
+    'còn lại ghi điều chỉnh tồn kho.';
 COMMENT ON COLUMN decant_sessions.volume_in_ml IS
     'Tổng current_estimated_ml của các chai gốc đã mở, đọc lúc chiết.';
 COMMENT ON COLUMN decant_sessions.volume_out_ml IS
@@ -1083,6 +1106,12 @@ COMMENT ON COLUMN decant_sessions.loss_ml IS
     'thông báo cho thương hiệu.';
 COMMENT ON COLUMN decant_sessions.photos IS
     'Mảng {"url": …}: ảnh chai gốc còn niêm phong của nhà sản xuất trước khi mở. Ít nhất một ảnh.';
+COMMENT ON COLUMN decant_sessions.cancelled_at IS
+    'Thời điểm hủy phiếu (ADR-0041). Ba cột cancelled_at, cancelled_by, cancel_reason cùng NULL hoặc cùng có '
+    'giá trị.';
+COMMENT ON COLUMN decant_sessions.cancelled_bottles IS
+    'Mảng {"identifier", "kind", "volumeMl"}: các chai phiếu đã đổi, ghi lúc hủy (ADR-0041). Không chứa mã '
+    'tem. Số chai PLATFORM trong mảng được cộng vào số thứ tự chai nền tảng để mã chai không dùng lại.';
 
 CREATE TABLE refill_sessions (
     id                   uuid          PRIMARY KEY DEFAULT gen_random_uuid(),

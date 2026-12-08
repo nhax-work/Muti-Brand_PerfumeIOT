@@ -212,7 +212,8 @@ CREATE TABLE decant_sessions (
   thương hiệu.
 - Bắt buộc ít nhất một ảnh **chai gốc còn niêm phong của nhà sản xuất trước khi mở**. Ảnh dùng chung cách
   kiểm, nén và giới hạn với ảnh gửi hàng (`SHIPMENT_PHOTO_*`).
-- Phiếu chiết không sửa, không xóa. Chiết sai thì ghi điều chỉnh tồn kho (FR-INV-16) như hiện có.
+- Phiếu chiết không sửa, không xóa. Chiết sai thì ghi điều chỉnh tồn kho (FR-INV-16) như hiện có. *(ADR-0041
+  bổ sung: phiếu nhập sai được hủy khi chai nền tảng chưa dùng.)*
 - Chiết được cả khi thương hiệu đang bị giữ (ADR-0037 mục 3), vì chỉ là việc trong kho; lắp chai vẫn bị chặn.
 - Brand Admin xem phiếu chiết của hàng mình (số chai gốc, ml vào, ml ra, hao hụt, ảnh, thời điểm), không
   xem mã tem. Inventory Staff và Super Admin xem mọi phiếu.

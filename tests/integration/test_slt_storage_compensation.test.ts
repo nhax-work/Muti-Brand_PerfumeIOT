@@ -245,8 +245,8 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
       `WITH ds AS (INSERT INTO decant_sessions (brand_id, batch_id, original_count, volume_in_ml,
                                                 volume_out_ml, loss_ml, performed_by)
                    VALUES ($2, $3, 1, 50, 50, 0, $4) RETURNING id)
-       UPDATE bottles SET status = 'DECANTED', current_estimated_ml = 0,
-                          decant_session_id = (SELECT id FROM ds)
+       UPDATE bottles SET status = 'DECANTED', pre_decant_ml = current_estimated_ml,
+                          current_estimated_ml = 0, decant_session_id = (SELECT id FROM ds)
         WHERE id = $1`,
       [decanted, fx.brandA, batchA, inventoryStaff.userId],
     );

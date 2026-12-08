@@ -567,7 +567,7 @@
 
 **Tuyên bố:** Hệ thống phải cho Inventory Staff mở nguyên một hoặc nhiều chai gốc của một lô, rót hết sang các chai nền tảng (mỗi chai tối đa `PLATFORM_BOTTLE_MAX_ML` ml), ghi phiếu chiết kèm ảnh chai gốc còn niêm phong, và in tem niêm phong cho từng chai nền tảng (ADR-0038 mục 5.2, 5.3).
 
-**Dấu vết:** BR-005, BR-008 · **Ưu tiên:** M · ADR-0038 · **API:** `POST /decant-sessions`, `GET /decant-sessions`, `GET /decant-sessions/{id}`, `GET /decant-sessions/{id}/seal-labels`
+**Dấu vết:** BR-005, BR-008 · **Ưu tiên:** M · ADR-0038, ADR-0041 · **API:** `POST /decant-sessions`, `GET /decant-sessions`, `GET /decant-sessions/{id}`, `GET /decant-sessions/{id}/seal-labels`, `POST /decant-sessions/{id}/cancel`
 
 **Tiêu chí xét tuyển**
 
@@ -578,6 +578,7 @@
 - AC5 (Đồng thời): Cho hai phiếu chiết cùng lúc trên một lô, Khi cả hai chạy, Thì không chai gốc nào bị dùng hai lần.
 - AC6 (Phạm vi): Brand Admin chỉ xem phiếu chiết của thương hiệu mình và không thấy mã tem; phiếu của thương hiệu khác trả `FORBIDDEN_SCOPE`. Chỉ Inventory Staff và Super Admin in lại tem.
 - AC7 (Không lộ mã tem): Mã tem không có trong AuditLog và thông báo.
+- AC8 (Hủy phiếu nhập sai, ADR-0041): Cho phiếu chưa hủy mà mọi chai nền tảng còn `IN_STOCK` và chưa dùng ml nào, Khi Inventory Staff xác thực lại và hủy phiếu kèm lý do, Thì trong một transaction chai gốc về `IN_STOCK` với đúng số ml lúc chiết, chai nền tảng của phiếu bị xóa, phiếu ghi người hủy, lý do và các chai đã đổi, và lô không còn cộng phiếu này vào ml đã chiết. Phiếu chiết sau đó của lô đánh số chai nền tảng tiếp theo, không dùng lại mã đã xóa. Phiếu đã hủy, hoặc có chai nền tảng đã lắp, đã dùng hay đã điều chỉnh, thì trả `DECANT_NOT_CANCELLABLE` và không chai nào đổi; thiếu lý do trả `VALIDATION_ERROR`.
 
 **Kiểm tra:** `test_FR_INV_40_*` (`tests/integration/test_inv_decant.test.ts`)
 

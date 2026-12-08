@@ -339,8 +339,8 @@ describe('Liquidation & Close Rental Integration Tests (Task 3 / FR-EXP-14..16, 
            SELECT b.brand_id, b.batch_id, 1, 100, 100, 0, '[]', (SELECT id FROM users LIMIT 1)
              FROM bottles b WHERE b.id = $1
            RETURNING id)
-         UPDATE bottles SET status = 'DECANTED', current_estimated_ml = 0,
-                            decant_session_id = (SELECT id FROM s)
+         UPDATE bottles SET status = 'DECANTED', pre_decant_ml = current_estimated_ml,
+                            current_estimated_ml = 0, decant_session_id = (SELECT id FROM s)
           WHERE id = $1`,
         [decanted],
       );

@@ -88,8 +88,9 @@ describe('FR-ALR-16 AC1 — thông báo phiếu trả hàng', () => {
                                                 volume_out_ml, loss_ml, performed_by)
                    SELECT $2, batch_id, 1, 50, 50, 0, $3 FROM b RETURNING id)
        INSERT INTO bottles (brand_id, batch_id, fragrance_product_id, identifier, status,
-                            initial_volume_ml, current_estimated_ml, decant_session_id)
-       SELECT $2, b.batch_id, b.fragrance_product_id, $4, 'DECANTED', 50, 0, (SELECT id FROM ds)
+                            initial_volume_ml, current_estimated_ml, pre_decant_ml,
+                            decant_session_id)
+       SELECT $2, b.batch_id, b.fragrance_product_id, $4, 'DECANTED', 50, 0, 50, (SELECT id FROM ds)
          FROM b
        RETURNING id`,
       [fx.bottles[0], fx.brandA, staff.userId, `DEC-RET-${fx.runId}`],

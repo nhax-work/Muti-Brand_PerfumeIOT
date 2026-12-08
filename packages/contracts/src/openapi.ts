@@ -2523,6 +2523,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/decant-sessions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hủy phiếu chiết nhập sai
+         * @description FR-INV-40 AC8, ADR-0041, Inventory Staff và Super Admin, cần xác thực lại (FR-AUTH-09). Chỉ hủy được khi mọi chai nền tảng của phiếu còn IN_STOCK, chưa dùng ml nào và không bị tham chiếu; nếu không, hoặc phiếu đã hủy, trả DECANT_NOT_CANCELLABLE. Trong một transaction: chai gốc trở lại IN_STOCK với số ml lúc chiết, chai nền tảng của phiếu bị xóa (tem đã in hết giá trị), phiếu ghi người hủy, lý do và các chai đã đổi. Chai nền tảng sau đó của lô đánh số tiếp, không dùng lại mã đã xóa. Ghi nhật ký, không ghi mã tem.
+         */
+        post: operations["cancelDecantSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/decant-sessions/{id}/seal-labels": {
         parameters: {
             query?: never;
@@ -2534,7 +2556,7 @@ export interface paths {
         };
         /**
          * Dữ liệu in tem niêm phong
-         * @description ADR-0038 mục 5.3: mỗi chai nền tảng của phiếu một ô tem, để in hoặc in lại. Inventory Staff và Super Admin.
+         * @description ADR-0038 mục 5.3: mỗi chai nền tảng của phiếu một ô tem, để in hoặc in lại. Inventory Staff và Super Admin. Phiếu đã hủy (ADR-0041) không còn chai nền tảng nên trả mảng rỗng.
          */
         get: operations["getDecantSealLabels"];
         put?: never;
@@ -6293,7 +6315,7 @@ export interface components {
             /** @description Chỉ có với chai nền tảng và người xem không phải Brand Admin; dạng XXXXX-XXXXX. */
             sealCode?: string | null;
         };
-        /** @description Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Không sửa, không xóa. */
+        /** @description Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Không sửa, không xóa; nhập sai thì hủy khi chai nền tảng chưa dùng (ADR-0041). Phiếu đã hủy không còn chai trong originalBottles, platformBottles; các chai đã đổi nằm ở cancelledBottles. */
         DecantSession: {
             /** Format: uuid */
             id: string;
@@ -6323,6 +6345,22 @@ export interface components {
             createdAt: string;
             originalBottles: components["schemas"]["DecantSessionBottle"][];
             platformBottles: components["schemas"]["DecantSessionBottle"][];
+            /** Format: date-time */
+            cancelledAt: string | null;
+            /** Format: uuid */
+            cancelledBy: string | null;
+            cancelledByName: string | null;
+            cancelReason: string | null;
+            /** @description ADR-0041: các chai phiếu đã đổi, ghi lúc hủy. Chai gốc đã trở lại kho, chai nền tảng đã bị xóa. Không có mã tem. Rỗng khi phiếu chưa hủy. */
+            cancelledBottles: {
+                identifier: string;
+                kind: components["schemas"]["BottleKind"];
+                volumeMl: number;
+            }[];
+        };
+        /** @description Hủy phiếu chiết nhập sai (ADR-0041). Lý do rỗng sau khi cắt khoảng trắng trả VALIDATION_ERROR ở trường reason. */
+        DecantSessionCancel: {
+            reason: string;
         };
         /** @description Một ô tem in cho chai nền tảng (ADR-0038 mục 5.3). */
         DecantSealLabel: {
@@ -11152,6 +11190,42 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    cancelDecantSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Token xác thực lại lấy từ `POST /auth/reauth`. Bắt buộc với mọi thao tác nhạy cảm
+                 *     (FR-AUTH-09). Thiếu hoặc hết hạn trả `REAUTH_REQUIRED`.
+                 */
+                "X-Reauth-Token": components["parameters"]["reauthToken"];
+            };
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecantSessionCancel"];
+            };
+        };
+        responses: {
+            /** @description Đã hủy phiếu chiết */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecantSession"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getDecantSealLabels: {

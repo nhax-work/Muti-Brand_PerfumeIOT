@@ -37,7 +37,10 @@ const SESSION: DecantSession = {
   performedBy: 'u-inv',
   performedByName: 'Trần Kho',
   createdAt: '2026-11-02T08:00:00Z',
-  originalBottles: [],
+  originalBottles: [
+    { id: 'ob-1', identifier: 'LOT-01-001', volumeMl: 100, status: 'DECANTED', sealCode: null },
+    { id: 'ob-2', identifier: 'LOT-01-002', volumeMl: 100, status: 'DECANTED', sealCode: null },
+  ],
   platformBottles: [
     {
       id: 'pb-1',
@@ -46,6 +49,34 @@ const SESSION: DecantSession = {
       status: 'IN_STOCK',
       sealCode: 'AB3K7-9XQ2M',
     },
+  ],
+  cancelledAt: null,
+  cancelledBy: null,
+  cancelledByName: null,
+  cancelReason: null,
+  cancelledBottles: [],
+};
+
+/** Phiếu đã hủy (ADR-0041): không còn chai, chỉ còn danh sách chai đã đổi. */
+const CANCELLED: DecantSession = {
+  ...SESSION,
+  id: 'dec-0',
+  batchNumber: 'LOT-00',
+  volumeInMl: 500,
+  volumeOutMl: 500,
+  lossMl: 0,
+  lossPercent: 0,
+  notes: null,
+  performedByName: 'Lê Kho',
+  originalBottles: [],
+  platformBottles: [],
+  cancelledAt: '2026-11-01T08:00:00Z',
+  cancelledBy: 'u-inv',
+  cancelledByName: 'Trần Kho',
+  cancelReason: 'Nhập 5 chai nhưng đổ vào 1 chai',
+  cancelledBottles: [
+    { identifier: 'LOT-00-001', kind: 'ORIGINAL', volumeMl: 100 },
+    { identifier: 'MA-01-LOT-00-P001', kind: 'PLATFORM', volumeMl: 100 },
   ],
 };
 
@@ -62,13 +93,15 @@ const LABELS: DecantSealLabel[] = [
 ];
 
 const mockCreate = vi.fn().mockResolvedValue({ id: 'dec-new' });
+const mockCancel = vi.fn().mockResolvedValue({ id: 'dec-1' });
 const mockSealLabelsFor = vi.fn();
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
-  useDecantSessions: () => ({ data: { items: [SESSION] }, isLoading: false }),
+  useDecantSessions: () => ({ data: { items: [SESSION, CANCELLED] }, isLoading: false }),
   useInventoryBatches: () => ({ data: { items: [BATCH] }, isLoading: false }),
   useCreateDecantSession: () => ({ mutateAsync: mockCreate, isPending: false }),
+  useCancelDecantSession: () => ({ mutateAsync: mockCancel, isPending: false }),
   useSealLabels: (id: string | null) => {
     mockSealLabelsFor(id);
     return { data: id ? LABELS : undefined, isLoading: false };
@@ -92,6 +125,42 @@ describe('DecantTab (FR-INV-40, ADR-0038 mục 5)', () => {
     renderScreen(<DecantTab canManage={false} />);
     expect(screen.queryByText('Tạo phiếu chiết')).toBeNull();
     expect(screen.queryByText('In lại tem')).toBeNull();
+    expect(screen.queryByText('Hủy phiếu')).toBeNull();
+  });
+
+  it('test_FR_INV_40_cancel_session — hủy phiếu: nêu chai về kho, chai bị xóa, bắt lý do rồi gửi', async () => {
+    mockCancel.mockClear();
+    renderScreen(<DecantTab canManage />);
+    // Phiếu đã hủy không có nút hủy, nên chỉ còn đúng một nút.
+    fireEvent.click(screen.getByRole('button', { name: /Hủy phiếu/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/LOT-01-001, LOT-01-002/)).toBeTruthy();
+    expect(within(dialog).getByText(/MA-01-LOT-01-P001/)).toBeTruthy();
+
+    const ok = within(dialog)
+      .getAllByRole('button')
+      .find((b) => b.textContent === 'Hủy phiếu')!;
+    fireEvent.click(ok);
+    await waitFor(() => expect(within(dialog).getByText('Bắt buộc nhập')).toBeTruthy());
+    expect(mockCancel).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Lý do hủy'), {
+      target: { value: '  Nhập sai số chai  ' },
+    });
+    fireEvent.click(ok);
+    await waitFor(() =>
+      expect(mockCancel).toHaveBeenCalledWith({ id: 'dec-1', reason: 'Nhập sai số chai' }),
+    );
+  });
+
+  it('test_FR_INV_40_cancelled_session_view — phiếu đã hủy hiện nhãn, lý do, mã chai cũ gạch ngang', () => {
+    renderScreen(<DecantTab canManage />);
+    expect(screen.getByText('Đã hủy')).toBeTruthy();
+    expect(screen.getByTestId('decant-cancelled-info').textContent).toContain(
+      'Trần Kho: Nhập 5 chai nhưng đổ vào 1 chai',
+    );
+    expect(screen.getByText('MA-01-LOT-00-P001 · 100 ml').closest('del')).toBeTruthy();
+    expect(screen.getAllByText('In lại tem')).toHaveLength(1);
   });
 
   it('test_FR_INV_40_create_requires_photo — không có ảnh chai gốc thì không gửi', async () => {
@@ -109,6 +178,28 @@ describe('DecantTab (FR-INV-40, ADR-0038 mục 5)', () => {
       ).toBeTruthy(),
     );
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('test_FR_INV_40_create_estimate — chọn lô và số chai gốc thì hiện ml đổ vào, ra và hao hụt', async () => {
+    renderScreen(<DecantTab canManage />);
+    fireEvent.click(screen.getByText('Tạo phiếu chiết'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.mouseDown(within(dialog).getAllByRole('combobox')[0]!);
+    fireEvent.click(
+      await screen.findByText('LOT-01 · Aurore Matinale', {
+        selector: '.ant-select-item-option-content',
+      }),
+    );
+    fireEvent.change(within(dialog).getByLabelText('Số chai gốc đem đổ'), {
+      target: { value: '4' },
+    });
+    expect((await screen.findByTestId('decant-original-estimate')).textContent).toBe(
+      'Khoảng 400 ml nước hoa (4 chai × 100 ml).',
+    );
+    fireEvent.change(within(dialog).getByLabelText('Chai 1'), { target: { value: '396' } });
+    expect((await screen.findByTestId('decant-summary')).textContent).toBe(
+      'Chai gốc khoảng 400 ml → chai nền tảng 396 ml, hao hụt khoảng 4 ml.',
+    );
   });
 
   it('test_FR_INV_40_reprint_seals — in lại tem hiện mã tem từng chai', async () => {
