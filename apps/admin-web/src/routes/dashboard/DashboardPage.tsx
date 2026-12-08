@@ -1,5 +1,6 @@
 import {
   AlertOutlined,
+  AppstoreAddOutlined,
   CheckCircleOutlined,
   DollarOutlined,
   LineChartOutlined,
@@ -17,6 +18,7 @@ import {
   Col,
   DatePicker,
   Radio,
+  Result,
   Row,
   Space,
   Statistic,
@@ -33,7 +35,12 @@ import { useAuth } from '@/shared/auth';
 import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { InventoryReportTab } from '@/routes/shipments/InventoryReportTab';
-import { type TimeSeriesPoint, useOrdersTimeseries, usePlatformDashboard } from './api';
+import {
+  type TimeSeriesPoint,
+  useBrandHasSlot,
+  useOrdersTimeseries,
+  usePlatformDashboard,
+} from './api';
 
 const { RangePicker } = DatePicker;
 
@@ -47,6 +54,9 @@ export default function DashboardPage() {
   const canSeeTimeseries = isPlatformUser || can('report.brand');
   // Inventory Staff không có quyền báo cáo doanh thu: dashboard của họ là báo cáo tồn kho.
   const isInventoryUser = !canSeeTimeseries && can('inventory.manage');
+  // Thương hiệu chưa có slot nào thì Tổng quan mời thuê slot đầu tiên thay vì chỉ một bảng trống.
+  const isBrandAdmin = user?.roles?.includes('BRAND_ADMIN') ?? false;
+  const { hasSlot } = useBrandHasSlot(isBrandAdmin);
 
   const [dateRange, setDateRange] = useState<[string | undefined, string | undefined]>([
     dayjs().subtract(29, 'day').format('YYYY-MM-DD'),
@@ -304,6 +314,23 @@ export default function DashboardPage() {
           )}
         </Row>
       </Card>
+
+      {isBrandAdmin && hasSlot === false && (
+        <Card>
+          <Result
+            icon={<AppstoreAddOutlined />}
+            title={t('ui.dashboardNoSlotTitle')}
+            subTitle={t('ui.dashboardNoSlotDesc')}
+            extra={
+              <Link to="/rentals/available">
+                <Button type="primary" size="large" icon={<AppstoreAddOutlined />}>
+                  {t('ui.dashboardRentNow')}
+                </Button>
+              </Link>
+            }
+          />
+        </Card>
+      )}
 
       {/* Super Admin & Ops Staff KPIs */}
       {isPlatformUser && (

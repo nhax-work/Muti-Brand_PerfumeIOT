@@ -88,6 +88,7 @@ const SUPER_ADMIN = {
   permissions: ['report.platform', 'report.brand', 'maintenance.handle', 'inventory.manage'],
 };
 let mockUser: Record<string, unknown> = SUPER_ADMIN;
+let mockHasSlot: boolean | undefined = true;
 
 vi.mock('@/shared/auth', () => ({
   useAuth: () => ({ user: mockUser }),
@@ -108,13 +109,25 @@ vi.mock('./api', () => ({
     isLoading: false,
     refetch: vi.fn(),
   }),
+  useBrandHasSlot: (enabled: boolean) => ({
+    hasSlot: enabled ? mockHasSlot : undefined,
+    isLoading: false,
+  }),
 }));
 
 beforeAll(installDomStubs);
 afterEach(() => {
   cleanup();
   mockUser = SUPER_ADMIN;
+  mockHasSlot = true;
 });
+
+const BRAND_ADMIN = {
+  id: 'brand-1',
+  fullName: 'Brand Test',
+  roles: ['BRAND_ADMIN'],
+  permissions: ['report.brand'],
+};
 
 describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
   it('hiển thị đầy đủ KPI, tỉ lệ xịt và cảnh báo bảo trì', () => {
@@ -168,5 +181,29 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
     expect(screen.getByText('Tổng quan thương hiệu')).toBeTruthy();
     expect(screen.getByText('25/10/2026')).toBeTruthy();
     expect(screen.queryByText('Kiosk Vincom')).toBeNull();
+  });
+
+  it('test_FR_SLT_19_brand_without_slot_sees_rent_now_button', () => {
+    mockUser = BRAND_ADMIN;
+    mockHasSlot = false;
+    renderScreen(<DashboardPage />);
+
+    expect(screen.getByText('Thương hiệu chưa thuê slot nào')).toBeTruthy();
+    const rentNow = screen.getByRole('link', { name: /Thuê slot ngay/ });
+    expect(rentNow.getAttribute('href')).toBe('/rentals/available');
+  });
+
+  it('test_FR_SLT_19_brand_with_slot_hides_rent_now_button', () => {
+    mockUser = BRAND_ADMIN;
+    renderScreen(<DashboardPage />);
+
+    expect(screen.queryByText('Thuê slot ngay')).toBeNull();
+  });
+
+  it('test_FR_SLT_19_platform_user_never_sees_rent_now_button', () => {
+    mockHasSlot = false;
+    renderScreen(<DashboardPage />);
+
+    expect(screen.queryByText('Thuê slot ngay')).toBeNull();
   });
 });

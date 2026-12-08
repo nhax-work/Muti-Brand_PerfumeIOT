@@ -1209,6 +1209,10 @@ export const ui = {
   // Task 2: Dashboard, MNT, AUD, Inventory Report
   platformOverview: 'Tổng quan nền tảng',
   brandOverview: 'Tổng quan thương hiệu',
+  dashboardNoSlotTitle: 'Thương hiệu chưa thuê slot nào',
+  dashboardNoSlotDesc:
+    'Thuê slot trên máy ScentStation để đưa sản phẩm của bạn đến tay khách hàng. Chọn slot còn trống, chọn gói thuê và thanh toán một lần — cấu hình slot được ngay sau đó.',
+  dashboardRentNow: 'Thuê slot ngay',
   totalRevenue: 'Doanh thu tích lũy',
   totalOrders: 'Tổng đơn hàng',
   dispenseSuccessRate: 'Tỷ lệ xịt thành công',

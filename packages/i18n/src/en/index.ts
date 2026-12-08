@@ -1842,6 +1842,10 @@ export const en: SameKeysAs<typeof vi> = {
     // Task 2: Dashboard, MNT, AUD, Inventory Report
     platformOverview: 'Platform Overview',
     brandOverview: 'Brand Overview',
+    dashboardNoSlotTitle: 'You have not rented any slot yet',
+    dashboardNoSlotDesc:
+      'Rent a slot on a ScentStation machine to put your products in front of customers. Pick a free slot, choose a plan and pay once — you can set it up right after.',
+    dashboardRentNow: 'Rent a slot now',
     totalRevenue: 'Total Revenue',
     totalOrders: 'Total Orders',
     dispenseSuccessRate: 'Dispense Success Rate',
