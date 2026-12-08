@@ -57,6 +57,8 @@
 --                  enum bottle_kind, bottle_status thêm DECANTED, bảng decant_sessions,
 --                  bottles.kind/decant_session_id/seal_code; áp bằng migrations/1791800900000_* và
 --                  migrations/1791800960000_*.
+--                  ADR-0039 (kênh khiếu nại của thương hiệu) — enum brand_complaint_*, bảng
+--                  brand_complaints, brand_complaint_messages, §10i; áp bằng migrations/1791801020000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -72,6 +74,7 @@
 --   §10b Ràng buộc cùng thương hiệu · §10c updated_at · §10d Bất biến phiên thanh toán (ADR-0008)
 --   §10e Ảnh chụp đơn hàng bất biến (ADR-0009) · §10f Phiếu khiếu nại hoàn tiền (ADR-0012)
 --   §10g Hợp đồng, kỳ chi trả, phiếu trả hàng (ADR-0013, ADR-0014)
+--   §10h Bằng chứng camera an ninh (ADR-0032) · §10i Khiếu nại của thương hiệu (ADR-0039)
 --   §11 Audit log append-only (FR-AUD-09, NFR-SEC-08)
 --   §12 Row-Level Security — mẫu, chưa bật
 --   §13 Ràng buộc thuộc tầng domain service, KHÔNG nằm ở CSDL
@@ -200,6 +203,12 @@ CREATE TYPE return_damage_report_status AS ENUM ('PENDING', 'APPROVED', 'REJECTE
 
 -- ADR-0038 mục 5: chai gốc thương hiệu gửi tới, hay chai nền tảng kho chiết ra để lắp vào máy.
 CREATE TYPE bottle_kind AS ENUM ('ORIGINAL', 'PLATFORM');
+
+-- ADR-0039: phiếu khiếu nại của thương hiệu gửi nền tảng.
+CREATE TYPE brand_complaint_category AS ENUM
+    ('SLOT_RENTAL', 'MACHINE', 'INVENTORY', 'ORDER', 'PAYOUT', 'ACCOUNT', 'OTHER');
+CREATE TYPE brand_complaint_status AS ENUM ('OPEN', 'ANSWERED', 'CLOSED');
+CREATE TYPE brand_complaint_author_side AS ENUM ('BRAND', 'PLATFORM');
 
 
 -- =====================================================================================
@@ -2806,6 +2815,76 @@ CREATE INDEX idx_footage_requests_brand ON footage_requests (brand_id, created_a
 COMMENT ON TABLE footage_requests IS
     'Yêu cầu trích hình camera cho một phiếu nạp, do Brand Admin gửi (ADR-0032, FR-INV-39). Đóng FULFILLED '
     'khi đã gắn bằng chứng, UNAVAILABLE khi không có hình (bắt buộc response_note).';
+
+
+-- =====================================================================================
+-- §10i. KHIẾU NẠI CỦA THƯƠNG HIỆU (ADR-0039)
+--
+-- Brand Admin mở phiếu, hai bên nhắn qua lại tới khi một bên đóng phiếu (FR-BND-12, 13, 14). Module BND
+-- sở hữu brand_complaints và brand_complaint_messages. Tin nhắn chỉ thêm, không có đường sửa hay xóa.
+-- =====================================================================================
+
+CREATE TABLE brand_complaints (
+    id               uuid                     PRIMARY KEY DEFAULT gen_random_uuid(),
+    complaint_number bigint                   GENERATED ALWAYS AS IDENTITY,
+    brand_id         uuid                     NOT NULL REFERENCES brands (id),
+    created_by       uuid                     NOT NULL REFERENCES users (id),
+    category         brand_complaint_category NOT NULL,
+    subject          varchar(200)             NOT NULL,
+    reference_text   varchar(100),
+    status           brand_complaint_status   NOT NULL DEFAULT 'OPEN',
+    last_message_at  timestamptz              NOT NULL,
+    closed_at        timestamptz,
+    closed_by        uuid                     REFERENCES users (id),
+    created_at       timestamptz              NOT NULL DEFAULT now(),
+    updated_at       timestamptz              NOT NULL DEFAULT now(),
+
+    CONSTRAINT uq_brand_complaint_number UNIQUE (complaint_number),
+    CONSTRAINT chk_brand_complaint_subject_not_blank CHECK (btrim(subject) <> ''),
+    CONSTRAINT chk_brand_complaint_closed
+        CHECK ((status = 'CLOSED') = (closed_at IS NOT NULL)
+               AND (status = 'CLOSED') = (closed_by IS NOT NULL))
+);
+
+CREATE INDEX idx_brand_complaints_brand
+    ON brand_complaints (brand_id, status, last_message_at DESC);
+CREATE INDEX idx_brand_complaints_status ON brand_complaints (status, last_message_at DESC);
+
+CREATE TRIGGER trg_brand_complaints_set_updated_at
+    BEFORE UPDATE ON brand_complaints
+    FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+
+COMMENT ON TABLE brand_complaints IS
+    'Phiếu khiếu nại Brand Admin gửi nền tảng về slot, máy, kho, đơn, chi trả hay tài khoản (ADR-0039, '
+    'FR-BND-12). OPEN = chờ nền tảng, ANSWERED = chờ thương hiệu, CLOSED = kết thúc, không mở lại. '
+    'Khiếu nại số liệu kỳ chi trả đã chốt vẫn đi theo brand_payouts.dispute_* (FR-SLT-54).';
+COMMENT ON COLUMN brand_complaints.complaint_number IS
+    'Số phiếu hiển thị (#123), tăng dần trên toàn nền tảng.';
+COMMENT ON COLUMN brand_complaints.reference_text IS
+    'Mã hóa đơn, đơn hàng, lô hay số phiếu cũ do thương hiệu tự ghi để nền tảng tra cứu; không phải khóa ngoại.';
+COMMENT ON COLUMN brand_complaints.last_message_at IS
+    'Thời điểm tin nhắn mới nhất — dùng để sắp danh sách phiếu.';
+
+CREATE TABLE brand_complaint_messages (
+    id             uuid                        PRIMARY KEY DEFAULT gen_random_uuid(),
+    complaint_id   uuid                        NOT NULL REFERENCES brand_complaints (id),
+    author_user_id uuid                        NOT NULL REFERENCES users (id),
+    author_side    brand_complaint_author_side NOT NULL,
+    body           text                        NOT NULL,
+    created_at     timestamptz                 NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_brand_complaint_message_length
+        CHECK (char_length(btrim(body)) BETWEEN 1 AND 4000)
+);
+
+CREATE INDEX idx_brand_complaint_messages_complaint
+    ON brand_complaint_messages (complaint_id, created_at);
+
+COMMENT ON TABLE brand_complaint_messages IS
+    'Tin nhắn trên phiếu khiếu nại của thương hiệu (FR-BND-13). Chỉ thêm, không sửa hay xóa; tin đầu tiên '
+    'là nội dung thương hiệu mô tả khi mở phiếu.';
+COMMENT ON COLUMN brand_complaint_messages.author_side IS
+    'Bên gửi, ghi lúc tạo theo phạm vi người gửi: BRAND (tài khoản thuộc thương hiệu) hoặc PLATFORM.';
 
 
 -- =====================================================================================

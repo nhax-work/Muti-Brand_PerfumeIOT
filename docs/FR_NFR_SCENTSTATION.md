@@ -142,6 +142,9 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-BND-09 | Hệ thống phải cho phép Brand Admin khai báo mã số thuế, giấy phép kinh doanh và tài khoản doanh nghiệp nhận doanh thu của thương hiệu mình; tài khoản nhận doanh thu được lưu mã hóa (ADR-0013) | BR-009 | M |
 | FR-BND-10 | Hệ thống phải cho phép Platform Super Admin ghi nhận đã xác minh pháp nhân của thương hiệu, kèm người và thời điểm xác minh (ADR-0013) | BR-008, BR-009 | M |
 | FR-BND-11 | Hệ thống phải, khi thương hiệu không ở trạng thái ACTIVE, giữ tiền và hàng của thương hiệu đó (không chi trả, không lắp chai, không bàn giao, không thanh lý); khi về ACTIVE thì dời các hạn đúng bằng thời gian bị giữ (ADR-0037) | BR-009, BR-011, BR-013 | M |
+| FR-BND-12 | Hệ thống phải cho phép Brand Admin gửi phiếu khiếu nại tới nền tảng cho thương hiệu của mình, gồm loại, tiêu đề, mã tham chiếu tùy chọn và nội dung (ADR-0039) | BR-008, BR-011 | M |
+| FR-BND-13 | Hệ thống phải cho phép Brand Admin và Platform Super Admin trao đổi nhiều lượt trên phiếu khiếu nại và đóng phiếu; phiếu đã đóng không nhận thêm tin nhắn (ADR-0039) | BR-008, BR-011 | M |
+| FR-BND-14 | Hệ thống phải cho phép Platform Super Admin xem và lọc phiếu khiếu nại của mọi thương hiệu, và báo cho bên kia mỗi khi có tin nhắn mới hoặc phiếu được đóng; người dùng thuộc thương hiệu chỉ thấy phiếu của thương hiệu mình (ADR-0039) | BR-008, BR-012 | M |
 
 ## A3. FR-USR — Người dùng và vai trò
 
@@ -661,10 +664,10 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | BR-005 Kiểm soát tồn kho | INV, RFQ, MCH, ALR, DSP |
 | BR-006 Rút ngắn thời gian ngừng hoạt động | ALR, MNT, IOT, RPT |
 | BR-007 Dữ liệu marketing cho thương hiệu | RPT, PRD, INV |
-| BR-008 Truy vết đầu cuối | AUD, ORD, SLT, EXP, INV, MCH |
+| BR-008 Truy vết đầu cuối | AUD, ORD, SLT, EXP, INV, MCH, BND |
 | BR-009 Doanh thu từ cho thuê slot | SLT, EXP, REV, RPT, ORD, BND, ALR |
 | BR-010 An toàn khi vận hành không giám sát | DSP, IOT, MNT, MCH, NFR-SAF |
-| BR-011 Hạ rào cản tham gia | SLT, PRD, ORD, USR |
+| BR-011 Hạ rào cản tham gia | SLT, PRD, ORD, USR, BND |
 | BR-012 Không lộ thông tin giữa các thương hiệu | BND, AUTH, RPT, ALR, EXP, REV, INV, MNT |
 | BR-013 Thu hồi giá trị hàng tồn | EXP, REV, SLT, INV, PRD, AUTH, ALR |
 
@@ -702,10 +705,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 309 |
+| **M — Must** (phạm vi MVP 13 tuần) | 312 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **334** |
+| **Tổng FR** (không tính mức X) | **337** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -716,7 +719,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | Module | Số FR | Module | Số FR |
 |---|---|---|---|
 | AUTH | 12 | RFQ | 12 |
-| BND | 10 | ORD | 35 |
+| BND | 14 | ORD | 35 |
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
 | MCH | 18 | ALR | 17 |
@@ -869,3 +872,8 @@ theo ml còn trong chai), FR-EXP-15, 26 (bỏ qua chai đã chiết). Thống k�
 **Ghi chú bổ sung (2026-12-07, 2).** Áp mục 6 của ADR-0038: báo cáo thời gian chạy/ngừng và cảnh báo theo máy
 (FR-RPT-13, `GET /reports/machine-uptime`) và xuất CSV ở web (FR-RPT-14). Viết AC cho hai FR này. Thống kê
 không đổi. Không đổi lược đồ, không thêm hằng hay mã lỗi.
+
+**Ghi chú bổ sung (2026-12-08).** Áp ADR-0039: kênh khiếu nại của thương hiệu gửi nền tảng. Thêm FR-BND-12, 13,
+14 và viết AC. Thống kê: M +3; dòng BND trong bảng phân bố sửa thành 14 (bảng chưa cộng FR-BND-11 ở ghi chú
+của ADR-0037). Thêm mã lỗi `COMPLAINT_CLOSED`; không có ngưỡng mới. Contract áp cùng migration
+`1791801020000_adr-0039-khieu-nai-thuong-hieu.sql`.

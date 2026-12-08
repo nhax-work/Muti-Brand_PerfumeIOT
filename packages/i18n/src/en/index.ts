@@ -328,6 +328,38 @@ export const en: SameKeysAs<typeof vi> = {
     legalVerifiedContent:
       'The platform has verified the legal profile of {brand}. Locked revenue payouts will be ' +
       'transferred to the payout account the brand declared.',
+    complaintBrandOnly: 'Only brand accounts can open a complaint',
+    complaintClosed: 'This complaint is closed; it cannot take new messages or be closed again',
+    complaintOpenedSubject: 'New complaint #{number} from {brand}',
+    complaintOpenedContent:
+      '{brand} has opened complaint #{number}: "{subject}". Open it to reply.',
+    complaintRepliedSubject: '{brand} replied on complaint #{number}',
+    complaintRepliedContent:
+      '{brand} has added a message to complaint #{number}: "{subject}". It is waiting for the platform.',
+    complaintAnsweredSubject: 'The platform replied to complaint #{number}',
+    complaintAnsweredContent:
+      'ScentStation has replied to complaint #{number}: "{subject}". Sign in to the admin site, ' +
+      'Complaints & support, to read it and reply if needed.',
+    complaintClosedNoticeSubject: 'Complaint #{number} closed',
+    complaintClosedNoticeContent:
+      'ScentStation has closed complaint #{number}: "{subject}". If the issue is not resolved, open a ' +
+      'new complaint and put #{number} in the reference.',
+  },
+
+  brandComplaintStatus: {
+    OPEN: 'Waiting for platform',
+    ANSWERED: 'Platform replied',
+    CLOSED: 'Closed',
+  },
+
+  brandComplaintCategory: {
+    SLOT_RENTAL: 'Slot rental, invoices',
+    MACHINE: 'Machine, slot operation',
+    INVENTORY: 'Warehouse, shipments',
+    ORDER: 'Customer orders',
+    PAYOUT: 'Revenue payouts',
+    ACCOUNT: 'Account, contract',
+    OTHER: 'Other',
   },
 
   // Tên quốc tế, giống bản tiếng Việt (ADR-0037 mục 2).
@@ -1107,6 +1139,42 @@ export const en: SameKeysAs<typeof vi> = {
     brandLegalPendingDesc:
       'Your details are complete. The platform admin will review and verify them; meanwhile revenue is still recorded per period but not transferred yet.',
     brandLegalDeclareNow: 'Declare now',
+    brandComplaints: 'Complaints & support',
+    complaintHintBrand:
+      'Send ScentStation a complaint or question about slots, machines, the warehouse, orders, payouts or your account. The platform replies inside the ticket and emails you. To hold a payout because a locked period has wrong figures, use the Dispute figures button on that payout period.',
+    complaintHintPlatform:
+      'Tickets from every brand. Tickets waiting for the platform come first by latest message; the brand is emailed when you reply.',
+    complaintNew: 'New complaint',
+    complaintNumber: 'Ticket',
+    complaintCategory: 'Category',
+    complaintAllCategories: 'All categories',
+    complaintSubject: 'Subject',
+    complaintSubjectPlaceholder: 'e.g. Slot 3 at Vincom has not sold since yesterday',
+    complaintReference: 'Reference',
+    complaintReferenceHint:
+      'Optional. Invoice number, order code, batch code or an earlier ticket number.',
+    complaintMessage: 'Details',
+    complaintMessagePlaceholder:
+      'Describe what happened, when, on which machine or slot, and what you need.',
+    complaintPayoutHint:
+      'Wrong figures in a locked payout period? Use Dispute figures in Finance → Payouts: only that holds the transfer until the platform replies.',
+    complaintSent: 'Complaint sent',
+    complaintLastMessage: 'Latest message',
+    complaintBrand: 'Brand',
+    complaintEmpty: 'No complaints yet',
+    complaintPlatformAuthor: 'ScentStation',
+    complaintReply: 'Send message',
+    complaintReplyPlaceholder: 'Type a message',
+    complaintReplied: 'Message sent',
+    complaintClose: 'Close ticket',
+    complaintCloseConfirm:
+      'Close this ticket? A closed ticket takes no more messages and cannot be reopened.',
+    complaintClosedDone: 'Ticket closed',
+    complaintClosedNote:
+      'Closed at {at}. To follow up, open a new complaint and put this ticket number in the reference.',
+    complaintWaiting: 'Complaints awaiting reply',
+    complaintWaitingDesc: '{count} brand complaint(s) are waiting for the platform to reply.',
+    complaintOpenList: 'View complaints',
     brandVerifyLegal: 'Verify legal entity',
     brandVerifyLegalTitle: 'Verify Brand Legal Entity',
     brandVerifyLegalConfirm: 'Confirm this brand has met legal requirements to receive payouts?',

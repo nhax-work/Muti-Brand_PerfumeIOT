@@ -117,6 +117,11 @@ theo vai trò người gửi, để hiển thị đúng bên ngay cả khi tài 
 | `POST` | `/brand-complaints/{id}/messages` | Brand Admin chủ phiếu / `brand.manage` | `{ body }` |
 | `POST` | `/brand-complaints/{id}/close` | Brand Admin chủ phiếu / `brand.manage` | Không có body |
 
+Phân quyền không thêm mã quyền mới (quyền chỉ nạp bằng `scripts/seed.ts`, thêm mã mới là phải seed lại
+mọi môi trường): phía thương hiệu dùng `report.brand` mà Brand Admin đã có; mở phiếu còn đòi tài khoản
+thuộc thương hiệu. Đọc, nhắn, đóng mở cho `report.brand` hoặc `brand.manage`; tài khoản nền tảng nhắn hay
+đóng phải có `brand.manage` (kiểm thêm ở service).
+
 Cô lập dữ liệu: người dùng thuộc thương hiệu chỉ thấy phiếu có `brand_id` của mình. Gọi vào phiếu của
 thương hiệu khác thì nhận `FORBIDDEN_SCOPE` (FR-AUTH-08 AC2). Tài khoản nền tảng không có `brand.manage`
 cũng nhận `FORBIDDEN_SCOPE`, như các endpoint `@RequirePermissions` khác.

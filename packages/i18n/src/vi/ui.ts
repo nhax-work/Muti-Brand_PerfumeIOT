@@ -519,6 +519,42 @@ export const ui = {
   brandLegalPendingDesc:
     'Bạn đã khai báo đủ thông tin. Quản trị nền tảng sẽ đối soát rồi xác minh; trong lúc chờ, doanh thu vẫn được ghi nhận theo kỳ nhưng chưa được chuyển tiền.',
   brandLegalDeclareNow: 'Khai báo ngay',
+  // Khiếu nại & hỗ trợ (ADR-0039)
+  brandComplaints: 'Khiếu nại & hỗ trợ',
+  complaintHintBrand:
+    'Gửi khiếu nại hoặc câu hỏi cho ScentStation về slot, máy, kho, đơn hàng, chi trả hay tài khoản. Nền tảng trả lời ngay trong phiếu và báo bạn qua email. Muốn hoãn chi trả vì số liệu một kỳ đã chốt chưa đúng, hãy dùng nút Khiếu nại số liệu trong kỳ chi trả đó.',
+  complaintHintPlatform:
+    'Phiếu của mọi thương hiệu. Phiếu Chờ nền tảng trả lời nổi lên đầu theo tin mới nhất; trả lời xong thì thương hiệu được báo qua email.',
+  complaintNew: 'Gửi khiếu nại',
+  complaintNumber: 'Số phiếu',
+  complaintCategory: 'Loại',
+  complaintAllCategories: 'Mọi loại',
+  complaintSubject: 'Tiêu đề',
+  complaintSubjectPlaceholder: 'Ví dụ: Slot số 3 ở Vincom không bán được từ hôm qua',
+  complaintReference: 'Mã tham chiếu',
+  complaintReferenceHint:
+    'Không bắt buộc. Số hóa đơn, mã đơn hàng, mã lô hay số phiếu cũ để nền tảng tra nhanh.',
+  complaintMessage: 'Nội dung',
+  complaintMessagePlaceholder:
+    'Mô tả việc gì xảy ra, lúc nào, ở máy hay slot nào và bạn mong nền tảng làm gì.',
+  complaintPayoutHint:
+    'Số liệu một kỳ chi trả đã chốt chưa đúng? Dùng nút Khiếu nại số liệu trong Tài chính → Kỳ chi trả: chỉ cách đó hoãn việc chuyển tiền tới khi nền tảng trả lời.',
+  complaintSent: 'Đã gửi khiếu nại',
+  complaintLastMessage: 'Tin mới nhất',
+  complaintBrand: 'Thương hiệu',
+  complaintEmpty: 'Chưa có phiếu khiếu nại nào',
+  complaintPlatformAuthor: 'ScentStation',
+  complaintReply: 'Gửi tin nhắn',
+  complaintReplyPlaceholder: 'Nhập tin nhắn',
+  complaintReplied: 'Đã gửi tin nhắn',
+  complaintClose: 'Đóng phiếu',
+  complaintCloseConfirm: 'Đóng phiếu này? Phiếu đã đóng không nhắn thêm và không mở lại được.',
+  complaintClosedDone: 'Đã đóng phiếu',
+  complaintClosedNote:
+    'Phiếu đã đóng lúc {at}. Cần hỏi tiếp, hãy gửi phiếu mới và ghi số phiếu này vào mã tham chiếu.',
+  complaintWaiting: 'Khiếu nại chờ trả lời',
+  complaintWaitingDesc: 'Có {count} phiếu khiếu nại của thương hiệu đang chờ nền tảng trả lời.',
+  complaintOpenList: 'Xem khiếu nại',
   brandVerifyLegal: 'Xác minh pháp nhân',
   brandVerifyLegalTitle: 'Xác minh pháp nhân thương hiệu',
   brandVerifyLegalConfirm:

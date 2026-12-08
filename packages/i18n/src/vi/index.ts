@@ -9,7 +9,7 @@
 import { allergen } from './allergen.js';
 import { alr, alertSeverity, alertStatus, notificationChannel, notificationStatus } from './alr.js';
 import { auth } from './auth.js';
-import { bnd } from './bnd.js';
+import { bnd, brandComplaintCategory, brandComplaintStatus } from './bnd.js';
 import {
   actorType,
   brandPayoutStatus,
@@ -88,6 +88,8 @@ export const vi = {
   dispenseType,
   brandPayoutStatus,
   bnd,
+  brandComplaintStatus,
+  brandComplaintCategory,
   prd,
   allergen,
   slt,

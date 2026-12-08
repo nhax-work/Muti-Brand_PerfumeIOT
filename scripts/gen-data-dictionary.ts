@@ -37,6 +37,8 @@ const GROUPS: { title: string; intro: string; tables: string[] }[] = [
       'refresh_sessions',
       'email_verifications',
       'password_reset_tokens',
+      'brand_complaints',
+      'brand_complaint_messages',
     ],
   },
   {
