@@ -1415,6 +1415,9 @@ export const en: SameKeysAs<typeof vi> = {
     bottleKindOriginal: 'Original',
     bottleKindPlatform: 'Platform bottle',
     sealCodeValue: 'Seal: {code}',
+    bottleKindAll: 'All bottle types',
+    bottleKindFilter: 'Bottle type',
+    bottleProductFilter: 'Filter by product',
     decantTab: 'Decanting',
     decantIntro:
       'Open sealed original bottles, pour everything into platform bottles (at most 500 ml each), print the seal labels and stick them on the caps. Only platform bottles can be installed.',

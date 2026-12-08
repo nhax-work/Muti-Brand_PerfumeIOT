@@ -780,6 +780,9 @@ export const ui = {
   bottleKindOriginal: 'Chai gốc',
   bottleKindPlatform: 'Chai nền tảng',
   sealCodeValue: 'Tem: {code}',
+  bottleKindAll: 'Tất cả loại chai',
+  bottleKindFilter: 'Loại chai',
+  bottleProductFilter: 'Lọc theo sản phẩm',
   decantTab: 'Chiết chai',
   decantIntro:
     'Mở chai gốc còn niêm phong, rót hết sang chai nền tảng (tối đa 500 ml mỗi chai), in tem niêm phong và dán lên nắp. Chỉ chai nền tảng mới được lắp lên máy.',

@@ -1,5 +1,11 @@
 import type { components } from '@scentstation/contracts';
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api, unwrap } from '@/shared/api';
 import { useReauth } from '@/shared/auth';
 
@@ -360,6 +366,35 @@ export interface BottlesFilter {
   readonly pageSize: number;
   readonly status?: BottleStatus;
   readonly batchId?: string;
+  readonly kind?: BottleKind;
+  readonly fragranceProductId?: string;
+}
+
+export type BottleScopeFilter = Omit<BottlesFilter, 'page' | 'pageSize' | 'status'>;
+
+/**
+ * Số chai theo từng trạng thái, cùng các bộ lọc còn lại, để hiện trên nút lọc trạng thái. API chỉ lọc
+ * một trạng thái mỗi lần nên mỗi trạng thái một yêu cầu `pageSize: 1` — chỉ đọc `meta.total`.
+ */
+export function useBottleStatusCounts(
+  statuses: readonly BottleStatus[],
+  scope: BottleScopeFilter,
+): Partial<Record<BottleStatus, number>> {
+  const results = useQueries({
+    queries: statuses.map((status) => ({
+      queryKey: ['bottles', 'count', status, scope],
+      queryFn: () =>
+        unwrap(
+          api.GET('/bottles', { params: { query: { ...scope, status, page: 1, pageSize: 1 } } }),
+        ),
+    })),
+  });
+  const counts: Partial<Record<BottleStatus, number>> = {};
+  statuses.forEach((status, index) => {
+    const total = results[index]?.data?.meta.total;
+    if (total !== undefined) counts[status] = total;
+  });
+  return counts;
 }
 
 /** FR-INV-04, 21: Danh sách chai nước hoa phân trang và lọc theo trạng thái / lô. */

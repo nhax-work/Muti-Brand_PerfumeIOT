@@ -1526,6 +1526,12 @@ button.rent-bay.is-selected:hover {
   isolation: isolate;
 }
 
+.bottle-status-count {
+  margin-left: 6px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
 .location-picker {
   height: 260px;
   border: 1px solid var(--line);
