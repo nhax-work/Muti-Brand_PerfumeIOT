@@ -34,6 +34,7 @@ import { Link } from 'react-router';
 import { useAuth } from '@/shared/auth';
 import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { useBrandComplaints } from '@/routes/brand-complaints/api';
 import { useMyBrand } from '@/routes/brand-profile/api';
 import { LEGAL_PROFILE_ANCHOR } from '@/routes/brand-profile/legal';
 import { LegalStatusAlert } from '@/routes/brand-profile/LegalStatusAlert';
@@ -61,6 +62,11 @@ export default function DashboardPage() {
   const isBrandAdmin = user?.roles?.includes('BRAND_ADMIN') ?? false;
   const { hasSlot } = useBrandHasSlot(isBrandAdmin);
   const { data: myBrand } = useMyBrand(isBrandAdmin);
+  // ADR-0039: Super Admin thấy ngay số phiếu khiếu nại đang chờ nền tảng trả lời.
+  const isSuperAdmin = user?.roles?.includes('PLATFORM_SUPER_ADMIN') ?? false;
+  const waitingComplaints =
+    useBrandComplaints({ page: 1, pageSize: 1, status: 'OPEN' }, isSuperAdmin).data?.meta.total ??
+    0;
 
   const [dateRange, setDateRange] = useState<[string | undefined, string | undefined]>([
     dayjs().subtract(29, 'day').format('YYYY-MM-DD'),
@@ -318,6 +324,20 @@ export default function DashboardPage() {
           )}
         </Row>
       </Card>
+
+      {isSuperAdmin && waitingComplaints > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t('ui.complaintWaiting')}
+          description={t('ui.complaintWaitingDesc', { count: waitingComplaints })}
+          action={
+            <Link to="/brand-complaints">
+              <Button>{t('ui.complaintOpenList')}</Button>
+            </Link>
+          }
+        />
+      )}
 
       {isBrandAdmin && myBrand && (
         <LegalStatusAlert

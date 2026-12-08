@@ -24,6 +24,7 @@ describe('navigation', () => {
       'inventory',
       'finance',
       'administration',
+      '/brand-complaints',
       '/notifications',
     ]);
     // Không mất màn hình nào so với danh sách gốc, trừ hai màn chỉ dành cho Brand Admin.
@@ -44,6 +45,7 @@ describe('navigation', () => {
       'inventory',
       'finance',
       '/brand-profile',
+      '/brand-complaints',
       '/notifications',
     ]);
     expect(allPaths(entries)).not.toContain('/users');

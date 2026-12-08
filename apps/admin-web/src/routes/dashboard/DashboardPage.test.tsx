@@ -107,6 +107,15 @@ vi.mock('@/routes/shipments/InventoryReportTab', () => ({
   InventoryReportTab: () => <div>inventory-report-tab</div>,
 }));
 
+let mockWaitingComplaints = 0;
+vi.mock('@/routes/brand-complaints/api', () => ({
+  useBrandComplaints: (_search: unknown, enabled: boolean) => ({
+    data: enabled
+      ? { items: [], meta: { page: 1, pageSize: 1, total: mockWaitingComplaints } }
+      : undefined,
+  }),
+}));
+
 vi.mock('@/routes/brand-profile/api', () => ({
   useMyBrand: (enabled: boolean) => ({ data: enabled ? mockBrand : undefined }),
 }));
@@ -134,6 +143,7 @@ afterEach(() => {
   mockUser = SUPER_ADMIN;
   mockHasSlot = true;
   mockBrand = VERIFIED_BRAND;
+  mockWaitingComplaints = 0;
 });
 
 const BRAND_ADMIN = {
@@ -253,5 +263,30 @@ describe('DashboardPage — nhắc xác minh pháp nhân (FR-BND-09, FR-BND-10)'
 
     expect(screen.queryByText('Cần xác minh pháp nhân để nhận doanh thu')).toBeNull();
     expect(screen.queryByText('Hồ sơ pháp nhân đang chờ xác minh')).toBeNull();
+  });
+});
+
+describe('DashboardPage — khiếu nại chờ trả lời (FR-BND-14, ADR-0039)', () => {
+  it('test_FR_BND_14_super_admin_sees_waiting_complaints_with_link', () => {
+    mockWaitingComplaints = 3;
+    renderScreen(<DashboardPage />);
+
+    expect(
+      screen.getByText('Có 3 phiếu khiếu nại của thương hiệu đang chờ nền tảng trả lời.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Xem khiếu nại/ }).getAttribute('href')).toBe(
+      '/brand-complaints',
+    );
+  });
+
+  it('test_FR_BND_14_no_notice_when_nothing_waiting_or_for_brand_admin', () => {
+    renderScreen(<DashboardPage />);
+    expect(screen.queryByText('Khiếu nại chờ trả lời')).toBeNull();
+    cleanup();
+
+    mockUser = BRAND_ADMIN;
+    mockWaitingComplaints = 5;
+    renderScreen(<DashboardPage />);
+    expect(screen.queryByText('Khiếu nại chờ trả lời')).toBeNull();
   });
 });
