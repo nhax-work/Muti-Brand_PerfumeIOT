@@ -2294,7 +2294,7 @@ export const en: SameKeysAs<typeof vi> = {
     agreementPublishedAtLabel: 'Published At',
     noAgreementVersions: 'No framework agreement versions found.',
     slotSetupSave: 'Save configuration',
-    slotSetupSaved: 'Slot configuration saved',
+    slotSetupSaved: 'Slot configuration saved. Follow the steps below to start selling.',
     slotSetupStepProduct: 'Assign product',
     slotSetupProductLabel: 'Product sold in this slot',
     slotSetupProductMeta: 'SKU {sku} · {price} per spray',

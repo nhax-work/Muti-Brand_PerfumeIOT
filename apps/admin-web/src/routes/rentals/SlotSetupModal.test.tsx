@@ -115,7 +115,7 @@ describe('SlotSetupModal — cấu hình slot (FR-SLT-27, ADR-0023)', () => {
     expect(within(dialog).getByText('Lưu cấu hình').closest('button')!.disabled).toBe(true);
   });
 
-  it('sản phẩm vừa tạo được chọn sẵn; Lưu chỉ gọi API gán sản phẩm', async () => {
+  it('sản phẩm vừa tạo được chọn sẵn; Lưu gán sản phẩm, giữ modal mở và hiện bước gửi hàng', async () => {
     mockProducts = [product('p-1', 'Aurore Matinale'), product('p-new', 'Aurore Soir')];
     const onClose = vi.fn();
     // Gán lần đầu sản phẩm chưa có hàng: không có hậu quả gì cần hỏi lại (ADR-0035).
@@ -125,7 +125,10 @@ describe('SlotSetupModal — cấu hình slot (FR-SLT-27, ADR-0023)', () => {
     await waitFor(() =>
       expect(mockAssign).toHaveBeenCalledWith({ rentalId: 'r-1', fragranceProductId: 'p-new' }),
     );
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // Không đóng modal: bước tiếp theo (khai báo gửi hàng) hiện ngay cho sản phẩm vừa lưu.
+    expect(await within(dialog).findByText('Khai báo gửi hàng')).toBeTruthy();
+    expect(within(dialog).getByText('Lưu cấu hình').closest('button')!.disabled).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('chưa khai báo gửi hàng: bước Gửi hàng có nút khai báo, chọn sẵn sản phẩm và quay lại slot', async () => {

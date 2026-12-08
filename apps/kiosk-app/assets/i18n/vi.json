@@ -1891,7 +1891,7 @@
   "ui.agreementPublishedAtLabel": "Công bố lúc",
   "ui.noAgreementVersions": "Chưa có phiên bản hợp đồng khung nào.",
   "ui.slotSetupSave": "Lưu cấu hình",
-  "ui.slotSetupSaved": "Đã lưu cấu hình slot",
+  "ui.slotSetupSaved": "Đã lưu cấu hình slot. Làm tiếp các bước bên dưới để slot bắt đầu bán.",
   "ui.slotSetupStepProduct": "Gán sản phẩm",
   "ui.slotSetupProductLabel": "Sản phẩm bán ở slot này",
   "ui.slotSetupProductMeta": "SKU {sku} · {price} mỗi lượt xịt",

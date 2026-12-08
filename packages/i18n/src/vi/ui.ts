@@ -1636,7 +1636,7 @@ export const ui = {
   agreementPublishedAtLabel: 'Công bố lúc',
   noAgreementVersions: 'Chưa có phiên bản hợp đồng khung nào.',
   slotSetupSave: 'Lưu cấu hình',
-  slotSetupSaved: 'Đã lưu cấu hình slot',
+  slotSetupSaved: 'Đã lưu cấu hình slot. Làm tiếp các bước bên dưới để slot bắt đầu bán.',
   slotSetupStepProduct: 'Gán sản phẩm',
   slotSetupProductLabel: 'Sản phẩm bán ở slot này',
   slotSetupProductMeta: 'SKU {sku} · {price} mỗi lượt xịt',

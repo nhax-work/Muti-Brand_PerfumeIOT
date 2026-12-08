@@ -1891,7 +1891,7 @@
   "ui.agreementPublishedAtLabel": "Published At",
   "ui.noAgreementVersions": "No framework agreement versions found.",
   "ui.slotSetupSave": "Save configuration",
-  "ui.slotSetupSaved": "Slot configuration saved",
+  "ui.slotSetupSaved": "Slot configuration saved. Follow the steps below to start selling.",
   "ui.slotSetupStepProduct": "Assign product",
   "ui.slotSetupProductLabel": "Product sold in this slot",
   "ui.slotSetupProductMeta": "SKU {sku} · {price} per spray",
