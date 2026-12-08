@@ -1075,11 +1075,26 @@ export const en: SameKeysAs<typeof vi> = {
     productAdd: 'Add product',
     productEdit: 'Edit product',
     productName: 'Product name',
+    productSku: 'SKU',
+    productSkuHint:
+      'Generated from the product name. Replace it if your brand already has its own code; it cannot be changed after saving and is printed on bottle labels.',
     productDefaultPrice: 'Price per spray',
     productDefaultPriceHint:
       'Applies to every slot selling this product. New kiosk orders use the new price once changed.',
     productRetailPrice: 'Full-bottle retail price',
-    productRetailPriceHint: 'Only used to calculate compensation if a bottle is damaged.',
+    productRetailPriceHint:
+      'Used to calculate compensation if a bottle is damaged and to estimate the price per spray below.',
+    priceEstimateTitle: 'Pricing estimate',
+    priceEstimateNeedVolume:
+      'Enter the bottle volume and retail price to see a price-per-spray estimate.',
+    priceEstimateSprays: 'A {volume} ml bottle gives about {sprays} sprays (about {dose} ml each).',
+    priceEstimateCost: 'The perfume in each spray costs about {cost}.',
+    priceEstimateRevenue: 'At {price} per spray, selling a whole bottle brings in about {revenue}.',
+    priceEstimateMultiple: 'That is about {multiple} times the bottle retail price.',
+    priceEstimateBelowCost:
+      'The price per spray is below the cost of the perfume in it: every sale loses money.',
+    priceEstimateNote:
+      'For reference only: the real dose is calibrated per slot, and revenue is before slot rental fees.',
     productAllergens: 'Allergens',
     productAllergensPlaceholder: 'Choose the allergens in this product',
     productOtherAllergens: 'Other allergens',

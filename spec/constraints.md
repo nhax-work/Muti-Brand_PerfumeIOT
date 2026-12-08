@@ -156,6 +156,11 @@ ngày đầu ghi giữ hình. Bằng chứng phiếu khiếu nại xóa theo `RE
 |---|---|---|
 | `PRODUCT_IMAGE_MAX_BYTES` | 5242880 | FR-PRD-01, ADR-0020 |
 | `PRODUCT_IMAGE_MAX_EDGE_PX` | 1200 | FR-PRD-01, ADR-0020 |
+| `SPRAY_REFERENCE_DOSAGE_ML` | 0.12 | FR-PRD-01 |
+
+`SPRAY_REFERENCE_DOSAGE_ML` là liều tham khảo cho một lượt xịt, chỉ dùng để form sản phẩm ước tính số
+lượt mỗi chai và tiền nước hoa mỗi lượt, giúp thương hiệu chọn giá. Lượng thật bị trừ sau mỗi lượt vẫn
+là `machine_slots.calibrated_dosage_ml` do kỹ thuật hiệu chuẩn theo từng slot (ADR-0019).
 
 ## Thương hiệu
 

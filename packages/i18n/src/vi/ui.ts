@@ -454,11 +454,27 @@ export const ui = {
   productAdd: 'Thêm sản phẩm',
   productEdit: 'Sửa sản phẩm',
   productName: 'Tên sản phẩm',
+  productSku: 'Mã SKU',
+  productSkuHint:
+    'Hệ thống tự tạo từ tên sản phẩm. Thương hiệu đã có mã riêng thì sửa lại; mã không đổi được sau khi lưu và in trên nhãn chai.',
   productDefaultPrice: 'Giá mỗi lượt xịt',
   productDefaultPriceHint:
     'Áp dụng cho mọi slot đang bán sản phẩm này. Đổi giá thì đơn mới trên kiosk tính theo giá mới.',
   productRetailPrice: 'Giá bán lẻ chai đầy',
-  productRetailPriceHint: 'Chỉ dùng để tính mức bồi thường nếu chai bị hư hỏng.',
+  productRetailPriceHint:
+    'Dùng để tính mức bồi thường nếu chai bị hư hỏng và để ước tính giá mỗi lượt xịt bên dưới.',
+  // FR-PRD-01: ước tính giúp chọn giá mỗi lượt xịt
+  priceEstimateTitle: 'Ước tính để chọn giá',
+  priceEstimateNeedVolume: 'Nhập dung tích và giá bán lẻ chai để xem ước tính giá mỗi lượt xịt.',
+  priceEstimateSprays:
+    'Chai {volume} ml xịt được khoảng {sprays} lượt (khoảng {dose} ml mỗi lượt).',
+  priceEstimateCost: 'Tiền nước hoa trong mỗi lượt khoảng {cost}.',
+  priceEstimateRevenue: 'Giá {price} mỗi lượt: bán hết một chai thu khoảng {revenue}.',
+  priceEstimateMultiple: 'Gấp khoảng {multiple} lần giá bán lẻ chai.',
+  priceEstimateBelowCost:
+    'Giá mỗi lượt đang thấp hơn tiền nước hoa trong lượt đó, bán càng nhiều càng lỗ.',
+  priceEstimateNote:
+    'Chỉ để tham khảo: liều thật do kỹ thuật hiệu chuẩn theo từng slot, doanh thu chưa trừ phí thuê slot.',
   // FR-PRD-01, FR-PRD-07: thành phần dễ gây dị ứng
   productAllergens: 'Chất dễ gây dị ứng',
   productAllergensPlaceholder: 'Chọn các chất có trong sản phẩm',
