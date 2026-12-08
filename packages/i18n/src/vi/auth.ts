@@ -24,12 +24,25 @@ export const auth = {
   verificationTokenExpired: 'Mã xác minh email đã hết hạn',
   brandCodeTaken: 'Mã thương hiệu đã tồn tại',
   verificationEmailSubject: 'Xác minh tài khoản thương hiệu ScentStation',
-  verificationEmailBody:
-    'Chào mừng bạn đến với ScentStation. Vui lòng bấm vào liên kết sau để xác minh email của bạn: {link}. Liên kết này có hiệu lực trong {hours} giờ.',
+  verificationEmailEyebrow: 'Xác minh tài khoản',
+  verificationEmailHeading: 'Chào mừng Quý thương hiệu đến với ScentStation',
+  verificationEmailIntro:
+    'Cảm ơn Quý đối tác đã đăng ký tài khoản thương hiệu trên ScentStation. Để hoàn tất đăng ký và bắt đầu thuê slot trưng bày sản phẩm trên hệ thống máy trải nghiệm nước hoa, vui lòng xác minh địa chỉ email bằng cách bấm nút bên dưới.',
+  verificationEmailAction: 'Xác minh email',
+  verificationEmailExpiry:
+    'Liên kết xác minh có hiệu lực trong {hours} giờ kể từ khi email được gửi.',
+  verificationEmailIgnore:
+    'Nếu Quý vị không thực hiện đăng ký này, vui lòng bỏ qua email — tài khoản sẽ không được kích hoạt.',
   // Quên mật khẩu (FR-AUTH-13, ADR-0030)
   passwordResetEmailSubject: 'Đặt lại mật khẩu ScentStation',
-  passwordResetEmailBody:
-    'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản ScentStation của bạn. Bấm vào liên kết sau để đặt mật khẩu mới: {link}. Liên kết dùng được một lần và hết hạn sau {minutes} phút. Nếu bạn không yêu cầu, hãy bỏ qua email này — mật khẩu hiện tại vẫn giữ nguyên.',
+  passwordResetEmailEyebrow: 'Bảo mật tài khoản',
+  passwordResetEmailHeading: 'Yêu cầu đặt lại mật khẩu',
+  passwordResetEmailIntro:
+    'ScentStation đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản gắn với địa chỉ email này. Vui lòng bấm nút bên dưới để thiết lập mật khẩu mới.',
+  passwordResetEmailAction: 'Đặt mật khẩu mới',
+  passwordResetEmailExpiry: 'Liên kết chỉ dùng được một lần và hết hạn sau {minutes} phút.',
+  passwordResetEmailIgnore:
+    'Nếu Quý vị không gửi yêu cầu này, vui lòng bỏ qua email — mật khẩu hiện tại vẫn được giữ nguyên.',
   invalidResetToken:
     'Liên kết đặt lại mật khẩu không hợp lệ, đã hết hạn hoặc đã được dùng. Vui lòng yêu cầu liên kết mới.',
   passwordResetRateLimited: 'Bạn yêu cầu quá nhiều lần. Vui lòng thử lại sau một phút.',

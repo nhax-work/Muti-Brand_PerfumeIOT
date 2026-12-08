@@ -44,18 +44,23 @@ export const ord = {
   // Email gửi khách và tra cứu phiếu (ADR-0031) — không bao giờ chèn tài khoản ngân hàng vào đây.
   claimLookupRateLimited: 'Bạn tra cứu quá nhiều lần. Vui lòng thử lại sau một phút.',
   claimReceiptEmailSubject: 'ScentStation đã nhận khiếu nại {code}',
-  claimReceiptEmailBody:
-    'Chúng tôi đã nhận khiếu nại hoàn tiền của bạn.\n\n' +
-    'Mã khiếu nại: {code}\n' +
-    'Số tiền: {amount} {currency}\n' +
-    'Hạn xử lý dự kiến: {deadline}\n\n' +
-    'Xem tiến độ tại: {link}\n\n' +
-    'Hãy giữ lại mã khiếu nại. Email này được gửi tự động, vui lòng không trả lời.',
+  claimEmailEyebrow: 'Khiếu nại hoàn tiền',
+  claimEmailCodeLabel: 'Mã khiếu nại',
+  claimEmailAmountLabel: 'Số tiền',
+  claimEmailDeadlineLabel: 'Hạn xử lý dự kiến',
+  claimEmailOutcomeLabel: 'Kết quả',
+  claimReceiptEmailHeading: 'Chúng tôi đã tiếp nhận khiếu nại của Quý khách',
+  claimReceiptEmailIntro:
+    'ScentStation xin cảm ơn Quý khách đã phản hồi. Khiếu nại hoàn tiền của Quý khách đã được ghi nhận và sẽ được xử lý trong thời hạn dưới đây.',
+  claimReceiptEmailAction: 'Theo dõi tiến độ',
+  claimReceiptEmailKeepCode:
+    'Vui lòng giữ lại mã khiếu nại để tra cứu hoặc trao đổi với bộ phận hỗ trợ khi cần.',
   claimClosedEmailSubject: 'Khiếu nại {code} đã có kết quả',
-  claimClosedEmailBody:
-    'Khiếu nại hoàn tiền {code} của bạn đã có kết quả: {outcome}.\n\n' +
-    'Xem chi tiết tại: {link}\n\n' +
-    'Email này được gửi tự động, vui lòng không trả lời.',
+  claimClosedEmailHeading: 'Khiếu nại của Quý khách đã có kết quả',
+  claimClosedEmailIntro:
+    'ScentStation xin thông báo khiếu nại hoàn tiền {code} của Quý khách đã được xử lý với kết quả: {outcome}.',
+  claimClosedEmailAction: 'Xem chi tiết',
+  claimClosedEmailThanks: 'Cảm ơn Quý khách đã tin dùng ScentStation.',
   claimOutcomeRefunded: 'đã hoàn tiền',
   claimOutcomeRejected: 'không được chấp nhận',
   claimOutcomeExpired: 'đã hết hạn xử lý',

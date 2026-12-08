@@ -13,7 +13,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import type { Kysely } from 'kysely';
-import { EMAIL_PROVIDER, type EmailProvider } from '../../adapters/email/index.js';
+import { EMAIL_PROVIDER, renderEmail, type EmailProvider } from '../../adapters/email/index.js';
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
@@ -201,7 +201,7 @@ export class AlrService implements BrandSignupListener {
           const result = await this.provider.send({
             to: email.address,
             subject: email.subject,
-            text: email.content,
+            ...this.renderNotificationEmail(email.subject, email.content),
             ...(email.referenceId ? { referenceId: email.referenceId } : {}),
           });
           if (result.success) {
@@ -240,6 +240,28 @@ export class AlrService implements BrandSignupListener {
       if (outcome === 'failed') failed++;
     }
     return { sent, failed };
+  }
+
+  /**
+   * Bọc tiêu đề + nội dung đã lưu của thông báo vào khung email chung. Nội dung lưu bằng
+   * `DEFAULT_LOCALE` lúc xếp hàng nên khung cũng dùng ngôn ngữ đó; đoạn cách nhau bằng dòng trống.
+   */
+  private renderNotificationEmail(subject: string, content: string) {
+    const locale = DEFAULT_LOCALE;
+    return renderEmail({
+      locale,
+      eyebrow: translate(locale, 'alr.notificationEmailEyebrow'),
+      heading: subject,
+      greeting: translate(locale, 'common.emailGreetingGeneric'),
+      paragraphs: content
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean),
+      action: {
+        label: translate(locale, 'alr.notificationEmailAction'),
+        url: `${this.config.adminWebBaseUrl}/notifications`,
+      },
+    });
   }
 
   async list(

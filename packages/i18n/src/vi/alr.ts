@@ -1,4 +1,7 @@
 export const alr = {
+  // Email thông báo (FR-ALR-16) — khung chung ở adapters/email/email-template.ts
+  notificationEmailEyebrow: 'Thông báo hệ thống',
+  notificationEmailAction: 'Mở trang quản trị',
   notificationNotFound: 'Không tìm thấy thông báo hoặc bằng chứng gửi này.',
   retryOnlyFailed: 'Chỉ gửi lại được email ở trạng thái gửi thất bại (FAILED).',
   alertNotFound: 'Không tìm thấy cảnh báo này.',

@@ -32,6 +32,15 @@ export const en: SameKeysAs<typeof vi> = {
     routeNotFound: 'The requested endpoint does not exist',
     unauthenticated: 'Sign in to perform this action',
     forbidden: 'You do not have permission to perform this action',
+    emailTagline: 'Fragrance experience platform',
+    emailGreetingPartner: 'Dear Partner,',
+    emailGreetingCustomer: 'Dear Customer,',
+    emailGreetingGeneric: 'Dear Sir or Madam,',
+    emailSignOff: 'Kind regards,',
+    emailSignature: 'The ScentStation Team',
+    emailLinkFallback:
+      'If the button above does not work, copy and paste this link into your browser:',
+    emailAutomatedNotice: 'This is an automated email from ScentStation. Please do not reply.',
   },
 
   validation: {
@@ -70,11 +79,24 @@ export const en: SameKeysAs<typeof vi> = {
     verificationTokenExpired: 'Verification token has expired',
     brandCodeTaken: 'Brand code is already taken',
     verificationEmailSubject: 'Verify your ScentStation brand account',
-    verificationEmailBody:
-      'Welcome to ScentStation. Please click the following link to verify your email address: {link}. This link will expire in {hours} hours.',
+    verificationEmailEyebrow: 'Account verification',
+    verificationEmailHeading: 'Welcome to ScentStation',
+    verificationEmailIntro:
+      'Thank you for registering a brand account with ScentStation. To complete your registration and start renting slots to showcase your products on our fragrance experience machines, please verify your email address using the button below.',
+    verificationEmailAction: 'Verify email',
+    verificationEmailExpiry:
+      'This verification link is valid for {hours} hours from the time it was sent.',
+    verificationEmailIgnore:
+      'If you did not sign up, please ignore this email — the account will not be activated.',
     passwordResetEmailSubject: 'Reset your ScentStation password',
-    passwordResetEmailBody:
-      'We received a request to reset the password of your ScentStation account. Click the following link to set a new password: {link}. The link works once and expires in {minutes} minutes. If you did not ask for this, ignore this email — your current password stays the same.',
+    passwordResetEmailEyebrow: 'Account security',
+    passwordResetEmailHeading: 'Password reset request',
+    passwordResetEmailIntro:
+      'ScentStation received a request to reset the password of the account linked to this email address. Please use the button below to set a new password.',
+    passwordResetEmailAction: 'Set a new password',
+    passwordResetEmailExpiry: 'The link works only once and expires in {minutes} minutes.',
+    passwordResetEmailIgnore:
+      'If you did not make this request, please ignore this email — your current password stays the same.',
     invalidResetToken:
       'This password reset link is invalid, expired or already used. Please request a new link.',
     passwordResetRateLimited: 'Too many requests. Please try again in a minute.',
@@ -108,6 +130,8 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   alr: {
+    notificationEmailEyebrow: 'System notification',
+    notificationEmailAction: 'Open admin portal',
     notificationNotFound: 'Notification or sending evidence not found.',
     retryOnlyFailed: 'Only emails in FAILED status can be resent.',
     alertNotFound: 'Alert not found.',
@@ -544,18 +568,23 @@ export const en: SameKeysAs<typeof vi> = {
       'Check it under Orders needing review and refund if needed.',
     claimLookupRateLimited: 'Too many lookups. Please try again in a minute.',
     claimReceiptEmailSubject: 'ScentStation received your claim {code}',
-    claimReceiptEmailBody:
-      'We have received your refund claim.\n\n' +
-      'Claim code: {code}\n' +
-      'Amount: {amount} {currency}\n' +
-      'Expected by: {deadline}\n\n' +
-      'Track its progress at: {link}\n\n' +
-      'Please keep your claim code. This email was sent automatically; please do not reply.',
+    claimEmailEyebrow: 'Refund claim',
+    claimEmailCodeLabel: 'Claim code',
+    claimEmailAmountLabel: 'Amount',
+    claimEmailDeadlineLabel: 'Expected by',
+    claimEmailOutcomeLabel: 'Result',
+    claimReceiptEmailHeading: 'We have received your claim',
+    claimReceiptEmailIntro:
+      'Thank you for letting us know. Your refund claim has been recorded and will be handled by the date below.',
+    claimReceiptEmailAction: 'Track progress',
+    claimReceiptEmailKeepCode:
+      'Please keep your claim code to look it up or when contacting our support team.',
     claimClosedEmailSubject: 'Your claim {code} has been resolved',
-    claimClosedEmailBody:
-      'Your refund claim {code} has a result: {outcome}.\n\n' +
-      'See the details at: {link}\n\n' +
-      'This email was sent automatically; please do not reply.',
+    claimClosedEmailHeading: 'Your claim has been resolved',
+    claimClosedEmailIntro:
+      'We would like to inform you that your refund claim {code} has been resolved with the following result: {outcome}.',
+    claimClosedEmailAction: 'View details',
+    claimClosedEmailThanks: 'Thank you for choosing ScentStation.',
     claimOutcomeRefunded: 'refunded',
     claimOutcomeRejected: 'not accepted',
     claimOutcomeExpired: 'expired before it was processed',

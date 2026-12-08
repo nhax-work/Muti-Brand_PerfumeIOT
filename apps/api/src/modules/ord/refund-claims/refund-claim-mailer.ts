@@ -11,7 +11,7 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { translate, type Locale } from '@scentstation/i18n';
-import { EMAIL_PROVIDER, type EmailProvider } from '../../../adapters/email/index.js';
+import { EMAIL_PROVIDER, renderEmail, type EmailProvider } from '../../../adapters/email/index.js';
 
 export type ClaimOutcome = 'REFUNDED' | 'REJECTED' | 'EXPIRED';
 
@@ -58,28 +58,49 @@ export class DefaultRefundClaimMailer implements RefundClaimMailer {
   ) {}
 
   sendReceipt(email: ClaimReceiptEmail): Promise<boolean> {
-    const params = {
-      code: email.code,
-      amount: email.amount,
-      currency: email.currency,
-      deadline: email.deadline,
-      link: email.link,
-    };
+    const { locale } = email;
+    const rendered = renderEmail({
+      locale,
+      eyebrow: translate(locale, 'ord.claimEmailEyebrow'),
+      heading: translate(locale, 'ord.claimReceiptEmailHeading'),
+      greeting: translate(locale, 'common.emailGreetingCustomer'),
+      paragraphs: [translate(locale, 'ord.claimReceiptEmailIntro')],
+      details: [
+        { label: translate(locale, 'ord.claimEmailCodeLabel'), value: email.code },
+        {
+          label: translate(locale, 'ord.claimEmailAmountLabel'),
+          value: `${email.amount} ${email.currency}`,
+        },
+        { label: translate(locale, 'ord.claimEmailDeadlineLabel'), value: email.deadline },
+      ],
+      action: { label: translate(locale, 'ord.claimReceiptEmailAction'), url: email.link },
+      notes: [translate(locale, 'ord.claimReceiptEmailKeepCode')],
+    });
     return this.send(email.to, email.code, {
-      subject: translate(email.locale, 'ord.claimReceiptEmailSubject', params),
-      text: translate(email.locale, 'ord.claimReceiptEmailBody', params),
+      subject: translate(locale, 'ord.claimReceiptEmailSubject', { code: email.code }),
+      ...rendered,
     });
   }
 
   sendClosed(email: ClaimClosedEmail): Promise<boolean> {
-    const params = {
-      code: email.code,
-      outcome: translate(email.locale, OUTCOME_KEY[email.outcome]),
-      link: email.link,
-    };
+    const { locale } = email;
+    const outcome = translate(locale, OUTCOME_KEY[email.outcome]);
+    const rendered = renderEmail({
+      locale,
+      eyebrow: translate(locale, 'ord.claimEmailEyebrow'),
+      heading: translate(locale, 'ord.claimClosedEmailHeading'),
+      greeting: translate(locale, 'common.emailGreetingCustomer'),
+      paragraphs: [translate(locale, 'ord.claimClosedEmailIntro', { code: email.code, outcome })],
+      details: [
+        { label: translate(locale, 'ord.claimEmailCodeLabel'), value: email.code },
+        { label: translate(locale, 'ord.claimEmailOutcomeLabel'), value: outcome },
+      ],
+      action: { label: translate(locale, 'ord.claimClosedEmailAction'), url: email.link },
+      notes: [translate(locale, 'ord.claimClosedEmailThanks')],
+    });
     return this.send(email.to, email.code, {
-      subject: translate(email.locale, 'ord.claimClosedEmailSubject', params),
-      text: translate(email.locale, 'ord.claimClosedEmailBody', params),
+      subject: translate(locale, 'ord.claimClosedEmailSubject', { code: email.code }),
+      ...rendered,
     });
   }
 
@@ -87,7 +108,7 @@ export class DefaultRefundClaimMailer implements RefundClaimMailer {
   private async send(
     to: string,
     code: string,
-    message: { subject: string; text: string },
+    message: { subject: string; text: string; html: string },
   ): Promise<boolean> {
     if (!this.emailProvider) return false;
     try {

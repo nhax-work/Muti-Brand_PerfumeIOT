@@ -8,7 +8,7 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
-import { EMAIL_PROVIDER, type EmailProvider } from '../../adapters/email/index.js';
+import { EMAIL_PROVIDER, renderEmail, type EmailProvider } from '../../adapters/email/index.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 
 export interface PasswordResetSender {
@@ -39,11 +39,25 @@ export class DefaultPasswordResetSender implements PasswordResetSender {
     if (!this.emailProvider) return;
 
     const minutes = this.config.constraint('PASSWORD_RESET_TOKEN_TTL_MIN');
+    const locale = DEFAULT_LOCALE;
+    const { text, html } = renderEmail({
+      locale,
+      eyebrow: translate(locale, 'auth.passwordResetEmailEyebrow'),
+      heading: translate(locale, 'auth.passwordResetEmailHeading'),
+      greeting: translate(locale, 'common.emailGreetingGeneric'),
+      paragraphs: [translate(locale, 'auth.passwordResetEmailIntro')],
+      action: { label: translate(locale, 'auth.passwordResetEmailAction'), url: link },
+      notes: [
+        translate(locale, 'auth.passwordResetEmailExpiry', { minutes }),
+        translate(locale, 'auth.passwordResetEmailIgnore'),
+      ],
+    });
     try {
       const result = await this.emailProvider.send({
         to: email,
-        subject: translate(DEFAULT_LOCALE, 'auth.passwordResetEmailSubject'),
-        text: translate(DEFAULT_LOCALE, 'auth.passwordResetEmailBody', { link, minutes }),
+        subject: translate(locale, 'auth.passwordResetEmailSubject'),
+        text,
+        html,
       });
       if (!result.success) {
         this.logger.warn(`Gửi email đặt lại mật khẩu thất bại cho ${email}: ${result.error}`);
