@@ -1526,7 +1526,27 @@ button.rent-bay.is-selected:hover {
   isolation: isolate;
 }
 
-.rent-map-pin {
+.location-picker {
+  height: 260px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  isolation: isolate;
+  cursor: crosshair;
+}
+
+/* Ghép với .leaflet-marker-icon: leaflet.css nạp sau file này và đặt `display: block`, đè mất
+   `display: grid` (số trong ghim lệch về góc). border-box để viền không đẩy tâm ghim khỏi tọa độ. */
+.leaflet-marker-icon.location-picker-pin {
+  box-sizing: border-box;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+  cursor: grab;
+}
+
+.leaflet-marker-icon.rent-map-pin {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   border: 2px solid var(--surface);

@@ -581,6 +581,16 @@ export const ui = {
   locationLongitude: 'Kinh độ',
   locationCoordinatesHint:
     'Dùng để hiện địa điểm trên bản đồ slot trống. Nhập cả hai, hoặc để trống cả hai.',
+  locationPickerTitle: 'Bản đồ chọn vị trí địa điểm',
+  locationPickerHint: 'Bấm vào bản đồ để chọn vị trí, kéo ghim để chỉnh lại.',
+  locationPickerPin: 'Vị trí địa điểm',
+  locationMapFailed: 'Không tải được bản đồ. Bạn vẫn nhập tọa độ bằng tay được.',
+  locationFindOnMap: 'Tìm trên bản đồ',
+  locationFindEmpty: 'Nhập địa chỉ hoặc tên địa điểm trước khi tìm.',
+  locationFindNone:
+    'Không tìm thấy địa chỉ này. Bản đồ còn thiếu nhiều số nhà ở Việt Nam — hãy thử tên tòa nhà hoặc trung tâm thương mại (ví dụ "Vincom Center"), hoặc bấm chọn trực tiếp trên bản đồ.',
+  locationFindFailed: 'Không tra được địa chỉ lúc này. Bạn vẫn bấm chọn trên bản đồ được.',
+  locationFindOthers: 'Không đúng chỗ? Chọn kết quả khác:',
   // FR-SLT-62: bản đồ và mức quan tâm của slot trống
   rentMapTitle: 'Bản đồ địa điểm còn slot trống',
   rentMapPin: '{location}: {count} slot trống',

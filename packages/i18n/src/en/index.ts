@@ -1168,6 +1168,16 @@ export const en: SameKeysAs<typeof vi> = {
     locationLongitude: 'Longitude',
     locationCoordinatesHint:
       'Used to show the location on the map of free slots. Enter both or leave both empty.',
+    locationPickerTitle: 'Map for picking the location position',
+    locationPickerHint: 'Click the map to pick the position; drag the pin to adjust it.',
+    locationPickerPin: 'Location position',
+    locationMapFailed: 'The map could not be loaded. You can still type the coordinates.',
+    locationFindOnMap: 'Find on map',
+    locationFindEmpty: 'Enter an address or location name first.',
+    locationFindNone:
+      'This address was not found. The map lacks many Vietnamese house numbers — try a building or mall name (e.g. "Vincom Center"), or click the map directly.',
+    locationFindFailed: 'The address lookup is unavailable right now. You can still click the map.',
+    locationFindOthers: 'Wrong place? Pick another result:',
     rentMapTitle: 'Map of locations with free slots',
     rentMapPin: '{location}: {count} free slot(s)',
     rentMapFailed: 'The map could not be loaded. You can still choose a slot from the list below.',

@@ -1,4 +1,4 @@
-import { PlusOutlined } from '@ant-design/icons';
+import { EnvironmentOutlined, PlusOutlined } from '@ant-design/icons';
 import type { components } from '@scentstation/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -19,6 +19,8 @@ import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { api, errorMessage, unwrap } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
+import { geocodeAddress, type GeocodeResult } from './geocode';
+import { LocationPicker } from './LocationPicker';
 
 type Location = components['schemas']['Location'];
 type LocationCreate = components['schemas']['LocationCreate'];
@@ -38,12 +40,14 @@ function coordinatePair(other: 'latitude' | 'longitude', error: string): FormRul
 
 /** Địa điểm đặt máy của nền tảng (FR-MCH-03) — phải có trước khi đăng ký máy. */
 export default function LocationsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Location | null>(null);
   const [form] = Form.useForm<LocationCreate>();
+  const pickedLatitude = Form.useWatch('latitude', form);
+  const pickedLongitude = Form.useWatch('longitude', form);
 
   const locations = useQuery({
     queryKey: ['locations', page],
@@ -60,9 +64,44 @@ export default function LocationsPage() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['locations'] }),
   });
 
+  /** Chọn trên bản đồ thì điền cả hai ô rồi kiểm lại, để lỗi "nhập cả hai" cũ biến mất. */
+  const pickOnMap = (latitude: number, longitude: number) => {
+    form.setFieldsValue({ latitude, longitude });
+    void form.validateFields(['latitude', 'longitude']).catch(() => undefined);
+  };
+
+  // Tìm địa chỉ trên bản đồ: kết quả đầu được chọn ngay, các kết quả còn lại để đổi nếu sai chỗ.
+  const [finding, setFinding] = useState(false);
+  const [otherPlaces, setOtherPlaces] = useState<GeocodeResult[]>([]);
+
+  const findOnMap = async () => {
+    const { address, name } = form.getFieldsValue(['address', 'name']) as LocationCreate;
+    const query = address?.trim() || name?.trim();
+    if (!query) {
+      message.info(t('ui.locationFindEmpty'));
+      return;
+    }
+    setFinding(true);
+    setOtherPlaces([]);
+    try {
+      const [first, ...rest] = await geocodeAddress(query, locale);
+      if (!first) {
+        message.warning(t('ui.locationFindNone'));
+        return;
+      }
+      pickOnMap(first.latitude, first.longitude);
+      setOtherPlaces(rest);
+    } catch {
+      message.error(t('ui.locationFindFailed'));
+    } finally {
+      setFinding(false);
+    }
+  };
+
   const close = () => {
     setCreating(false);
     setEditing(null);
+    setOtherPlaces([]);
   };
 
   const submit = async () => {
@@ -164,6 +203,7 @@ export default function LocationsPage() {
           onOk={() => void submit()}
           onCancel={close}
           destroyOnHidden
+          width={640}
         >
           <Form form={form} layout="vertical" initialValues={{ timezone: 'Asia/Ho_Chi_Minh' }}>
             <Form.Item
@@ -180,8 +220,50 @@ export default function LocationsPage() {
             >
               <Input maxLength={200} />
             </Form.Item>
-            <Form.Item name="address" label={t('ui.brandAddress')}>
-              <Input />
+            <Form.Item label={t('ui.brandAddress')}>
+              <Space.Compact style={{ width: '100%' }}>
+                <Form.Item name="address" noStyle>
+                  <Input
+                    aria-label={t('ui.brandAddress')}
+                    onPressEnter={(event) => {
+                      event.preventDefault();
+                      void findOnMap();
+                    }}
+                  />
+                </Form.Item>
+                <Button
+                  icon={<EnvironmentOutlined />}
+                  loading={finding}
+                  onClick={() => void findOnMap()}
+                >
+                  {t('ui.locationFindOnMap')}
+                </Button>
+              </Space.Compact>
+              {otherPlaces.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <Typography.Text type="secondary">{t('ui.locationFindOthers')}</Typography.Text>
+                  {otherPlaces.map((place) => (
+                    <Button
+                      key={`${place.latitude},${place.longitude}`}
+                      type="link"
+                      size="small"
+                      style={{
+                        display: 'block',
+                        height: 'auto',
+                        padding: '2px 0',
+                        textAlign: 'left',
+                        whiteSpace: 'normal',
+                      }}
+                      onClick={() => {
+                        pickOnMap(place.latitude, place.longitude);
+                        setOtherPlaces([]);
+                      }}
+                    >
+                      {place.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </Form.Item>
             <Form.Item name="timezone" label={t('ui.locationTimezone')}>
               <Input />
@@ -219,6 +301,13 @@ export default function LocationsPage() {
                   />
                 </Form.Item>
               </Space>
+              <div style={{ marginTop: 12 }}>
+                <LocationPicker
+                  latitude={pickedLatitude}
+                  longitude={pickedLongitude}
+                  onPick={pickOnMap}
+                />
+              </div>
             </Form.Item>
           </Form>
         </Modal>
