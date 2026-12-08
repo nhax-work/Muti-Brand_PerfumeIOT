@@ -86,6 +86,12 @@ export const inv = {
     'Tổng ml rót ra ({volumeOut} ml) lớn hơn tổng ml của các chai gốc ({volumeIn} ml)',
   decantLossNotesRequired: 'Hao hụt quá {max}% — bắt buộc ghi chú lý do',
   decantSessionNotFound: 'Không tìm thấy phiếu chiết',
+  decantCancelReasonRequired: 'Nhập lý do hủy phiếu chiết',
+  decantAlreadyCancelled: 'Phiếu chiết này đã hủy',
+  decantBottleUsed:
+    'Chai nền tảng {identifier} đã lắp, đã dùng hoặc đã điều chỉnh — không hủy được phiếu. Hãy sửa bằng điều chỉnh tồn kho',
+  decantBottleReferenced:
+    'Chai nền tảng của phiếu đã có trong phiếu nạp hoặc hồ sơ khác — không hủy được phiếu. Hãy sửa bằng điều chỉnh tồn kho',
   decantLossSubject: 'Hao hụt cao khi chiết lô {batch} ({product})',
   decantLossContent:
     'Kho chiết lô {batch} ({product}): {volumeIn} ml vào, {volumeOut} ml ra, hao hụt {loss} ml ({percent}%). Lý do: {notes}',

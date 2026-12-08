@@ -895,9 +895,9 @@ async function seedDecants(client: pg.Client): Promise<void> {
     for (const o of plan.originals) {
       await client.query(
         `INSERT INTO bottles (id, brand_id, owner, batch_id, fragrance_product_id, identifier, kind,
-                              status, initial_volume_ml, current_estimated_ml, opened_at, expires_at,
-                              decant_session_id)
-         VALUES ($1, $2, 'BRAND', $3, $4, $5, 'ORIGINAL', 'DECANTED', $6, 0,
+                              status, initial_volume_ml, current_estimated_ml, pre_decant_ml, opened_at,
+                              expires_at, decant_session_id)
+         VALUES ($1, $2, 'BRAND', $3, $4, $5, 'ORIGINAL', 'DECANTED', $6, 0, $6,
                  now() - interval '31 days', now() + interval '18 months', $7)
          ON CONFLICT (id) DO NOTHING`,
         [o.id, plan.brandId, plan.batchId, plan.productId, o.identifier, ORIGINAL_ML, plan.id],

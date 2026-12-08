@@ -1032,6 +1032,7 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `kind` | `bottle_kind` | — | `'ORIGINAL'::bottle_kind` | ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra; chỉ chai này lắp được vào máy (FR-INV-41, ADR-0038 mục 5). |
 | `decant_session_id` | `uuid` | có |  | Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó. |
 | `seal_code` | `character varying(16)` | có |  | Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3). |
+| `pre_decant_ml` | `numeric(14,4)` | có |  | Chai gốc đã chiết: current_estimated_ml ngay trước khi chiết, để hủy phiếu chiết trả lại đúng số ml (ADR-0041). NULL với chai chưa chiết và chai nền tảng. |
 
 **Ràng buộc kiểm tra**
 
@@ -1039,6 +1040,7 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 - `chk_bottle_initial_nonnegative` — `CHECK ((initial_volume_ml >= (0)::numeric))`
 - `chk_bottle_original_decanted` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((seal_code IS NULL) AND ((decant_session_id IS NOT NULL) = ((status)::text = 'DECANTED'::text)))))`
 - `chk_bottle_platform_sealed` — `CHECK (((kind = 'ORIGINAL'::bottle_kind) OR ((decant_session_id IS NOT NULL) AND (seal_code IS NOT NULL) AND ((status)::text <> 'DECANTED'::text))))`
+- `chk_bottle_pre_decant_ml` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((pre_decant_ml IS NOT NULL) = ((status)::text = 'DECANTED'::text))))`
 - `chk_bottle_returned_has_return` — `CHECK ((((status)::text <> 'RETURNED_TO_BRAND'::text) OR (bottle_return_id IS NOT NULL)))`
 
 **Khóa ngoại**
@@ -2018,7 +2020,7 @@ Phần phí ân hạn đã trừ vào từng kỳ chi trả (FR-REV-08). Chỉ R
 
 ### `decant_sessions`
 
-Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount chai gốc của một lô, rót hết sang các chai nền tảng. Chỉ thêm, không sửa, không xóa; chiết sai thì ghi điều chỉnh tồn kho.
+Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount chai gốc của một lô, rót hết sang các chai nền tảng. Không sửa, không xóa; nhập sai thì hủy khi chai nền tảng chưa dùng (ADR-0041), còn lại ghi điều chỉnh tồn kho.
 
 | Cột | Kiểu | Null | Mặc định | Mô tả |
 |---|---|---|---|---|
@@ -2033,9 +2035,15 @@ Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount 
 | `photos` | `jsonb` | — | `'[]'::jsonb` | Mảng {"url": …}: ảnh chai gốc còn niêm phong của nhà sản xuất trước khi mở. Ít nhất một ảnh. |
 | `performed_by` | `uuid` | — |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `cancelled_at` | `timestamp with time zone` | có |  | Thời điểm hủy phiếu (ADR-0041). Ba cột cancelled_at, cancelled_by, cancel_reason cùng NULL hoặc cùng có giá trị. |
+| `cancelled_by` | `uuid` | có |  |  |
+| `cancel_reason` | `text` | có |  |  |
+| `cancelled_bottles` | `jsonb` | — | `'[]'::jsonb` | Mảng {"identifier", "kind", "volumeMl"}: các chai phiếu đã đổi, ghi lúc hủy (ADR-0041). Không chứa mã tem. Số chai PLATFORM trong mảng được cộng vào số thứ tự chai nền tảng để mã chai không dùng lại. |
 
 **Ràng buộc kiểm tra**
 
+- `chk_decant_cancel_complete` — `CHECK ((((cancelled_at IS NULL) = (cancelled_by IS NULL)) AND ((cancelled_at IS NULL) = (cancel_reason IS NULL))))`
+- `chk_decant_cancelled_bottles_array` — `CHECK ((jsonb_typeof(cancelled_bottles) = 'array'::text))`
 - `chk_decant_loss_nonnegative` — `CHECK ((loss_ml >= (0)::numeric))`
 - `chk_decant_original_count_positive` — `CHECK ((original_count > 0))`
 - `chk_decant_photos_array` — `CHECK ((jsonb_typeof(photos) = 'array'::text))`
@@ -2047,6 +2055,7 @@ Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount 
 
 - `decant_sessions_batch_id_fkey` — `FOREIGN KEY (batch_id) REFERENCES inventory_batches(id)`
 - `decant_sessions_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `decant_sessions_cancelled_by_fkey` — `FOREIGN KEY (cancelled_by) REFERENCES users(id)`
 - `decant_sessions_performed_by_fkey` — `FOREIGN KEY (performed_by) REFERENCES users(id)`
 - `fk_decant_batch_same_brand` — `FOREIGN KEY (batch_id, brand_id) REFERENCES inventory_batches(id, brand_id)` — *ràng buộc cùng thương hiệu*
 

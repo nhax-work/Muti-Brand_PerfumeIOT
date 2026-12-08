@@ -5,7 +5,9 @@
  *   - không đủ chai gốc, thiếu ảnh, chai nền tảng quá dung tích bị từ chối;
  *   - hai phiếu chiết cùng lúc trên một lô không dùng trùng chai gốc;
  *   - chai nền tảng kế thừa lô, sản phẩm, chủ sở hữu, hạn dùng và có mã tem;
- *   - thương hiệu chỉ xem phiếu của mình và không thấy mã tem; mã tem không vào AuditLog.
+ *   - thương hiệu chỉ xem phiếu của mình và không thấy mã tem; mã tem không vào AuditLog;
+ *   - hủy phiếu nhập sai khi chai nền tảng chưa dùng: chai gốc về kho đúng ml, mã chai không dùng lại
+ *     (FR-INV-40 AC8, ADR-0041).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -15,7 +17,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { asUser, createTestApp, login, TEST_MEDIA_DIR } from './helpers/app.js';
+import { asUser, createTestApp, login, reauth, TEST_MEDIA_DIR } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import {
   cleanupIsolationFixture,
@@ -63,6 +65,10 @@ interface Decant {
   performedBy: string;
   originalBottles: DecantBottle[];
   platformBottles: DecantBottle[];
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
+  cancelledBottles: { identifier: string; kind: string; volumeMl: number }[];
 }
 
 beforeAll(async () => {
@@ -372,5 +378,190 @@ describe('Phạm vi xem phiếu chiết và mã tem (ADR-0038 mục 5.2, 5.3)', 
       }),
       expect.objectContaining({ identifier: `${sku}-${batchNumber}-P002`, volumeMl: 29.5 }),
     ]);
+  });
+});
+
+describe('Hủy phiếu chiết nhập sai (FR-INV-40 AC8, ADR-0041)', () => {
+  /** Lô riêng: 3 chai gốc 100 ml, chai thứ hai chỉ còn 80 ml để kiểm trả lại đúng ml lúc chiết. */
+  const cancelBatchId = randomUUID();
+  let cancelBatchNumber: string;
+  let origPrefix: string;
+
+  beforeAll(async () => {
+    cancelBatchNumber = `DCX-${fx.runId}`;
+    origPrefix = `DCX-ORIG-${fx.runId}-`;
+    await client.query(
+      `INSERT INTO inventory_batches (id, brand_id, fragrance_product_id, batch_number, received_at,
+                                      expires_at, quantity_received, created_by)
+       VALUES ($1, $2, $3, $4, now(), $5, 3, $6)`,
+      [cancelBatchId, fx.brandA, fx.products[0], cancelBatchNumber, EXPIRES_AT, fx.superAdminId],
+    );
+    await client.query(
+      `INSERT INTO bottles (brand_id, batch_id, fragrance_product_id, identifier, status,
+                            initial_volume_ml, current_estimated_ml, expires_at)
+       SELECT $1, $2, $3, $4 || lpad(g::text, 2, '0'), 'IN_STOCK', 100,
+              CASE WHEN g = 2 THEN 80 ELSE 100 END, $5
+         FROM generate_series(1, 3) g`,
+      [fx.brandA, cancelBatchId, fx.products[0], origPrefix, EXPIRES_AT],
+    );
+  });
+
+  async function cancel(id: string, reason: string, withReauth = true) {
+    return app.inject({
+      method: 'POST',
+      url: `/api/v1/decant-sessions/${id}/cancel`,
+      headers: {
+        authorization: `Bearer ${staffToken}`,
+        ...(withReauth ? { 'x-reauth-token': await reauth(app, staffToken, TEST_PASSWORD) } : {}),
+      },
+      payload: { reason },
+    });
+  }
+
+  async function bottleRows() {
+    const { rows } = await client.query<{
+      identifier: string;
+      kind: string;
+      status: string;
+      current: string;
+      pre: string | null;
+      session: string | null;
+      opened_at: Date | null;
+    }>(
+      `SELECT identifier, kind, status, current_estimated_ml::text AS current,
+              pre_decant_ml::text AS pre, decant_session_id AS session, opened_at
+         FROM bottles WHERE batch_id = $1 ORDER BY kind, identifier`,
+      [cancelBatchId],
+    );
+    return rows;
+  }
+
+  it('test_FR_INV_40_cancel_restores_originals — hủy phiếu: chai gốc về kho đúng ml, chai nền tảng bị xóa, phiếu giữ lý do', async () => {
+    const created = await decant({
+      batchId: cancelBatchId,
+      originalCount: 2,
+      outputVolumesMl: [100, 79],
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const session = created.json<Decant>();
+    expect(session.volumeInMl).toBe(180);
+    // Lúc chiết, chai gốc nhớ số ml ngay trước khi rót.
+    expect(
+      (await bottleRows())
+        .filter((b) => b.kind === 'ORIGINAL')
+        .map((b) => [b.status, b.pre === null ? null : Number(b.pre)]),
+    ).toEqual([
+      ['DECANTED', 100],
+      ['DECANTED', 80],
+      ['IN_STOCK', null],
+    ]);
+
+    const res = await cancel(session.id, '  Nhập 2 chai nhưng thực tế đổ vào 1 chai  ');
+    expect(res.statusCode, res.body).toBe(200);
+    const cancelled = res.json<Decant>();
+    expect(cancelled).toMatchObject({
+      cancelledBy: inventoryStaff.userId,
+      cancelReason: 'Nhập 2 chai nhưng thực tế đổ vào 1 chai',
+      originalBottles: [],
+      platformBottles: [],
+      volumeInMl: 180,
+    });
+    expect(cancelled.cancelledAt).not.toBeNull();
+    expect(cancelled.cancelledBottles).toEqual([
+      { identifier: `${origPrefix}01`, kind: 'ORIGINAL', volumeMl: 100 },
+      { identifier: `${origPrefix}02`, kind: 'ORIGINAL', volumeMl: 80 },
+      { identifier: `${sku}-${cancelBatchNumber}-P001`, kind: 'PLATFORM', volumeMl: 100 },
+      { identifier: `${sku}-${cancelBatchNumber}-P002`, kind: 'PLATFORM', volumeMl: 79 },
+    ]);
+
+    // Chai gốc về kho đúng ml lúc chiết; chai nền tảng không còn.
+    const rows = await bottleRows();
+    expect(
+      rows.map((b) => [b.identifier, b.kind, b.status, Number(b.current), b.pre, b.session]),
+    ).toEqual([
+      [`${origPrefix}01`, 'ORIGINAL', 'IN_STOCK', 100, null, null],
+      [`${origPrefix}02`, 'ORIGINAL', 'IN_STOCK', 80, null, null],
+      [`${origPrefix}03`, 'ORIGINAL', 'IN_STOCK', 100, null, null],
+    ]);
+    expect(rows.every((b) => b.opened_at === null)).toBe(true);
+
+    // Nhật ký: phiếu, từng chai gốc, từng chai nền tảng; không có mã tem.
+    const audit = await client.query<{ action: string; n: number }>(
+      `SELECT action, count(*)::int AS n FROM audit_logs
+        WHERE action IN ('inv.decant.cancelled', 'inv.bottle.decant_reverted',
+                         'inv.bottle.decant_voided')
+          AND (target_id = $1 OR before_data ->> 'decantSessionId' = $1::text)
+        GROUP BY action ORDER BY action`,
+      [session.id],
+    );
+    expect(audit.rows).toEqual([
+      { action: 'inv.bottle.decant_reverted', n: 2 },
+      { action: 'inv.bottle.decant_voided', n: 2 },
+      { action: 'inv.decant.cancelled', n: 1 },
+    ]);
+    const codes = session.platformBottles.map((b) => b.sealCode!.replace('-', ''));
+    const leaked = await client.query(
+      `SELECT 1 FROM audit_logs
+        WHERE coalesce(before_data::text, '') || coalesce(after_data::text, '') ~ $1`,
+      [codes.join('|')],
+    );
+    expect(leaked.rowCount).toBe(0);
+
+    // Lô không còn cộng phiếu đã hủy; tem của phiếu đã hủy không còn gì để in.
+    const batches = await staff('GET', `/inventory-batches?pageSize=200`);
+    const batch = batches
+      .json<{ items: Record<string, unknown>[] }>()
+      .items.find((b) => b['id'] === cancelBatchId);
+    expect(batch).toMatchObject({ decantedVolumeMl: 0, decantLossMl: 0 });
+    const labels = await staff('GET', `/decant-sessions/${session.id}/seal-labels`);
+    expect(labels.json()).toEqual([]);
+
+    // Tạo lại phiếu đúng: chai nền tảng đánh số tiếp, không dùng lại P001, P002.
+    const redo = await decant({ batchId: cancelBatchId, originalCount: 2, outputVolumesMl: [179] });
+    expect(redo.statusCode, redo.body).toBe(201);
+    expect(redo.json<Decant>().platformBottles.map((b) => b.identifier)).toEqual([
+      `${sku}-${cancelBatchNumber}-P003`,
+    ]);
+  });
+
+  it('test_FR_INV_40_cancel_rejected — đã hủy, chai nền tảng đã dùng, thiếu lý do, chưa xác thực lại, thương hiệu', async () => {
+    const list = await staff('GET', `/decant-sessions?batchId=${cancelBatchId}`);
+    const items = list.json<{ items: Decant[] }>().items;
+    const done = items.find((d) => d.cancelledAt !== null)!;
+    const live = items.find((d) => d.cancelledAt === null)!;
+
+    const again = await cancel(done.id, 'Hủy lần hai');
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ code: 'DECANT_NOT_CANCELLABLE' });
+
+    const blank = await cancel(live.id, '   ');
+    expect(blank.statusCode).toBe(400);
+    expect(blank.json()).toMatchObject({
+      details: { fields: [expect.objectContaining({ path: 'reason' })] },
+    });
+
+    const noReauth = await cancel(live.id, 'Nhập sai', false);
+    expect(noReauth.statusCode).toBe(403);
+    expect(noReauth.json()).toMatchObject({ code: 'REAUTH_REQUIRED' });
+
+    const brandToken = (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken;
+    const byBrand = await app.inject({
+      method: 'POST',
+      url: `/api/v1/decant-sessions/${live.id}/cancel`,
+      headers: { authorization: `Bearer ${brandToken}` },
+      payload: { reason: 'Nhập sai' },
+    });
+    expect(byBrand.statusCode).toBe(403);
+
+    // Chai nền tảng đã bị trừ ml (đã xịt hoặc điều chỉnh): không hủy được, không chai nào đổi.
+    const platformId = live.platformBottles[0]!.id;
+    await client.query(`UPDATE bottles SET current_estimated_ml = 170 WHERE id = $1`, [platformId]);
+    const before = await bottleRows();
+    const used = await cancel(live.id, 'Nhập sai');
+    expect(used.statusCode).toBe(409);
+    expect(used.json()).toMatchObject({ code: 'DECANT_NOT_CANCELLABLE' });
+    expect(await bottleRows()).toEqual(before);
+    const still = await staff('GET', `/decant-sessions/${live.id}`);
+    expect(still.json<Decant>().cancelledAt).toBeNull();
   });
 });

@@ -2704,8 +2704,16 @@ components:
           createdAt,
           originalBottles,
           platformBottles,
+          cancelledAt,
+          cancelledBy,
+          cancelledByName,
+          cancelReason,
+          cancelledBottles,
         ]
-      description: Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Không sửa, không xóa.
+      description: >-
+        Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2). Không sửa, không xóa; nhập sai thì hủy khi chai nền tảng
+        chưa dùng (ADR-0041). Phiếu đã hủy không còn chai trong originalBottles, platformBottles; các chai đã
+        đổi nằm ở cancelledBottles.
       properties:
         id: { type: string, format: uuid }
         brandId: { type: string, format: uuid }
@@ -2736,6 +2744,30 @@ components:
         platformBottles:
           type: array
           items: { $ref: '#/components/schemas/DecantSessionBottle' }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelledBy: { type: [string, 'null'], format: uuid }
+        cancelledByName: { type: [string, 'null'] }
+        cancelReason: { type: [string, 'null'] }
+        cancelledBottles:
+          type: array
+          description: >-
+            ADR-0041: các chai phiếu đã đổi, ghi lúc hủy. Chai gốc đã trở lại kho, chai nền tảng đã bị xóa.
+            Không có mã tem. Rỗng khi phiếu chưa hủy.
+          items:
+            type: object
+            required: [identifier, kind, volumeMl]
+            properties:
+              identifier: { type: string }
+              kind: { $ref: '#/components/schemas/BottleKind' }
+              volumeMl: { type: number }
+    DecantSessionCancel:
+      type: object
+      required: [reason]
+      description: >-
+        Hủy phiếu chiết nhập sai (ADR-0041). Lý do rỗng sau khi cắt khoảng trắng trả VALIDATION_ERROR ở
+        trường reason.
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000 }
     DecantSealLabel:
       type: object
       required: [bottleId, identifier, sealCode, brandName, productName, volumeMl, expiresAt]
@@ -7238,6 +7270,38 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /decant-sessions/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Hủy phiếu chiết nhập sai
+      operationId: cancelDecantSession
+      description: >-
+        FR-INV-40 AC8, ADR-0041, Inventory Staff và Super Admin, cần xác thực lại (FR-AUTH-09). Chỉ hủy được
+        khi mọi chai nền tảng của phiếu còn IN_STOCK, chưa dùng ml nào và không bị tham chiếu; nếu không, hoặc
+        phiếu đã hủy, trả DECANT_NOT_CANCELLABLE. Trong một transaction: chai gốc trở lại IN_STOCK với số ml
+        lúc chiết, chai nền tảng của phiếu bị xóa (tem đã in hết giá trị), phiếu ghi người hủy, lý do và các
+        chai đã đổi. Chai nền tảng sau đó của lô đánh số tiếp, không dùng lại mã đã xóa. Ghi nhật ký, không
+        ghi mã tem.
+      parameters:
+        - $ref: '#/components/parameters/reauthToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecantSessionCancel' }
+      responses:
+        '200':
+          description: Đã hủy phiếu chiết
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecantSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /decant-sessions/{id}/seal-labels:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -7247,7 +7311,7 @@ paths:
       operationId: getDecantSealLabels
       description: >-
         ADR-0038 mục 5.3: mỗi chai nền tảng của phiếu một ô tem, để in hoặc in lại. Inventory Staff và
-        Super Admin.
+        Super Admin. Phiếu đã hủy (ADR-0041) không còn chai nền tảng nên trả mảng rỗng.
       responses:
         '200':
           description: Các ô tem

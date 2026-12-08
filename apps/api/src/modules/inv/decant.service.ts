@@ -7,6 +7,11 @@
  *           → phiếu chiết → chai gốc DECANTED → chai nền tảng IN_STOCK có mã tem → audit, thông báo
  *   lỗi ──▶ xóa ảnh vừa ghi
  *
+ * Hủy phiếu nhập sai (ADR-0041): chỉ khi mọi chai nền tảng còn nguyên trong kho.
+ *
+ *   tx  ──▶ khóa phiếu → khóa lô → khóa chai của phiếu → kiểm chai nền tảng chưa dùng
+ *           → chai gốc IN_STOCK với ml lúc chiết → xóa chai nền tảng → phiếu ghi người hủy, lý do → audit
+ *
  * Mã tem không đi vào AuditLog, thông báo hay API của thương hiệu.
  */
 
@@ -26,7 +31,7 @@ import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.j
 import type { BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
-import { DecantQueries, type DecantSessionRecord } from './decant.queries.js';
+import { DecantQueries, type CancelledBottle, type DecantSessionRecord } from './decant.queries.js';
 import { formatSealCode, generateSealCode } from './seal-code.js';
 
 export type DecantSession = Schema<'DecantSession'>;
@@ -34,6 +39,9 @@ export type DecantSealLabel = Schema<'DecantSealLabel'>;
 
 /** Thông báo cho thương hiệu khi hao hụt vượt ngưỡng (ADR-0038 mục 5.2). */
 export const DECANT_LOSS_HIGH = 'DECANT_LOSS_HIGH';
+
+/** Khóa ngoại bị vi phạm: chai nền tảng đang được bảng khác tham chiếu. */
+const FOREIGN_KEY_VIOLATION = '23503';
 
 /** `bottles.identifier varchar(150)`. */
 const BOTTLE_IDENTIFIER_MAX_LENGTH = 150;
@@ -254,6 +262,132 @@ export class DecantService {
     return toDecantDto((await this.queries.findSession(id))!, { kind: 'UNRESTRICTED' });
   }
 
+  /**
+   * ADR-0041, FR-INV-40 AC8: hủy phiếu chiết nhập sai. Chai gốc trở lại kho với số ml lúc chiết, chai nền
+   * tảng của phiếu bị xóa nên tem đã in hết giá trị. Chai nền tảng đã lắp, đã dùng hay đã điều chỉnh thì
+   * không hủy được — khi đó sửa bằng điều chỉnh tồn kho (FR-INV-16).
+   */
+  async cancel(actor: AuthenticatedUser, id: string, reason: string): Promise<DecantSession> {
+    const trimmed = reason.trim();
+    if (!trimmed) throw invalidField('reason', 'inv.decantCancelReasonRequired');
+    try {
+      await this.queries.transaction(async (tx) => {
+        const session = await this.queries.lockSession(id, tx);
+        if (!session) throw new AppError('NOT_FOUND', 'inv.decantSessionNotFound');
+        if (session.cancelledAt) {
+          throw new AppError('DECANT_NOT_CANCELLABLE', 'inv.decantAlreadyCancelled');
+        }
+        // Cùng thứ tự khóa với lúc tạo phiếu (lô trước, chai sau): phiếu đang tạo trên lô chờ phiếu này
+        // hủy xong rồi mới đếm số thứ tự chai nền tảng.
+        await this.queries.lockBatch(session.batchId, tx);
+        const bottles = await this.queries.lockSessionBottles(session.id, tx);
+        const originals = bottles.filter((b) => b.kind === 'ORIGINAL');
+        const platform = bottles.filter((b) => b.kind === 'PLATFORM');
+        const used = platform.find(
+          (b) =>
+            b.status !== 'IN_STOCK' || toUnits(b.currentEstimatedMl) !== toUnits(b.initialVolumeMl),
+        );
+        if (used) {
+          throw new AppError('DECANT_NOT_CANCELLABLE', 'inv.decantBottleUsed', {
+            identifier: used.identifier,
+          });
+        }
+        if (originals.some((b) => b.status !== 'DECANTED' || b.preDecantMl === null)) {
+          throw new Error(
+            `Phiếu chiết ${session.id} có chai gốc không ở DECANTED hoặc thiếu pre_decant_ml`,
+          );
+        }
+
+        const now = this.clock.now();
+        await this.queries.restoreOriginals(
+          originals.map((b) => b.id),
+          session.createdAt,
+          now,
+          tx,
+        );
+        await this.queries.deletePlatformBottles(
+          platform.map((b) => b.id),
+          tx,
+        );
+        const changed: CancelledBottle[] = [
+          ...originals.map((b) => ({
+            identifier: b.identifier,
+            kind: b.kind,
+            volumeMl: Number(b.preDecantMl),
+          })),
+          ...platform.map((b) => ({
+            identifier: b.identifier,
+            kind: b.kind,
+            volumeMl: Number(b.initialVolumeMl),
+          })),
+        ];
+        await this.queries.markSessionCancelled(
+          session.id,
+          { at: now, by: actor.userId, reason: trimmed, bottles: changed },
+          tx,
+        );
+
+        await this.audit.log(
+          {
+            actorType: 'USER',
+            actorId: actor.userId,
+            brandId: session.brandId,
+            action: 'inv.decant.cancelled',
+            targetType: 'DecantSession',
+            targetId: session.id,
+            severity: 'WARNING',
+            before: {
+              originalBottles: originals.map((b) => b.identifier),
+              platformBottles: platform.map((b) => b.identifier),
+            },
+            after: { cancelled: true, reason: trimmed },
+          },
+          tx,
+        );
+        for (const b of originals) {
+          await this.audit.log(
+            {
+              actorType: 'USER',
+              actorId: actor.userId,
+              brandId: session.brandId,
+              action: 'inv.bottle.decant_reverted',
+              targetType: 'Bottle',
+              targetId: b.id,
+              before: { status: 'DECANTED', currentEstimatedMl: 0, decantSessionId: session.id },
+              after: { status: 'IN_STOCK', currentEstimatedMl: Number(b.preDecantMl) },
+            },
+            tx,
+          );
+        }
+        for (const b of platform) {
+          await this.audit.log(
+            {
+              actorType: 'USER',
+              actorId: actor.userId,
+              brandId: session.brandId,
+              action: 'inv.bottle.decant_voided',
+              targetType: 'Bottle',
+              targetId: b.id,
+              before: {
+                identifier: b.identifier,
+                status: b.status,
+                volumeMl: Number(b.initialVolumeMl),
+                decantSessionId: session.id,
+              },
+            },
+            tx,
+          );
+        }
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === FOREIGN_KEY_VIOLATION) {
+        throw new AppError('DECANT_NOT_CANCELLABLE', 'inv.decantBottleReferenced');
+      }
+      throw err;
+    }
+    return toDecantDto((await this.queries.findSession(id))!, { kind: 'UNRESTRICTED' });
+  }
+
   private async own(
     actor: AuthenticatedUser,
     scope: BrandScope,
@@ -347,5 +481,14 @@ export function toDecantDto(r: DecantSessionRecord, scope: BrandScope): DecantSe
     createdAt: r.createdAt.toISOString(),
     originalBottles: r.bottles.filter((b) => b.kind === 'ORIGINAL').map(bottle),
     platformBottles: r.bottles.filter((b) => b.kind === 'PLATFORM').map(bottle),
+    cancelledAt: r.cancelledAt?.toISOString() ?? null,
+    cancelledBy: r.cancelledBy,
+    cancelledByName: r.cancelledByName,
+    cancelReason: r.cancelReason,
+    cancelledBottles: r.cancelledBottles.map((b) => ({
+      identifier: b.identifier,
+      kind: b.kind,
+      volumeMl: Number(b.volumeMl),
+    })),
   };
 }

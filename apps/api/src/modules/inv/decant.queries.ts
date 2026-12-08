@@ -64,6 +64,38 @@ export interface DecantSessionRecord {
   readonly performedByName: string | null;
   readonly createdAt: Date;
   readonly bottles: readonly DecantBottleRecord[];
+  readonly cancelledAt: Date | null;
+  readonly cancelledBy: string | null;
+  readonly cancelledByName: string | null;
+  readonly cancelReason: string | null;
+  readonly cancelledBottles: readonly CancelledBottle[];
+}
+
+/** Một chai phiếu đã đổi, ghi vào `decant_sessions.cancelled_bottles` lúc hủy (ADR-0041). */
+export interface CancelledBottle {
+  readonly identifier: string;
+  readonly kind: BottleKind;
+  readonly volumeMl: number;
+}
+
+/** Phiếu chiết khóa để hủy (ADR-0041). */
+export interface LockedDecantSession {
+  readonly id: string;
+  readonly brandId: string;
+  readonly batchId: string;
+  readonly createdAt: Date;
+  readonly cancelledAt: Date | null;
+}
+
+/** Chai của phiếu chiết khóa để hủy (ADR-0041). */
+export interface LockedDecantBottle {
+  readonly id: string;
+  readonly identifier: string;
+  readonly kind: BottleKind;
+  readonly status: BottleStatus;
+  readonly initialVolumeMl: string;
+  readonly currentEstimatedMl: string;
+  readonly preDecantMl: string | null;
 }
 
 export interface SealLabelRecord {
@@ -137,15 +169,22 @@ export class DecantQueries {
     }));
   }
 
-  /** Số chai nền tảng đã chiết từ lô — số thứ tự chai kế tiếp bắt đầu sau số này. */
+  /**
+   * Số chai nền tảng từng chiết từ lô, kể cả chai đã xóa khi hủy phiếu (ADR-0041) — số thứ tự chai kế tiếp
+   * bắt đầu sau số này, nên mã chai không bao giờ dùng lại.
+   */
   async countPlatformBottles(batchId: string, tx: Executor): Promise<number> {
     const row = await tx
-      .selectFrom('bottles')
-      .select((eb) => eb.fn.countAll<string>().as('n'))
-      .where('batch_id', '=', batchId)
-      .where('kind', '=', 'PLATFORM')
+      .selectNoFrom([
+        sql<string>`(SELECT count(*) FROM bottles
+                      WHERE batch_id = ${batchId} AND kind = 'PLATFORM')`.as('live'),
+        sql<string>`(SELECT count(*)
+                       FROM decant_sessions ds,
+                            jsonb_array_elements(ds.cancelled_bottles) AS cb
+                      WHERE ds.batch_id = ${batchId} AND cb ->> 'kind' = 'PLATFORM')`.as('voided'),
+      ])
       .executeTakeFirstOrThrow();
-    return Number(row.n);
+    return Number(row.live) + Number(row.voided);
   }
 
   async insertSession(
@@ -182,7 +221,7 @@ export class DecantQueries {
     return row.id;
   }
 
-  /** Chai gốc đã rót hết: DECANTED, không còn hàng, gắn phiếu chiết. */
+  /** Chai gốc đã rót hết: DECANTED, không còn hàng, gắn phiếu chiết, nhớ số ml lúc chiết (ADR-0041). */
   async markOriginalsDecanted(
     ids: readonly string[],
     sessionId: string,
@@ -193,6 +232,7 @@ export class DecantQueries {
       .updateTable('bottles')
       .set({
         status: 'DECANTED',
+        pre_decant_ml: sql<string>`current_estimated_ml`,
         current_estimated_ml: '0',
         decant_session_id: sessionId,
         opened_at: sql<Date>`coalesce(opened_at, ${at})`,
@@ -236,6 +276,111 @@ export class DecantQueries {
       .execute();
   }
 
+  /** Khóa phiếu chiết để hủy (ADR-0041). */
+  async lockSession(id: string, tx: Executor): Promise<LockedDecantSession | null> {
+    const row = await tx
+      .selectFrom('decant_sessions')
+      .select(['id', 'brand_id', 'batch_id', 'created_at', 'cancelled_at'])
+      .where('id', '=', id)
+      .forUpdate()
+      .executeTakeFirst();
+    return row
+      ? {
+          id: row.id,
+          brandId: row.brand_id,
+          batchId: row.batch_id,
+          createdAt: row.created_at,
+          cancelledAt: row.cancelled_at,
+        }
+      : null;
+  }
+
+  /** Chai gốc và chai nền tảng của phiếu, khóa để hủy (ADR-0041). */
+  async lockSessionBottles(sessionId: string, tx: Executor): Promise<LockedDecantBottle[]> {
+    const rows = await tx
+      .selectFrom('bottles')
+      .select([
+        'id',
+        'identifier',
+        'kind',
+        'status',
+        'initial_volume_ml',
+        'current_estimated_ml',
+        'pre_decant_ml',
+      ])
+      .where('decant_session_id', '=', sessionId)
+      .orderBy('kind')
+      .orderBy('identifier')
+      .forUpdate()
+      .execute();
+    return rows.map((r) => ({
+      id: r.id,
+      identifier: r.identifier,
+      kind: r.kind,
+      status: r.status,
+      initialVolumeMl: r.initial_volume_ml,
+      currentEstimatedMl: r.current_estimated_ml,
+      preDecantMl: r.pre_decant_ml,
+    }));
+  }
+
+  /**
+   * Chai gốc trở lại kho với số ml lúc chiết, bỏ phiếu chiết. `opened_at` do chính phiếu đặt thì trả về
+   * NULL (ADR-0041).
+   */
+  async restoreOriginals(
+    ids: readonly string[],
+    sessionCreatedAt: Date,
+    at: Date,
+    tx: Executor,
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    await tx
+      .updateTable('bottles')
+      .set({
+        status: 'IN_STOCK',
+        current_estimated_ml: sql<string>`pre_decant_ml`,
+        pre_decant_ml: null,
+        decant_session_id: null,
+        opened_at: sql<Date | null>`CASE WHEN opened_at = ${sessionCreatedAt} THEN NULL
+                                         ELSE opened_at END`,
+        updated_at: at,
+      })
+      .where('id', 'in', [...ids])
+      .execute();
+  }
+
+  /** Xóa chai nền tảng chưa dùng của phiếu bị hủy (ADR-0041). Bị tham chiếu thì CSDL trả 23503. */
+  async deletePlatformBottles(ids: readonly string[], tx: Executor): Promise<void> {
+    if (ids.length === 0) return;
+    await tx
+      .deleteFrom('bottles')
+      .where('id', 'in', [...ids])
+      .execute();
+  }
+
+  async markSessionCancelled(
+    id: string,
+    data: {
+      readonly at: Date;
+      readonly by: string;
+      readonly reason: string;
+      readonly bottles: readonly CancelledBottle[];
+    },
+    tx: Executor,
+  ): Promise<void> {
+    await tx
+      .updateTable('decant_sessions')
+      .set({
+        cancelled_at: data.at,
+        cancelled_by: data.by,
+        cancel_reason: data.reason,
+        cancelled_bottles: JSON.stringify(data.bottles),
+      })
+      .where('id', '=', id)
+      .execute();
+  }
+
   private sessionQuery(executor: Executor) {
     return executor
       .selectFrom('decant_sessions as ds')
@@ -243,6 +388,7 @@ export class DecantQueries {
       .innerJoin('fragrance_products as fp', 'fp.id', 'b.fragrance_product_id')
       .innerJoin('brands as br', 'br.id', 'ds.brand_id')
       .leftJoin('users as u', 'u.id', 'ds.performed_by')
+      .leftJoin('users as cu', 'cu.id', 'ds.cancelled_by')
       .select([
         'ds.id',
         'ds.brand_id',
@@ -260,6 +406,11 @@ export class DecantQueries {
         'ds.performed_by',
         'u.full_name as performed_by_name',
         'ds.created_at',
+        'ds.cancelled_at',
+        'ds.cancelled_by',
+        'cu.full_name as cancelled_by_name',
+        'ds.cancel_reason',
+        'ds.cancelled_bottles',
       ])
       .select(
         sql<DecantBottleJson[]>`(
@@ -356,6 +507,11 @@ function toSession(r: {
   performed_by_name: string | null;
   created_at: Date;
   bottles: DecantBottleJson[];
+  cancelled_at: Date | null;
+  cancelled_by: string | null;
+  cancelled_by_name: string | null;
+  cancel_reason: string | null;
+  cancelled_bottles: unknown;
 }): DecantSessionRecord {
   return {
     id: r.id,
@@ -382,5 +538,12 @@ function toSession(r: {
       initialVolumeMl: String(b.initial_volume_ml),
       sealCode: b.seal_code,
     })),
+    cancelledAt: r.cancelled_at,
+    cancelledBy: r.cancelled_by,
+    cancelledByName: r.cancelled_by_name,
+    cancelReason: r.cancel_reason,
+    cancelledBottles: Array.isArray(r.cancelled_bottles)
+      ? (r.cancelled_bottles as CancelledBottle[])
+      : [],
   };
 }

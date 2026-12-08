@@ -884,3 +884,7 @@ AC của FR-USR-06, 07 (số FR không đổi). Thêm ngưỡng `EMAIL_VERIFICAT
 `EMAIL_VERIFICATION_CODE_MAX_ATTEMPTS`, `EMAIL_VERIFICATION_RESEND_COOLDOWN_SEC`; bổ sung trường hợp cho
 `EMAIL_NOT_VERIFIED` (không thêm mã lỗi mới). Contract áp cùng migration
 `1791801080000_adr-0040-ma-xac-minh-email.sql`.
+
+**Ghi chú bổ sung (2026-12-08, 2).** Áp ADR-0041: hủy phiếu chiết nhập sai khi chai nền tảng chưa dùng. Thêm AC8
+cho FR-INV-40; câu FR giữ nguyên. Thống kê không đổi. Thêm mã lỗi `DECANT_NOT_CANCELLABLE`; không có ngưỡng mới.
+Contract áp cùng migration `1791801140000_adr-0041-huy-phieu-chiet.sql`.

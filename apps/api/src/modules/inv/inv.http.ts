@@ -184,6 +184,9 @@ const DecantCreateBody = z.object({
   notes: z.string().max(2000).optional(),
 });
 
+/** openapi `DecantSessionCancel` — lý do rỗng sau khi cắt khoảng trắng bị service từ chối. */
+const DecantCancelBody = z.object({ reason: z.string().max(2000) });
+
 @Controller('shipment-declarations')
 export class ShipmentDeclarationsController {
   constructor(
@@ -463,6 +466,19 @@ export class DecantSessionsController {
     @Param() params: unknown,
   ) {
     return this.decants.get(actor, scope, parseBody(IdParam, params).id);
+  }
+
+  /** FR-INV-40 AC8, ADR-0041: hủy phiếu chiết nhập sai — xác thực lại như điều chỉnh tồn kho. */
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  @RequireReauth()
+  cancel(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
+    return this.decants.cancel(
+      actor,
+      parseBody(IdParam, params).id,
+      parseBody(DecantCancelBody, body).reason,
+    );
   }
 
   /** ADR-0038 mục 5.3: in hoặc in lại tem niêm phong. */
