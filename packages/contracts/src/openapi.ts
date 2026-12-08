@@ -393,6 +393,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brand-complaints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách phiếu khiếu nại của thương hiệu
+         * @description FR-BND-14 (ADR-0039): người dùng thuộc thương hiệu chỉ thấy phiếu của thương hiệu mình (bộ lọc brandId bị bỏ qua); tài khoản có brand.manage thấy mọi thương hiệu. Sắp theo lastMessageAt mới nhất trước.
+         */
+        get: operations["listBrandComplaints"];
+        put?: never;
+        /**
+         * Gửi phiếu khiếu nại tới nền tảng
+         * @description FR-BND-12 (ADR-0039): Brand Admin mở phiếu cho thương hiệu của mình; nội dung là tin nhắn đầu tiên. Tài khoản nền tảng nhận FORBIDDEN_SCOPE. Báo người có brand.manage trong ứng dụng, ghi nhật ký bnd.complaint.created.
+         */
+        post: operations["createBrandComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brand-complaints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Chi tiết phiếu khiếu nại kèm tin nhắn
+         * @description FR-BND-14 (ADR-0039): phiếu của thương hiệu khác trả FORBIDDEN_SCOPE như phiếu không tồn tại (FR-AUTH-08 AC2).
+         */
+        get: operations["getBrandComplaint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brand-complaints/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhắn thêm trên phiếu khiếu nại
+         * @description FR-BND-13 (ADR-0039): thương hiệu nhắn → OPEN và báo nền tảng; nền tảng nhắn → ANSWERED và báo Brand Admin trong ứng dụng lẫn email. Phiếu CLOSED trả COMPLAINT_CLOSED.
+         */
+        post: operations["replyBrandComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brand-complaints/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đóng phiếu khiếu nại
+         * @description FR-BND-13 (ADR-0039): Brand Admin chủ phiếu hoặc nền tảng đóng phiếu; không mở lại được. Nền tảng đóng thì báo Brand Admin. Ghi nhật ký bnd.complaint.closed. Phiếu đã CLOSED trả COMPLAINT_CLOSED.
+         */
+        post: operations["closeBrandComplaint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -4592,6 +4682,61 @@ export interface components {
                 accountHolder: string;
             };
         };
+        /**
+         * @description Loại phiếu khiếu nại của thương hiệu (ADR-0039). PAYOUT chỉ để hỏi chung về chi trả — khiếu nại số liệu kỳ đã chốt vẫn dùng POST /brand-payouts/{id}/dispute (FR-SLT-54) vì chỉ đường đó hoãn chi.
+         * @enum {string}
+         */
+        BrandComplaintCategory: "SLOT_RENTAL" | "MACHINE" | "INVENTORY" | "ORDER" | "PAYOUT" | "ACCOUNT" | "OTHER";
+        /**
+         * @description OPEN = chờ nền tảng, ANSWERED = chờ thương hiệu, CLOSED = kết thúc (ADR-0039).
+         * @enum {string}
+         */
+        BrandComplaintStatus: "OPEN" | "ANSWERED" | "CLOSED";
+        /** @enum {string} */
+        BrandComplaintAuthorSide: "BRAND" | "PLATFORM";
+        BrandComplaint: {
+            /** Format: uuid */
+            id: string;
+            /** @description Số phiếu hiển thị (#123) */
+            complaintNumber: number;
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            category: components["schemas"]["BrandComplaintCategory"];
+            subject: string;
+            referenceText: string | null;
+            status: components["schemas"]["BrandComplaintStatus"];
+            /** Format: date-time */
+            lastMessageAt: string;
+            /** Format: date-time */
+            closedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        BrandComplaintMessage: {
+            /** Format: uuid */
+            id: string;
+            authorSide: components["schemas"]["BrandComplaintAuthorSide"];
+            /** @description Tên người gửi. Người dùng thuộc thương hiệu nhận null cho tin của nền tảng — chỉ hiện là nền tảng, không lộ tên nhân sự. */
+            authorName: string | null;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        BrandComplaintDetail: components["schemas"]["BrandComplaint"] & {
+            /** @description Theo thứ tự thời gian; tin đầu tiên là nội dung thương hiệu mô tả khi mở phiếu. */
+            messages: components["schemas"]["BrandComplaintMessage"][];
+        };
+        BrandComplaintCreate: {
+            category: components["schemas"]["BrandComplaintCategory"];
+            subject: string;
+            /** @description Mã hóa đơn, đơn hàng, lô hay số phiếu cũ để nền tảng tra cứu. */
+            referenceText?: string;
+            message: string;
+        };
+        BrandComplaintMessageCreate: {
+            body: string;
+        };
         BrandCreate: {
             code: string;
             name: string;
@@ -7755,6 +7900,145 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listBrandComplaints: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["BrandComplaintStatus"];
+                category?: components["schemas"]["BrandComplaintCategory"];
+                /** @description Chỉ tài khoản nền tảng dùng được. */
+                brandId?: string;
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Các phiếu khiếu nại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BrandComplaint"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createBrandComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandComplaintCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã mở phiếu */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandComplaintDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getBrandComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiếu và tin nhắn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandComplaintDetail"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    replyBrandComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandComplaintMessageCreate"];
+            };
+        };
+        responses: {
+            /** @description Phiếu sau khi nhắn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandComplaintDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    closeBrandComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiếu đã đóng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandComplaintDetail"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listUsers: {

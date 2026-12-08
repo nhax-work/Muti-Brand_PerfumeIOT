@@ -15,6 +15,7 @@ import {
   message,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
@@ -30,6 +31,8 @@ import {
   useUpdateMyBrandLegalProfile,
   useUploadMyBrandLogo,
 } from './api';
+import { LEGAL_PROFILE_ANCHOR } from './legal';
+import { LegalStatusAlert } from './LegalStatusAlert';
 
 const LOGO_MAX_BYTES = SPEC_CONSTRAINTS.BRAND_LOGO_MAX_BYTES;
 
@@ -75,6 +78,7 @@ export default function BrandProfilePage() {
   const [logoChange, setLogoChange] = useState<ImageChange>({ kind: 'keep' });
   const [form] = Form.useForm<ProfileForm>();
   const [legalForm] = Form.useForm<LegalForm>();
+  const { hash } = useLocation();
 
   useEffect(() => {
     if (brand) {
@@ -93,6 +97,12 @@ export default function BrandProfilePage() {
       });
     }
   }, [brand, form, legalForm]);
+
+  // Đi từ thông báo ở Tổng quan (`/brand-profile#legal-profile`) thì cuộn thẳng tới hồ sơ pháp nhân.
+  const loaded = !!brand;
+  useEffect(() => {
+    if (loaded && hash === `#${LEGAL_PROFILE_ANCHOR}`) scrollToLegal();
+  }, [loaded, hash]);
 
   const submit = async () => {
     const v = await form.validateFields();
@@ -169,6 +179,15 @@ export default function BrandProfilePage() {
             {t('ui.brandProfile')}
           </Typography.Title>
         </Space>
+
+        <LegalStatusAlert
+          brand={brand}
+          action={
+            <Button type="primary" onClick={scrollToLegal}>
+              {t('ui.brandLegalDeclareNow')}
+            </Button>
+          }
+        />
 
         <Card style={{ marginBottom: 16 }}>
           <Descriptions column={{ xs: 1, md: 2 }} size="small">
@@ -247,7 +266,7 @@ export default function BrandProfilePage() {
           </Form>
         </Card>
 
-        <Card title={t('ui.brandLegalProfile')}>
+        <Card id={LEGAL_PROFILE_ANCHOR} title={t('ui.brandLegalProfile')}>
           {brand.legalVerifiedAt ? (
             <Alert
               style={{ marginBottom: 16 }}
@@ -331,4 +350,8 @@ export default function BrandProfilePage() {
       </div>
     </RequireRole>
   );
+}
+
+function scrollToLegal() {
+  document.getElementById(LEGAL_PROFILE_ANCHOR)?.scrollIntoView({ behavior: 'smooth' });
 }

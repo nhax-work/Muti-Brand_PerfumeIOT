@@ -37,7 +37,9 @@ import {
   useUploadProductImage,
 } from './api';
 import { type ImageChange } from './product-image';
+import { PriceEstimateBox } from './PriceEstimateBox';
 import { ProductImageField } from './ProductImageField';
+import { skuSuffix, suggestSku } from './sku';
 
 interface ProductForm {
   sku: string;
@@ -53,6 +55,13 @@ interface ProductForm {
 /** Tập mã lấy từ catalog — `tests/contract/allergens.test.ts` giữ khớp với openapi.yaml. */
 const ALLERGEN_CODES = Object.keys(catalogs.vi.allergen) as AllergenCode[];
 const OTHER_ALLERGENS_MAX_LENGTH = 500;
+
+/** InputNumber trả số hoặc chuỗi (parser tiền) hoặc rỗng — ước tính giá cần số hoặc null. */
+const toNumber = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
 /**
  * Danh mục sản phẩm (FR-PRD-01 ÷ 03). Brand Admin tạo, sửa, ngừng kinh doanh sản phẩm của thương
@@ -80,13 +89,21 @@ export default function ProductsPage() {
     if (wantsNew) setSearchParams({}, { replace: true });
   }, [wantsNew, setSearchParams]);
   const [form] = Form.useForm<ProductForm>();
+  const watchedPrice = Form.useWatch('defaultPrice', form);
+  const watchedRetail = Form.useWatch('fullBottleRetailPrice', form);
+  const watchedVolume = Form.useWatch('fullBottleVolumeMl', form);
   const uploadImage = useUploadProductImage();
   const deleteImage = useDeleteProductImage();
   const [imageChange, setImageChange] = useState<ImageChange>({ kind: 'keep' });
+  // SKU tự sinh theo tên khi tạo mới; người dùng sửa tay ô SKU thì thôi không ghi đè nữa.
+  const [skuSeed, setSkuSeed] = useState(skuSuffix);
+  const [skuTouched, setSkuTouched] = useState(false);
 
   const open = (product: Product | 'new') => {
     setEditing(product);
     setImageChange({ kind: 'keep' });
+    setSkuSeed(skuSuffix());
+    setSkuTouched(false);
     form.resetFields();
     if (product !== 'new') {
       form.setFieldsValue({
@@ -324,20 +341,32 @@ export default function ProductsPage() {
             },
           }}
         >
-          <Form form={form} layout="vertical">
-            <Form.Item
-              name="sku"
-              label="SKU"
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <Input maxLength={100} disabled={editing !== 'new'} />
-            </Form.Item>
+          <Form
+            form={form}
+            layout="vertical"
+            onValuesChange={(changed: Partial<ProductForm>) => {
+              if (editing !== 'new') return;
+              if ('sku' in changed) setSkuTouched(true);
+              else if ('name' in changed && !skuTouched) {
+                const name = changed.name?.trim() ?? '';
+                form.setFieldValue('sku', name ? suggestSku(name, skuSeed) : '');
+              }
+            }}
+          >
             <Form.Item
               name="name"
               label={t('ui.productName')}
               rules={[{ required: true, message: t('validation.required') }]}
             >
               <Input maxLength={200} />
+            </Form.Item>
+            <Form.Item
+              name="sku"
+              label={t('ui.productSku')}
+              extra={editing === 'new' ? t('ui.productSkuHint') : undefined}
+              rules={[{ required: true, message: t('validation.required') }]}
+            >
+              <Input maxLength={100} disabled={editing !== 'new'} />
             </Form.Item>
             <Form.Item name="description" label={t('ui.pricingDescription')}>
               <Input.TextArea rows={3} />
@@ -369,21 +398,6 @@ export default function ProductsPage() {
                 currentUrl={editing && editing !== 'new' ? editing.imageUrl : null}
                 value={imageChange}
                 onChange={setImageChange}
-              />
-            </Form.Item>
-            <Form.Item
-              name="defaultPrice"
-              label={t('ui.productDefaultPrice')}
-              extra={t('ui.productDefaultPriceHint')}
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <InputNumber
-                min={0}
-                precision={0}
-                suffix="VND"
-                style={{ width: '100%' }}
-                formatter={formatVndInput}
-                parser={parseVndInput}
               />
             </Form.Item>
             {/* Lưới co theo bề rộng modal — chiều rộng cố định từng làm ô dung tích tràn ra ngoài. */}
@@ -424,6 +438,26 @@ export default function ProductsPage() {
             <Typography.Paragraph type="secondary" style={{ marginTop: -12 }}>
               {t('ui.productRetailPriceHint')}
             </Typography.Paragraph>
+            <Form.Item
+              name="defaultPrice"
+              label={t('ui.productDefaultPrice')}
+              extra={t('ui.productDefaultPriceHint')}
+              rules={[{ required: true, message: t('validation.required') }]}
+            >
+              <InputNumber
+                min={0}
+                precision={0}
+                suffix="VND"
+                style={{ width: '100%' }}
+                formatter={formatVndInput}
+                parser={parseVndInput}
+              />
+            </Form.Item>
+            <PriceEstimateBox
+              price={toNumber(watchedPrice)}
+              retailPrice={toNumber(watchedRetail)}
+              volumeMl={toNumber(watchedVolume)}
+            />
           </Form>
         </Modal>
       </div>

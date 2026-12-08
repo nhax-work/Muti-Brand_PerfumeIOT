@@ -649,6 +649,75 @@ components:
             bankCode: { type: string, maxLength: 20 }
             accountNumber: { type: string, maxLength: 30 }
             accountHolder: { type: string, maxLength: 200 }
+    BrandComplaintCategory:
+      type: string
+      enum: [SLOT_RENTAL, MACHINE, INVENTORY, ORDER, PAYOUT, ACCOUNT, OTHER]
+      description: >-
+        Loại phiếu khiếu nại của thương hiệu (ADR-0039). PAYOUT chỉ để hỏi chung về chi trả — khiếu nại số
+        liệu kỳ đã chốt vẫn dùng POST /brand-payouts/{id}/dispute (FR-SLT-54) vì chỉ đường đó hoãn chi.
+    BrandComplaintStatus:
+      type: string
+      enum: [OPEN, ANSWERED, CLOSED]
+      description: OPEN = chờ nền tảng, ANSWERED = chờ thương hiệu, CLOSED = kết thúc (ADR-0039).
+    BrandComplaintAuthorSide:
+      type: string
+      enum: [BRAND, PLATFORM]
+    BrandComplaint:
+      type: object
+      required:
+        [id, complaintNumber, brandId, brandName, category, subject, referenceText, status,
+         lastMessageAt, closedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        complaintNumber: { type: integer, description: 'Số phiếu hiển thị (#123)' }
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        category: { $ref: '#/components/schemas/BrandComplaintCategory' }
+        subject: { type: string, maxLength: 200 }
+        referenceText: { type: [string, 'null'], maxLength: 100 }
+        status: { $ref: '#/components/schemas/BrandComplaintStatus' }
+        lastMessageAt: { type: string, format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    BrandComplaintMessage:
+      type: object
+      required: [id, authorSide, authorName, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorSide: { $ref: '#/components/schemas/BrandComplaintAuthorSide' }
+        authorName:
+          type: [string, 'null']
+          description: >-
+            Tên người gửi. Người dùng thuộc thương hiệu nhận null cho tin của nền tảng — chỉ hiện là
+            nền tảng, không lộ tên nhân sự.
+        body: { type: string, maxLength: 4000 }
+        createdAt: { type: string, format: date-time }
+    BrandComplaintDetail:
+      allOf:
+        - $ref: '#/components/schemas/BrandComplaint'
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              description: Theo thứ tự thời gian; tin đầu tiên là nội dung thương hiệu mô tả khi mở phiếu.
+              items: { $ref: '#/components/schemas/BrandComplaintMessage' }
+    BrandComplaintCreate:
+      type: object
+      required: [category, subject, message]
+      properties:
+        category: { $ref: '#/components/schemas/BrandComplaintCategory' }
+        subject: { type: string, minLength: 1, maxLength: 200 }
+        referenceText:
+          type: string
+          maxLength: 100
+          description: Mã hóa đơn, đơn hàng, lô hay số phiếu cũ để nền tảng tra cứu.
+        message: { type: string, minLength: 1, maxLength: 4000 }
+    BrandComplaintMessageCreate:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 4000 }
     BrandCreate:
       type: object
       required: [code, name]
@@ -4295,6 +4364,130 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Brand' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /brand-complaints:
+    get:
+      tags: [BND]
+      summary: Danh sách phiếu khiếu nại của thương hiệu
+      operationId: listBrandComplaints
+      description: >-
+        FR-BND-14 (ADR-0039): người dùng thuộc thương hiệu chỉ thấy phiếu của thương hiệu mình (bộ lọc
+        brandId bị bỏ qua); tài khoản có brand.manage thấy mọi thương hiệu. Sắp theo lastMessageAt mới
+        nhất trước.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/BrandComplaintStatus' }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/BrandComplaintCategory' }
+        - name: brandId
+          in: query
+          description: Chỉ tài khoản nền tảng dùng được.
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Các phiếu khiếu nại
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BrandComplaint' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [BND]
+      summary: Gửi phiếu khiếu nại tới nền tảng
+      operationId: createBrandComplaint
+      description: >-
+        FR-BND-12 (ADR-0039): Brand Admin mở phiếu cho thương hiệu của mình; nội dung là tin nhắn đầu
+        tiên. Tài khoản nền tảng nhận FORBIDDEN_SCOPE. Báo người có brand.manage trong ứng dụng, ghi
+        nhật ký bnd.complaint.created.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandComplaintCreate' }
+      responses:
+        '201':
+          description: Đã mở phiếu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandComplaintDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /brand-complaints/{id}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [BND]
+      summary: Chi tiết phiếu khiếu nại kèm tin nhắn
+      operationId: getBrandComplaint
+      description: >-
+        FR-BND-14 (ADR-0039): phiếu của thương hiệu khác trả FORBIDDEN_SCOPE như phiếu không tồn tại
+        (FR-AUTH-08 AC2).
+      responses:
+        '200':
+          description: Phiếu và tin nhắn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandComplaintDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /brand-complaints/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [BND]
+      summary: Nhắn thêm trên phiếu khiếu nại
+      operationId: replyBrandComplaint
+      description: >-
+        FR-BND-13 (ADR-0039): thương hiệu nhắn → OPEN và báo nền tảng; nền tảng nhắn → ANSWERED và báo
+        Brand Admin trong ứng dụng lẫn email. Phiếu CLOSED trả COMPLAINT_CLOSED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandComplaintMessageCreate' }
+      responses:
+        '200':
+          description: Phiếu sau khi nhắn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandComplaintDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /brand-complaints/{id}/close:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [BND]
+      summary: Đóng phiếu khiếu nại
+      operationId: closeBrandComplaint
+      description: >-
+        FR-BND-13 (ADR-0039): Brand Admin chủ phiếu hoặc nền tảng đóng phiếu; không mở lại được. Nền tảng
+        đóng thì báo Brand Admin. Ghi nhật ký bnd.complaint.closed. Phiếu đã CLOSED trả COMPLAINT_CLOSED.
+      responses:
+        '200':
+          description: Phiếu đã đóng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandComplaintDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # -----------------------------------------------------------------------------------
   # USR — Người dùng

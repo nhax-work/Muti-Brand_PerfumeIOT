@@ -156,7 +156,7 @@ Mô hình cho thuê, theo các quyết định nghiệp vụ nền tảng:
   | Module | Bảng sở hữu |
   |---|---|
   | AUTH | `refresh_sessions`, `email_verifications` |
-  | BND | `brands` |
+  | BND | `brands`, `brand_complaints`, `brand_complaint_messages` (ADR-0039) |
   | USR | `users`, `user_roles` (`roles`, `permissions`, `role_permissions` chỉ nạp bằng migration) |
   | PRD | `fragrance_products` |
   | MCH | `locations`, `machines`, `machine_slots`, `machine_status_histories`, `device_credentials` |

@@ -66,6 +66,7 @@ Thêm ngày 2026-10-14 theo ADR-0013.
 | `RETURN_DAMAGE_WINDOW_CLOSED` | 409 | Báo hỏng sau khi quá `RETURN_DAMAGE_REPORT_HOURS` kể từ lúc nhận hàng (FR-EXP-31) |
 | `RETURN_DAMAGE_ALREADY_DECIDED` | 409 | Duyệt hoặc từ chối lần hai một báo cáo hỏng (FR-EXP-31) |
 | `BRAND_NOT_VERIFIED` | 409 | Chuyển kỳ chi trả sang PAID khi thương hiệu chưa được xác minh pháp nhân hoặc chưa có tài khoản nhận doanh thu (FR-SLT-53) |
+| `COMPLAINT_CLOSED` | 409 | Nhắn thêm hoặc đóng lần nữa một phiếu khiếu nại của thương hiệu đã `CLOSED` (FR-BND-13, ADR-0039) |
 
 ## Đơn hàng và thanh toán
 

@@ -13,6 +13,7 @@ const mockUpdateLegal = vi.fn().mockResolvedValue({});
 const mockUploadLogo = vi.fn().mockResolvedValue({});
 const mockDeleteLogo = vi.fn().mockResolvedValue({});
 let mockLogoUrl: string | null = null;
+let mockTaxCode: string | null = '0123456789';
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
   useMyBrand: () => ({
@@ -23,7 +24,7 @@ vi.mock('./api', async () => ({
       logoUrl: mockLogoUrl,
       status: 'ACTIVE',
       contactInfo: { email: 'hello@aurore.vn', website: 'aurore.vn' },
-      taxCode: '0123456789',
+      taxCode: mockTaxCode,
       businessLicenseNumber: 'GP-123456',
       payoutAccountMasked: {
         bankCode: 'VCB',
@@ -53,6 +54,7 @@ afterEach(() => {
   mockUploadLogo.mockClear();
   mockDeleteLogo.mockClear();
   mockLogoUrl = null;
+  mockTaxCode = '0123456789';
 });
 
 describe('BrandProfilePage (FR-BND-06, FR-BND-09)', () => {
@@ -142,5 +144,25 @@ describe('BrandProfilePage — logo thương hiệu (FR-BND-06, ADR-0022)', () =
     fireEvent.click(screen.getAllByText('Lưu thay đổi')[0]!);
     await waitFor(() => expect(mockDeleteLogo).toHaveBeenCalled());
     expect(mockUploadLogo).not.toHaveBeenCalled();
+  });
+});
+
+describe('BrandProfilePage — nhắc xác minh pháp nhân (FR-BND-09, FR-BND-10)', () => {
+  it('test_FR_BND_09_profile_prompts_declare_and_scrolls_to_legal_form', () => {
+    mockTaxCode = null;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderScreen(<BrandProfilePage />);
+
+    expect(screen.getByText('Cần xác minh pháp nhân để nhận doanh thu')).toBeTruthy();
+    fireEvent.click(screen.getByText('Khai báo ngay'));
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('test_FR_BND_10_profile_shows_pending_when_declared_but_unverified', () => {
+    renderScreen(<BrandProfilePage />);
+
+    expect(screen.getByText('Hồ sơ pháp nhân đang chờ xác minh')).toBeTruthy();
+    expect(screen.queryByText('Khai báo ngay')).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ import {
   Typography,
   message,
 } from 'antd';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useInventoryBatches, useShipmentDeclarations } from '@/routes/shipments/api';
 import { errorMessage } from '@/shared/api';
@@ -131,10 +131,14 @@ export function SlotSetupModal({
   const shipments = useShipmentDeclarations();
   const batches = useInventoryBatches();
   const assignProduct = useAssignProduct();
+  // Lưu xong modal vẫn mở để Brand Admin thấy ngay bước tiếp theo (khai báo gửi hàng). Trong lúc
+  // danh sách thuê slot đang tải lại, dùng sản phẩm vừa lưu thay cho giá trị cũ của `rental`.
+  const [savedProductId, setSavedProductId] = useState<string | null>(null);
+  const assignedProductId = savedProductId ?? rental.fragranceProductId;
 
   // Sản phẩm ngừng kinh doanh không gán được nữa — chỉ giữ lại nếu slot đang dùng nó.
   const products = (productsData?.items ?? []).filter(
-    (p) => p.status !== 'DISCONTINUED' || p.id === rental.fragranceProductId,
+    (p) => p.status !== 'DISCONTINUED' || p.id === assignedProductId,
   );
   const selectedId = Form.useWatch('productId', form);
   const selected = products.find((p) => p.id === selectedId);
@@ -153,8 +157,8 @@ export function SlotSetupModal({
   const submit = async (productId: string) => {
     try {
       await assignProduct.mutateAsync({ rentalId: rental.id, fragranceProductId: productId });
+      setSavedProductId(productId);
       message.success(t('ui.slotSetupSaved'));
-      onClose();
     } catch (err) {
       message.error(errorMessage(err, t));
     }
@@ -162,7 +166,7 @@ export function SlotSetupModal({
 
   /** Hậu quả của lần lưu này, mỗi ý một đoạn (ADR-0035 mục 6). Rỗng thì lưu luôn không cần hỏi. */
   const consequences = (productId: string): string[] => {
-    const previousId = rental.fragranceProductId;
+    const previousId = assignedProductId;
     const next = readinessOf(productId);
     const nextName = products.find((p) => p.id === productId)?.name ?? '';
     const lines: string[] = [];
@@ -193,10 +197,7 @@ export function SlotSetupModal({
   const save = async () => {
     const v = await form.validateFields().catch(() => null);
     if (!v?.productId) return;
-    if (v.productId === rental.fragranceProductId) {
-      onClose();
-      return;
-    }
+    if (v.productId === assignedProductId) return;
     const lines = consequences(v.productId);
     if (lines.length === 0) {
       await submit(v.productId);
@@ -205,9 +206,7 @@ export function SlotSetupModal({
     const productId = v.productId;
     Modal.confirm({
       title: t(
-        rental.fragranceProductId
-          ? 'ui.slotSetupConfirmChangeTitle'
-          : 'ui.slotSetupConfirmAssignTitle',
+        assignedProductId ? 'ui.slotSetupConfirmChangeTitle' : 'ui.slotSetupConfirmAssignTitle',
       ),
       content: (
         <Space orientation="vertical" size={8}>
@@ -227,7 +226,7 @@ export function SlotSetupModal({
   const steps = buildSteps();
 
   function buildSteps(): StepView[] {
-    const productId = rental.fragranceProductId;
+    const productId = assignedProductId;
     const installed = rental.stage !== 'AWAITING_STOCK';
     const declarations = (shipments.data?.items ?? []).filter(
       (d) => d.fragranceProductId === productId && d.status !== 'CANCELLED',
@@ -388,7 +387,7 @@ export function SlotSetupModal({
                 key="save"
                 type="primary"
                 loading={assignProduct.isPending}
-                disabled={noProducts || !selectedId || selectedId === rental.fragranceProductId}
+                disabled={noProducts || !selectedId || selectedId === assignedProductId}
                 onClick={() => void save()}
               >
                 {t('ui.slotSetupSave')}

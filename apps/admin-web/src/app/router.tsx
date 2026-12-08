@@ -180,6 +180,13 @@ export const router = createBrowserRouter([
           import('@/routes/brand-profile/BrandProfilePage').then((m) => ({ Component: m.default })),
       },
       {
+        path: '/brand-complaints',
+        lazy: () =>
+          import('@/routes/brand-complaints/BrandComplaintsPage').then((m) => ({
+            Component: m.default,
+          })),
+      },
+      {
         path: '/orders',
         lazy: () => import('@/routes/orders/OrdersPage').then((m) => ({ Component: m.default })),
       },

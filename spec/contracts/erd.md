@@ -6,13 +6,14 @@
 Nguồn: `seed_document/DB_DIAGRAM_MERMAID.md` · Chuẩn đặt tên: `spec/decisions/0002-chuan-dat-ten-va-kieu-du-lieu-csdl.md`
 Lược đồ thi hành: `spec/contracts/schema.sql` · Mô tả từng cột: `spec/contracts/data-dictionary.md`
 
-53 bảng, chia theo 6 nhóm (35 bảng ban đầu + `rental_packages`, `storage_plans`,
+55 bảng, chia theo 6 nhóm (35 bảng ban đầu + `rental_packages`, `storage_plans`,
 `storage_compensations` theo ADR-0006 + `rental_checkouts` theo ADR-0008 + `refund_claims` theo ADR-0012
 + `email_verifications`, `agreement_versions`, `agreement_acceptances`, `brand_payouts` theo ADR-0013 +
 `bottle_returns` theo ADR-0014 + `shipment_declaration_photos` theo ADR-0024 + `password_reset_tokens`
 theo ADR-0030 + `rental_grace_fees`, `brand_payout_grace_fees`,
 `machine_outages`, `rental_extensions`, `rental_relocations`,
-`bottle_return_damage_reports` theo ADR-0037). Vẽ tất cả vào một hình thì không đọc được, nên tài liệu này có một sơ đồ
+`bottle_return_damage_reports` theo ADR-0037 + `brand_complaints`, `brand_complaint_messages` theo
+ADR-0039). Vẽ tất cả vào một hình thì không đọc được, nên tài liệu này có một sơ đồ
 tổng quan các quan hệ cốt lõi, rồi 6 sơ đồ chi tiết theo nhóm.
 
 ---
@@ -135,6 +136,24 @@ erDiagram
         text token_hash UK
         timestamptz expires_at
     }
+    BRAND_COMPLAINTS {
+        uuid id PK
+        bigint complaint_number UK "số phiếu hiển thị"
+        uuid brand_id FK
+        uuid created_by FK
+        brand_complaint_category category
+        varchar subject
+        brand_complaint_status status
+        timestamptz last_message_at
+        uuid closed_by FK "NULL tới khi đóng"
+    }
+    BRAND_COMPLAINT_MESSAGES {
+        uuid id PK
+        uuid complaint_id FK
+        uuid author_user_id FK
+        brand_complaint_author_side author_side
+        text body
+    }
 
     BRANDS ||--o{ USERS : "có"
     BRANDS ||--o{ ROLES : "có vai trò riêng"
@@ -145,6 +164,10 @@ erDiagram
     USERS  ||--o{ REFRESH_SESSIONS : "mở phiên"
     USERS  ||--o| EMAIL_VERIFICATIONS : "xác minh email"
     USERS  ||--o| PASSWORD_RESET_TOKENS : "đặt lại mật khẩu"
+    BRANDS ||--o{ BRAND_COMPLAINTS : "gửi khiếu nại"
+    USERS  ||--o{ BRAND_COMPLAINTS : "mở / đóng phiếu"
+    BRAND_COMPLAINTS ||--|{ BRAND_COMPLAINT_MESSAGES : "gồm"
+    USERS  ||--o{ BRAND_COMPLAINT_MESSAGES : "nhắn"
 ```
 
 Vai trò là **dữ liệu**, không phải enum: đổi tập vai trò chỉ cần sửa dữ liệu seed, không cần
@@ -161,6 +184,11 @@ và không phải xác minh — có hàng mà `verified_at` NULL thì chưa tạ
 **Quên mật khẩu** (ADR-0030, FR-AUTH-13): mỗi yêu cầu thay mã của dòng `password_reset_tokens` duy
 nhất của tài khoản; đặt lại xong thì `used_at` khác NULL. Xóa tài khoản thì mã đi theo (`ON DELETE
 CASCADE`).
+
+**Khiếu nại của thương hiệu** (ADR-0039, FR-BND-12..14): Brand Admin mở phiếu, tin nhắn đầu tiên là nội
+dung mô tả. Hai bên nhắn qua lại: `OPEN` chờ nền tảng, `ANSWERED` chờ thương hiệu; một bên đóng thì
+`CLOSED`, không mở lại. Tin nhắn chỉ thêm. Phiếu không chặn hay đổi trạng thái nghiệp vụ nào — khiếu
+nại số liệu kỳ chi trả đã chốt vẫn đi theo `brand_payouts.dispute_*` (FR-SLT-54).
 
 ---
 

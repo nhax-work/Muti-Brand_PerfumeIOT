@@ -595,6 +595,13 @@ export async function cleanupIsolationFixture(
     [`DELETE FROM rental_relocations WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM machine_outages WHERE machine_id = $1`, [fx.machineId]],
     [`DELETE FROM brand_payouts WHERE brand_id = ANY($1::uuid[])`, [brands]],
+    // Phiếu khiếu nại của thương hiệu (ADR-0039) — khóa ngoại tới brands và users.
+    [
+      `DELETE FROM brand_complaint_messages m USING brand_complaints c
+        WHERE m.complaint_id = c.id AND c.brand_id = ANY($1::uuid[])`,
+      [brands],
+    ],
+    [`DELETE FROM brand_complaints WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [
       `DELETE FROM notifications WHERE brand_id = ANY($1::uuid[]) OR recipient_user_id = ANY($2::uuid[])`,
       [brands, users],

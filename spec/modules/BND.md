@@ -1,9 +1,9 @@
 # FR-BND — Thương hiệu và cô lập dữ liệu
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A2 · 10 FR
-> Trạng thái AC: **một phần** — FR-BND-05, FR-BND-08 (cô lập dữ liệu), FR-BND-09, FR-BND-10 (khai báo và xác minh pháp nhân) đã viết AC; FR-BND-01..04, 06, 07 (hồ sơ thương hiệu) chưa viết
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A2 · 14 FR
+> Trạng thái AC: **một phần** — FR-BND-05, FR-BND-08 (cô lập dữ liệu), FR-BND-09, FR-BND-10 (khai báo và xác minh pháp nhân), FR-BND-11, FR-BND-12..14 (khiếu nại của thương hiệu) đã viết AC; FR-BND-01..04, 06, 07 (hồ sơ thương hiệu) chưa viết
 > Phụ trách: TV3 (hồ sơ thương hiệu, pháp nhân) · TV1 (cô lập dữ liệu)
-> Cập nhật: 2026-10-17 (bổ sung FR-BND-09, 10 theo ADR-0013)
+> Cập nhật: 2026-12-08 (bổ sung FR-BND-12..14 theo ADR-0039)
 
 Đọc kèm: `spec/glossary.md` §"Quy tắc cô lập dữ liệu", `spec/modules/AUTH.md` FR-AUTH-07/08,
 `spec/decisions/0003-to-chuc-ma-nguon.md` QT4
@@ -111,3 +111,64 @@ Chưa viết. Không thuộc task Auth · RBAC · cô lập dữ liệu mức sl
 - AC5: Cho thao tác tiền hoặc hàng, hay job, chạy cùng lúc với việc đình chỉ, Khi cả hai hoàn tất, Thì thao tác xong trước khi đình chỉ có hiệu lực, hoặc bị từ chối hay bỏ qua.
 
 **Kiểm tra:** `test_FR_BND_11_*` trong `tests/integration/test_bnd_suspension.test.ts`
+
+---
+
+## FR-BND-12 — Gửi phiếu khiếu nại tới nền tảng
+* **Statement:** Hệ thống phải cho phép Brand Admin gửi phiếu khiếu nại tới nền tảng cho thương hiệu của mình, gồm loại, tiêu đề, mã tham chiếu tùy chọn và nội dung (ADR-0039).
+* **Traces:** BR-008, BR-011, ADR-0039 · **Priority:** M
+* **API:** `POST /brand-complaints`
+* **Acceptance criteria:**
+  * **AC1 (Mở phiếu):** Given Brand Admin của thương hiệu `B`,  
+    When gửi phiếu với loại (`SLOT_RENTAL`, `MACHINE`, `INVENTORY`, `ORDER`, `PAYOUT`, `ACCOUNT`, `OTHER`), tiêu đề, mã tham chiếu tùy chọn và nội dung,  
+    Then hệ thống tạo `brand_complaints` thuộc `B` ở `OPEN` với số phiếu tăng dần, lưu nội dung làm tin nhắn đầu tiên (`author_side = BRAND`), ghi AuditLog `bnd.complaint.created` và gửi thông báo trong ứng dụng `BRAND_COMPLAINT_OPENED` cho mọi tài khoản nền tảng có quyền `brand.manage` — cùng một transaction.
+  * **AC2 (Chỉ tài khoản thuộc thương hiệu):** Given tài khoản nền tảng,  
+    When gọi mở phiếu,  
+    Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE` — nền tảng không mở phiếu thay thương hiệu.
+  * **AC3 (Dữ liệu vào):** Given tiêu đề rỗng hoặc quá 200 ký tự, mã tham chiếu quá 100 ký tự, nội dung rỗng hoặc quá 4000 ký tự, hoặc loại không hợp lệ,  
+    When gửi phiếu,  
+    Then hệ thống từ chối với HTTP 400 `VALIDATION_ERROR`.
+  * **AC4 (Không chặn nghiệp vụ khác):** Given phiếu loại `PAYOUT` đang mở,  
+    When Super Admin chuyển một kỳ chi trả của `B` sang `PAID`,  
+    Then phiếu không ảnh hưởng — chỉ khiếu nại số liệu trên kỳ (FR-SLT-54) mới chặn việc chuyển tiền.
+* **Test:** `test_FR_BND_12_*`
+
+---
+
+## FR-BND-13 — Trao đổi và đóng phiếu khiếu nại
+* **Statement:** Hệ thống phải cho phép Brand Admin và Platform Super Admin trao đổi nhiều lượt trên phiếu khiếu nại và đóng phiếu; phiếu đã đóng không nhận thêm tin nhắn (ADR-0039).
+* **Traces:** BR-008, BR-011, ADR-0039 · **Priority:** M
+* **API:** `POST /brand-complaints/{id}/messages`, `POST /brand-complaints/{id}/close`
+* **Acceptance criteria:**
+  * **AC1 (Nền tảng trả lời):** Given phiếu `OPEN` hoặc `ANSWERED`,  
+    When Platform Super Admin gửi tin nhắn,  
+    Then hệ thống thêm tin `author_side = PLATFORM`, chuyển phiếu sang `ANSWERED`, cập nhật `last_message_at`.
+  * **AC2 (Thương hiệu nhắn thêm):** Given phiếu `OPEN` hoặc `ANSWERED` của thương hiệu mình,  
+    When Brand Admin gửi tin nhắn,  
+    Then hệ thống thêm tin `author_side = BRAND`, chuyển phiếu sang `OPEN`, cập nhật `last_message_at`.
+  * **AC3 (Đóng phiếu):** Given phiếu chưa `CLOSED`,  
+    When Brand Admin chủ phiếu hoặc Super Admin đóng phiếu,  
+    Then hệ thống chuyển `CLOSED`, ghi `closed_at`, `closed_by` và AuditLog `bnd.complaint.closed`. Phiếu không mở lại được.
+  * **AC4 (Phiếu đã đóng):** Given phiếu `CLOSED`,  
+    When bất kỳ bên nào nhắn thêm hoặc đóng lần nữa,  
+    Then hệ thống từ chối với HTTP 409 `COMPLAINT_CLOSED`.
+  * **AC5 (Tin nhắn chỉ thêm):** Không có endpoint sửa hay xóa tin nhắn; tin nhắn trả về theo thứ tự thời gian.
+* **Test:** `test_FR_BND_13_*`
+
+---
+
+## FR-BND-14 — Xem, lọc và thông báo phiếu khiếu nại
+* **Statement:** Hệ thống phải cho phép Platform Super Admin xem và lọc phiếu khiếu nại của mọi thương hiệu, và báo cho bên kia mỗi khi có tin nhắn mới hoặc phiếu được đóng; người dùng thuộc thương hiệu chỉ thấy phiếu của thương hiệu mình (ADR-0039).
+* **Traces:** BR-008, BR-012, ADR-0039 · **Priority:** M
+* **API:** `GET /brand-complaints`, `GET /brand-complaints/{id}`
+* **Acceptance criteria:**
+  * **AC1 (Danh sách):** Given tài khoản có quyền `brand.manage`,  
+    When xem danh sách, lọc theo trạng thái, loại hoặc thương hiệu,  
+    Then hệ thống trả phiếu của mọi thương hiệu (kèm tên thương hiệu), mới nhắn gần nhất lên trước, có phân trang.
+  * **AC2 (Cô lập dữ liệu):** Given Brand Admin của thương hiệu `B`,  
+    When xem danh sách, xem chi tiết, nhắn hoặc đóng phiếu,  
+    Then hệ thống chỉ trả và chỉ cho thao tác trên phiếu có `brand_id = B`; phiếu của thương hiệu khác trả `FORBIDDEN_SCOPE`, giống như phiếu không tồn tại (FR-AUTH-08 AC2). Bộ lọc thương hiệu bị bỏ qua.
+  * **AC3 (Báo bên kia):** Given một thao tác trên phiếu,  
+    When thương hiệu nhắn thêm, nền tảng nhận `BRAND_COMPLAINT_REPLIED` trong ứng dụng; When nền tảng trả lời hoặc đóng phiếu, mọi Brand Admin ACTIVE của thương hiệu nhận `BRAND_COMPLAINT_ANSWERED` hoặc `BRAND_COMPLAINT_CLOSED` trong ứng dụng và qua email,  
+    Then thông báo được ghi trong cùng transaction với thao tác, `reference_id` là id phiếu.
+* **Test:** `test_FR_BND_14_*` — test cô lập dữ liệu chạy trên Postgres thật (`tests/integration/`).

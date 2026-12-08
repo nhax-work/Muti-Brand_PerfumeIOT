@@ -5,6 +5,7 @@ import {
   BankOutlined,
   BarChartOutlined,
   CarOutlined,
+  CommentOutlined,
   ControlOutlined,
   DashboardOutlined,
   DatabaseOutlined,
@@ -253,6 +254,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         roles: ['PLATFORM_SUPER_ADMIN'],
       },
     ],
+  },
+  {
+    path: '/brand-complaints',
+    label: 'ui.brandComplaints',
+    icon: <CommentOutlined />,
+    roles: ['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN'],
   },
   {
     path: '/notifications',

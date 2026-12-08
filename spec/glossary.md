@@ -49,6 +49,7 @@ MachineSlot 1 ──── * Order ──── 1 DispenseCommand │         �
 | `AgreementVersion` | **Hợp đồng khung** do nền tảng soạn, có phiên bản; mỗi thời điểm một phiên bản hiện hành (ADR-0013) |
 | `AgreementAcceptance` | Một lần thương hiệu đồng ý hợp đồng khung hoặc **phụ lục** của một phiên thanh toán: phiên bản, người đồng ý, thời điểm, IP, mã băm nội dung (ADR-0013) |
 | `BrandPayout` | **Kỳ chi trả doanh thu** hằng tháng của một thương hiệu: số tiền, trạng thái, mã giao dịch chuyển khoản (ADR-0013) |
+| `BrandComplaint` | **Phiếu khiếu nại của thương hiệu** gửi nền tảng: loại, tiêu đề, mã tham chiếu tự do và chuỗi tin nhắn hai bên (ADR-0039). Khác `RefundClaim` (khách gửi) và khiếu nại số liệu kỳ chi trả (`BrandPayout`) |
 | `BottleReturn` | **Phiếu trả hàng** khi thương hiệu chủ động không gia hạn: hóa đơn, cách nhận, thời điểm sẵn sàng, hạn nhận, người nhận, mã vận đơn (ADR-0014) |
 
 ---
@@ -249,6 +250,19 @@ DRAFT ──> CONFIRMED ──> PAID
 Đơn được tính: `revenue_owner = BRAND` và `DISPENSED` hoặc `FORFEITED`. Không tính `FAILED`,
 `REFUND_PENDING`, `REFUNDED`. Thương hiệu khiếu nại số liệu trên kỳ `CONFIRMED`; Super Admin trả lời trước
 khi chuyển `PAID` (ADR-0013).
+
+### BrandComplaint
+
+```
+          nền tảng nhắn
+  OPEN ──────────────────> ANSWERED
+   ^  <──────────────────    |
+   |    thương hiệu nhắn     |
+   └──── một bên đóng ───────┴──> CLOSED (kết thúc, không mở lại)
+```
+
+Mở phiếu → `OPEN`, tin đầu tiên là nội dung thương hiệu mô tả. Bên nào nhắn khi phiếu đang ở trạng thái do
+chính mình đặt thì trạng thái giữ nguyên. Nhắn hay đóng phiếu `CLOSED` → `COMPLAINT_CLOSED` (ADR-0039).
 
 ---
 

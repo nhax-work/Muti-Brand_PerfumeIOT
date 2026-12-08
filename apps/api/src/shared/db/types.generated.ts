@@ -19,6 +19,12 @@ export type BottleReturnMethod = "SHIP_TO_BRAND" | "WAREHOUSE_PICKUP";
 
 export type BottleStatus = "DAMAGED" | "DECANTED" | "EMPTY" | "EXPIRED" | "IN_STOCK" | "INSTALLED" | "LIQUIDATED" | "LOW" | "RETURNED_TO_BRAND";
 
+export type BrandComplaintAuthorSide = "BRAND" | "PLATFORM";
+
+export type BrandComplaintCategory = "ACCOUNT" | "INVENTORY" | "MACHINE" | "ORDER" | "OTHER" | "PAYOUT" | "SLOT_RENTAL";
+
+export type BrandComplaintStatus = "ANSWERED" | "CLOSED" | "OPEN";
+
 export type BrandPayoutStatus = "CONFIRMED" | "DRAFT" | "PAID";
 
 export type BrandStatus = "ACTIVE" | "DISABLED" | "SUSPENDED";
@@ -36,6 +42,8 @@ export type FootageRequestStatus = "FULFILLED" | "OPEN" | "UNAVAILABLE";
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
   : ColumnType<T, T | undefined, T>;
+
+export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
 export type Json = JsonValue;
 
@@ -289,6 +297,43 @@ export interface Bottles {
    */
   source_rental_id: string | null;
   status: Generated<BottleStatus>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface BrandComplaintMessages {
+  /**
+   * Bên gửi, ghi lúc tạo theo phạm vi người gửi: BRAND (tài khoản thuộc thương hiệu) hoặc PLATFORM.
+   */
+  author_side: BrandComplaintAuthorSide;
+  author_user_id: string;
+  body: string;
+  complaint_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+}
+
+export interface BrandComplaints {
+  brand_id: string;
+  category: BrandComplaintCategory;
+  closed_at: Timestamp | null;
+  closed_by: string | null;
+  /**
+   * Số phiếu hiển thị (#123), tăng dần trên toàn nền tảng.
+   */
+  complaint_number: Generated<Int8>;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  /**
+   * Thời điểm tin nhắn mới nhất — dùng để sắp danh sách phiếu.
+   */
+  last_message_at: Timestamp;
+  /**
+   * Mã hóa đơn, đơn hàng, lô hay số phiếu cũ do thương hiệu tự ghi để nền tảng tra cứu; không phải khóa ngoại.
+   */
+  reference_text: string | null;
+  status: Generated<BrandComplaintStatus>;
+  subject: string;
   updated_at: Generated<Timestamp>;
 }
 
@@ -1447,6 +1492,8 @@ export interface DB {
   bottle_return_damage_reports: BottleReturnDamageReports;
   bottle_returns: BottleReturns;
   bottles: Bottles;
+  brand_complaint_messages: BrandComplaintMessages;
+  brand_complaints: BrandComplaints;
   brand_payout_grace_fees: BrandPayoutGraceFees;
   brand_payouts: BrandPayouts;
   brand_shipment_declarations: BrandShipmentDeclarations;

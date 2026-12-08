@@ -102,10 +102,13 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
     renderScreen(<ProductsPage />);
     fireEvent.click(screen.getByText('Thêm sản phẩm'));
     const dialog = await screen.findByRole('dialog');
-    const [sku, name] = within(dialog).getAllByRole('textbox');
-    fireEvent.change(sku!, { target: { value: 'MA-003' } });
-    fireEvent.change(name!, { target: { value: 'Aurore Soir' } });
-    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '40000' } });
+    const sku = within(dialog).getByLabelText('Mã SKU');
+    const name = within(dialog).getByLabelText('Tên sản phẩm');
+    fireEvent.change(sku, { target: { value: 'MA-003' } });
+    fireEvent.change(name, { target: { value: 'Aurore Soir' } });
+    fireEvent.change(within(dialog).getByLabelText('Giá mỗi lượt xịt'), {
+      target: { value: '40000' },
+    });
     // Chai bán lẻ 50 ml hợp lệ — ngưỡng 500 ml chỉ áp cho tổng lô gửi hàng (ADR-0034).
     fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '50' } });
     fireEvent.click(within(dialog).getByText('Lưu thay đổi'));
@@ -153,10 +156,13 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
     renderScreen(<ProductsPage />);
     fireEvent.click(screen.getByText('Thêm sản phẩm'));
     const dialog = await screen.findByRole('dialog');
-    const [sku, name] = within(dialog).getAllByRole('textbox');
-    fireEvent.change(sku!, { target: { value: 'MA-004' } });
-    fireEvent.change(name!, { target: { value: 'Aurore Nuit' } });
-    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '45000' } });
+    const sku = within(dialog).getByLabelText('Mã SKU');
+    const name = within(dialog).getByLabelText('Tên sản phẩm');
+    fireEvent.change(sku, { target: { value: 'MA-004' } });
+    fireEvent.change(name, { target: { value: 'Aurore Nuit' } });
+    fireEvent.change(within(dialog).getByLabelText('Giá mỗi lượt xịt'), {
+      target: { value: '45000' },
+    });
     fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '500' } });
     const file = new File(['x'], 'bottle.jpg', { type: 'image/jpeg' });
     fireEvent.change(within(dialog).getByTestId('product-image-input'), {
@@ -200,8 +206,44 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
     renderScreen(<ProductsPage />);
     fireEvent.click(screen.getByText('Sửa'));
     const dialog = await screen.findByRole('dialog');
-    expect((within(dialog).getAllByRole('textbox')[0] as HTMLInputElement).disabled).toBe(true);
+    expect((within(dialog).getByLabelText('Mã SKU') as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByText('Hủy'));
+  });
+
+  it('test_FR_PRD_01_sku_generated_from_name — gõ tên là có SKU, sửa tay thì giữ mã đã sửa', async () => {
+    renderScreen(<ProductsPage />);
+    fireEvent.click(screen.getByText('Thêm sản phẩm'));
+    const dialog = await screen.findByRole('dialog');
+    const sku = within(dialog).getByLabelText('Mã SKU') as HTMLInputElement;
+    const name = within(dialog).getByLabelText('Tên sản phẩm');
+    fireEvent.change(name, { target: { value: 'Hương Đêm Sài Gòn' } });
+    await waitFor(() => expect(sku.value).toMatch(/^HUONG-DEM-SAI-GON-[2-9A-HJKMNP-Z]{4}$/));
+    fireEvent.change(sku, { target: { value: 'HDSG-100' } });
+    fireEvent.change(name, { target: { value: 'Hương Đêm Sài Gòn 100ml' } });
+    await waitFor(() => expect(sku.value).toBe('HDSG-100'));
+  });
+
+  it('test_FR_PRD_01_price_estimate — nhập dung tích, giá bán lẻ và giá lượt thì hiện ước tính', async () => {
+    renderScreen(<ProductsPage />);
+    fireEvent.click(screen.getByText('Thêm sản phẩm'));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(
+        'Nhập dung tích và giá bán lẻ chai để xem ước tính giá mỗi lượt xịt.',
+      ),
+    ).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '120' } });
+    fireEvent.change(within(dialog).getByLabelText('Giá bán lẻ chai đầy'), {
+      target: { value: '240000' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Giá mỗi lượt xịt'), {
+      target: { value: '100' },
+    });
+    await waitFor(() =>
+      expect(within(dialog).getByText(/xịt được khoảng 1\.000 lượt/)).toBeTruthy(),
+    );
+    expect(within(dialog).getByText('Tiền nước hoa trong mỗi lượt khoảng 240 VND.')).toBeTruthy();
+    expect(within(dialog).getByText(/bán càng nhiều càng lỗ/)).toBeTruthy();
   });
 
   it('Super Admin chỉ xem — không có nút thêm, sửa, ngừng kinh doanh', () => {
@@ -222,10 +264,13 @@ describe('ProductsPage (FR-PRD-01 ÷ 03)', () => {
     renderAt(`/products?new=1&returnTo=${encodeURIComponent('/my-slots?configure=r-1')}`);
     expect(screen.getByText('Tạo sản phẩm xong sẽ tự quay lại cấu hình slot.')).toBeTruthy();
     const dialog = await screen.findByRole('dialog');
-    const [sku, name] = within(dialog).getAllByRole('textbox');
-    fireEvent.change(sku!, { target: { value: 'MA-009' } });
-    fireEvent.change(name!, { target: { value: 'Aurore Nuit' } });
-    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '30000' } });
+    const sku = within(dialog).getByLabelText('Mã SKU');
+    const name = within(dialog).getByLabelText('Tên sản phẩm');
+    fireEvent.change(sku, { target: { value: 'MA-009' } });
+    fireEvent.change(name, { target: { value: 'Aurore Nuit' } });
+    fireEvent.change(within(dialog).getByLabelText('Giá mỗi lượt xịt'), {
+      target: { value: '30000' },
+    });
     fireEvent.change(within(dialog).getByLabelText('Dung tích chai'), { target: { value: '500' } });
     fireEvent.click(within(dialog).getByText('Lưu thay đổi'));
     await waitFor(() =>

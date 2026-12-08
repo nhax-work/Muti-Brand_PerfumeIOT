@@ -454,11 +454,27 @@ export const ui = {
   productAdd: 'Thêm sản phẩm',
   productEdit: 'Sửa sản phẩm',
   productName: 'Tên sản phẩm',
+  productSku: 'Mã SKU',
+  productSkuHint:
+    'Hệ thống tự tạo từ tên sản phẩm. Thương hiệu đã có mã riêng thì sửa lại; mã không đổi được sau khi lưu và in trên nhãn chai.',
   productDefaultPrice: 'Giá mỗi lượt xịt',
   productDefaultPriceHint:
     'Áp dụng cho mọi slot đang bán sản phẩm này. Đổi giá thì đơn mới trên kiosk tính theo giá mới.',
   productRetailPrice: 'Giá bán lẻ chai đầy',
-  productRetailPriceHint: 'Chỉ dùng để tính mức bồi thường nếu chai bị hư hỏng.',
+  productRetailPriceHint:
+    'Dùng để tính mức bồi thường nếu chai bị hư hỏng và để ước tính giá mỗi lượt xịt bên dưới.',
+  // FR-PRD-01: ước tính giúp chọn giá mỗi lượt xịt
+  priceEstimateTitle: 'Ước tính để chọn giá',
+  priceEstimateNeedVolume: 'Nhập dung tích và giá bán lẻ chai để xem ước tính giá mỗi lượt xịt.',
+  priceEstimateSprays:
+    'Chai {volume} ml xịt được khoảng {sprays} lượt (khoảng {dose} ml mỗi lượt).',
+  priceEstimateCost: 'Tiền nước hoa trong mỗi lượt khoảng {cost}.',
+  priceEstimateRevenue: 'Giá {price} mỗi lượt: bán hết một chai thu khoảng {revenue}.',
+  priceEstimateMultiple: 'Gấp khoảng {multiple} lần giá bán lẻ chai.',
+  priceEstimateBelowCost:
+    'Giá mỗi lượt đang thấp hơn tiền nước hoa trong lượt đó, bán càng nhiều càng lỗ.',
+  priceEstimateNote:
+    'Chỉ để tham khảo: liều thật do kỹ thuật hiệu chuẩn theo từng slot, doanh thu chưa trừ phí thuê slot.',
   // FR-PRD-01, FR-PRD-07: thành phần dễ gây dị ứng
   productAllergens: 'Chất dễ gây dị ứng',
   productAllergensPlaceholder: 'Chọn các chất có trong sản phẩm',
@@ -512,6 +528,49 @@ export const ui = {
   brandAccountHolderHint: 'Tên doanh nghiệp hoặc người đại diện',
   brandLegalNotice:
     'Lưu ý: Chỉnh sửa hồ sơ sau khi đã xác minh sẽ đưa trạng thái về Chưa xác minh để Quản trị nền tảng đối soát lại.',
+  brandLegalRequiredTitle: 'Cần xác minh pháp nhân để nhận doanh thu',
+  brandLegalRequiredDesc:
+    'Hãy khai báo mã số thuế, số giấy phép kinh doanh và tài khoản ngân hàng nhận doanh thu. Nền tảng chỉ chuyển tiền doanh thu lượt xịt cho thương hiệu sau khi đã xác minh pháp nhân.',
+  brandLegalPendingTitle: 'Hồ sơ pháp nhân đang chờ xác minh',
+  brandLegalPendingDesc:
+    'Bạn đã khai báo đủ thông tin. Quản trị nền tảng sẽ đối soát rồi xác minh; trong lúc chờ, doanh thu vẫn được ghi nhận theo kỳ nhưng chưa được chuyển tiền.',
+  brandLegalDeclareNow: 'Khai báo ngay',
+  // Khiếu nại & hỗ trợ (ADR-0039)
+  brandComplaints: 'Khiếu nại & hỗ trợ',
+  complaintHintBrand:
+    'Gửi khiếu nại hoặc câu hỏi cho ScentStation về slot, máy, kho, đơn hàng, chi trả hay tài khoản. Nền tảng trả lời ngay trong phiếu và báo bạn qua email. Muốn hoãn chi trả vì số liệu một kỳ đã chốt chưa đúng, hãy dùng nút Khiếu nại số liệu trong kỳ chi trả đó.',
+  complaintHintPlatform:
+    'Phiếu của mọi thương hiệu. Phiếu Chờ nền tảng trả lời nổi lên đầu theo tin mới nhất; trả lời xong thì thương hiệu được báo qua email.',
+  complaintNew: 'Gửi khiếu nại',
+  complaintNumber: 'Số phiếu',
+  complaintCategory: 'Loại',
+  complaintAllCategories: 'Mọi loại',
+  complaintSubject: 'Tiêu đề',
+  complaintSubjectPlaceholder: 'Ví dụ: Slot số 3 ở Vincom không bán được từ hôm qua',
+  complaintReference: 'Mã tham chiếu',
+  complaintReferenceHint:
+    'Không bắt buộc. Số hóa đơn, mã đơn hàng, mã lô hay số phiếu cũ để nền tảng tra nhanh.',
+  complaintMessage: 'Nội dung',
+  complaintMessagePlaceholder:
+    'Mô tả việc gì xảy ra, lúc nào, ở máy hay slot nào và bạn mong nền tảng làm gì.',
+  complaintPayoutHint:
+    'Số liệu một kỳ chi trả đã chốt chưa đúng? Dùng nút Khiếu nại số liệu trong Tài chính → Kỳ chi trả: chỉ cách đó hoãn việc chuyển tiền tới khi nền tảng trả lời.',
+  complaintSent: 'Đã gửi khiếu nại',
+  complaintLastMessage: 'Tin mới nhất',
+  complaintBrand: 'Thương hiệu',
+  complaintEmpty: 'Chưa có phiếu khiếu nại nào',
+  complaintPlatformAuthor: 'ScentStation',
+  complaintReply: 'Gửi tin nhắn',
+  complaintReplyPlaceholder: 'Nhập tin nhắn',
+  complaintReplied: 'Đã gửi tin nhắn',
+  complaintClose: 'Đóng phiếu',
+  complaintCloseConfirm: 'Đóng phiếu này? Phiếu đã đóng không nhắn thêm và không mở lại được.',
+  complaintClosedDone: 'Đã đóng phiếu',
+  complaintClosedNote:
+    'Phiếu đã đóng lúc {at}. Cần hỏi tiếp, hãy gửi phiếu mới và ghi số phiếu này vào mã tham chiếu.',
+  complaintWaiting: 'Khiếu nại chờ trả lời',
+  complaintWaitingDesc: 'Có {count} phiếu khiếu nại của thương hiệu đang chờ nền tảng trả lời.',
+  complaintOpenList: 'Xem khiếu nại',
   brandVerifyLegal: 'Xác minh pháp nhân',
   brandVerifyLegalTitle: 'Xác minh pháp nhân thương hiệu',
   brandVerifyLegalConfirm:
@@ -1577,7 +1636,7 @@ export const ui = {
   agreementPublishedAtLabel: 'Công bố lúc',
   noAgreementVersions: 'Chưa có phiên bản hợp đồng khung nào.',
   slotSetupSave: 'Lưu cấu hình',
-  slotSetupSaved: 'Đã lưu cấu hình slot',
+  slotSetupSaved: 'Đã lưu cấu hình slot. Làm tiếp các bước bên dưới để slot bắt đầu bán.',
   slotSetupStepProduct: 'Gán sản phẩm',
   slotSetupProductLabel: 'Sản phẩm bán ở slot này',
   slotSetupProductMeta: 'SKU {sku} · {price} mỗi lượt xịt',

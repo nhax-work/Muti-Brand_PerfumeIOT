@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **57 bảng**, **37 kiểu enum**.
+Tổng: **59 bảng**, **40 kiểu enum**.
 
 ---
 
@@ -31,6 +31,9 @@ Tổng: **57 bảng**, **37 kiểu enum**.
 | `bottle_kind` | `ORIGINAL` · `PLATFORM` |
 | `bottle_return_method` | `WAREHOUSE_PICKUP` · `SHIP_TO_BRAND` |
 | `bottle_status` | `IN_STOCK` · `INSTALLED` · `LOW` · `EMPTY` · `DAMAGED` · `EXPIRED` · `LIQUIDATED` · `RETURNED_TO_BRAND` · `DECANTED` |
+| `brand_complaint_author_side` | `BRAND` · `PLATFORM` |
+| `brand_complaint_category` | `SLOT_RENTAL` · `MACHINE` · `INVENTORY` · `ORDER` · `PAYOUT` · `ACCOUNT` · `OTHER` |
+| `brand_complaint_status` | `OPEN` · `ANSWERED` · `CLOSED` |
 | `brand_payout_status` | `DRAFT` · `CONFIRMED` · `PAID` |
 | `brand_status` | `ACTIVE` · `SUSPENDED` · `DISABLED` |
 | `command_status` | `CREATED` · `SENT` · `ACKNOWLEDGED` · `SUCCEEDED` · `FAILED` · `REJECTED` · `EXPIRED` · `UNKNOWN` |
@@ -292,6 +295,71 @@ Mã đặt lại mật khẩu gửi qua email (FR-AUTH-13, ADR-0030). Mỗi tài
 - `password_reset_tokens_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_password_reset_token` (UNIQUE) — `USING btree (token_hash)`
 - `uq_password_reset_user` (UNIQUE) — `USING btree (user_id)`
+
+### `brand_complaints`
+
+Phiếu khiếu nại Brand Admin gửi nền tảng về slot, máy, kho, đơn, chi trả hay tài khoản (ADR-0039, FR-BND-12). OPEN = chờ nền tảng, ANSWERED = chờ thương hiệu, CLOSED = kết thúc, không mở lại. Khiếu nại số liệu kỳ chi trả đã chốt vẫn đi theo brand_payouts.dispute_* (FR-SLT-54).
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `complaint_number` | `bigint` | — |  | Số phiếu hiển thị (#123), tăng dần trên toàn nền tảng. |
+| `brand_id` | `uuid` | — |  |  |
+| `created_by` | `uuid` | — |  |  |
+| `category` | `brand_complaint_category` | — |  |  |
+| `subject` | `character varying(200)` | — |  |  |
+| `reference_text` | `character varying(100)` | có |  | Mã hóa đơn, đơn hàng, lô hay số phiếu cũ do thương hiệu tự ghi để nền tảng tra cứu; không phải khóa ngoại. |
+| `status` | `brand_complaint_status` | — | `'OPEN'::brand_complaint_status` |  |
+| `last_message_at` | `timestamp with time zone` | — |  | Thời điểm tin nhắn mới nhất — dùng để sắp danh sách phiếu. |
+| `closed_at` | `timestamp with time zone` | có |  |  |
+| `closed_by` | `uuid` | có |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `updated_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_brand_complaint_closed` — `CHECK ((((status = 'CLOSED'::brand_complaint_status) = (closed_at IS NOT NULL)) AND ((status = 'CLOSED'::brand_complaint_status) = (closed_by IS NOT NULL))))`
+- `chk_brand_complaint_subject_not_blank` — `CHECK ((btrim((subject)::text) <> ''::text))`
+
+**Khóa ngoại**
+
+- `brand_complaints_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `brand_complaints_closed_by_fkey` — `FOREIGN KEY (closed_by) REFERENCES users(id)`
+- `brand_complaints_created_by_fkey` — `FOREIGN KEY (created_by) REFERENCES users(id)`
+
+**Index**
+
+- `brand_complaints_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_brand_complaints_brand` — `USING btree (brand_id, status, last_message_at DESC)`
+- `idx_brand_complaints_status` — `USING btree (status, last_message_at DESC)`
+- `uq_brand_complaint_number` (UNIQUE) — `USING btree (complaint_number)`
+
+### `brand_complaint_messages`
+
+Tin nhắn trên phiếu khiếu nại của thương hiệu (FR-BND-13). Chỉ thêm, không sửa hay xóa; tin đầu tiên là nội dung thương hiệu mô tả khi mở phiếu.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `complaint_id` | `uuid` | — |  |  |
+| `author_user_id` | `uuid` | — |  |  |
+| `author_side` | `brand_complaint_author_side` | — |  | Bên gửi, ghi lúc tạo theo phạm vi người gửi: BRAND (tài khoản thuộc thương hiệu) hoặc PLATFORM. |
+| `body` | `text` | — |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_brand_complaint_message_length` — `CHECK (((char_length(btrim(body)) >= 1) AND (char_length(btrim(body)) <= 4000)))`
+
+**Khóa ngoại**
+
+- `brand_complaint_messages_author_user_id_fkey` — `FOREIGN KEY (author_user_id) REFERENCES users(id)`
+- `brand_complaint_messages_complaint_id_fkey` — `FOREIGN KEY (complaint_id) REFERENCES brand_complaints(id)`
+
+**Index**
+
+- `brand_complaint_messages_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_brand_complaint_messages_complaint` — `USING btree (complaint_id, created_at)`
 
 ## Nhóm Catalog và Machines
 

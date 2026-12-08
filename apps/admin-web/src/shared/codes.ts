@@ -12,6 +12,8 @@ type CodeNamespace =
   | 'commandStatus'
   | 'dispenseType'
   | 'brandPayoutStatus'
+  | 'brandComplaintStatus'
+  | 'brandComplaintCategory'
   | 'machineDecommissionReason'
   | 'machineOutageStatus'
   | 'rentalRelocationStatus'
