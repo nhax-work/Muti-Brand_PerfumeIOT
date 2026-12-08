@@ -2,23 +2,25 @@ import { Button, Card, Result, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api, errorMessage, unwrap } from '@/shared/api';
-import { useAuth } from '@/shared/auth';
+import { EmailCodeForm, useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 
 export default function VerifyEmailPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const email = searchParams.get('email');
   const token = searchParams.get('token');
   const { reloadUser } = useAuth();
 
+  const [codeVerified, setCodeVerified] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const hasCalled = useRef(false);
 
   useEffect(() => {
-    if (!token) return;
+    if (email || !token) return;
     if (hasCalled.current) return;
     hasCalled.current = true;
 
@@ -35,15 +37,51 @@ export default function VerifyEmailPage() {
       .finally(() => {
         setLoading(false);
       });
-  }, [token, reloadUser]);
+  }, [email, token, reloadUser]);
+
+  if (email) {
+    if (codeVerified) {
+      return (
+        <Card className="login-card">
+          <Result
+            status="success"
+            title={t('ui.verifyEmailSuccess')}
+            subTitle={t('ui.verifyEmailSuccessDesc')}
+            extra={[
+              <Button
+                type="primary"
+                key="login"
+                onClick={() => navigate(`/login?email=${encodeURIComponent(email)}`)}
+              >
+                {t('ui.loginSubmitNow')}
+              </Button>,
+            ]}
+          />
+        </Card>
+      );
+    }
+
+    return (
+      <Card title={t('ui.verifyEmailTitle')} className="login-card">
+        <EmailCodeForm
+          email={email}
+          onVerified={() => {
+            setCodeVerified(true);
+            // Phiên cũ còn đăng nhập (trước ADR-0040) phải thấy ngay đã xác minh — thanh nhắc tự tắt.
+            void reloadUser().catch(() => undefined);
+          }}
+        />
+      </Card>
+    );
+  }
 
   if (!token) {
     return (
       <Card className="login-card">
         <Result
           status="warning"
-          title={t('ui.verifyEmailFailed')}
-          subTitle={t('ui.invalidToken')}
+          title={t('ui.verifyEmailTitle')}
+          subTitle={t('ui.verifyEmailMissingEmail')}
           extra={[
             <Button type="primary" key="login" onClick={() => navigate('/login')}>
               {t('ui.backToLogin')}

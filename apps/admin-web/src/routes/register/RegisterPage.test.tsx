@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/shared/i18n';
 import RegisterPage from './RegisterPage';
@@ -42,14 +42,17 @@ function renderPage() {
     <QueryClientProvider client={new QueryClient()}>
       <I18nProvider>
         <MemoryRouter initialEntries={['/register']}>
-          <RegisterPage />
+          <Routes>
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<div data-testid="login-route">Login</div>} />
+          </Routes>
         </MemoryRouter>
       </I18nProvider>
     </QueryClientProvider>,
   );
 }
 
-describe('Màn hình đăng ký thương hiệu (FR-USR-06)', () => {
+describe('Màn hình đăng ký thương hiệu (FR-USR-06, FR-USR-07)', () => {
   it('test_FR_USR_06_register_page_validates_required_fields', async () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Đăng ký' }));
@@ -82,15 +85,20 @@ describe('Màn hình đăng ký thương hiệu (FR-USR-06)', () => {
     expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it('test_FR_USR_06_register_page_submits_successfully_and_shows_instructions', async () => {
-    mockPost.mockResolvedValue({
-      data: {
-        brandId: 'brand-uuid-123',
-        userId: 'user-uuid-456',
-        email: 'contact@parfum.vn',
-      },
-      response: new Response(null, { status: 201 }),
-    });
+  it('test_FR_USR_07_register_page_transitions_to_code_verification_and_login', async () => {
+    mockPost
+      .mockResolvedValueOnce({
+        data: {
+          brandId: 'brand-uuid-123',
+          userId: 'user-uuid-456',
+          email: 'contact@parfum.vn',
+        },
+        response: new Response(null, { status: 201 }),
+      })
+      .mockResolvedValueOnce({
+        data: undefined,
+        response: new Response(null, { status: 204 }),
+      });
 
     renderPage();
     fireEvent.change(screen.getByPlaceholderText('Tên thương hiệu'), {
@@ -121,7 +129,21 @@ describe('Màn hình đăng ký thương hiệu (FR-USR-06)', () => {
       },
     });
 
-    expect(await screen.findByText('Đăng ký thành công!')).toBeTruthy();
-    expect(screen.getByText(/contact@parfum.vn/)).toBeTruthy();
+    // Bước 2: hiện form nhập mã 6 số ngay trong cùng thẻ
+    expect(await screen.findByText(/contact@parfum\.vn/)).toBeTruthy();
+    const otpInputs = screen.getAllByRole('textbox');
+    expect(otpInputs).toHaveLength(6);
+    otpInputs.forEach((el, idx) => {
+      fireEvent.input(el, { target: { value: '123456'[idx]! } });
+    });
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    expect(mockPost).toHaveBeenNthCalledWith(2, '/auth/verify-email/code', {
+      body: { email: 'contact@parfum.vn', code: '123456' },
+    });
+
+    expect(await screen.findByText('Email đã được xác minh')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByTestId('login-route')).toBeTruthy();
   });
 });
