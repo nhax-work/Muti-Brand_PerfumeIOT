@@ -59,6 +59,7 @@ export class IotQueries {
           'slot_id',
           'reading_type',
           'numeric_value',
+          'payload',
           'unit',
           'measured_at',
         ])
@@ -76,6 +77,7 @@ export class IotQueries {
         slotId: r.slot_id,
         readingType: r.reading_type,
         numericValue: r.numeric_value === null ? null : Number(r.numeric_value),
+        payload: (r.payload as Record<string, unknown> | null) ?? null,
         unit: r.unit,
         measuredAt: r.measured_at.toISOString(),
       })),

@@ -5,7 +5,8 @@
  * toán, và từ tuần 5 là từ luồng lệnh xịt (DSP) và scheduler.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { DoorAccessStore } from '../../shared/device/door-access.js';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import type { Kysely } from 'kysely';
@@ -103,6 +104,7 @@ export class OrdService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(AlrService) private readonly alr: Pick<AlrService, 'notifyPermissionHolders'>,
+    @Optional() @Inject(DoorAccessStore) private readonly doorAccess?: DoorAccessStore,
   ) {
     // Ngưỡng đọc lười: hằng có thể bị ghi đè qua biến môi trường (app-config.ts).
     this.orderLimiter = new PerMinuteRateLimiter(clock, () =>
@@ -122,7 +124,11 @@ export class OrdService {
     return {
       machineSerial: machine.serialNumber,
       machineStatus: machine.status,
-      operatingMode: machine.operatingMode,
+      operatingMode:
+        machine.operatingMode === 'NORMAL' &&
+        (this.doorAccess?.until(machine.id) || machine.doorOpen)
+          ? 'MAINTENANCE'
+          : machine.operatingMode,
       items: offers.map((offer) =>
         isSellable(offer)
           ? {
@@ -865,6 +871,8 @@ export class OrdService {
       if (!machine) throw new AppError('NOT_FOUND', 'ord.machineNotFound');
       // Phiếu nạp mở (FR-INV-30 AC3), DRAINING, MAINTENANCE → MACHINE_IN_MAINTENANCE.
       assertMachineAcceptsOrders(machine);
+      if (this.doorAccess?.until(machine.id) || machine.doorOpen)
+        throw new AppError('MACHINE_IN_MAINTENANCE', 'ord.machineInMaintenance');
 
       const [offer] = await this.queries.listSlotOffers(machine.id, input.slotId, tx);
       if (!offer) throw new AppError('NOT_FOUND', 'ord.slotNotFound');
@@ -961,11 +969,13 @@ const DEFAULT_CURRENCY = 'VND';
 
 /**
  * Slot bán được (FR-ORD-01, FR-ORD-04, FR-SLT-29, FR-BND-04): slot AVAILABLE, có hóa đơn ở trạng
- * thái bán được, đã cấu hình sản phẩm và giá, sản phẩm còn kinh doanh, thương hiệu không bị đình chỉ.
+ * thái bán được, đã gắn chai, đã cấu hình sản phẩm và giá, sản phẩm còn kinh doanh, thương hiệu không bị đình chỉ.
  */
 export function isSellable(offer: SlotOfferRecord): boolean {
   return (
     offer.slotStatus === 'AVAILABLE' &&
+    // Cùng điều kiện với config gửi ESP: chưa gắn chai thì thiết bị khóa slot.
+    offer.activeBottleId !== null &&
     offer.rentalId !== null &&
     offer.rentalStatus !== null &&
     revenueOwnerFor(offer.rentalStatus) !== null &&

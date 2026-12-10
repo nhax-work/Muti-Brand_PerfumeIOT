@@ -234,4 +234,22 @@ describe('SlotCard Component', () => {
     );
     expect(screen.getByText('Xịt chẩn đoán').closest('button')?.disabled).toBe(true);
   });
+  it('không cho bấm xịt chẩn đoán slot DISABLED dù còn liều hiệu chuẩn', () => {
+    const onDiagnosticDispense = vi.fn();
+    render(
+      <TestWrapper>
+        <SlotCard
+          slot={{ ...mockSlot, status: 'DISABLED' }}
+          rental={mockRental}
+          brand={mockBrand}
+          onOpenConfig={vi.fn()}
+          onDiagnosticDispense={onDiagnosticDispense}
+        />
+      </TestWrapper>,
+    );
+    const button = screen.getByText('Xịt chẩn đoán').closest('button')!;
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onDiagnosticDispense).not.toHaveBeenCalled();
+  });
 });

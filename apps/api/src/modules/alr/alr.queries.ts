@@ -6,7 +6,8 @@
  * hoặc `FAILED` còn lượt thử. Nghiệp vụ chèn bản ghi trong transaction của nó; job gửi sau khi commit.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { DoorAccessStore } from '../../shared/device/door-access.js';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type {
@@ -156,7 +157,10 @@ const SLOT_STOCK_EMPTY = sql<boolean>`(
 
 @Injectable()
 export class AlrQueries {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Optional() @Inject(DoorAccessStore) private readonly doorAccess?: DoorAccessStore,
+  ) {}
 
   get database(): Database {
     return this.db;
@@ -1023,6 +1027,7 @@ export class AlrQueries {
    * IN_PROGRESS (ADR-0038 mục 3).
    */
   async doorOpenAuthorized(machineId: string, executor: Executor): Promise<boolean> {
+    if (this.doorAccess?.until(machineId)) return true;
     const row = await executor
       .selectFrom('machines as m')
       .select((eb) => [

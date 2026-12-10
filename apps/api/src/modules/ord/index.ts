@@ -10,6 +10,7 @@ export {
   assertMachineAcceptsOrders,
   MODES_SERVING_PAID_QUEUE,
   openRefillSessionOn,
+  doorOpenOn,
   salesStopReason,
   type SalesStopReason,
 } from './sales-stop.js';

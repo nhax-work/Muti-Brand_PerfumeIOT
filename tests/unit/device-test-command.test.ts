@@ -4,11 +4,30 @@ import { buildTestCommand, validateTestAction } from '../../scripts/lib/device-t
 import { createCommandVerifier } from '../../scripts/lib/command-verifier.js';
 
 describe('Lệnh test qua Wi-Fi', () => {
-  it.each(['TEST ON', 'TEST OFF', 'STOP', 'SHOW', 'RUN 5', 'SET 1 3499', 'PRIME 5 60000'])(
-    'chấp nhận %s',
-    (action) => expect(validateTestAction(action)).toBe(action),
-  );
   it.each([
+    'TEST ON',
+    'TEST OFF',
+    'STOP',
+    'SHOW',
+    'RUN 5',
+    'SET 1 3499',
+    'PRIME 5 60000',
+    'LIGHT 1 1',
+    'LIGHT 5 3000',
+    'CYCLE 1 2000',
+    'CYCLE 5 3499',
+  ])('chấp nhận %s', (action) => expect(validateTestAction(action)).toBe(action));
+  it.each([
+    'FLOW 1 FOREVER',
+    'FLOW 1 30',
+    'CYCLE 0 2000',
+    'CYCLE 6 2000',
+    'CYCLE 1 0',
+    'CYCLE 1 3500',
+    'CYCLE 1 -1',
+    'CYCLE 1 1.5',
+    'CYCLE 1 2000 extra',
+    'CYCLE 1',
     'RUN 0',
     'RUN 6',
     'SET 1 3500',
@@ -17,9 +36,18 @@ describe('Lệnh test qua Wi-Fi', () => {
     'PRIME 1 0',
     'PRIME 1 1 extra',
     'PRIME 1 1.5',
+    'LIGHT 0 1000',
+    'LIGHT 6 1000',
+    'LIGHT 1 0',
+    'LIGHT 1 3001',
+    'LIGHT 1 -1',
+    'LIGHT 1 1.5',
+    'LIGHT 1 1000 extra',
   ])('từ chối %s', (action) => expect(() => validateTestAction(action)).toThrow());
   it('chuẩn hóa khoảng trắng và chữ thường', () => {
     expect(validateTestAction(' prime   1  00100 ')).toBe('PRIME 1 100');
+    expect(validateTestAction(' light   2  01000 ')).toBe('LIGHT 2 1000');
+    expect(validateTestAction(' cycle  3  02000 ')).toBe('CYCLE 3 2000');
   });
   it('ký đúng payload, chống sửa lệnh và cấp token mới cho mỗi lần gửi', () => {
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');

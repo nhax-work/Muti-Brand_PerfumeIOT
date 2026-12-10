@@ -102,6 +102,8 @@ Ngưỡng lấy từ `spec/constraints.md`, đọc từ cấu hình — không h
 
 ## 3. `telemetry` — thiết bị → nền tảng
 
+ADR-0042 bổ sung trường `driver` tùy chọn, tương thích thiết bị cũ. Snapshot gồm `healthy` (boolean), `hard_timeout` (boolean), `fault_code` (`NONE`, `ACTUATOR_FAULT`, `HARD_TIMEOUT`, `WRITE_ERROR`, `READ_SHORT`, `READ_MISMATCH`), `pcf_expected`/`pcf_actual` (integer 0–65535), `i2c_detail` (integer 0–255). Driver chung lỗi thì mọi slot bị khóa báo FAULT; backend không ghi IDLE nếu driver báo lỗi. READ_SHORT/WRITE_ERROR có thể chưa có phép đọc hợp lệ, nên actual không chứng minh mức chân thực tế. Snapshot được lưu thành DRIVER_STATUS; REST SensorReading.payload tùy chọn cho phép xem chi tiết. Không thay đổi nguồn tồn kho hoặc khẳng định có đo lượng thực xuất.
+
 Số đo cảm biến (FR-IOT-04).
 
 ```json
@@ -125,6 +127,7 @@ Số đo cảm biến (FR-IOT-04).
 | Trường | Kiểu | Bắt buộc | Ghi chú |
 |---|---|---|---|
 | `door_open` | boolean | có | Nguồn của FR-ALR-03 và của điều kiện từ chối `DOOR_OPEN` |
+| `door_alarm` | object | không | ADR-0043: sensor_present, authorized và buzzer_on đều boolean. Trạng thái điều khiển còi/quyền được ESP xác minh; không phải cảm biến xác nhận âm thanh. Lưu reading DOOR_ALARM ở backend. |
 | `power_status` | enum | có | `AC` \| `BATTERY` \| `LOW_BATTERY` |
 | `slots[].slot_number` | integer | có | Số hiệu slot trên máy, khớp `machine_slots.slot_number` |
 | `slots[].actuator_status` | enum | có | `IDLE` \| `RUNNING` \| `FAULT` |
@@ -394,7 +397,9 @@ Cấu hình đẩy xuống, retain để thiết bị lấy được ngay khi k�
 | `operating_mode` | Bật/tắt máy từ xa (FR-MCH-11), chuyển chế độ bảo trì (FR-MNT-05). Máy `DRAINING` ở backend (ADR-0015) vẫn gửi `NORMAL` — thiết bị phải tiếp tục xử lý lệnh của đơn đã trả tiền; chỉ gửi `MAINTENANCE` khi máy thật sự vào bảo trì |
 | `press_window_sec` | Thời gian chờ khách bấm nút = `DISPENSE_PRESS_WINDOW_SEC` (FR-DSP-22, FR-DSP-24, ADR-0007) |
 | `slots[].enabled` | Bật/tắt từng slot từ xa (FR-MCH-12) |
+| `slots[].diagnostic_enabled` | Tùy chọn (ADR-0042): quyền thử slot độc lập quyền bán. Slot có liều dương, chưa DISABLED có thể được chẩn đoán trong NORMAL/MAINTENANCE. Nếu thiếu, firmware mới dùng enabled để tương thích config cũ. DIAGNOSTIC luôn cần chữ ký thật, không nhận development signature. |
 | `slots[].calibrated_dosage_ml`, `actuator_run_ms` | Hiệu chuẩn liều lượng theo slot (FR-MCH-06) |
+| `door_access` | Tùy chọn, ADR-0043: lease ký Ed25519 thật gồm schema_version=1, command_type=DOOR_ACCESS, machine_serial, configuration_version (khớp config bao ngoài), allowed, expires_at (ISO UTC khi allowed, null khi thu hồi), signature. Chỉ được phép khi còn hạn, tối đa 120 giây. Lease không điều khiển chốt, không cho chạy bơm khi cửa mở. |
 
 `configuration_version` tăng đơn điệu. Thiết bị áp cấu hình có version **lớn hơn** version đang giữ,
 và bỏ qua bản tin có version nhỏ hơn hoặc bằng — bảo vệ khỏi bản tin retain cũ đến sau khi tái kết nối.

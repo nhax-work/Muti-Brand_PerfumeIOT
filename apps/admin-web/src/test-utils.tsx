@@ -5,7 +5,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { PropsWithChildren, ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { message, notification } from 'antd';
@@ -44,11 +44,14 @@ export function installDomStubs(): void {
 }
 
 export function renderScreen(ui: ReactElement) {
-  return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <I18nProvider>
-        <MemoryRouter>{ui}</MemoryRouter>
-      </I18nProvider>
-    </QueryClientProvider>,
-  );
+  const client = new QueryClient();
+  return render(ui, {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>
+        <I18nProvider>
+          <MemoryRouter>{children}</MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>
+    ),
+  });
 }

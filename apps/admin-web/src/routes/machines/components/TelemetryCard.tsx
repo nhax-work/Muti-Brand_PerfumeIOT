@@ -16,7 +16,9 @@ import {
 const READING_TYPES = [
   'ESTIMATED_REMAINING_ML',
   'ACTUATOR_STATUS',
+  'DRIVER_STATUS',
   'DOOR_OPEN',
+  'DOOR_ALARM',
   'POWER_STATUS',
 ] as const;
 
@@ -97,10 +99,27 @@ function ReadingsTab({
     {
       title: t('ui.telemetryValue'),
       key: 'value',
-      render: (_, r) =>
-        r.numericValue === null || r.numericValue === undefined
+      render: (_, r) => {
+        if (r.readingType === 'ACTUATOR_STATUS' && typeof r.payload?.actuator_status === 'string') {
+          const status = r.payload.actuator_status;
+          return (
+            <Tag color={status === 'FAULT' ? 'red' : status === 'RUNNING' ? 'blue' : 'green'}>
+              {status}
+            </Tag>
+          );
+        }
+        if (r.readingType === 'DRIVER_STATUS' && r.payload) {
+          const healthy = r.payload.healthy === true && r.payload.hard_timeout !== true;
+          return (
+            <Tag color={healthy ? 'green' : 'red'}>
+              {String(r.payload.fault_code ?? (healthy ? 'NONE' : 'ACTUATOR_FAULT'))}
+            </Tag>
+          );
+        }
+        return r.numericValue === null || r.numericValue === undefined
           ? '—'
-          : `${r.numericValue}${r.unit ? ` ${r.unit}` : ''}`,
+          : `${r.numericValue}${r.unit ? ` ${r.unit}` : ''}`;
+      },
     },
   ];
 
@@ -138,6 +157,12 @@ function ReadingsTab({
         loading={isLoading}
         columns={columns}
         dataSource={data?.items ?? []}
+        expandable={{
+          rowExpandable: (r) => Boolean(r.payload && Object.keys(r.payload).length),
+          expandedRowRender: (r) => (
+            <Typography.Text code>{JSON.stringify(r.payload)}</Typography.Text>
+          ),
+        }}
         locale={{ emptyText: t('ui.telemetryEmpty') }}
         pagination={{
           current: page,

@@ -34,6 +34,7 @@ interface Reading {
   numericValue: number | null;
   unit: string | null;
   measuredAt: string;
+  payload?: Record<string, unknown> | null;
 }
 interface Event {
   id: string;
@@ -116,6 +117,50 @@ describe('Telemetry (FR-IOT-04)', () => {
     );
     expect(slot2).toMatchObject({ slotId: fx.slots[1], measuredAt: ts });
     expect(body.meta.total).toBe(4);
+  });
+
+  it('lỗi driver được lưu, đọc qua API và tạo cảnh báo một lần cho mỗi slot bị khóa', async () => {
+    const driver = {
+      healthy: false,
+      hard_timeout: false,
+      fault_code: 'READ_MISMATCH',
+      pcf_expected: 65503,
+      pcf_actual: 0,
+      i2c_detail: 0,
+    };
+    const telemetry = TelemetryMessage.parse({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: new Date().toISOString(),
+      door_open: false,
+      power_status: 'AC',
+      driver,
+      slots: [
+        { slot_number: 1, actuator_status: 'IDLE' },
+        { slot_number: 2, actuator_status: 'IDLE' },
+      ],
+    });
+    const iot = app.get(IotService);
+    await iot.telemetry(telemetry);
+    await iot.telemetry(telemetry);
+    const res = await opsUser(
+      'GET',
+      `/machines/${fx.machineId}/sensor-readings?readingType=DRIVER_STATUS`,
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json<Page<Reading>>().items[0]).toMatchObject({ numericValue: 0, payload: driver });
+    const statuses = await opsUser(
+      'GET',
+      `/machines/${fx.machineId}/sensor-readings?readingType=ACTUATOR_STATUS&pageSize=100`,
+    );
+    expect(
+      statuses.json<Page<Reading>>().items.filter((r) => r.payload?.actuator_status === 'FAULT'),
+    ).toHaveLength(4);
+    const alerts = await client.query(
+      "SELECT slot_id FROM alerts WHERE machine_id=$1 AND type='ACTUATOR_FAULT' AND status IN ('OPEN','ACKNOWLEDGED')",
+      [fx.machineId],
+    );
+    expect(alerts.rowCount).toBe(2);
   });
 
   it('test_FR_IOT_04_list_sensor_readings — lọc slot, loại số đo, khoảng thời gian; mới nhất trước', async () => {

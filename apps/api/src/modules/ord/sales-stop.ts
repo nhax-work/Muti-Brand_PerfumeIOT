@@ -34,6 +34,13 @@ export function openRefillSessionOn(machineIdColumn: string): RawBuilder<SqlBool
   )`;
 }
 
+/** Trạng thái cửa mới nhất phía server; chưa có cảm biến thì không tự suy cửa mở. */
+export function doorOpenOn(machineIdColumn: string): RawBuilder<SqlBool> {
+  return sql<SqlBool>`coalesce((select sr_door.numeric_value = 1 from sensor_readings sr_door
+    where sr_door.machine_id = ${sql.ref(machineIdColumn)} and sr_door.reading_type = 'DOOR_OPEN'
+    order by sr_door.received_at desc, sr_door.id desc limit 1), false)`;
+}
+
 /**
  * FR-ORD-04, FR-MNT-06, FR-INV-30: máy có nhận đơn mới không. Mất kết nối → MACHINE_OFFLINE; mọi chế
  * độ khác NORMAL (gồm DRAINING) hoặc có phiếu nạp mở → MACHINE_IN_MAINTENANCE (kiosk hiện màn tạm
@@ -49,6 +56,8 @@ export interface SalesStopInput {
   readonly status: string;
   readonly operatingMode: MachineOperatingMode;
   readonly hasOpenRefillSession: boolean;
+  readonly doorOpen?: boolean;
+  readonly hasDoorAccess?: boolean;
 }
 
 /** Lý do máy dừng nhận đơn mới (openapi `SalesStopReason`). */
@@ -64,5 +73,6 @@ export function salesStopReason(machine: SalesStopInput): SalesStopReason | null
   if (machine.status !== 'ONLINE') return 'OFFLINE';
   if (machine.operatingMode !== 'NORMAL') return machine.operatingMode;
   if (machine.hasOpenRefillSession) return 'REFILL_SESSION';
+  if (machine.doorOpen || machine.hasDoorAccess) return 'MAINTENANCE';
   return null;
 }

@@ -9,7 +9,8 @@ template <class Bus, class Gate> class ValveDriver {
   static constexpr uint16_t ALL_OFF = 0xffff;
   static constexpr uint16_t READY_CLOSED = 0xffdf;
 
-  ValveDriver(Bus& bus, Gate& gate) : bus_(bus), gate_(gate) {}
+  ValveDriver(Bus& bus, Gate& gate, uint16_t inputMask = 0, uint16_t auxiliaryMask = 0)
+      : bus_(bus), gate_(gate), inputMask_(inputMask), auxiliaryMask_(auxiliaryMask) {}
 
   bool begin() {
     gate_.disable();
@@ -41,9 +42,23 @@ template <class Bus, class Gate> class ValveDriver {
 
   bool check() {
     if (fault_) return false;
+    return sample();
+  }
+
+  bool sample() {
     uint16_t actual = 0;
-    if (!bus_.read(actual) || actual != shadow_) { trip(); return false; }
+    if (!bus_.read(actual)) { trip(); return false; }
+    inputs_ = actual;
+    if (!fault_ && ((actual ^ shadow_) & ~inputMask_) != 0) { trip(); return false; }
     return true;
+  }
+
+  uint16_t inputs() const { return inputs_; }
+
+  // One writer owns the whole port: auxiliary changes cannot overwrite a selected valve.
+  bool setAuxiliary(uint16_t value) {
+    auxiliary_ = value & auxiliaryMask_;
+    return transfer(fault_ ? ALL_OFF : shadow_);
   }
 
   void trip() { gate_.disable(); fault_ = true; }
@@ -51,16 +66,22 @@ template <class Bus, class Gate> class ValveDriver {
 
  private:
   bool transfer(uint16_t value) {
+    value = static_cast<uint16_t>((value & ~auxiliaryMask_) | auxiliary_ | inputMask_);
     uint16_t actual = 0;
-    if (!bus_.write(value) || !bus_.read(actual) || actual != value) {
+    if (!bus_.write(value) || !bus_.read(actual) || ((actual ^ value) & ~inputMask_) != 0) {
       trip();
       return false;
     }
     shadow_ = value;
+    inputs_ = actual;
     return true;
   }
   Bus& bus_;
   Gate& gate_;
   uint16_t shadow_ = ALL_OFF;
+  uint16_t inputMask_ = 0;
+  uint16_t auxiliaryMask_ = 0;
+  uint16_t auxiliary_ = ALL_OFF;
+  uint16_t inputs_ = ALL_OFF;
   bool fault_ = true;
 };

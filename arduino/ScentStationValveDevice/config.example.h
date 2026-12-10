@@ -13,8 +13,9 @@
 #define MQTT_USE_TLS false
 #define MQTT_ROOT_CA ""
 #define DEV_ALLOW_UNSIGNED_COMMANDS false
-// Keep false for customer operation: diagnostic commands can run without a button.
-#define ALLOW_DIAGNOSTIC_COMMANDS false
+// Signed DIAGNOSTIC commands run once without a button, only on config-authorized slots.
+// Development/unsigned signatures never authorize DIAGNOSTIC. Legacy ALLOW_DIAGNOSTIC_COMMANDS
+// is no longer used; the signed command and diagnostic_enabled config control this feature.
 // Raw 32-byte Ed25519 public key as 64 hexadecimal characters (not PEM).
 #define COMMAND_PUBLIC_KEY_HEX ""
 
@@ -28,6 +29,9 @@
 
 // Optional door switch: open = HIGH, closed = LOW. -1 means no physical door sensor.
 #define DOOR_SENSOR_PIN -1
+// P06: dry contact to GND, LOW when door closed. P07: active-LOW buffered buzzer control.
+// Wire sensor and a 3.3V-compatible driver BEFORE uploading with this set to 1.
+#define PCF_DOOR_ALARM_ENABLED 1
 
 // Rev C (current), electrically compatible with Rev B / Rev B 1 oz: PCF8575 -> AHCT04 -> AHCT541 + RUN_REQUEST.
 // I2C on 16/17 avoids the pump GPIO21/22. Pull-ups must be to 3V3.

@@ -633,6 +633,9 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   dsp: {
+    diagnosticSlotUnavailable:
+      'This slot is disabled or has no valid calibrated dosage, so a diagnostic spray cannot run',
+    diagnosticModeUnavailable: 'The machine cannot run a diagnostic spray in its current mode',
     slotNotFound: 'This slot was not found on the machine',
     machineOffline: 'The machine is offline, so the diagnostic command cannot be sent',
     slotNotCalibrated:
@@ -685,6 +688,15 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    doorAccessTitle: 'Enclosure door access',
+    doorAccessAllowed: 'The server permits opening the door',
+    doorAccessDenied: 'Opening the door will trigger an alarm',
+    doorAccessService: 'Authorized by maintenance mode or an active maintenance/refill session. Revoking temporary access does not end that session.',
+    doorAccessUntil: 'Temporary access until: {until}',
+    doorAccessHint: 'Wait for ESP configuration and verify DOOR_ALARM: authorized=true before opening. This permission suppresses the unauthorized-opening alarm; it does not unlock a latch or allow pumps with the door open. Temporary access pauses sales; restarting the server revokes it.',
+    doorAccessSeconds: 'Access duration (seconds)',
+    doorAccessAllow: 'Allow opening',
+    doorAccessRevoke: 'Revoke temporary access',
     localeName: 'English',
     language: 'Language',
     appName: 'ScentStation Admin',
@@ -1666,6 +1678,14 @@ export const en: SameKeysAs<typeof vi> = {
     diagnosticHint:
       'The machine sprays once right away without waiting for a button press. No order is created and no revenue is recorded. You will be asked to re-enter your password.',
     diagnosticNote: 'Note (optional)',
+    diagnosticWaiting: 'Waiting for the device result. Spray success is not confirmed yet.',
+    diagnosticCompleted: 'The device completed the diagnostic spray cycle.',
+    diagnosticObserve:
+      'Check the pump, valve and spray physically before declaring the slot operational.',
+    diagnosticFailed: 'The diagnostic spray did not succeed.',
+    diagnosticUnknown: 'The outcome is unknown. Check the device and history before trying again.',
+    diagnosticReadError:
+      'The result could not be read from the server. No spray command is resent automatically.',
     diagnosticSent: 'Diagnostic command {token} sent. Follow the result under Dispense commands.',
     diagnosticNotCalibrated:
       'This slot has no calibrated dosage, so it cannot run a diagnostic spray',

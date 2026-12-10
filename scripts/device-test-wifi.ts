@@ -17,7 +17,9 @@ const { values, positionals } = parseArgs({
 async function main() {
   if (values.help) {
     console.log('npm run device:test:wifi -- --serial M001 "TEST ON"');
-    console.log('Lệnh: SHOW, RUN 1, SET 1 500, PRIME 1 10000, STOP, TEST OFF');
+    console.log(
+      'Lệnh: SHOW, CYCLE 1 2000 (chờ nút 1), LIGHT 1 1000, RUN 1, SET 1 500, PRIME 1 10000, STOP, TEST OFF',
+    );
     console.log(
       'Dùng MQTT_URL hoặc --broker. Chỉ dùng --dev-unsigned nếu firmware đã cho phép lệnh dev.',
     );
