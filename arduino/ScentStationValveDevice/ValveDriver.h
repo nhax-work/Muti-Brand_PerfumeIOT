@@ -66,7 +66,7 @@ template <class Bus, class Gate> class ValveDriver {
 
  private:
   bool transfer(uint16_t value) {
-    value = static_cast<uint16_t>((value & ~auxiliaryMask_) | auxiliary_ | inputMask_);
+    value = static_cast<uint16_t>((value & ~auxiliaryMask_) | (auxiliary_ & auxiliaryMask_) | inputMask_);
     uint16_t actual = 0;
     if (!bus_.write(value) || !bus_.read(actual) || ((actual ^ value) & ~inputMask_) != 0) {
       trip();
