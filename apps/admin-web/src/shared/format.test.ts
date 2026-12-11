@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatCompact,
   formatDate,
   formatDateTime,
   formatMl,
@@ -28,6 +29,15 @@ describe('formatNumber & formatMl', () => {
     expect(formatMl(239.6)).toBe('239,6 ml');
     expect(formatMl(47.875)).toBe('47,88 ml');
     expect(formatMl(null)).toBe('—');
+  });
+});
+
+describe('formatCompact', () => {
+  it('rút gọn số lớn cho trục biểu đồ, dấu phẩy thập phân', () => {
+    expect(formatCompact(950)).toBe('950');
+    expect(formatCompact(1500)).toMatch(/^1,5\sN$/);
+    expect(formatCompact(1_300_000)).toMatch(/^1,3\sTr$/);
+    expect(formatCompact(Number.NaN)).toBe('—');
   });
 });
 

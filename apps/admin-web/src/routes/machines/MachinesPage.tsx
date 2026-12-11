@@ -172,7 +172,7 @@ export default function MachinesPage() {
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                     {t('ui.totalMachines')}
                   </Typography.Text>
-                  <CloudServerOutlined style={{ fontSize: 18, color: '#0ea5e9' }} />
+                  <CloudServerOutlined style={{ fontSize: 18 }} />
                 </div>
                 <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.total}
@@ -195,10 +195,7 @@ export default function MachinesPage() {
                   </Typography.Text>
                   <span className="iot-status-dot online" />
                 </div>
-                <Typography.Title
-                  level={2}
-                  style={{ margin: '4px 0', fontWeight: 800, color: '#059669' }}
-                >
+                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.online}
                 </Typography.Title>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -221,12 +218,9 @@ export default function MachinesPage() {
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                     {t('ui.normalOperatingMode')}
                   </Typography.Text>
-                  <CheckCircleOutlined style={{ fontSize: 18, color: '#d97706' }} />
+                  <CheckCircleOutlined style={{ fontSize: 18 }} />
                 </div>
-                <Typography.Title
-                  level={2}
-                  style={{ margin: '4px 0', fontWeight: 800, color: '#d97706' }}
-                >
+                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.normal}
                 </Typography.Title>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -245,12 +239,9 @@ export default function MachinesPage() {
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                     {t('ui.totalSlots')}
                   </Typography.Text>
-                  <ControlOutlined style={{ fontSize: 18, color: '#8b5cf6' }} />
+                  <ControlOutlined style={{ fontSize: 18 }} />
                 </div>
-                <Typography.Title
-                  level={2}
-                  style={{ margin: '4px 0', fontWeight: 800, color: '#6d28d9' }}
-                >
+                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.totalSlots}
                 </Typography.Title>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>

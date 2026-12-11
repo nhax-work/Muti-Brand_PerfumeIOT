@@ -30,6 +30,13 @@ export function formatPercent(rate: number | null | undefined): string {
   return `${(rate * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
+/** Số rút gọn cho trục biểu đồ: `1.500` → `1,5 N`, `1.300.000` → `1,3 Tr`, `3.400.000.000` → `3,4 T`. */
+export function formatCompact(value: number): string {
+  return Number.isFinite(value)
+    ? value.toLocaleString('vi-VN', { notation: 'compact', maximumFractionDigits: 1 })
+    : '—';
+}
+
 /** Thể tích nước hoa, tối đa hai chữ số thập phân: `47,88 ml`. */
 export function formatMl(value: number | string | null | undefined): string {
   const text = formatNumber(value, 2);

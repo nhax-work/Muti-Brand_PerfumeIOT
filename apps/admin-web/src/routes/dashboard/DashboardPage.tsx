@@ -1,6 +1,7 @@
 import {
   AlertOutlined,
   AppstoreAddOutlined,
+  BarChartOutlined,
   CheckCircleOutlined,
   DollarOutlined,
   LineChartOutlined,
@@ -17,9 +18,12 @@ import {
   Card,
   Col,
   DatePicker,
+  Empty,
   Radio,
   Result,
   Row,
+  Segmented,
+  Skeleton,
   Space,
   Statistic,
   Table,
@@ -31,12 +35,24 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import type { MachineConnectionStatus, MachineOperatingMode } from '@scentstation/contracts';
+import type {
+  MachineConnectionStatus,
+  MachineOperatingMode,
+  OrderStatus,
+} from '@scentstation/contracts';
 import { useAuth } from '@/shared/auth';
+import {
+  CHART_OUTCOME_COLORS,
+  RankedBars,
+  StackedShareBars,
+  TimeSeriesChart,
+  type StackedSeries,
+} from '@/shared/charts';
 import { codeLabel } from '@/shared/codes';
 import { MACHINE_CONNECTION_COLOR, MACHINE_MODE_COLOR } from '@/shared/status-colors';
-import { formatNumber, formatPercent, formatVnd } from '@/shared/format';
+import { formatCompact, formatNumber, formatPercent, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { ORDER_STATUS_LABEL } from '@/shared/order-status';
 import { useBrandComplaints } from '@/routes/brand-complaints/api';
 import { useMyBrand } from '@/routes/brand-profile/api';
 import { LEGAL_PROFILE_ANCHOR } from '@/routes/brand-profile/legal';
@@ -49,8 +65,30 @@ import {
   useOrdersTimeseries,
   usePlatformDashboard,
 } from './api';
+import { fillTimeseries, type Granularity } from './fill-timeseries';
 
 const { RangePicker } = DatePicker;
+
+type ViewMode = 'chart' | 'table';
+type Metric = 'revenue' | 'orders';
+type Outcome = 'success' | 'forfeited' | 'failure';
+
+/** Nút gạt Biểu đồ | Bảng: biểu đồ để thấy xu hướng, bảng để đọc từng con số. */
+function ViewToggle({ value, onChange }: { value: ViewMode; onChange: (v: ViewMode) => void }) {
+  const { t } = useI18n();
+  return (
+    <Segmented<ViewMode>
+      size="small"
+      aria-label={t('ui.chartViewMode')}
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: 'chart', label: t('ui.chartView'), icon: <BarChartOutlined /> },
+        { value: 'table', label: t('ui.tableView') },
+      ]}
+    />
+  );
+}
 
 export default function DashboardPage() {
   const { t } = useI18n();
@@ -78,7 +116,7 @@ export default function DashboardPage() {
     dayjs().subtract(29, 'day').format('YYYY-MM-DD'),
     dayjs().format('YYYY-MM-DD'),
   ]);
-  const [granularity, setGranularity] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
+  const [granularity, setGranularity] = useState<Granularity>('DAY');
 
   const {
     data: platformData,
@@ -119,16 +157,66 @@ export default function DashboardPage() {
     }
   };
 
-  const timeseriesPoints = useMemo(() => timeseriesData ?? [], [timeseriesData]);
+  const [metric, setMetric] = useState<Metric>('revenue');
+  const [timeseriesView, setTimeseriesView] = useState<ViewMode>('chart');
+  const [machineView, setMachineView] = useState<ViewMode>('chart');
+
+  const timeseriesPoints = useMemo(
+    () => [...(timeseriesData ?? [])].sort((a, b) => a.bucket.localeCompare(b.bucket)),
+    [timeseriesData],
+  );
+  const bucketLabel = (bucket: string, long = false) =>
+    dayjs(bucket).format(granularity === 'MONTH' ? 'MM/YYYY' : long ? 'DD/MM/YYYY' : 'DD/MM');
+  const timeseriesChartData = fillTimeseries(
+    timeseriesPoints,
+    granularity,
+    dateRange[0],
+    dateRange[1],
+  ).map((p) => ({
+    key: p.bucket,
+    label: bucketLabel(p.bucket),
+    value: metric === 'revenue' ? Number(p.revenue) : p.orderCount,
+  }));
+
+  const ordersByStatus = Object.entries(orders?.byStatus ?? {})
+    // Chỉ vẽ trạng thái có đơn và có nhãn tiếng Việt — không bao giờ hiện mã trạng thái thô.
+    .filter(([status, count]) => count > 0 && status in ORDER_STATUS_LABEL)
+    .map(([status, count]) => ({
+      key: status,
+      label: t(ORDER_STATUS_LABEL[status as OrderStatus]),
+      value: count,
+    }));
+
+  const outcomeSeries: StackedSeries<Outcome>[] = [
+    { key: 'success', label: t('ui.successDispenses'), color: CHART_OUTCOME_COLORS.success },
+    { key: 'forfeited', label: t('ui.forfeitedOrders'), color: CHART_OUTCOME_COLORS.forfeited },
+    { key: 'failure', label: t('ui.techFailures'), color: CHART_OUTCOME_COLORS.failure },
+  ];
+  const outcomeRows = [...machineBreakdown]
+    .sort((a, b) => b.totalPaidOrders - a.totalPaidOrders)
+    .map((m) => ({
+      key: m.machineId,
+      label: m.displayName,
+      sublabel: (
+        <>
+          {m.serialNumber} · {m.locationName}
+          {m.forfeitedAlert && (
+            <Typography.Text type="warning" className="chart-row-flag">
+              <WarningOutlined /> {t('ui.forfeitedAlertShort')}
+            </Typography.Text>
+          )}
+        </>
+      ),
+      values: { success: m.successCount, forfeited: m.forfeitedCount, failure: m.failureCount },
+      endLabel: formatPercent(m.successRate),
+    }));
 
   const timeseriesColumns: ColumnsType<TimeSeriesPoint> = [
     {
       title: t('ui.period'),
       dataIndex: 'bucket',
       key: 'bucket',
-      render: (bucket: string) => (
-        <strong>{dayjs(bucket).format(granularity === 'MONTH' ? 'MM/YYYY' : 'DD/MM/YYYY')}</strong>
-      ),
+      render: (bucket: string) => <strong>{bucketLabel(bucket, true)}</strong>,
     },
     {
       title: t('ui.totalOrders'),
@@ -142,9 +230,7 @@ export default function DashboardPage() {
       dataIndex: 'revenue',
       key: 'revenue',
       align: 'right',
-      render: (rev: string) => (
-        <span style={{ fontWeight: 600, color: '#3f8600' }}>{formatVnd(rev)}</span>
-      ),
+      render: (rev: string) => <strong>{formatVnd(rev)}</strong>,
     },
   ];
 
@@ -189,61 +275,40 @@ export default function DashboardPage() {
       sorter: (a, b) => a.totalPaidOrders - b.totalPaidOrders,
     },
     {
-      title: (
-        <span>
-          {t('ui.successDispenses')}{' '}
-          <Tooltip title={t('ui.forfeitedNotice')}>
-            <QuestionCircleOutlined />
-          </Tooltip>
-        </span>
-      ),
+      title: t('ui.successDispenses'),
       dataIndex: 'successCount',
       key: 'successCount',
       align: 'right',
-      render: (val: number) => <span style={{ color: '#3f8600' }}>{formatNumber(val)}</span>,
+      render: (val: number) => formatNumber(val),
     },
     {
       title: (
         <span>
           {t('ui.forfeitedOrders')}{' '}
-          <Tooltip title={t('ui.forfeitedAlertNotice')}>
-            <WarningOutlined style={{ color: '#faad14' }} />
+          <Tooltip title={t('ui.forfeitedNotice')}>
+            <QuestionCircleOutlined />
           </Tooltip>
         </span>
       ),
       dataIndex: 'forfeitedCount',
       key: 'forfeitedCount',
       align: 'right',
-      render: (val: number, record) => (
-        <Space>
-          <span>{formatNumber(val)}</span>
-          {record.forfeitedAlert && (
-            <Tag color="warning" icon={<AlertOutlined />}>
-              &gt;10%
-            </Tag>
-          )}
-        </Space>
-      ),
+      render: (val: number) => formatNumber(val),
     },
     {
       title: t('ui.techFailures'),
       dataIndex: 'failureCount',
       key: 'failureCount',
       align: 'right',
-      render: (val: number) => (
-        <span style={{ color: val > 0 ? '#cf1322' : '#888' }}>{formatNumber(val)}</span>
-      ),
+      render: (val: number) =>
+        val > 0 ? <Typography.Text type="danger">{formatNumber(val)}</Typography.Text> : '0',
     },
     {
       title: t('ui.dispenseSuccessRate'),
       dataIndex: 'successRate',
       key: 'successRate',
       align: 'right',
-      render: (rate: number) => {
-        const pct = formatPercent(rate);
-        const color = rate >= 0.95 ? '#3f8600' : rate >= 0.8 ? '#faad14' : '#cf1322';
-        return <strong style={{ color }}>{pct}</strong>;
-      },
+      render: (rate: number) => <strong>{formatPercent(rate)}</strong>,
       sorter: (a, b) => a.successRate - b.successRate,
     },
     {
@@ -251,30 +316,89 @@ export default function DashboardPage() {
       dataIndex: 'forfeitedRate',
       key: 'forfeitedRate',
       align: 'right',
-      render: (rate: number, record) => {
-        const pct = formatPercent(rate);
-        return (
-          <span
-            style={{
-              color: record.forfeitedAlert ? '#cf1322' : '#888',
-              fontWeight: record.forfeitedAlert ? 600 : 400,
-            }}
-          >
-            {pct}
-          </span>
-        );
-      },
+      render: (rate: number, record) =>
+        record.forfeitedAlert ? (
+          <Tooltip title={t('ui.forfeitedAlertNotice')}>
+            <Typography.Text type="warning" strong>
+              <WarningOutlined /> {formatPercent(rate)}
+            </Typography.Text>
+          </Tooltip>
+        ) : (
+          formatPercent(rate)
+        ),
       sorter: (a, b) => a.forfeitedRate - b.forfeitedRate,
     },
   ];
 
+  const timeseriesCard = (
+    <Card
+      title={
+        <Space>
+          <LineChartOutlined />
+          <span>{t('ui.revenueTimeseries')}</span>
+        </Space>
+      }
+      style={{ height: '100%' }}
+    >
+      <div className="chart-toolbar">
+        <Space wrap size={8}>
+          <Segmented<Metric>
+            size="small"
+            aria-label={t('ui.chartMetric')}
+            value={metric}
+            onChange={setMetric}
+            options={[
+              { value: 'revenue', label: t('ui.chartRevenue') },
+              { value: 'orders', label: t('ui.chartOrders') },
+            ]}
+          />
+          <Segmented<Granularity>
+            size="small"
+            aria-label={t('ui.period')}
+            value={granularity}
+            onChange={setGranularity}
+            options={[
+              { value: 'DAY', label: t('ui.day') },
+              { value: 'WEEK', label: t('ui.week') },
+              { value: 'MONTH', label: t('ui.month') },
+            ]}
+          />
+        </Space>
+        <ViewToggle value={timeseriesView} onChange={setTimeseriesView} />
+      </div>
+      {timeseriesView === 'table' ? (
+        <Table<TimeSeriesPoint>
+          rowKey="bucket"
+          size="small"
+          columns={timeseriesColumns}
+          dataSource={timeseriesPoints}
+          loading={loadingTimeseries}
+          pagination={{ pageSize: 15, showSizeChanger: true }}
+        />
+      ) : loadingTimeseries ? (
+        <Skeleton active paragraph={{ rows: 5 }} />
+      ) : timeseriesChartData.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ui.chartNoOrders')} />
+      ) : (
+        <TimeSeriesChart
+          data={timeseriesChartData}
+          seriesName={metric === 'revenue' ? t('ui.chartRevenue') : t('ui.chartOrders')}
+          formatValue={metric === 'revenue' ? formatVnd : (v) => formatNumber(v)}
+          formatTick={formatCompact}
+          ariaLabel={`${t('ui.revenueTimeseries')} — ${
+            metric === 'revenue' ? t('ui.chartRevenue') : t('ui.chartOrders')
+          }`}
+        />
+      )}
+    </Card>
+  );
+
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      {/* Header Bar */}
+    <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Card size="small">
         <Row justify="space-between" align="middle" gutter={[16, 16]}>
           <Col>
-            <Typography.Title level={4} style={{ margin: 0 }}>
+            <Typography.Title level={3} style={{ margin: 0 }}>
               {t(overview.title)}
             </Typography.Title>
             <Typography.Text type="secondary">{t(overview.subtitle)}</Typography.Text>
@@ -325,7 +449,7 @@ export default function DashboardPage() {
         <Alert
           type="warning"
           showIcon
-          message={t('ui.complaintWaiting')}
+          title={t('ui.complaintWaiting')}
           description={t('ui.complaintWaitingDesc', { count: waitingComplaints })}
           action={
             <Link to="/brand-complaints">
@@ -363,32 +487,33 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* Super Admin & Ops Staff KPIs */}
       {isPlatformUser && (
         <>
+          {/* Thẻ số liệu một màu: con số là nội dung chính, biểu tượng chỉ để nhận diện. */}
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} lg={6}>
-              <Card>
+            <Col xs={12} xl={6}>
+              <Card className="dash-stat">
                 <Statistic
                   title={t('ui.totalRevenue')}
-                  value={orders ? formatVnd(orders.revenue) : '-'}
-                  prefix={<DollarOutlined style={{ color: '#52c41a' }} />}
+                  value={orders ? formatVnd(orders.revenue) : '—'}
+                  prefix={<DollarOutlined />}
                   loading={loadingPlatform}
                 />
               </Card>
             </Col>
-            <Col xs={24} sm={12} lg={6}>
-              <Card>
+            <Col xs={12} xl={6}>
+              <Card className="dash-stat">
                 <Statistic
                   title={t('ui.totalOrders')}
                   value={orders?.total ?? 0}
-                  prefix={<ShoppingCartOutlined style={{ color: '#1890ff' }} />}
+                  groupSeparator="."
+                  prefix={<ShoppingCartOutlined />}
                   loading={loadingPlatform}
                 />
               </Card>
             </Col>
-            <Col xs={24} sm={12} lg={6}>
-              <Card>
+            <Col xs={12} xl={6}>
+              <Card className="dash-stat">
                 <Statistic
                   title={
                     <span>
@@ -399,21 +524,16 @@ export default function DashboardPage() {
                     </span>
                   }
                   value={formatPercent(dispense?.successRate ?? 0)}
-                  styles={{
-                    content: {
-                      color: (dispense?.successRate ?? 0) >= 0.95 ? '#3f8600' : '#faad14',
-                    },
-                  }}
                   prefix={<CheckCircleOutlined />}
                   loading={loadingPlatform}
                 />
               </Card>
             </Col>
-            <Col xs={24} sm={12} lg={6}>
-              <Card>
+            <Col xs={12} xl={6}>
+              <Card className="dash-stat">
                 <Statistic
                   title={t('ui.machineStatusOverview')}
-                  value={totalMachines > 0 ? `${onlineMachines} / ${totalMachines}` : '-'}
+                  value={totalMachines > 0 ? `${onlineMachines} / ${totalMachines}` : '—'}
                   suffix={
                     offlineMachines > 0 ? (
                       <Typography.Text type="danger" className="kpi-suffix">
@@ -421,56 +541,89 @@ export default function DashboardPage() {
                       </Typography.Text>
                     ) : undefined
                   }
-                  prefix={<ShopOutlined style={{ color: '#722ed1' }} />}
+                  prefix={<ShopOutlined />}
                   loading={loadingPlatform}
                 />
               </Card>
             </Col>
           </Row>
 
-          {/* Quick Notice Alert if tickets or warnings exist */}
           {((platformData?.openAlerts ?? 0) > 0 || (platformData?.openTickets ?? 0) > 0) && (
             <Alert
               type="warning"
               showIcon
               icon={<AlertOutlined />}
               title={
-                <Space size="large">
+                <Space size="large" wrap>
                   <span>
                     {t('ui.activeIncidents')}: <strong>{platformData?.openAlerts ?? 0}</strong>
                   </span>
                   <span>
                     {t('ui.maintenanceTickets')}: <strong>{platformData?.openTickets ?? 0}</strong>
                   </span>
-                  <Link to="/maintenance-tickets">
-                    <Button size="small" type="primary" icon={<ToolOutlined />}>
-                      {t('ui.viewMaintenanceTickets')}
-                    </Button>
-                  </Link>
                 </Space>
+              }
+              action={
+                <Link to="/maintenance-tickets">
+                  <Button size="small" icon={<ToolOutlined />}>
+                    {t('ui.viewMaintenanceTickets')}
+                  </Button>
+                </Link>
               }
             />
           )}
 
-          {/* Machine Dispense Outcomes Breakdown (FR-RPT-04 & ADR-0015) */}
-          <Card
-            title={
-              <Space>
-                <LineChartOutlined />
-                <span>{t('ui.machineOutcomeTable')}</span>
-              </Space>
-            }
-          >
-            <div style={{ marginBottom: 12 }}>
-              <Typography.Text type="secondary">{t('ui.forfeitedNotice')}</Typography.Text>
+          <Row gutter={[16, 16]} align="stretch">
+            <Col xs={24} xl={16}>
+              {timeseriesCard}
+            </Col>
+            <Col xs={24} xl={8}>
+              <Card title={t('ui.ordersByStatus')} style={{ height: '100%' }}>
+                {loadingPlatform ? (
+                  <Skeleton active paragraph={{ rows: 5 }} />
+                ) : ordersByStatus.length === 0 ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ui.chartNoOrders')} />
+                ) : (
+                  <RankedBars
+                    data={ordersByStatus}
+                    formatValue={(v) => formatNumber(v)}
+                    ariaLabel={t('ui.ordersByStatus')}
+                  />
+                )}
+              </Card>
+            </Col>
+          </Row>
+
+          {/* Kết quả xịt theo máy (FR-RPT-04, ADR-0015): khách bỏ lượt tách riêng khỏi lỗi kỹ thuật. */}
+          <Card title={t('ui.machineOutcomeTable')}>
+            <div className="chart-toolbar">
+              <Typography.Text type="secondary">{t('ui.machineOutcomeHint')}</Typography.Text>
+              <ViewToggle value={machineView} onChange={setMachineView} />
             </div>
-            <Table<BreakdownItem>
-              rowKey="machineId"
-              columns={breakdownColumns}
-              dataSource={machineBreakdown}
-              loading={loadingPlatform}
-              pagination={{ pageSize: 10, showSizeChanger: true }}
-            />
+            {machineView === 'table' ? (
+              <Table<BreakdownItem>
+                rowKey="machineId"
+                size="small"
+                columns={breakdownColumns}
+                dataSource={machineBreakdown}
+                loading={loadingPlatform}
+                pagination={{ pageSize: 10, showSizeChanger: true }}
+                scroll={{ x: 'max-content' }}
+              />
+            ) : loadingPlatform ? (
+              <Skeleton active paragraph={{ rows: 4 }} />
+            ) : outcomeRows.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+            ) : (
+              <StackedShareBars
+                series={outcomeSeries}
+                rows={outcomeRows}
+                formatCount={(v) => formatNumber(v)}
+                formatShare={formatPercent}
+                emptyLabel={t('ui.chartNoOrders')}
+                ariaLabel={t('ui.machineOutcomeTable')}
+              />
+            )}
           </Card>
         </>
       )}
@@ -481,40 +634,8 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* Orders Timeseries Table for both Platform & Brand Admin */}
-      {canSeeTimeseries && (
-        <Card
-          title={
-            <Row justify="space-between" align="middle" style={{ width: '100%' }}>
-              <Col>
-                <Space>
-                  <LineChartOutlined />
-                  <span>{t('ui.revenueTimeseries')}</span>
-                </Space>
-              </Col>
-              <Col>
-                <Radio.Group
-                  value={granularity}
-                  onChange={(e) => setGranularity(e.target.value)}
-                  size="small"
-                >
-                  <Radio.Button value="DAY">{t('ui.day')}</Radio.Button>
-                  <Radio.Button value="WEEK">{t('ui.week')}</Radio.Button>
-                  <Radio.Button value="MONTH">{t('ui.month')}</Radio.Button>
-                </Radio.Group>
-              </Col>
-            </Row>
-          }
-        >
-          <Table<TimeSeriesPoint>
-            rowKey="bucket"
-            columns={timeseriesColumns}
-            dataSource={timeseriesPoints}
-            loading={loadingTimeseries}
-            pagination={{ pageSize: 15, showSizeChanger: true }}
-          />
-        </Card>
-      )}
+      {/* Thương hiệu: chỉ có diễn biến doanh thu, trải hết chiều ngang. */}
+      {canSeeTimeseries && !isPlatformUser && timeseriesCard}
     </Space>
   );
 }

@@ -269,7 +269,7 @@ export default function MachineDetailPage() {
                 )}
                 {location && (
                   <Space size={4} style={{ color: '#475569', fontSize: 13 }}>
-                    <EnvironmentOutlined style={{ color: '#0284c7' }} />
+                    <EnvironmentOutlined style={{ color: 'var(--text-muted)' }} />
                     <span>{location.name}</span>
                   </Space>
                 )}
@@ -375,10 +375,7 @@ export default function MachineDetailPage() {
                 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                   {t('ui.rentedSlots')}
                 </Typography.Text>
-                <Typography.Title
-                  level={3}
-                  style={{ margin: 0, fontWeight: 800, color: '#059669' }}
-                >
+                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
                   {machineSlotStats.rented} / {machine.slotCount}
                 </Typography.Title>
               </Space>
@@ -390,10 +387,7 @@ export default function MachineDetailPage() {
                 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                   {t('ui.fragranceVolume')}
                 </Typography.Text>
-                <Typography.Title
-                  level={3}
-                  style={{ margin: 0, fontWeight: 800, color: '#6d28d9' }}
-                >
+                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
                   {machineSlotStats.totalMl}
                 </Typography.Title>
               </Space>
@@ -405,10 +399,7 @@ export default function MachineDetailPage() {
                 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                   {t('ui.availableSprays')}
                 </Typography.Text>
-                <Typography.Title
-                  level={3}
-                  style={{ margin: 0, fontWeight: 800, color: '#d97706' }}
-                >
+                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
                   {machineSlotStats.totalSprays} {t('ui.sprays')}
                 </Typography.Title>
               </Space>
@@ -421,7 +412,7 @@ export default function MachineDetailPage() {
           className="premium-card"
           title={
             <Space>
-              <ThunderboltOutlined style={{ color: '#0284c7' }} />
+              <ThunderboltOutlined style={{ color: 'var(--text-muted)' }} />
               <span>{t('ui.machineInfo')}</span>
             </Space>
           }

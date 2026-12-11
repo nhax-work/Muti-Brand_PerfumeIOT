@@ -2060,8 +2060,8 @@ export const en: SameKeysAs<typeof vi> = {
     dispenseSuccessRate: 'Dispense Success Rate',
     machineStatusOverview: 'Machine Status',
     activeIncidents: 'Active Incidents & Maintenance',
-    revenueTimeseries: 'Revenue & Orders Timeseries',
-    machineOutcomeTable: 'Dispense Outcomes by Machine',
+    revenueTimeseries: 'Revenue and orders over time',
+    machineOutcomeTable: 'Dispense outcomes by machine',
     forfeitedAlertNotice: 'Alert: Customer forfeited rate exceeds 10% threshold',
     forfeitedNotice: 'Forfeited orders by customers are not counted as technical failures',
     successDispenses: 'Success Dispenses',
@@ -2616,6 +2616,16 @@ export const en: SameKeysAs<typeof vi> = {
     auditNoData: 'No data',
     moreActions: 'More actions',
     statusFilter: 'Filter by status',
+    chartView: 'Chart',
+    forfeitedAlertShort: 'Forfeits above 10%',
+    chartViewMode: 'View as',
+    chartMetric: 'Metric',
+    chartRevenue: 'Revenue',
+    chartOrders: 'Orders',
+    ordersByStatus: 'Orders by status',
+    chartNoOrders: 'No orders yet',
+    machineOutcomeHint:
+      'Each bar is one machine, split by the outcome of its paid orders. The number on the right is the dispense success rate.',
   },
 
   kiosk: {

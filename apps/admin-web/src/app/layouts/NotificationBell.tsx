@@ -102,7 +102,8 @@ export function NotificationBell() {
       content={content}
     >
       <Tooltip title={t('ui.notifications')}>
-        <Badge count={unread} size="small" overflowCount={99}>
+        {/* Kéo số vào trong góc nút: mặc định antd đẩy nửa badge ra ngoài, đè lên nút gạt ngôn ngữ. */}
+        <Badge count={unread} size="small" overflowCount={99} offset={[-6, 6]}>
           <Button
             type="text"
             icon={<BellOutlined />}

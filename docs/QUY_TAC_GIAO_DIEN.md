@@ -72,7 +72,7 @@ logo thương hiệu thật khi chưa có đồng ý.
 
 ### 1.4 Thư viện
 
-- Admin: chỉ **Ant Design** và `@ant-design/icons`.
+- Admin: chỉ **Ant Design** và `@ant-design/icons`; biểu đồ tự dựng trong `shared/charts/` (mục 2.4a).
 - Kiosk: CSS module + token, icon qua `shared/ui/Icon.tsx`.
 - Landing: HTML/CSS thuần, không JavaScript, không framework, không build (hỏi đáp mở/đóng dùng
   `<details>`). Không chuyển sang React/Vite khi chưa có nhu cầu tương tác hoặc dữ liệu động.
@@ -211,6 +211,25 @@ Cùng một nghĩa thì cùng một màu ở mọi màn. Chọn theo nhóm nghĩ
 - Bảng màu trạng thái đặt **một chỗ** trong `shared/` (màu kết nối và chế độ máy ở
   `shared/status-colors.ts`); màn hình không tự khai báo `STATUS_COLOR` riêng.
 - Nhãn trạng thái lấy từ i18n (`codeLabel(t, ns, code)` hoặc khóa riêng), không hiện mã tiếng Anh.
+
+### 2.4a Biểu đồ và thẻ số liệu
+
+- Biểu đồ dùng bộ dựng sẵn ở `shared/charts/` (SVG/HTML thuần, không thêm thư viện biểu đồ):
+  `TimeSeriesChart` cho một chỉ số theo thời gian, `RankedBars` để so các phần của một tổng,
+  `StackedShareBars` cho tỷ lệ theo từng đối tượng trên thang 100%.
+- **Chọn dạng theo việc của số liệu:** xu hướng theo thời gian là đường; so sánh nhóm là thanh ngang
+  xếp lớn trước; tỷ lệ trong một tổng là thanh chia đoạn. Không dùng biểu đồ tròn, không 3D.
+- **Một trục tung.** Hai chỉ số khác đơn vị (doanh thu và số đơn) thì có nút chuyển chỉ số, không vẽ
+  chung hai trục.
+- **Màu:** một chuỗi số thì dùng màu mực, không tô màu. Nhiều nhóm thì dùng bộ màu đã chạy công cụ kiểm
+  bảng màu (dễ phân biệt cả với người mù màu), như `CHART_OUTCOME_COLORS`. Có từ hai nhóm trở lên
+  thì phải có chú giải chữ. Chữ và số luôn dùng màu chữ, không dùng màu của nhóm.
+- **Luôn có cách đọc số chính xác:** rê chuột (hoặc Tab và phím ←/→) hiện giá trị. Thẻ nào có biểu đồ
+  thì có nút gạt `Biểu đồ | Bảng`.
+- **Chuỗi thời gian điền số 0 cho mốc không có dữ liệu** để đường không dốc thẳng qua những ngày không
+  bán được gì. Trục tung chia số tròn, rút gọn bằng `formatCompact` (`150 N`, `1,3 Tr`).
+- **Thẻ số liệu** (`kpi-card`, `Statistic`): một màu, không viền cầu vồng, không tô số theo màu.
+  Biểu tượng màu chữ phụ. Chỉ phần chú thích cảnh báo mới dùng `type="danger"`/`"warning"`.
 
 ### 2.5 Biểu mẫu, hộp thoại, ngăn kéo
 

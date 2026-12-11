@@ -520,7 +520,7 @@ body {
 .admin-header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   flex: none;
 }
 
@@ -597,7 +597,7 @@ body {
   }
 
   .admin-header-right {
-    gap: 2px;
+    gap: 6px;
   }
 
   .admin-content .ant-card .ant-card-body {
@@ -1100,45 +1100,14 @@ body {
   border-color: #cbd5e1;
 }
 
-/* KPI / Metric stat cards */
+/* Thẻ số liệu: một màu như phần còn lại của web quản trị. Không viền cầu vồng, không nhấc lên khi
+   rê chuột (thẻ không bấm được). Các biến thể emerald/amber/indigo giữ tên để trang cũ không vỡ. */
 .kpi-card {
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--surface);
   padding: 18px 20px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.kpi-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-
-.kpi-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, #0ea5e9, #6366f1);
-}
-
-.kpi-card.emerald::before {
-  background: linear-gradient(90deg, #10b981, #059669);
-}
-
-.kpi-card.amber::before {
-  background: linear-gradient(90deg, #f59e0b, #d97706);
-}
-
-.kpi-card.indigo::before {
-  background: linear-gradient(90deg, #8b5cf6, #ec4899);
+  height: 100%;
 }
 
 /* Cartridge Slot Card styling */
@@ -1998,4 +1967,304 @@ button.rent-bay.is-selected:hover {
 /* Bảng không khai báo `scroll` vẫn cuộn ngang được trên màn hẹp, thay vì tràn khỏi khung trang. */
 .ant-table-wrapper .ant-table-content {
   overflow-x: auto;
+}
+
+/* ============================================================
+ * Biểu đồ (shared/charts). Nét mảnh, lưới một nấc lệch nền, chữ dùng màu chữ — dữ liệu là thứ duy
+ * nhất được nổi. Chuỗi đơn dùng màu mực (--ink); bộ màu kết quả xịt ở CHART_OUTCOME_COLORS.
+ * ============================================================ */
+.chart {
+  position: relative;
+  width: 100%;
+}
+
+.chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.chart svg:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.chart-grid {
+  stroke: var(--sider-line);
+  stroke-width: 1;
+}
+
+.chart-baseline {
+  stroke: #c9c9cf;
+  stroke-width: 1;
+}
+
+.chart-tick {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart-area {
+  fill: var(--ink);
+  fill-opacity: 0.08;
+}
+
+.chart-dot {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.chart-dot-active {
+  pointer-events: none;
+}
+
+.chart-crosshair {
+  stroke: #a1a1aa;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.chart-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 8%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.chart-tooltip strong {
+  font-size: 15px;
+}
+
+.chart-tooltip-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chart-line-key {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* Thanh xếp hạng: nhãn | thanh | số ở đầu thanh */
+.ranked-bars,
+.stacked-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Lưới chung cho mọi dòng (subgrid) để cột nhãn rộng bằng nhãn dài nhất và các thanh thẳng hàng. */
+.ranked-bars {
+  display: grid;
+  grid-template-columns: minmax(80px, max-content) 1fr;
+  column-gap: 12px;
+}
+
+.ranked-bar-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.ranked-bar-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ranked-bar-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ranked-bar {
+  height: 12px;
+  min-width: 2px;
+  background: var(--ink);
+  border-radius: 0 4px 4px 0;
+}
+
+.ranked-bar-value {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Thanh chia đoạn 100%: tên máy | thanh | tỷ lệ thành công */
+.stacked-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--sider-line);
+}
+
+.stacked-row:first-child {
+  border-top: 0;
+}
+
+.stacked-row-label {
+  display: flex;
+  flex-direction: column;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.stacked-row-sublabel {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.stacked-track {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+}
+
+.stacked-segment {
+  min-width: 3px;
+  height: 100%;
+}
+
+.stacked-segment:first-child {
+  border-radius: 0;
+}
+
+.stacked-segment:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.stacked-segment:hover,
+.stacked-segment:focus-visible {
+  filter: brightness(1.12);
+  outline: none;
+}
+
+.stacked-row-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.stacked-row-end {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .stacked-row {
+    grid-template-columns: 1fr 56px;
+  }
+
+  .stacked-row-label {
+    grid-column: 1 / -1;
+  }
+
+  .ranked-bars {
+    grid-template-columns: minmax(72px, 112px) 1fr;
+  }
+}
+
+/* Thanh điều khiển trên biểu đồ: chọn chỉ số / kỳ bên trái, Biểu đồ | Bảng bên phải. */
+.chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.chart-row-flag {
+  display: block;
+  font-size: 12px;
+}
+
+/* Thẻ số liệu ở Tổng quan: cao bằng nhau, biểu tượng nhỏ màu chữ phụ, con số đậm màu mực. */
+.dash-stat {
+  height: 100%;
+}
+
+.dash-stat .ant-statistic-content-prefix {
+  color: var(--text-muted);
+  font-size: 18px;
+}
+
+.dash-stat .ant-statistic-content-value {
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .dash-stat .ant-card-body {
+    padding: 14px 16px;
+  }
+
+  .dash-stat .ant-statistic-content {
+    font-size: 20px;
+  }
+
+  .dash-stat .ant-statistic-content-prefix {
+    display: none;
+  }
 }

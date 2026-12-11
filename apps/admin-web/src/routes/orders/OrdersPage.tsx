@@ -1,5 +1,4 @@
 import { ApartmentOutlined, WarningOutlined } from '@ant-design/icons';
-import type { MessageKey } from '@scentstation/i18n';
 import {
   Alert,
   Badge,
@@ -24,6 +23,7 @@ import { useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { ORDER_STATUS_LABEL } from '@/shared/order-status';
 import {
   type Order,
   type OrderStatus,
@@ -34,17 +34,17 @@ import {
 import { OrderDispenseCommand } from './OrderDispenseCommand';
 import { OrderTraceDrawer } from './OrderTraceDrawer';
 
-const STATUS_TAGS: Record<OrderStatus, { color: string; label: MessageKey }> = {
-  CREATED: { color: 'default', label: 'ui.orderCreated' },
-  PENDING_PAYMENT: { color: 'gold', label: 'ui.orderPendingPayment' },
-  PAID: { color: 'blue', label: 'ui.orderPaid' },
-  DISPENSE_REQUESTED: { color: 'geekblue', label: 'ui.orderDispenseRequested' },
-  DISPENSED: { color: 'green', label: 'ui.orderDispensed' },
-  FAILED: { color: 'red', label: 'ui.orderFailed' },
-  EXPIRED: { color: 'default', label: 'ui.orderExpired' },
-  REFUND_PENDING: { color: 'orange', label: 'ui.orderRefundPending' },
-  REFUNDED: { color: 'purple', label: 'ui.orderRefunded' },
-  FORFEITED: { color: 'magenta', label: 'ui.orderForfeited' },
+const STATUS_TAG_COLOR: Record<OrderStatus, string> = {
+  CREATED: 'default',
+  PENDING_PAYMENT: 'gold',
+  PAID: 'blue',
+  DISPENSE_REQUESTED: 'geekblue',
+  DISPENSED: 'green',
+  FAILED: 'red',
+  EXPIRED: 'default',
+  REFUND_PENDING: 'orange',
+  REFUNDED: 'purple',
+  FORFEITED: 'magenta',
 };
 
 /**
@@ -101,7 +101,7 @@ export default function OrdersPage() {
       title: t('ui.pricingStatus'),
       dataIndex: 'status',
       key: 'status',
-      render: (s: OrderStatus) => <Tag color={STATUS_TAGS[s].color}>{t(STATUS_TAGS[s].label)}</Tag>,
+      render: (s: OrderStatus) => <Tag color={STATUS_TAG_COLOR[s]}>{t(ORDER_STATUS_LABEL[s])}</Tag>,
     },
     {
       title: t('ui.orderFailureCode'),
@@ -151,9 +151,9 @@ export default function OrdersPage() {
           }}
           options={[
             { value: 'ALL', label: t('ui.allStatuses') },
-            ...(Object.keys(STATUS_TAGS) as OrderStatus[]).map((s) => ({
+            ...(Object.keys(STATUS_TAG_COLOR) as OrderStatus[]).map((s) => ({
               value: s,
-              label: t(STATUS_TAGS[s].label),
+              label: t(ORDER_STATUS_LABEL[s]),
             })),
           ]}
         />
@@ -286,7 +286,7 @@ function OrderDrawer({
       )}
       <Descriptions column={1} size="small" bordered>
         <Descriptions.Item label={t('ui.pricingStatus')}>
-          <Tag color={STATUS_TAGS[order.status].color}>{t(STATUS_TAGS[order.status].label)}</Tag>
+          <Tag color={STATUS_TAG_COLOR[order.status]}>{t(ORDER_STATUS_LABEL[order.status])}</Tag>
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.mySlotsProduct')}>
           {order.productNameSnapshot}
@@ -314,7 +314,7 @@ function OrderDrawer({
           color: h.toStatus === 'FAILED' ? 'red' : h.toStatus === 'DISPENSED' ? 'green' : 'blue',
           children: (
             <Space direction="vertical" size={0}>
-              <Typography.Text strong>{t(STATUS_TAGS[h.toStatus].label)}</Typography.Text>
+              <Typography.Text strong>{t(ORDER_STATUS_LABEL[h.toStatus])}</Typography.Text>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {formatDateTime(h.occurredAt)} · {codeLabel(t, 'actorType', h.actorType)}
                 {h.reason ? ` · ${codeLabel(t, 'orderCode', h.reason)}` : ''}
