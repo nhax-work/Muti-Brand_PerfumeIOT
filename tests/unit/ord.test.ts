@@ -122,6 +122,7 @@ describe('ORD — danh mục kiosk', () => {
     slotId: 's1',
     slotNumber: 1,
     slotStatus: 'AVAILABLE',
+    activeBottleId: 'bottle1',
     rentalId: 'r1',
     rentalStatus: 'ACTIVE',
     brandId: 'b1',
@@ -145,6 +146,7 @@ describe('ORD — danh mục kiosk', () => {
     expect(isSellable(sellable)).toBe(true);
     expect(isSellable({ ...sellable, rentalStatus: 'LIQUIDATED' })).toBe(true);
     expect(isSellable({ ...sellable, slotStatus: 'UNAVAILABLE' })).toBe(false);
+    expect(isSellable({ ...sellable, activeBottleId: null })).toBe(false);
     expect(isSellable({ ...sellable, rentalId: null, rentalStatus: null })).toBe(false);
     expect(isSellable({ ...sellable, rentalStatus: 'DRAFT' })).toBe(false);
     expect(isSellable({ ...sellable, pricePerSpray: null })).toBe(false);

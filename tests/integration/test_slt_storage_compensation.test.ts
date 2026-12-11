@@ -321,6 +321,9 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
   it('test_FR_SLT_44_compute_storage_compensation — chai đang lắp trên máy bận thì MACHINE_BUSY, không đổi gì', async () => {
     await cover(0, '60.00', '5000000.0000');
     const bottleId = await installedBottle(0);
+    // Đơn mở ở slot khác cũng làm máy bận. Slot chỉ bán được khi đã gắn chai (isSellable), mà test
+    // trước có thể đã gỡ chai slot 1 — lắp lại trước khi đặt đơn.
+    await installedBottle(1);
     await flow.createOrder(1);
 
     const res = await markDamaged(bottleId);

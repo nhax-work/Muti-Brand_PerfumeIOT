@@ -19,6 +19,7 @@ struct Bus {
   bool failRead = false;
   bool mismatch = false;
   bool gateWasOnDuringWrite = false;
+  uint16_t inputLow = 0;
   std::vector<uint16_t> words;
   bool write(uint16_t value) {
     gateWasOnDuringWrite |= gate.enabled;
@@ -29,13 +30,27 @@ struct Bus {
   }
   bool read(uint16_t& result) {
     if (failRead) return false;
-    result = mismatch ? uint16_t(pins ^ 1) : pins;
+    result = (mismatch ? uint16_t(pins ^ 1) : pins) & ~inputLow;
     return true;
   }
 };
 
 int main() {
   using Driver = ValveDriver<Bus, Gate>;
+  {
+    Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x0040, 0x0080);
+    bus.inputLow = 0x0040; // Closed door may pull only the declared input LOW.
+    assert(driver.begin() && driver.select(2) && driver.enable());
+    const uint16_t valveWord = bus.pins & 0x003f;
+    assert(driver.setAuxiliary(0)); // Active-LOW buzzer while channel remains selected.
+    assert(gate.enabled && (bus.pins & 0x003f) == valveWord && (bus.pins & 0x0080) == 0);
+    bus.inputLow = 0; // Opening the door is an input change, not a driver mismatch.
+    assert(driver.check() && driver.healthy());
+    assert(driver.close() && !gate.enabled && (bus.pins & 0x0080) == 0);
+    assert(driver.setAuxiliary(0x0080) && (bus.pins & 0x0080));
+    bus.mismatch = true; // A real valve-output mismatch must still latch the fault.
+    assert(!driver.check() && !driver.healthy() && !gate.enabled);
+  }
   // ESP-only reset may leave the PCF holding an open valve: clear it with OE off.
   {
     Gate gate; gate.enabled = true;

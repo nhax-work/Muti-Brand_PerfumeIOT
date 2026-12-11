@@ -4,6 +4,7 @@ import { installDomStubs, renderScreen } from '@/test-utils';
 import { TelemetryCard } from './components/TelemetryCard';
 
 const readingsQuery = vi.fn();
+let showFault = false;
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
   useSensorReadings: (machineId: string, params: unknown) => {
@@ -30,6 +31,36 @@ vi.mock('./api', async () => ({
             unit: null,
             measuredAt: '2026-10-26T03:00:00Z',
           },
+          ...(showFault
+            ? [
+                {
+                  id: 'r-3',
+                  machineId: 'm-1',
+                  slotId: 's-1',
+                  readingType: 'ACTUATOR_STATUS',
+                  numericValue: null,
+                  unit: null,
+                  measuredAt: '2026-12-09T00:00:00Z',
+                  payload: { actuator_status: 'FAULT', slot_number: 1 },
+                },
+                {
+                  id: 'r-4',
+                  machineId: 'm-1',
+                  slotId: null,
+                  readingType: 'DRIVER_STATUS',
+                  numericValue: 0,
+                  unit: null,
+                  measuredAt: '2026-12-09T00:00:00Z',
+                  payload: {
+                    healthy: false,
+                    hard_timeout: false,
+                    fault_code: 'READ_MISMATCH',
+                    pcf_expected: 65503,
+                    pcf_actual: 0,
+                  },
+                },
+              ]
+            : []),
         ],
         meta: { page: 1, pageSize: 20, total: 2 },
       },
@@ -60,9 +91,16 @@ beforeAll(installDomStubs);
 afterEach(() => {
   cleanup();
   readingsQuery.mockClear();
+  showFault = false;
 });
 
 describe('TelemetryCard (FR-IOT-04, 05)', () => {
+  it('hiện FAULT và nguyên nhân driver từ payload, thay vì dấu gạch ngang', () => {
+    showFault = true;
+    renderScreen(<TelemetryCard machineId="m-1" slots={SLOTS} />);
+    expect(screen.getByText('FAULT')).toBeTruthy();
+    expect(screen.getByText('READ_MISMATCH')).toBeTruthy();
+  });
   it('test_FR_IOT_04_list_sensor_readings — số đo hiện slot, loại, giá trị kèm đơn vị; số đo mức máy ghi "Cả máy"', () => {
     renderScreen(<TelemetryCard machineId="m-1" slots={SLOTS} />);
     expect(screen.getByText('#1')).toBeTruthy();

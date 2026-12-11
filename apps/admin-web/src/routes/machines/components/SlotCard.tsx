@@ -74,6 +74,8 @@ export function SlotCard({
   const isAvailable = slot.status === 'AVAILABLE';
   const isUnavailable = slot.status === 'UNAVAILABLE';
   const isMaintenance = slot.status === 'MAINTENANCE';
+  const diagnosticDisabled =
+    slot.status === 'DISABLED' || slot.calibratedDosageMl == null || slot.calibratedDosageMl <= 0;
 
   const progressPercent = Math.min(100, Math.max(0, Math.round((remainingMl / 50) * 100)));
 
@@ -171,13 +173,17 @@ export function SlotCard({
             {onDiagnosticDispense && (
               <Tooltip
                 title={
-                  slot.calibratedDosageMl === null ? t('ui.diagnosticNotCalibrated') : undefined
+                  slot.status === 'DISABLED'
+                    ? t('dsp.diagnosticSlotUnavailable')
+                    : diagnosticDisabled
+                      ? t('ui.diagnosticNotCalibrated')
+                      : undefined
                 }
               >
                 <Button
                   size="small"
                   icon={<ThunderboltOutlined />}
-                  disabled={slot.calibratedDosageMl === null}
+                  disabled={diagnosticDisabled}
                   onClick={() => onDiagnosticDispense(slot)}
                 >
                   {t('ui.diagnosticDispense')}

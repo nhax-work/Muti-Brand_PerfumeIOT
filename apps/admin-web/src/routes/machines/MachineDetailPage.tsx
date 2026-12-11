@@ -44,6 +44,7 @@ import {
 } from './api';
 import { DiagnosticDispenseModal } from './components/DiagnosticDispenseModal';
 import { CameraLabelCard } from './components/CameraLabelCard';
+import { DoorAccessCard } from './components/DoorAccessCard';
 import { DecommissionModal } from './components/DecommissionModal';
 import { MachineCredentialsCard } from './components/MachineCredentialsCard';
 import { MachineModeModal } from './components/MachineModeModal';
@@ -407,6 +408,7 @@ export default function MachineDetailPage() {
           </Col>
         </Row>
 
+        <DoorAccessCard machineId={machine.id} canOperate={canPushConfig} />
         {/* THÔNG TIN CHI TIẾT PHẦN CỨNG & TELEMETRY */}
         <Card
           className="premium-card"

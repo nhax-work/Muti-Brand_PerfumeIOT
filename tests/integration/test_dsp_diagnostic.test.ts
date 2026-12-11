@@ -4,10 +4,15 @@
  * (đăng nhập qua PrincipalLoader). Phần thiết bị gọi thẳng `DspService` như test_dsp_dispatch.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DspService } from '../../apps/api/src/modules/dsp/index.js';
+import {
+  IotService,
+  type DeviceConfiguration,
+} from '../../apps/api/src/modules/iot/iot.service.js';
 import { asUser, createTestApp, login, reauth } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import { kioskFlow, useTestSigningKey } from './helpers/kiosk-flow.js';
@@ -91,6 +96,87 @@ async function orderCount(): Promise<number> {
 }
 
 describe('FR-MNT-09 — xịt chẩn đoán', () => {
+  it.each([0, 1, 2, 3, 4])(
+    'chẩn đoán đúng slot %i và đọc được kết quả từ endpoint riêng',
+    async (slotIndex) => {
+      const res = await diagnose(slotIndex);
+      expect(res.statusCode, res.body).toBe(202);
+      const command = res.json<CommandBody>();
+      const path = `/machines/${fx.machineId}/diagnostic-dispense/${command.id}`;
+      const pending = await asUser(app, superToken)('GET', path);
+      expect(pending.statusCode, pending.body).toBe(200);
+      expect(pending.json()).toMatchObject({
+        status: 'CREATED',
+        slotId: fx.slots[slotIndex],
+        result: null,
+      });
+      const outgoing = (await dsp.listOutgoing()).find((m) => m.commandId === command.id)!;
+      expect(outgoing.payload).toMatchObject({
+        dispense_type: 'DIAGNOSTIC',
+        slot_number: slotIndex + 1,
+      });
+      await dsp.markSent(outgoing);
+      await dsp.handleDeviceResult(fx.machineSerial, {
+        commandToken: command.commandToken,
+        stage: 'RESULT',
+        success: true,
+        raw: {},
+      });
+      const result = await asUser(app, superToken)('GET', path);
+      expect(result.json()).toMatchObject({ status: 'SUCCEEDED', result: { success: true } });
+      expect((await asUser(app, brandAToken)('GET', path)).statusCode).toBe(403);
+      expect(
+        (
+          await asUser(app, superToken)(
+            'GET',
+            `/machines/${randomUUID()}/diagnostic-dispense/${command.id}`,
+          )
+        ).statusCode,
+      ).toBe(404);
+    },
+  );
+
+  it('slot MAINTENANCE có quyền chẩn đoán riêng, không bật quyền bán', async () => {
+    await client.query("UPDATE machines SET operating_mode='MAINTENANCE' WHERE id=$1", [
+      fx.machineId,
+    ]);
+    await client.query("UPDATE machine_slots SET status='MAINTENANCE' WHERE id=$1", [fx.slots[0]]);
+    try {
+      const configs: DeviceConfiguration[] = [];
+      await app.get(IotService).pushConfiguration(fx.machineId, async (message) => {
+        configs.push(message);
+      });
+      const config = configs.find((m) => m.machineSerial === fx.machineSerial)!;
+      expect(config.payload.operating_mode).toBe('MAINTENANCE');
+      expect(config.payload.slots[0]).toMatchObject({ enabled: false, diagnostic_enabled: true });
+      const res = await diagnose(0);
+      expect(res.statusCode, res.body).toBe(202);
+    } finally {
+      await client.query("UPDATE machines SET operating_mode='NORMAL' WHERE id=$1", [fx.machineId]);
+      await client.query("UPDATE machine_slots SET status='AVAILABLE' WHERE id=$1", [fx.slots[0]]);
+    }
+  });
+
+  it.each(['DISABLED', 'DRAINING'])('không ghi lệnh chẩn đoán khi máy ở %s', async (mode) => {
+    await client.query('UPDATE machines SET operating_mode=$1 WHERE id=$2', [mode, fx.machineId]);
+    try {
+      const res = await diagnose(0);
+      expect(res.statusCode, res.body).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'MACHINE_IN_MAINTENANCE' });
+    } finally {
+      await client.query("UPDATE machines SET operating_mode='NORMAL' WHERE id=$1", [fx.machineId]);
+    }
+  });
+
+  it('slot DISABLED không nhận lệnh chẩn đoán', async () => {
+    await client.query("UPDATE machine_slots SET status='DISABLED' WHERE id=$1", [fx.slots[0]]);
+    try {
+      expect((await diagnose(0)).statusCode).toBe(409);
+    } finally {
+      await client.query("UPDATE machine_slots SET status='AVAILABLE' WHERE id=$1", [fx.slots[0]]);
+    }
+  });
+
   it('test_FR_MNT_09_diagnostic_dispense', async () => {
     const before = await orderCount();
     const res = await diagnose(0);

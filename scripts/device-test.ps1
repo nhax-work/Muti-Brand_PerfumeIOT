@@ -28,8 +28,10 @@ $line = ''
 try {
   $serial.Open()
   Write-Host "Da mo $Port, 115200 baud. Dong Serial Monitor Arduino neu cong dang ban."
-  Write-Host 'Lenh: TEST ON | SET 1 500 | PRIME 1 10000 | SHOW | STOP | TEST OFF'
-  Write-Host 'PRIME chay ngay. Mo van tuong ung truoc khi moi. EXIT hoac Esc de thoat.'
+  Write-Host 'Lenh: I2CSCAN | WIFI | WIFISCAN | TEST ON | CYCLE 1 2000 | LIGHT 1 1000 | SET 1 500 | RUN 1 | PRIME 1 10000 | SHOW | STOP | TEST OFF'
+  Write-Host 'CYCLE 1 2000: den cho, nha roi nhan dung nut 1 de chay bom/van 2 giay, mot lan.'
+  Write-Host 'FLOW 1 30: tong 30 giay bom ON theo nhip 2s, nghi 0.5s. FLOW 1 FOREVER: lap den STOP.'
+  Write-Host 'LIGHT chi thu den (1-3000 ms). RUN/PRIME chay bom va van cung kenh. EXIT hoac Esc de thoat.'
   Write-Host 'Mot so board reset khi mo COM: cho thong bao khoi dong roi gui TEST ON.'
   while ($true) {
     $received = $serial.ReadExisting()
@@ -42,10 +44,10 @@ try {
         $command = $line.Trim().ToUpperInvariant()
         $line = ''
         if ($command -eq 'EXIT') { break }
-        if ($command -match '^(TEST (ON|OFF)|SHOW|STOP|SET [1-5] [0-9]{1,4}|PRIME [1-5] [0-9]{1,5})$') {
+        if ($command -match '^(TEST (ON|OFF)|I2CSCAN|WIFI|WIFISCAN|SHOW|STOP|RUN [1-5]|FLOW [1-5] ([0-9]{1,7}|FOREVER)|CYCLE [1-5] [0-9]{1,4}|LIGHT [1-5] [0-9]{1,4}|SET [1-5] [0-9]{1,4}|PRIME [1-5] [0-9]{1,5})$') {
           $serial.WriteLine($command)
         } elseif ($command) {
-          Write-Host 'Lenh khong hop le. Vi du: TEST ON, PRIME 1 10000, STOP, EXIT.'
+          Write-Host 'Lenh khong hop le. Vi du: TEST ON, CYCLE 1 2000, LIGHT 1 1000, RUN 1, STOP, EXIT.'
         }
       } elseif ($key.Key -eq [ConsoleKey]::Backspace) {
         if ($line.Length -gt 0) {

@@ -4,17 +4,20 @@ import { createCommandSigner } from '../../apps/api/src/adapters/mqtt/command-si
 /** Kiểm tra lệnh bảo trì trước khi gửi tới thiết bị thật. */
 export function validateTestAction(input: string): string {
   const action = input.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (action.startsWith('FLOW ')) {
+    throw new Error('FLOW chỉ dùng tại Serial USB để người vận hành luôn có thể STOP tại chỗ.');
+  }
   if (/^(TEST (ON|OFF)|SHOW|STOP|RUN [1-5])$/.test(action)) return action;
-  const match = /^(SET|PRIME) ([1-5]) ([0-9]+)$/.exec(action);
+  const match = /^(SET|PRIME|LIGHT|CYCLE) ([1-5]) ([0-9]+)$/.exec(action);
   if (match) {
     const duration = Number(match[3]);
-    const limit = match[1] === 'PRIME' ? 60000 : 3499;
+    const limit = match[1] === 'PRIME' ? 60000 : match[1] === 'LIGHT' ? 3000 : 3499;
     if (Number.isInteger(duration) && duration >= 1 && duration <= limit) {
       return `${match[1]} ${match[2]} ${duration}`;
     }
   }
   throw new Error(
-    'Lệnh hợp lệ: TEST ON/OFF, SHOW, STOP, RUN 1-5, SET <slot> <1-3499>, PRIME <slot> <1-60000>.',
+    'Lệnh hợp lệ: TEST ON/OFF, SHOW, STOP, CYCLE <slot> <1-3499>, RUN 1-5, LIGHT <slot> <1-3000>, SET <slot> <1-3499>, PRIME <slot> <1-60000>.',
   );
 }
 

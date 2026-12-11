@@ -11,6 +11,7 @@ import {
 } from '../../apps/api/src/modules/iot/iot.service.js';
 import { APP_CONFIG, type AppConfig } from '../../apps/api/src/shared/config/index.js';
 import { DATABASE, type Database } from '../../apps/api/src/shared/db/index.js';
+import { DoorAccessStore } from '../../apps/api/src/shared/device/door-access.js';
 import { createTestApp } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import {
@@ -38,6 +39,7 @@ beforeAll(async () => {
     { now: () => now },
     config,
     app.get(AlrService),
+    new DoorAccessStore({ now: () => now }),
   );
   const adapter = app.get(MqttClientAdapter);
   vi.spyOn(adapter, 'subscribe').mockImplementation((pattern, _qos, handle) => {

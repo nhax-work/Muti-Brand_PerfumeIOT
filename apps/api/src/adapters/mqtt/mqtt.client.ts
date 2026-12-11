@@ -69,7 +69,9 @@ export class MqttClientAdapter implements OnApplicationShutdown {
           callback(failure);
         });
     };
-    client.on('offline', () => this.logger.warn(`Mất kết nối broker ${url}, đang thử lại…`));
+    client.on('offline', () =>
+      this.logger.warn(`Mất kết nối broker ${redactBrokerUrl(url)}, đang thử lại…`),
+    );
     client.on('error', (error) => this.logger.error(`Lỗi MQTT: ${error.message}`));
     this.client = client;
   }

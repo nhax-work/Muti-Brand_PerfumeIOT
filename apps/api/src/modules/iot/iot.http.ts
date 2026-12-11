@@ -6,7 +6,7 @@
  *   Đẩy lại cấu hình — `machine.operate` + xác thực lại (nhóm "đổi cấu hình máy", FR-AUTH-09).
  */
 
-import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../../shared/audit/index.js';
 import { invalidField, notFoundFor } from '../../shared/errors/index.js';
@@ -20,6 +20,7 @@ import {
 import { MchService } from '../mch/index.js';
 import { IotMqttGateway } from './iot.mqtt.js';
 import { IotQueries, type TelemetryFilter } from './iot.queries.js';
+import { IotService } from './iot.service.js';
 
 const MACHINE_VIEW = 'machine.view';
 const MACHINE_OPERATE = 'machine.operate';
@@ -54,6 +55,7 @@ export class IotController {
     @Inject(IotMqttGateway) private readonly gateway: IotMqttGateway,
     @Inject(MchService) private readonly machines: MchService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(IotService) private readonly iot: IotService,
   ) {}
 
   /** FR-IOT-04, FR-IOT-14, FR-MNT-08 */
@@ -107,5 +109,42 @@ export class IotController {
       after: { configurationVersion: version },
     });
     return this.machines.getMachine(id);
+  }
+
+  @Get(':id/door-access')
+  @RequirePermissions(MACHINE_VIEW)
+  async doorAccess(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    const { id } = parseBody(IdParam, params);
+    const state = await this.iot.doorAccessState(id);
+    if (!state) throw notFoundFor(actor);
+    return state;
+  }
+
+  @Post(':id/door-access')
+  @HttpCode(202)
+  @RequirePermissions(MACHINE_OPERATE)
+  @RequireReauth()
+  async allowDoor(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Body() rawBody: unknown,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    const { seconds } = parseBody(
+      z.object({ seconds: z.number().int().min(0).max(600) }).strict(),
+      rawBody,
+    );
+    if (!(await this.iot.setDoorAccess(id, seconds))) throw notFoundFor(actor);
+    await this.audit.log({
+      actorType: 'USER',
+      actorId: actor.userId,
+      action: 'iot.door_access.changed',
+      targetType: 'machine',
+      targetId: id,
+      severity: 'WARNING',
+      after: { seconds },
+    });
+    await this.gateway.pushConfig(id);
+    return this.iot.doorAccessState(id);
   }
 }

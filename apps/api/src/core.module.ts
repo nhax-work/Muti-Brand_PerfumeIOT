@@ -10,6 +10,7 @@
 
 import { Global, Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { AuditService } from './shared/audit/index.js';
+import { DoorAccessStore } from './shared/device/door-access.js';
 import { APP_CONFIG, loadConfig, type AppConfig } from './shared/config/index.js';
 import { CLOCK, systemClock } from './shared/clock.js';
 import { createDatabase, DATABASE, type Database } from './shared/db/index.js';
@@ -25,8 +26,9 @@ import { createDatabase, DATABASE, type Database } from './shared/db/index.js';
     },
     { provide: CLOCK, useValue: systemClock },
     AuditService,
+    DoorAccessStore,
   ],
-  exports: [APP_CONFIG, DATABASE, CLOCK, AuditService],
+  exports: [APP_CONFIG, DATABASE, CLOCK, AuditService, DoorAccessStore],
 })
 export class CoreModule implements OnApplicationShutdown {
   constructor(@Inject(DATABASE) private readonly db: Database) {}

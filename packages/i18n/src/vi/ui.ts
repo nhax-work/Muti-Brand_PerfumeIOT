@@ -991,6 +991,12 @@ export const ui = {
   diagnosticHint:
     'Máy xịt ngay một lượt, không chờ bấm nút. Lượt này không tạo đơn và không tính doanh thu. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
   diagnosticNote: 'Ghi chú (không bắt buộc)',
+  diagnosticWaiting: 'Đang chờ kết quả từ thiết bị. Chưa xác nhận xịt thành công.',
+  diagnosticCompleted: 'Thiết bị đã hoàn tất chu kỳ xịt chẩn đoán.',
+  diagnosticObserve: 'Kiểm tra thực tế bơm, van và tia xịt trước khi kết luận slot hoạt động ổn.',
+  diagnosticFailed: 'Lượt xịt chẩn đoán không thành công.',
+  diagnosticUnknown: 'Chưa xác định kết quả. Kiểm tra thiết bị và lịch sử trước khi thử lại.',
+  diagnosticReadError: 'Chưa đọc được kết quả từ máy chủ. Không tự gửi lại lệnh xịt.',
   diagnosticSent: 'Đã gửi lệnh chẩn đoán {token}. Theo dõi kết quả ở mục Lệnh xịt.',
   diagnosticNotCalibrated: 'Slot chưa hiệu chuẩn lượng xịt nên không xịt chẩn đoán được',
   viewDispenseCommands: 'Xem lệnh xịt của máy',
@@ -1888,4 +1894,15 @@ export const ui = {
   chartNoOrders: 'Chưa có đơn',
   machineOutcomeHint:
     'Mỗi thanh là một máy, chia theo kết quả các đơn đã thanh toán. Số bên phải là tỷ lệ xịt thành công.',
+  doorAccessTitle: 'Quyền mở cửa hộp',
+  doorAccessAllowed: 'Server đang cho phép mở cửa',
+  doorAccessDenied: 'Mở cửa lúc này sẽ phát cảnh báo',
+  doorAccessService:
+    'Được phép theo chế độ bảo trì hoặc phiên bảo trì/nạp chai đang mở. Thu hồi quyền tạm không kết thúc phiên này.',
+  doorAccessUntil: 'Quyền tạm đến: {until}',
+  doorAccessHint:
+    'Chờ ESP nhận cấu hình và kiểm tra DOOR_ALARM: authorized=true trước khi mở. Quyền này chỉ tắt cảnh báo mở trái phép, không nhả chốt và không cho bơm chạy khi cửa mở. Quyền tạm dừng bán; máy chủ khởi động lại sẽ thu hồi quyền tạm.',
+  doorAccessSeconds: 'Thời gian cho phép mở (giây)',
+  doorAccessAllow: 'Cho phép mở cửa',
+  doorAccessRevoke: 'Thu hồi quyền tạm',
 } as const;
