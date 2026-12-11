@@ -691,9 +691,11 @@ export const en: SameKeysAs<typeof vi> = {
     doorAccessTitle: 'Enclosure door access',
     doorAccessAllowed: 'The server permits opening the door',
     doorAccessDenied: 'Opening the door will trigger an alarm',
-    doorAccessService: 'Authorized by maintenance mode or an active maintenance/refill session. Revoking temporary access does not end that session.',
+    doorAccessService:
+      'Authorized by maintenance mode or an active maintenance/refill session. Revoking temporary access does not end that session.',
     doorAccessUntil: 'Temporary access until: {until}',
-    doorAccessHint: 'Wait for ESP configuration and verify DOOR_ALARM: authorized=true before opening. This permission suppresses the unauthorized-opening alarm; it does not unlock a latch or allow pumps with the door open. Temporary access pauses sales; restarting the server revokes it.',
+    doorAccessHint:
+      'Wait for ESP configuration and verify DOOR_ALARM: authorized=true before opening. This permission suppresses the unauthorized-opening alarm; it does not unlock a latch or allow pumps with the door open. Temporary access pauses sales; restarting the server revokes it.',
     doorAccessSeconds: 'Access duration (seconds)',
     doorAccessAllow: 'Allow opening',
     doorAccessRevoke: 'Revoke temporary access',

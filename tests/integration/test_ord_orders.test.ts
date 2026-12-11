@@ -208,9 +208,9 @@ describe('ORD — kiosk', () => {
         url: `/api/v1/kiosk/machines/${fx.machineSerial}/catalog`,
       });
       expect(catalog.statusCode).toBe(200);
-      const item = catalog.json<{ items: Array<{ slotId: string }> }>().items.find(
-        (entry) => entry.slotId === slotId,
-      );
+      const item = catalog
+        .json<{ items: Array<{ slotId: string }> }>()
+        .items.find((entry) => entry.slotId === slotId);
       expect(item).toMatchObject({ available: false, brandName: null, product: null });
 
       const response = await createOrder(4);

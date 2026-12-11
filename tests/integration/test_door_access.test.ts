@@ -39,7 +39,10 @@ beforeAll(async () => {
 }, 60000);
 beforeEach(async () => {
   app.get(DoorAccessStore).set(fx.machineId, 0);
-  await client.query('DELETE FROM dispense_results WHERE command_id IN (SELECT id FROM dispense_commands WHERE machine_id=$1)', [fx.machineId]);
+  await client.query(
+    'DELETE FROM dispense_results WHERE command_id IN (SELECT id FROM dispense_commands WHERE machine_id=$1)',
+    [fx.machineId],
+  );
   await client.query('DELETE FROM dispense_commands WHERE machine_id=$1', [fx.machineId]);
   await releaseOpenOrders(client, fx.machineId);
   await client.query("UPDATE machines SET status='ONLINE', operating_mode='NORMAL' WHERE id=$1", [
@@ -150,9 +153,15 @@ describe('Quyền mở cửa và cảnh báo', () => {
   it('đơn đã trả tiền chờ cửa đóng mới được ghi lệnh xuống ESP', async () => {
     const order = await flow.paidOrder(0);
     const iot = app.get(IotService);
-    const send = (open: boolean) => iot.telemetry({ schema_version: 1, machine_serial: fx.machineSerial,
-      ts: new Date().toISOString(), door_open: open, power_status: 'AC',
-      slots: [{ slot_number: 1, actuator_status: 'IDLE' }] });
+    const send = (open: boolean) =>
+      iot.telemetry({
+        schema_version: 1,
+        machine_serial: fx.machineSerial,
+        ts: new Date().toISOString(),
+        door_open: open,
+        power_status: 'AC',
+        slots: [{ slot_number: 1, actuator_status: 'IDLE' }],
+      });
     await send(true);
     await app.get(DspService).armQueuedOrders();
     expect(await flow.commandsOf(order.id)).toHaveLength(0);

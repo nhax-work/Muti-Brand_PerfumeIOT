@@ -1855,9 +1855,11 @@ export const ui = {
   doorAccessTitle: 'Quyền mở cửa hộp',
   doorAccessAllowed: 'Server đang cho phép mở cửa',
   doorAccessDenied: 'Mở cửa lúc này sẽ phát cảnh báo',
-  doorAccessService: 'Được phép theo chế độ bảo trì hoặc phiên bảo trì/nạp chai đang mở. Thu hồi quyền tạm không kết thúc phiên này.',
+  doorAccessService:
+    'Được phép theo chế độ bảo trì hoặc phiên bảo trì/nạp chai đang mở. Thu hồi quyền tạm không kết thúc phiên này.',
   doorAccessUntil: 'Quyền tạm đến: {until}',
-  doorAccessHint: 'Chờ ESP nhận cấu hình và kiểm tra DOOR_ALARM: authorized=true trước khi mở. Quyền này chỉ tắt cảnh báo mở trái phép, không nhả chốt và không cho bơm chạy khi cửa mở. Quyền tạm dừng bán; máy chủ khởi động lại sẽ thu hồi quyền tạm.',
+  doorAccessHint:
+    'Chờ ESP nhận cấu hình và kiểm tra DOOR_ALARM: authorized=true trước khi mở. Quyền này chỉ tắt cảnh báo mở trái phép, không nhả chốt và không cho bơm chạy khi cửa mở. Quyền tạm dừng bán; máy chủ khởi động lại sẽ thu hồi quyền tạm.',
   doorAccessSeconds: 'Thời gian cho phép mở (giây)',
   doorAccessAllow: 'Cho phép mở cửa',
   doorAccessRevoke: 'Thu hồi quyền tạm',
