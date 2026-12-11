@@ -13,6 +13,7 @@ import { useBrands } from '@/routes/machines/api';
 import { useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 import { useSlotRentals, type RentalInvoiceStage, type SlotRental } from './api';
+import { formatDate, formatVnd } from '@/shared/format';
 
 const { Title, Text } = Typography;
 
@@ -67,16 +68,11 @@ export default function RentalsPage() {
       title: t('ui.invoiceNumber'),
       dataIndex: 'invoiceNumber',
       key: 'invoiceNumber',
-      render: (invoiceNumber: string | null, record) => (
+      render: (invoiceNumber: string | null) => (
         <Space direction="vertical" size={2}>
           <Text strong style={{ color: invoiceNumber ? '#1677ff' : '#8c8c8c' }}>
             {invoiceNumber || t('ui.unpaid')}
           </Text>
-          {record.checkoutId && (
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {t('ui.checkoutSessionShort', { id: record.checkoutId.slice(0, 8) })}
-            </Text>
-          )}
         </Space>
       ),
     },
@@ -98,11 +94,7 @@ export default function RentalsPage() {
       title: t('ui.totalFee'),
       dataIndex: 'totalAmount',
       key: 'totalAmount',
-      render: (amount: string | null, record) => (
-        <Text strong>
-          {Number(amount || 0).toLocaleString('vi-VN')} {record.currency}
-        </Text>
-      ),
+      render: (amount: string | null) => <Text strong>{formatVnd(amount || 0)}</Text>,
     },
     {
       title: t('ui.rentalPeriod'),
@@ -114,7 +106,7 @@ export default function RentalsPage() {
           </Text>
           {record.paidAt && (
             <Text type="secondary" style={{ fontSize: 12 }}>
-              {t('ui.paidOnDate', { date: new Date(record.paidAt).toLocaleDateString('vi-VN') })}
+              {t('ui.paidOnDate', { date: formatDate(record.paidAt) })}
             </Text>
           )}
         </Space>
@@ -124,9 +116,7 @@ export default function RentalsPage() {
       title: t('ui.pricePerSpray'),
       dataIndex: 'pricePerSpray',
       key: 'pricePerSpray',
-      render: (price: string | null, record) => (
-        <Text>{price ? `${Number(price).toLocaleString('vi-VN')} ${record.currency}` : '-'}</Text>
-      ),
+      render: (price: string | null) => <Text>{price ? formatVnd(price) : '—'}</Text>,
     },
     {
       title: t('ui.actions'),

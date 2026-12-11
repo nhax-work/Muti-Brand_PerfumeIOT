@@ -44,6 +44,7 @@ import {
   useCloseAlert,
   useResolveAlert,
 } from './api';
+import { codeLabel } from '@/shared/codes';
 
 const SEVERITY_COLORS: Record<AlertSeverity, { color: string; icon: React.ReactNode }> = {
   INFO: { color: 'blue', icon: <InfoCircleOutlined /> },
@@ -163,8 +164,8 @@ export default function AlertsPage() {
       render: (val: string, record) => (
         <Space direction="vertical" size={2}>
           <Typography.Text strong>{val}</Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.type} · ID: {record.id.slice(0, 8)}
+          <Typography.Text type="secondary" className="table-subline">
+            {codeLabel(t, 'alertType', record.type)}
           </Typography.Text>
         </Space>
       ),
@@ -385,7 +386,7 @@ export default function AlertsPage() {
                 {detail.data.title}
               </Descriptions.Item>
               <Descriptions.Item label={t('ui.alertTypeLabel')}>
-                <Tag>{detail.data.type}</Tag>
+                <Tag>{codeLabel(t, 'alertType', detail.data.type)}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t('ui.alertSeverityLabel')}>
                 <SeverityTag severity={detail.data.severity} />

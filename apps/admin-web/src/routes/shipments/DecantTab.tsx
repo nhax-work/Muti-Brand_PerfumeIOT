@@ -24,7 +24,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
-import { formatDate, formatDateTime } from '@/shared/format';
+import { formatDate, formatDateTime, formatNumber } from '@/shared/format';
 import { ReauthCancelled } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 import {
@@ -40,7 +40,7 @@ import { PhotoPicker } from './ShipmentPhotos';
 import { PHOTO_MAX_PER_KIND } from './shipment-photos';
 
 /** Số ml dạng 1.234,5 theo tiếng Việt. */
-const ml = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+const ml = (value: number) => formatNumber(value, 2);
 
 interface CreateValues {
   batchId: string;

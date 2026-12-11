@@ -70,7 +70,7 @@ describe('AuditLogsPage (FR-AUD-08)', () => {
 
     fireEvent.click(detailButtons[0]!);
     expect(screen.getByText('Dữ liệu trước / sau thao tác')).toBeTruthy();
-    expect(screen.getByText('Before Data')).toBeTruthy();
-    expect(screen.getByText('After Data')).toBeTruthy();
+    expect(screen.getByText('Trước thao tác')).toBeTruthy();
+    expect(screen.getByText('Sau thao tác')).toBeTruthy();
   });
 });

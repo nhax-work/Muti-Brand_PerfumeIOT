@@ -40,6 +40,7 @@ export const actorType = {
   USER: 'Nhân viên',
   DEVICE: 'Máy',
   PAYMENT_PROVIDER: 'Cổng thanh toán',
+  ANONYMOUS: 'Khách chưa đăng nhập',
 } as const;
 
 export const revenueOwner = {
@@ -81,4 +82,60 @@ export const statusSource = {
   HEARTBEAT: 'Máy tự báo',
   OPERATOR: 'Nhân viên',
   SYSTEM: 'Hệ thống',
+} as const;
+
+/** `payments.status`. */
+export const paymentStatus = {
+  PENDING: 'Chờ thanh toán',
+  SUCCEEDED: 'Đã thanh toán',
+  FAILED: 'Thất bại',
+  CANCELLED: 'Đã hủy',
+  EXPIRED: 'Hết hạn',
+  REFUND_PENDING: 'Chờ hoàn tiền',
+  PARTIALLY_REFUNDED: 'Hoàn một phần',
+  REFUNDED: 'Đã hoàn tiền',
+} as const;
+
+/** `audit_logs.severity`. */
+export const auditSeverity = {
+  INFO: 'Thông tin',
+  WARNING: 'Cảnh báo',
+  CRITICAL: 'Nghiêm trọng',
+} as const;
+
+/** `audit_logs.target_type`, viết thường kiểu `machine_slot` (màn hình tự chuẩn hóa `MachineSlot`). */
+export const auditTarget = {
+  alert: 'Cảnh báo',
+  agreement_acceptance: 'Chấp nhận điều khoản',
+  agreement_version: 'Phiên bản điều khoản',
+  bottle: 'Chai nước hoa',
+  bottle_return: 'Trả chai',
+  bottle_return_damage_report: 'Biên bản hư hỏng chai trả',
+  brand: 'Thương hiệu',
+  brand_complaint: 'Khiếu nại của thương hiệu',
+  brand_payout: 'Chi trả thương hiệu',
+  camera_evidence: 'Bằng chứng camera',
+  decant_session: 'Phiên chiết',
+  dispense_command: 'Lệnh xịt',
+  footage_request: 'Yêu cầu trích camera',
+  inventory_batch: 'Lô hàng',
+  machine: 'Máy',
+  machine_outage: 'Sự cố dừng máy',
+  machine_slot: 'Slot máy',
+  maintenance_ticket: 'Phiếu bảo trì',
+  notification: 'Thông báo',
+  payment: 'Thanh toán',
+  payment_webhook: 'Phản hồi cổng thanh toán',
+  product: 'Sản phẩm',
+  refill_request: 'Yêu cầu nạp',
+  refill_session: 'Phiên nạp',
+  refund_claim: 'Khiếu nại hoàn tiền',
+  rental_checkout: 'Phiên thanh toán thuê slot',
+  rental_package: 'Gói thuê',
+  rental_relocation: 'Chuyển slot thuê',
+  shipment_declaration: 'Khai báo gửi hàng',
+  slot_rental: 'Hợp đồng thuê slot',
+  storage_compensation: 'Bồi thường lưu kho',
+  storage_plan: 'Gói lưu kho',
+  user: 'Tài khoản',
 } as const;

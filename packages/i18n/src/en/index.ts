@@ -134,7 +134,7 @@ export const en: SameKeysAs<typeof vi> = {
     slotChangedConcurrently:
       'The slot was changed by another operation, please reload and try again',
     drainingDirectSetForbidden:
-      'Cannot set DRAINING mode directly. Choose Maintenance mode for safe draining',
+      'The "stopping before maintenance" mode cannot be set directly. Choose Maintenance and the system will switch safely',
     reasonRequired: 'A reason is required when forcing emergency maintenance',
     forcedMaintenanceAlertTitle: 'Machine {machine} was forced into emergency maintenance',
   },
@@ -143,7 +143,7 @@ export const en: SameKeysAs<typeof vi> = {
     notificationEmailEyebrow: 'System notification',
     notificationEmailAction: 'Open admin portal',
     notificationNotFound: 'Notification or sending evidence not found.',
-    retryOnlyFailed: 'Only emails in FAILED status can be resent.',
+    retryOnlyFailed: 'Only emails that failed to send can be resent.',
     alertNotFound: 'Alert not found.',
     alreadyAcknowledged: 'This alert has already been acknowledged.',
     alreadyClosed: 'This alert is already closed.',
@@ -159,8 +159,7 @@ export const en: SameKeysAs<typeof vi> = {
     doorUnauthorizedContent:
       'The device reported the door open while the machine had no open refill session, no maintenance ticket in progress and was not in maintenance mode. Check the camera and the stock in the machine.',
     actuatorFaultTitle: 'Dispensing actuator fault at slot {slot}',
-    actuatorFaultContent:
-      'The device reported the dispensing actuator of slot {slot} in FAULT state.',
+    actuatorFaultContent: 'The device reported a fault in the dispensing actuator of slot {slot}.',
     alertAssignedSubject: 'An alert has been assigned to you: {title}',
     alertAssignedContent:
       'You have been assigned a {severity} alert at machine {machine}: {title}.',
@@ -186,6 +185,19 @@ export const en: SameKeysAs<typeof vi> = {
     IN_PROGRESS: 'In Progress',
     RESOLVED: 'Resolved',
     CLOSED: 'Closed',
+  },
+
+  alertType: {
+    MACHINE_OFFLINE: 'Machine offline',
+    ACTUATOR_FAULT: 'Dispensing actuator fault',
+    CONSECUTIVE_DISPENSE_FAILURES: 'Repeated dispense failures',
+    FORCED_MAINTENANCE: 'Emergency maintenance',
+    MAINTENANCE_OVERDUE: 'Maintenance ticket overdue',
+    REFUND_CLAIM_SLA_BREACHED: 'Refund claim past its deadline',
+    LOW_STOCK: 'Slot running low',
+    SLOT_EMPTY: 'Slot empty',
+    DOOR_OPEN_UNAUTHORIZED: 'Machine door opened without authorization',
+    DOOR_OPEN_TOO_LONG: 'Machine door open too long',
   },
 
   notificationStatus: {
@@ -276,6 +288,60 @@ export const en: SameKeysAs<typeof vi> = {
     USER: 'Staff',
     DEVICE: 'Machine',
     PAYMENT_PROVIDER: 'Payment gateway',
+    ANONYMOUS: 'Signed-out visitor',
+  },
+
+  paymentStatus: {
+    PENDING: 'Awaiting payment',
+    SUCCEEDED: 'Paid',
+    FAILED: 'Failed',
+    CANCELLED: 'Cancelled',
+    EXPIRED: 'Expired',
+    REFUND_PENDING: 'Refund pending',
+    PARTIALLY_REFUNDED: 'Partially refunded',
+    REFUNDED: 'Refunded',
+  },
+
+  auditSeverity: {
+    INFO: 'Info',
+    WARNING: 'Warning',
+    CRITICAL: 'Critical',
+  },
+
+  auditTarget: {
+    alert: 'Alert',
+    agreement_acceptance: 'Agreement acceptance',
+    agreement_version: 'Agreement version',
+    bottle: 'Bottle',
+    bottle_return: 'Bottle return',
+    bottle_return_damage_report: 'Bottle return damage report',
+    brand: 'Brand',
+    brand_complaint: 'Brand complaint',
+    brand_payout: 'Brand payout',
+    camera_evidence: 'Camera evidence',
+    decant_session: 'Decant session',
+    dispense_command: 'Dispense command',
+    footage_request: 'Footage request',
+    inventory_batch: 'Inventory batch',
+    machine: 'Machine',
+    machine_outage: 'Machine outage',
+    machine_slot: 'Machine slot',
+    maintenance_ticket: 'Maintenance ticket',
+    notification: 'Notification',
+    payment: 'Payment',
+    payment_webhook: 'Payment gateway callback',
+    product: 'Product',
+    refill_request: 'Refill request',
+    refill_session: 'Refill session',
+    refund_claim: 'Refund claim',
+    rental_checkout: 'Slot rental checkout',
+    rental_package: 'Rental package',
+    rental_relocation: 'Rental relocation',
+    shipment_declaration: 'Shipment declaration',
+    slot_rental: 'Slot rental',
+    storage_compensation: 'Storage compensation',
+    storage_plan: 'Storage plan',
+    user: 'Account',
   },
 
   revenueOwner: {
@@ -423,7 +489,8 @@ export const en: SameKeysAs<typeof vi> = {
     slotSwapAlreadySwapped:
       'This rental invoice has already been swapped once and cannot be swapped again',
     slotSwapBottleInstalled: 'A bottle has already been installed on this slot. Cannot swap slot',
-    slotSwapNotDraft: 'Rental invoice is not in awaiting stock (DRAFT) status. Cannot swap slot',
+    slotSwapNotDraft:
+      'The rental invoice is no longer awaiting stock, so the slot cannot be swapped',
     slotSwapUnpaid: 'Rental invoice is unpaid. Cannot swap slot',
     checkoutPaidSubject: '[ScentStation] Slot rental payment confirmed ({invoices})',
     checkoutPaidContent:
@@ -646,8 +713,7 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   rev: {
-    payoutNotConfirmed:
-      'A transfer can only be recorded for a period whose figures are locked (CONFIRMED)',
+    payoutNotConfirmed: 'A transfer can only be recorded for a period whose figures are locked',
     payoutDisputeOpen:
       'This period has an unanswered dispute. Answer the dispute before recording the transfer.',
     brandNotVerified:
@@ -874,7 +940,7 @@ export const en: SameKeysAs<typeof vi> = {
     btnForceMaintenance: 'Force Maintenance Now',
     drainingOrdersCountBadge: '{count} remaining orders',
     drainingStatusBanner:
-      'The machine is DRAINING ({count} pending orders). It will automatically switch to Maintenance once done.',
+      'The machine has stopped selling before maintenance ({count} pending orders). It will switch to Maintenance once done.',
     forceMaintenanceNow: 'Force Maintenance Now (Emergency)',
     modeDisabledTitle: 'Disabled',
     modeDisabledBadge: 'System Offline',
@@ -882,7 +948,7 @@ export const en: SameKeysAs<typeof vi> = {
       'Remotely suspends all kiosk operations due to severe issues or location closure.',
     modeReauthNotice:
       'Changing IoT operating mode requires password re-authentication for operational security.',
-    reasonLabel: 'REASON FOR MODE CHANGE',
+    reasonLabel: 'Reason for mode change',
     reasonPlaceholderFull:
       'Enter reason for change (e.g., Routine maintenance, nozzle clearing...)',
     btnActivateNormal: 'Activate Normal Mode',
@@ -898,7 +964,7 @@ export const en: SameKeysAs<typeof vi> = {
     presetEconomy: '0.10 ml (Economy)',
     presetStandard: '0.12 ml (Recommended)',
     presetIntense: '0.15 ml (Intense)',
-    calcTitle: 'ESTIMATED CAPACITY (STANDARD 50 ML BOTTLE):',
+    calcTitle: 'Estimated capacity (standard 50 ml bottle):',
     calcTotalSprays: 'Total sprays / full bottle',
     calcAlertSprays: 'Low stock alert at',
     calcSpraysUnit: '~{count} sprays',
@@ -921,7 +987,7 @@ export const en: SameKeysAs<typeof vi> = {
     monthlyPrice: 'Monthly Rent',
     coverage: 'Coverage',
     packageDiscount: 'Discount {percent}%',
-    checkoutDetailTitle: 'Checkout Session #{id}',
+    checkoutDetailTitle: 'Checkout of {date}',
     checkoutExpiresIn: 'Hold Expires In',
     payNow: 'Pay Now',
     paymentQr: 'Payment QR Code',
@@ -1413,7 +1479,7 @@ export const en: SameKeysAs<typeof vi> = {
     nonRenewingTag: 'Non-renewing',
     nonRenewalModalTitle: 'Request Non-renewal & Bottle Return',
     nonRenewalModalDesc:
-      'The rental will not enter GRACE period and incur no grace fee. The slot continues dispensing until bottle removal, with revenues attributed to your brand.',
+      'The rental will not enter a grace period and incurs no grace fee. The slot keeps selling until the bottle is removed, and revenue stays with your brand.',
     selectReturnMethod: 'Select bottle return method',
     warehousePickup: 'Self-pickup at warehouse',
     shipToBrand: 'Platform ships to brand address (brand pays shipping)',
@@ -1999,7 +2065,7 @@ export const en: SameKeysAs<typeof vi> = {
     forfeitedAlertNotice: 'Alert: Customer forfeited rate exceeds 10% threshold',
     forfeitedNotice: 'Forfeited orders by customers are not counted as technical failures',
     successDispenses: 'Success Dispenses',
-    forfeitedOrders: 'Forfeited Orders',
+    forfeitedOrders: 'Forfeited by customer',
     techFailures: 'Technical Failures',
     allTime: 'All Time',
     today: 'Today',
@@ -2020,7 +2086,7 @@ export const en: SameKeysAs<typeof vi> = {
     ticketPriority: 'Priority',
     assignedStaffId: 'Assigned Staff ID',
     checklistRequirement:
-      'Rule: The machine may only return to NORMAL mode after the post-maintenance checklist achieves PASS.',
+      'The machine can sell normally again only after the post-maintenance checklist passes.',
     checklistConfirmError: 'Complete and tick every inspection step',
     ticketDueAt: 'Due Date',
     ticketAssign: 'Assign',
@@ -2040,8 +2106,8 @@ export const en: SameKeysAs<typeof vi> = {
     ticketCorrectiveAction: 'Corrective Action',
     ticketReplacementParts: 'Replacement Parts',
     ticketCost: 'Repair Cost (VND)',
-    ticketPostTestPass: 'Pass (PASS - Machine allowed to restore NORMAL)',
-    ticketPostTestFail: 'Fail (FAIL - Further action required)',
+    ticketPostTestPass: 'Pass — the machine may sell normally again',
+    ticketPostTestFail: 'Fail — further work needed',
     ticketChecklistSteps: 'Inspection steps',
     ticketCheckPower: 'Power and network connection are stable',
     ticketCheckDry: 'The compartment is dry and the door is closed',
@@ -2534,6 +2600,20 @@ export const en: SameKeysAs<typeof vi> = {
     navGroupManagement: 'Management',
     openMenu: 'Open menu',
     accountMenu: 'Signed-in account',
+    modeCurrentTag: 'Current',
+    checkoutItemTitle: 'Item #{index} — {months} months',
+    checkoutItemRent: 'Rent: {amount}',
+    checkoutItemStorage: 'Storage: {amount}',
+    editGracePeriodHint:
+      'Set the end of the grace period for slot #{slotNumber}. The date must be in the future.',
+    graceEndsAtCurrent: 'Current grace end',
+    machinesOfflineCount: '({count} offline)',
+    postTestPassed: 'Passed',
+    postTestFailed: 'Failed',
+    auditDetailTitle: 'Action details',
+    auditBefore: 'Before',
+    auditAfter: 'After',
+    auditNoData: 'No data',
   },
 
   kiosk: {
@@ -2893,9 +2973,9 @@ export const en: SameKeysAs<typeof vi> = {
     correctiveActionRequired: 'Corrective action is required',
     checklistIncomplete: 'Post-maintenance checklist is incomplete',
     postTestIncomplete:
-      'Machine has an active ticket with incomplete post-maintenance checklist (PASS required to restore NORMAL)',
+      'The machine has a maintenance ticket whose post-maintenance checklist is not complete; it must pass before the machine sells normally again',
     postTestRequired:
-      'The machine has been in maintenance, but no ticket has passed the checklist since then. Create a ticket, record the result and complete the checklist (PASS) before returning the machine to NORMAL',
+      'The machine went into maintenance but no ticket has passed the checklist since. Create a ticket, record the result and complete the checklist before returning the machine to normal selling',
     ticketClosed: 'The maintenance ticket is already completed or closed',
     cannotStartResolved:
       'The result has already been recorded. Complete the checklist instead of starting the ticket again',

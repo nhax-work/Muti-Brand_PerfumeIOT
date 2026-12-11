@@ -2,9 +2,10 @@ import { Alert } from 'antd';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { estimatePrice } from './price-estimate';
+import { formatNumber, formatVnd } from '@/shared/format';
 
-const vnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} VND`;
-const num = (n: number, digits = 0) => n.toLocaleString('vi-VN', { maximumFractionDigits: digits });
+const vnd = (n: number) => formatVnd(n);
+const num = (n: number, digits = 0) => formatNumber(n, digits);
 
 interface Props {
   price: number | null;

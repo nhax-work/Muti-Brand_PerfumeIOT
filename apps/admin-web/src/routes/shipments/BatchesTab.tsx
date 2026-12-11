@@ -36,9 +36,10 @@ import {
   useRejectAuthenticity,
   useSubmitAuthenticity,
 } from './api';
+import { formatNumber } from '@/shared/format';
 
 /** Số ml dạng 1.234,5 theo tiếng Việt. */
-const ml = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+const ml = (value: number) => formatNumber(value, 2);
 
 const STATUS_TAGS: Record<AuthenticityStatus, { color: string; icon: React.ReactNode }> = {
   NOT_SUBMITTED: { color: 'default', icon: <FileUnknownOutlined /> },

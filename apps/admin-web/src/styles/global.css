@@ -1942,3 +1942,24 @@ button.rent-bay.is-selected:hover {
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
+
+/* Số liệu KPI cần chú ý (ví dụ còn slot sắp hết) — màu lỗi của antd, không viết mã màu rời */
+.kpi-value-danger .ant-statistic-content {
+  color: var(--ant-color-error);
+}
+
+/* Dòng phụ dưới tên trong ô bảng (số sê-ri · địa điểm, loại cảnh báo) */
+.table-subline.ant-typography {
+  display: block;
+  font-size: 12px;
+}
+
+/* Chú thích nhỏ đứng sau số KPI, ví dụ "(1 mất kết nối)" */
+.kpi-suffix.ant-typography {
+  font-size: 13px;
+}
+
+/* Nhãn trạng thái viết hoa chữ đầu dù nhãn i18n viết thường để còn ghép vào câu ("bình thường") */
+.ant-tag::first-letter {
+  text-transform: uppercase;
+}

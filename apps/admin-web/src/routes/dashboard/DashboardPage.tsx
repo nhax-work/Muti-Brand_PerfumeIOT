@@ -31,8 +31,11 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import type { MachineConnectionStatus, MachineOperatingMode } from '@scentstation/contracts';
 import { useAuth } from '@/shared/auth';
-import { formatVnd } from '@/shared/format';
+import { codeLabel } from '@/shared/codes';
+import { MACHINE_CONNECTION_COLOR, MACHINE_MODE_COLOR } from '@/shared/status-colors';
+import { formatNumber, formatPercent, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useBrandComplaints } from '@/routes/brand-complaints/api';
 import { useMyBrand } from '@/routes/brand-profile/api';
@@ -120,7 +123,7 @@ export default function DashboardPage() {
 
   const timeseriesColumns: ColumnsType<TimeSeriesPoint> = [
     {
-      title: t('ui.period') ?? 'Thời gian',
+      title: t('ui.period'),
       dataIndex: 'bucket',
       key: 'bucket',
       render: (bucket: string) => (
@@ -128,14 +131,14 @@ export default function DashboardPage() {
       ),
     },
     {
-      title: t('ui.totalOrders') ?? 'Số đơn hàng',
+      title: t('ui.totalOrders'),
       dataIndex: 'orderCount',
       key: 'orderCount',
       align: 'right',
-      render: (count: number) => count.toLocaleString(),
+      render: (count: number) => formatNumber(count),
     },
     {
-      title: t('ui.totalRevenue') ?? 'Doanh thu (VND)',
+      title: t('ui.totalRevenue'),
       dataIndex: 'revenue',
       key: 'revenue',
       align: 'right',
@@ -149,51 +152,47 @@ export default function DashboardPage() {
 
   const breakdownColumns: ColumnsType<BreakdownItem> = [
     {
-      title: t('ui.machine') ?? 'Máy Kiosk',
+      title: t('ui.machine'),
       dataIndex: 'displayName',
       key: 'displayName',
       render: (_: unknown, record) => (
         <div>
           <span style={{ fontWeight: 600 }}>{record.displayName}</span>
-          <div style={{ fontSize: 12, color: '#888' }}>
-            {record.serialNumber} • {record.locationName}
-          </div>
+          <Typography.Text type="secondary" className="table-subline">
+            {record.serialNumber} · {record.locationName}
+          </Typography.Text>
         </div>
       ),
     },
     {
-      title: t('ui.connectionStatus') ?? 'Kết nối',
+      title: t('ui.connectionStatus'),
       dataIndex: 'connectionStatus',
       key: 'connectionStatus',
-      render: (status: string) =>
-        status === 'ONLINE' ? (
-          <Tag color="success">ONLINE</Tag>
-        ) : (
-          <Tag color="default">OFFLINE</Tag>
-        ),
+      render: (status: MachineConnectionStatus) => (
+        <Tag color={MACHINE_CONNECTION_COLOR[status]}>{codeLabel(t, 'machineStatus', status)}</Tag>
+      ),
     },
     {
-      title: t('ui.operatingMode') ?? 'Chế độ',
+      title: t('ui.operatingMode'),
       dataIndex: 'operatingMode',
       key: 'operatingMode',
-      render: (mode: string) => {
-        const color = mode === 'NORMAL' ? 'blue' : mode === 'MAINTENANCE' ? 'orange' : 'magenta';
-        return <Tag color={color}>{mode}</Tag>;
-      },
+      render: (mode: MachineOperatingMode) => (
+        <Tag color={MACHINE_MODE_COLOR[mode]}>{codeLabel(t, 'machineOperatingMode', mode)}</Tag>
+      ),
     },
     {
-      title: t('ui.paidOrders') ?? 'Đơn đã thanh toán',
+      title: t('ui.paidOrders'),
       dataIndex: 'totalPaidOrders',
       key: 'totalPaidOrders',
       align: 'right',
-      render: (val: number) => val.toLocaleString(),
+      render: (val: number) => formatNumber(val),
       sorter: (a, b) => a.totalPaidOrders - b.totalPaidOrders,
     },
     {
       title: (
         <span>
-          {t('ui.successDispenses') ?? 'Thành công'}{' '}
-          <Tooltip title={t('ui.forfeitedNotice') ?? 'Không tính đơn khách bỏ qua vào lỗi'}>
+          {t('ui.successDispenses')}{' '}
+          <Tooltip title={t('ui.forfeitedNotice')}>
             <QuestionCircleOutlined />
           </Tooltip>
         </span>
@@ -201,13 +200,13 @@ export default function DashboardPage() {
       dataIndex: 'successCount',
       key: 'successCount',
       align: 'right',
-      render: (val: number) => <span style={{ color: '#3f8600' }}>{val.toLocaleString()}</span>,
+      render: (val: number) => <span style={{ color: '#3f8600' }}>{formatNumber(val)}</span>,
     },
     {
       title: (
         <span>
-          {t('ui.forfeitedOrders') ?? 'Khách bỏ qua'}{' '}
-          <Tooltip title={t('ui.forfeitedAlertNotice') ?? 'Cảnh báo nếu tỉ lệ bỏ qua vượt 10%'}>
+          {t('ui.forfeitedOrders')}{' '}
+          <Tooltip title={t('ui.forfeitedAlertNotice')}>
             <WarningOutlined style={{ color: '#faad14' }} />
           </Tooltip>
         </span>
@@ -217,7 +216,7 @@ export default function DashboardPage() {
       align: 'right',
       render: (val: number, record) => (
         <Space>
-          <span>{val.toLocaleString()}</span>
+          <span>{formatNumber(val)}</span>
           {record.forfeitedAlert && (
             <Tag color="warning" icon={<AlertOutlined />}>
               &gt;10%
@@ -227,33 +226,33 @@ export default function DashboardPage() {
       ),
     },
     {
-      title: t('ui.techFailures') ?? 'Lỗi kỹ thuật',
+      title: t('ui.techFailures'),
       dataIndex: 'failureCount',
       key: 'failureCount',
       align: 'right',
       render: (val: number) => (
-        <span style={{ color: val > 0 ? '#cf1322' : '#888' }}>{val.toLocaleString()}</span>
+        <span style={{ color: val > 0 ? '#cf1322' : '#888' }}>{formatNumber(val)}</span>
       ),
     },
     {
-      title: t('ui.dispenseSuccessRate') ?? 'Tỉ lệ thành công',
+      title: t('ui.dispenseSuccessRate'),
       dataIndex: 'successRate',
       key: 'successRate',
       align: 'right',
       render: (rate: number) => {
-        const pct = (rate * 100).toFixed(1);
+        const pct = formatPercent(rate);
         const color = rate >= 0.95 ? '#3f8600' : rate >= 0.8 ? '#faad14' : '#cf1322';
-        return <strong style={{ color }}>{pct}%</strong>;
+        return <strong style={{ color }}>{pct}</strong>;
       },
       sorter: (a, b) => a.successRate - b.successRate,
     },
     {
-      title: t('ui.forfeitedRate') ?? 'Tỉ lệ bỏ qua',
+      title: t('ui.forfeitedRate'),
       dataIndex: 'forfeitedRate',
       key: 'forfeitedRate',
       align: 'right',
       render: (rate: number, record) => {
-        const pct = (rate * 100).toFixed(1);
+        const pct = formatPercent(rate);
         return (
           <span
             style={{
@@ -261,7 +260,7 @@ export default function DashboardPage() {
               fontWeight: record.forfeitedAlert ? 600 : 400,
             }}
           >
-            {pct}%
+            {pct}
           </span>
         );
       },
@@ -289,10 +288,10 @@ export default function DashboardPage() {
                     handleDatePreset(e.target.value === 'all' ? 'all' : Number(e.target.value))
                   }
                 >
-                  <Radio.Button value="0">{t('ui.today') ?? 'Hôm nay'}</Radio.Button>
-                  <Radio.Button value="7">{t('ui.last7Days') ?? '7 ngày'}</Radio.Button>
-                  <Radio.Button value="30">{t('ui.last30Days') ?? '30 ngày'}</Radio.Button>
-                  <Radio.Button value="all">{t('ui.allTime') ?? 'Tất cả'}</Radio.Button>
+                  <Radio.Button value="0">{t('ui.today')}</Radio.Button>
+                  <Radio.Button value="7">{t('ui.last7Days')}</Radio.Button>
+                  <Radio.Button value="30">{t('ui.last30Days')}</Radio.Button>
+                  <Radio.Button value="all">{t('ui.allTime')}</Radio.Button>
                 </Radio.Group>
                 <RangePicker
                   value={
@@ -314,7 +313,7 @@ export default function DashboardPage() {
                   }}
                   loading={loadingPlatform || loadingTimeseries}
                 >
-                  {t('ui.refresh') ?? 'Làm mới'}
+                  {t('ui.refresh')}
                 </Button>
               </Space>
             </Col>
@@ -371,7 +370,7 @@ export default function DashboardPage() {
             <Col xs={24} sm={12} lg={6}>
               <Card>
                 <Statistic
-                  title={t('ui.totalRevenue') ?? 'Tổng doanh thu'}
+                  title={t('ui.totalRevenue')}
                   value={orders ? formatVnd(orders.revenue) : '-'}
                   prefix={<DollarOutlined style={{ color: '#52c41a' }} />}
                   loading={loadingPlatform}
@@ -381,7 +380,7 @@ export default function DashboardPage() {
             <Col xs={24} sm={12} lg={6}>
               <Card>
                 <Statistic
-                  title={t('ui.totalOrders') ?? 'Tổng số đơn hàng'}
+                  title={t('ui.totalOrders')}
                   value={orders?.total ?? 0}
                   prefix={<ShoppingCartOutlined style={{ color: '#1890ff' }} />}
                   loading={loadingPlatform}
@@ -393,16 +392,13 @@ export default function DashboardPage() {
                 <Statistic
                   title={
                     <span>
-                      {t('ui.dispenseSuccessRate') ?? 'Tỉ lệ xịt thành công'}{' '}
-                      <Tooltip
-                        title={t('ui.forfeitedNotice') ?? 'Khách bỏ qua không tính là lỗi kỹ thuật'}
-                      >
+                      {t('ui.dispenseSuccessRate')}{' '}
+                      <Tooltip title={t('ui.forfeitedNotice')}>
                         <QuestionCircleOutlined />
                       </Tooltip>
                     </span>
                   }
-                  value={dispense ? (dispense.successRate * 100).toFixed(1) : 0}
-                  suffix="%"
+                  value={formatPercent(dispense?.successRate ?? 0)}
                   styles={{
                     content: {
                       color: (dispense?.successRate ?? 0) >= 0.95 ? '#3f8600' : '#faad14',
@@ -416,13 +412,13 @@ export default function DashboardPage() {
             <Col xs={24} sm={12} lg={6}>
               <Card>
                 <Statistic
-                  title={t('ui.machineStatusOverview') ?? 'Máy Kiosk Online'}
+                  title={t('ui.machineStatusOverview')}
                   value={totalMachines > 0 ? `${onlineMachines} / ${totalMachines}` : '-'}
                   suffix={
                     offlineMachines > 0 ? (
-                      <span style={{ fontSize: 13, color: '#cf1322' }}>
-                        ({offlineMachines} offline)
-                      </span>
+                      <Typography.Text type="danger" className="kpi-suffix">
+                        {t('ui.machinesOfflineCount', { count: offlineMachines })}
+                      </Typography.Text>
                     ) : undefined
                   }
                   prefix={<ShopOutlined style={{ color: '#722ed1' }} />}
@@ -441,16 +437,14 @@ export default function DashboardPage() {
               title={
                 <Space size="large">
                   <span>
-                    {t('ui.activeIncidents') ?? 'Sự cố đang mở'}:{' '}
-                    <strong>{platformData?.openAlerts ?? 0}</strong>
+                    {t('ui.activeIncidents')}: <strong>{platformData?.openAlerts ?? 0}</strong>
                   </span>
                   <span>
-                    {t('ui.maintenanceTickets') ?? 'Phiếu bảo trì cần xử lý'}:{' '}
-                    <strong>{platformData?.openTickets ?? 0}</strong>
+                    {t('ui.maintenanceTickets')}: <strong>{platformData?.openTickets ?? 0}</strong>
                   </span>
                   <Link to="/maintenance-tickets">
                     <Button size="small" type="primary" icon={<ToolOutlined />}>
-                      {t('ui.viewMaintenanceTickets') ?? 'Xem phiếu bảo trì'}
+                      {t('ui.viewMaintenanceTickets')}
                     </Button>
                   </Link>
                 </Space>
@@ -463,18 +457,12 @@ export default function DashboardPage() {
             title={
               <Space>
                 <LineChartOutlined />
-                <span>
-                  {t('ui.machineOutcomeTable') ??
-                    'Tỉ lệ thành công, thất bại và bỏ qua theo từng máy'}
-                </span>
+                <span>{t('ui.machineOutcomeTable')}</span>
               </Space>
             }
           >
             <div style={{ marginBottom: 12 }}>
-              <Typography.Text type="secondary">
-                {t('ui.forfeitedNotice') ??
-                  'Lưu ý: Các đơn hàng khách đã thanh toán nhưng không bấm nút xịt (FORFEITED) được ghi nhận riêng và không tính là lỗi kỹ thuật của máy (ADR-0015).'}
-              </Typography.Text>
+              <Typography.Text type="secondary">{t('ui.forfeitedNotice')}</Typography.Text>
             </div>
             <Table<BreakdownItem>
               rowKey="machineId"
@@ -501,9 +489,7 @@ export default function DashboardPage() {
               <Col>
                 <Space>
                   <LineChartOutlined />
-                  <span>
-                    {t('ui.revenueTimeseries') ?? 'Diễn biến doanh thu & đơn hàng theo thời gian'}
-                  </span>
+                  <span>{t('ui.revenueTimeseries')}</span>
                 </Space>
               </Col>
               <Col>
@@ -512,9 +498,9 @@ export default function DashboardPage() {
                   onChange={(e) => setGranularity(e.target.value)}
                   size="small"
                 >
-                  <Radio.Button value="DAY">{t('ui.day') ?? 'Ngày'}</Radio.Button>
-                  <Radio.Button value="WEEK">{t('ui.week') ?? 'Tuần'}</Radio.Button>
-                  <Radio.Button value="MONTH">{t('ui.month') ?? 'Tháng'}</Radio.Button>
+                  <Radio.Button value="DAY">{t('ui.day')}</Radio.Button>
+                  <Radio.Button value="WEEK">{t('ui.week')}</Radio.Button>
+                  <Radio.Button value="MONTH">{t('ui.month')}</Radio.Button>
                 </Radio.Group>
               </Col>
             </Row>

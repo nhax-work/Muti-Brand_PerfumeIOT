@@ -53,8 +53,11 @@ quản trị (nền đen, góc vuông — mục 4), không theo kiosk.
   dòng ("Bấm nút đang sáng", "Quét mã để thanh toán").
 - Không hiện cho người dùng: mã lỗi (`MACHINE_BUSY`), tên trường kỹ thuật, UUID, tên file, mã HTTP. Lỗi
   API đi qua `errorMessage(err, t)` để ra câu tiếng Việt.
-- Số tiền dùng `formatVnd` (`25.000 ₫`), ngày giờ dùng `formatDateTime` — không tự định dạng. Ô không có
-  dữ liệu hiện `—`.
+- Web quản trị: số và ngày đi qua `shared/format.ts`, màn hình không tự gọi `toLocaleString` hay `toFixed`:
+  tiền `formatVnd` (`25.000 VND`), số `formatNumber` (`1.234`, thập phân dấu phẩy), thể tích `formatMl`
+  (`47,88 ml`), tỷ lệ `formatPercent` (`60,0%`), ngày `formatDate` (`30/11/2026`), ngày giờ
+  `formatDateTime` (`30/11/2026 23:27`, 24 giờ). Ô chọn ngày của antd cũng hiện `DD/MM/YYYY` (đặt một lần
+  trong `app/providers.tsx`). Ô không có dữ liệu hiện `—`.
 - Tên và mô tả sản phẩm do thương hiệu nhập hiển thị nguyên văn, không dịch, không đổi hoa thường.
 - Nội dung khớp nghiệp vụ hiện hành: thuê slot theo gói 3/6/12 tháng trả trước, không hoàn tiền gói
   thuê, khách **bấm nút** để nhận lượt xịt, thanh toán bằng QR PayOS. Không dùng "ăn chia doanh thu",
@@ -195,7 +198,8 @@ Cùng một nghĩa thì cùng một màu ở mọi màn. Chọn theo nhóm nghĩ
 
 - Chỉ dùng bảy màu trên; không `magenta`, `cyan`, `geekblue`, `lime`, `volcano`.
 - Trạng thái mới chưa có trong bảng: xếp vào nhóm nghĩa gần nhất, rồi bổ sung vào bảng này.
-- Bảng màu trạng thái đặt **một chỗ** trong `shared/`; màn hình không tự khai báo `STATUS_COLOR` riêng.
+- Bảng màu trạng thái đặt **một chỗ** trong `shared/` (màu kết nối và chế độ máy ở
+  `shared/status-colors.ts`); màn hình không tự khai báo `STATUS_COLOR` riêng.
 - Nhãn trạng thái lấy từ i18n (`codeLabel(t, ns, code)` hoặc khóa riêng), không hiện mã tiếng Anh.
 
 ### 2.5 Biểu mẫu, hộp thoại, ngăn kéo
@@ -361,7 +365,7 @@ trên header có `.label-long` / `.label-short` ("Đăng ký" / "Register") cho 
 - [ ] Không có mã hex, cỡ chữ, bóng viết rời — chỉ tham chiếu token (mục 1.1)
 - [ ] Đổi font, `--accent` hay chuyển động ở kiosk thì đã đổi theo ở landing, và ngược lại
 - [ ] Admin: tiêu đề `level={3}` có mô tả, một nút primary mỗi khu vực, màu trạng thái đúng bảng 2.4
-- [ ] Không UUID thô, không mã lỗi; ô rỗng `—`; tiền và ngày qua `formatVnd` / `formatDateTime`
+- [ ] Không UUID thô, không mã lỗi; ô rỗng `—`; tiền, số, ngày qua `shared/format.ts`
 - [ ] Có trạng thái đang tải, rỗng, lỗi
 - [ ] Chuỗi mới có cả `vi` và `en`, thêm ở cuối namespace
 - [ ] Kiosk: xem ở 1280×800 và 1024×600, không cuộn, chữ không nhỏ hơn `--fs-small`, vùng chạm ≥ 56px

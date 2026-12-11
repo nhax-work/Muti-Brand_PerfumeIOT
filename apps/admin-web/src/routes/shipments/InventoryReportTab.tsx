@@ -1,8 +1,21 @@
 import { AlertOutlined, CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Col, Row, Select, Space, Statistic, Switch, Table, Tag } from 'antd';
+import {
+  Button,
+  Card,
+  Col,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useMemo, useState } from 'react';
 import { useAuth } from '@/shared/auth';
+import { formatMl, formatNumber } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useNameLookups } from '@/shared/lookups';
 import {
@@ -43,7 +56,7 @@ export function InventoryReportTab() {
   const machineOptions = useMemo(() => {
     const list = machinesRes?.items ?? [];
     return [
-      { label: t('ui.all') ?? 'Tất cả', value: '' },
+      { label: t('ui.all'), value: '' },
       ...list.map((m) => ({
         label: `${m.displayName} (${m.serialNumber})`,
         value: m.id,
@@ -53,76 +66,71 @@ export function InventoryReportTab() {
 
   const columns: ColumnsType<InventoryReportItem> = [
     {
-      title: t('ui.productName') ?? 'Sản phẩm',
+      title: t('ui.productName'),
       dataIndex: 'productName',
       key: 'productName',
-      render: (name: string | undefined, record) => (
+      render: (name: string | undefined) => (
         <div>
-          <span style={{ fontWeight: 600 }}>{name || record.fragranceProductId}</span>
+          <Typography.Text strong>{name || '—'}</Typography.Text>
         </div>
       ),
     },
     {
-      title: t('ui.machine') ?? 'Máy',
+      title: t('ui.machine'),
       dataIndex: 'machineId',
       key: 'machineId',
       render: (mId: string | null) => {
-        if (!mId) return <span style={{ color: '#aaa' }}>-</span>;
+        if (!mId) return '—';
         return <span>{names.machineName(mId)}</span>;
       },
     },
     {
-      title: t('ui.slot') ?? 'Slot',
+      title: t('ui.slot'),
       dataIndex: 'slotId',
       key: 'slotId',
       render: (sId: string | null) =>
-        sId ? (
-          <span>{names.slotLabel(sId).split(' · ').pop()}</span>
-        ) : (
-          <span style={{ color: '#aaa' }}>-</span>
-        ),
+        sId ? <span>{names.slotLabel(sId).split(' · ').pop()}</span> : '—',
     },
     {
-      title: t('ui.batch') ?? 'Lô',
+      title: t('ui.batch'),
       dataIndex: 'batchId',
       key: 'batchId',
-      render: (bId: string | null) =>
-        bId ? <span>{batchNumber(bId)}</span> : <span style={{ color: '#aaa' }}>-</span>,
+      render: (bId: string | null) => (bId ? <span>{batchNumber(bId)}</span> : '—'),
     },
     {
-      title: t('ui.estimatedRemainingMl') ?? 'Dung tích còn (ml)',
+      title: t('ui.estimatedRemainingMl'),
       dataIndex: 'estimatedRemainingMl',
       key: 'estimatedRemainingMl',
       align: 'right',
-      render: (ml: number) => <strong>{ml.toLocaleString()} ml</strong>,
+      render: (ml: number) => <strong>{formatMl(ml)}</strong>,
       sorter: (a, b) => a.estimatedRemainingMl - b.estimatedRemainingMl,
     },
     {
-      title: t('ui.estimatedRemainingSprays') ?? 'Lượt xịt ước tính',
+      title: t('ui.estimatedRemainingSprays'),
       dataIndex: 'estimatedRemainingSprays',
       key: 'estimatedRemainingSprays',
       align: 'right',
-      render: (sprays: number | undefined) => (sprays != null ? sprays.toLocaleString() : '-'),
+      render: (sprays: number | undefined) => formatNumber(sprays),
       sorter: (a, b) => (a.estimatedRemainingSprays ?? 0) - (b.estimatedRemainingSprays ?? 0),
     },
     {
-      title: t('ui.stockStatus') ?? 'Tình trạng',
+      title: t('ui.stockStatus'),
       dataIndex: 'lowStock',
       key: 'lowStock',
       align: 'center',
       render: (isLow: boolean) =>
         isLow ? (
           <Tag color="error" icon={<AlertOutlined />}>
-            {t('ui.lowStock') ?? 'Sắp hết'}
+            {t('ui.lowStock')}
           </Tag>
         ) : (
           <Tag color="success" icon={<CheckCircleOutlined />}>
-            {t('ui.normalStock') ?? 'Bình thường'}
+            {t('ui.normalStock')}
           </Tag>
         ),
       filters: [
-        { text: t('ui.lowStock') ?? 'Sắp hết', value: true },
-        { text: t('ui.normalStock') ?? 'Bình thường', value: false },
+        { text: t('ui.lowStock'), value: true },
+        { text: t('ui.normalStock'), value: false },
       ],
       onFilter: (value, record) => record.lowStock === value,
     },
@@ -133,29 +141,21 @@ export function InventoryReportTab() {
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={8}>
           <Card size="small">
-            <Statistic
-              title={t('ui.totalInventoryItems') ?? 'Tổng số mặt hàng'}
-              value={stats.total}
-            />
+            <Statistic title={t('ui.totalInventoryItems')} value={stats.total} />
           </Card>
         </Col>
         <Col xs={24} sm={8}>
           <Card size="small">
             <Statistic
-              title={t('ui.lowStockSlots') ?? 'Vị trí sắp hết'}
+              title={t('ui.lowStockSlots')}
               value={stats.lowStockCount}
-              valueStyle={{ color: stats.lowStockCount > 0 ? '#cf1322' : '#3f8600' }}
+              className={stats.lowStockCount > 0 ? 'kpi-value-danger' : undefined}
             />
           </Card>
         </Col>
         <Col xs={24} sm={8}>
           <Card size="small">
-            <Statistic
-              title={t('ui.totalEstimatedVolume') ?? 'Tổng dung tích (ml)'}
-              value={stats.totalMl}
-              precision={1}
-              suffix="ml"
-            />
+            <Statistic title={t('ui.totalEstimatedVolume')} value={formatMl(stats.totalMl)} />
           </Card>
         </Col>
       </Row>
@@ -166,25 +166,25 @@ export function InventoryReportTab() {
             <Space wrap size="middle">
               {canListMachines && (
                 <Space>
-                  <span>{t('ui.machine') ?? 'Máy'}:</span>
+                  <span>{t('ui.machine')}:</span>
                   <Select
                     style={{ width: 220 }}
                     options={machineOptions}
                     value={selectedMachineId ?? ''}
                     onChange={(val) => setSelectedMachineId(val ? val : undefined)}
-                    placeholder={t('ui.selectMachine') ?? 'Chọn máy'}
+                    placeholder={t('ui.selectMachine')}
                   />
                 </Space>
               )}
               <Space>
-                <span>{t('ui.lowStockOnly') ?? 'Chỉ hiện sắp hết'}:</span>
+                <span>{t('ui.lowStockOnly')}:</span>
                 <Switch checked={lowStockOnly} onChange={setLowStockOnly} />
               </Space>
             </Space>
           </Col>
           <Col>
             <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
-              {t('ui.refresh') ?? 'Làm mới'}
+              {t('ui.refresh')}
             </Button>
           </Col>
         </Row>

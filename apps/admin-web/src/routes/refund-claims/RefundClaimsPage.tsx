@@ -33,6 +33,7 @@ import {
   useRejectClaim,
   useRevealAccount,
 } from './api';
+import { formatDateTime, formatVnd } from '@/shared/format';
 
 const STATUS_TAGS: Record<RefundClaimStatus, { color: string; label: MessageKey }> = {
   OPEN: { color: 'gold', label: 'ui.claimStatusOpen' },
@@ -41,8 +42,8 @@ const STATUS_TAGS: Record<RefundClaimStatus, { color: string; label: MessageKey 
   EXPIRED: { color: 'red', label: 'ui.claimStatusExpired' },
 };
 
-function money(amount: string, currency: string): string {
-  return `${Number(amount).toLocaleString('vi-VN')} ${currency}`;
+function money(amount: string, _currency: string): string {
+  return formatVnd(amount);
 }
 
 /**
@@ -111,7 +112,7 @@ export default function RefundClaimsPage() {
         const overdue = c.status === 'OPEN' && new Date(c.slaDueAt).getTime() < Date.now();
         return (
           <Space direction="vertical" size={0}>
-            <span>{new Date(c.slaDueAt).toLocaleString('vi-VN')}</span>
+            <span>{formatDateTime(c.slaDueAt)}</span>
             {overdue && <Tag color="red">{t('ui.claimOverdue')}</Tag>}
           </Space>
         );
@@ -260,10 +261,10 @@ function ClaimDrawer({
           {claim.refundOrder ? t('ui.claimTypeOrder') : t('ui.claimTypeExtra')}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimCreatedAt')}>
-          {new Date(claim.createdAt).toLocaleString('vi-VN')}
+          {formatDateTime(claim.createdAt)}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimSlaDue')}>
-          {new Date(claim.slaDueAt).toLocaleString('vi-VN')}
+          {formatDateTime(claim.slaDueAt)}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimStatus')}>
           <Tag color={STATUS_TAGS[claim.status].color}>{t(STATUS_TAGS[claim.status].label)}</Tag>

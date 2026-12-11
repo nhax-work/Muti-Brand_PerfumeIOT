@@ -3,7 +3,11 @@ import type { Translate } from './i18n/context';
 
 type CodeNamespace =
   | 'orderCode'
+  | 'alertType'
   | 'actorType'
+  | 'paymentStatus'
+  | 'auditSeverity'
+  | 'auditTarget'
   | 'revenueOwner'
   | 'credentialStatus'
   | 'statusSource'

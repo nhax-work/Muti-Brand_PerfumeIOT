@@ -20,19 +20,10 @@ import { useLocations, useMachines, type Location, type Machine } from './api';
 import { getMachineColumns } from './columns';
 import { MachineFilterBar } from './components/MachineFilterBar';
 import { RegisterMachineModal } from './components/RegisterMachineModal';
-
-const STATUS_COLOR_MAP: Record<MachineConnectionStatus, string> = {
-  ONLINE: 'success',
-  UNSTABLE: 'warning',
-  OFFLINE: 'default',
-};
-
-const MODE_COLOR_MAP: Record<MachineOperatingMode, string> = {
-  NORMAL: 'blue',
-  DRAINING: 'gold',
-  MAINTENANCE: 'orange',
-  DISABLED: 'red',
-};
+import {
+  MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
+  MACHINE_MODE_COLOR as MODE_COLOR_MAP,
+} from '@/shared/status-colors';
 
 export default function MachinesPage() {
   const { t } = useI18n();
@@ -366,7 +357,7 @@ export default function MachinesPage() {
 
                     <Space size={6} style={{ color: '#64748b', fontSize: 13, marginBottom: 16 }}>
                       <EnvironmentOutlined />
-                      <span>{loc ? `${loc.name} (${loc.code})` : m.locationId}</span>
+                      <span>{loc ? loc.name : '—'}</span>
                     </Space>
 
                     <div

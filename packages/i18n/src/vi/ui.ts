@@ -183,7 +183,7 @@ export const ui = {
   modeMaintDesc:
     'Màn hình Kiosk chuyển sang giao diện bảo trì buồng chứa, kỹ thuật viên thao tác an toàn.',
   modeMaintDescSoft:
-    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy vào DRAINING phục vụ nốt rồi tự sang Bảo trì.',
+    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì.',
   modeDrainingTitle: 'Dừng bán chờ bảo trì',
   modeDrainingBadge: 'Phục vụ nốt đơn',
   modeDrainingDesc:
@@ -195,7 +195,7 @@ export const ui = {
   btnForceMaintenance: 'Ép sang Bảo trì ngay',
   drainingOrdersCountBadge: '{count} đơn đang phục vụ nốt',
   drainingStatusBanner:
-    'Máy đang ở chế độ DRAINING (còn {count} đơn dở dang). Máy sẽ tự chuyển sang Bảo trì khi hoàn tất.',
+    'Máy đang dừng bán chờ bảo trì (còn {count} đơn dở dang). Máy sẽ tự chuyển sang Bảo trì khi xong.',
   forceMaintenanceNow: 'Ép bảo trì ngay (Khẩn cấp)',
   modeDisabledTitle: 'Vô hiệu hóa',
   modeDisabledBadge: 'Tắt hệ thống',
@@ -203,7 +203,7 @@ export const ui = {
     'Ngắt toàn bộ quyền vận hành máy từ xa do sự cố nghiêm trọng hoặc địa điểm tạm đóng cửa.',
   modeReauthNotice:
     'Thao tác thay đổi chế độ IoT yêu cầu xác thực mật khẩu lại (Reauth) để đảm bảo an ninh vận hành.',
-  reasonLabel: 'LÝ DO CHUYỂN ĐỔI CHẾ ĐỘ',
+  reasonLabel: 'Lý do chuyển chế độ',
   reasonPlaceholderFull:
     'Nhập lý do chuyển đổi (ví dụ: Bảo trì định kỳ buồng chứa, xử lý sự cố kẹt vòi...)',
   btnActivateNormal: 'Kích hoạt Bình thường',
@@ -219,7 +219,7 @@ export const ui = {
   presetEconomy: '0.10 ml (Tiết kiệm)',
   presetStandard: '0.12 ml (Khuyên dùng)',
   presetIntense: '0.15 ml (Hương đậm)',
-  calcTitle: 'ƯỚC TÍNH DUNG TÍCH VẬN HÀNH (CHAI TIÊU CHUẨN 50 ML):',
+  calcTitle: 'Ước tính dung tích vận hành (chai tiêu chuẩn 50 ml):',
   calcTotalSprays: 'Tổng lượt xịt / chai đầy',
   calcAlertSprays: 'Báo động đỏ khi còn',
   calcSpraysUnit: '~{count} lượt',
@@ -243,7 +243,7 @@ export const ui = {
   monthlyPrice: 'Giá thuê/tháng',
   coverage: 'Bồi thường',
   packageDiscount: 'Ưu đãi {percent}%',
-  checkoutDetailTitle: 'Phiên thanh toán #{id}',
+  checkoutDetailTitle: 'Phiên thanh toán ngày {date}',
   checkoutExpiresIn: 'Hạn giữ chỗ còn lại',
   payNow: 'Thanh toán ngay',
   paymentQr: 'Mã QR thanh toán',
@@ -735,7 +735,7 @@ export const ui = {
   nonRenewingTag: 'Không gia hạn',
   nonRenewalModalTitle: 'Báo không gia hạn & nhận lại hàng',
   nonRenewalModalDesc:
-    'Hóa đơn sẽ không vào thời gian ân hạn (GRACE) và không bị tính phí ân hạn khi hết hạn. Slot tiếp tục bán tới khi nhân viên tháo chai, và doanh thu vẫn thuộc thương hiệu của bạn.',
+    'Hóa đơn sẽ không vào thời gian ân hạn và không bị tính phí ân hạn khi hết hạn. Slot tiếp tục bán tới khi nhân viên tháo chai, và doanh thu vẫn thuộc thương hiệu của bạn.',
   selectReturnMethod: 'Chọn hình thức nhận lại chai nước hoa',
   warehousePickup: 'Tự đến kho lấy chai',
   shipToBrand: 'Nền tảng gửi về địa chỉ thương hiệu (thương hiệu chịu phí ship)',
@@ -1327,7 +1327,7 @@ export const ui = {
   forfeitedAlertNotice: 'Cảnh báo: Tỷ lệ khách bỏ lượt vượt ngưỡng 10%',
   forfeitedNotice: 'Khách bỏ lượt không tính là lỗi kỹ thuật',
   successDispenses: 'Xịt thành công',
-  forfeitedOrders: 'Khách bỏ lượt (FORFEITED)',
+  forfeitedOrders: 'Khách bỏ lượt',
   techFailures: 'Lỗi kỹ thuật',
   allTime: 'Toàn thời gian',
   today: 'Hôm nay',
@@ -1347,8 +1347,7 @@ export const ui = {
   ticketSeverity: 'Mức độ nghiêm trọng',
   ticketPriority: 'Độ ưu tiên',
   assignedStaffId: 'ID nhân sự thực hiện',
-  checklistRequirement:
-    'Quy định: Máy chỉ được phép quay lại chế độ NORMAL sau khi checklist sau bảo trì đạt kết quả PASS.',
+  checklistRequirement: 'Máy chỉ được bán lại bình thường sau khi checklist sau bảo trì đạt.',
   checklistConfirmError: 'Cần hoàn thành và tích đủ các bước kiểm tra',
   ticketDueAt: 'Hạn xử lý',
   ticketAssign: 'Phân công',
@@ -1368,8 +1367,8 @@ export const ui = {
   ticketCorrectiveAction: 'Biện pháp khắc phục',
   ticketReplacementParts: 'Linh kiện thay thế',
   ticketCost: 'Chi phí sửa chữa (VND)',
-  ticketPostTestPass: 'Đạt (PASS - Cho phép đưa máy về NORMAL)',
-  ticketPostTestFail: 'Không đạt (FAIL - Cần tiếp tục xử lý)',
+  ticketPostTestPass: 'Đạt — cho phép máy bán lại bình thường',
+  ticketPostTestFail: 'Không đạt — cần tiếp tục xử lý',
   // ADR-0037 mục 1.4 — cùng 4 bước với app nhân viên
   ticketChecklistSteps: 'Các bước kiểm tra',
   ticketCheckPower: 'Nguồn điện và kết nối mạng ổn định',
@@ -1860,4 +1859,18 @@ export const ui = {
   navGroupManagement: 'Quản lý',
   openMenu: 'Mở menu',
   accountMenu: 'Tài khoản đang đăng nhập',
+  modeCurrentTag: 'Hiện tại',
+  checkoutItemTitle: 'Mục #{index} — {months} tháng',
+  checkoutItemRent: 'Phí thuê: {amount}',
+  checkoutItemStorage: 'Phí bảo quản: {amount}',
+  editGracePeriodHint:
+    'Cập nhật ngày kết thúc thời gian ân hạn cho slot #{slotNumber}. Ngày được chọn phải ở tương lai.',
+  graceEndsAtCurrent: 'Hạn ân hạn hiện tại',
+  machinesOfflineCount: '({count} mất kết nối)',
+  postTestPassed: 'Đạt',
+  postTestFailed: 'Không đạt',
+  auditDetailTitle: 'Chi tiết thao tác',
+  auditBefore: 'Trước thao tác',
+  auditAfter: 'Sau thao tác',
+  auditNoData: 'Không có dữ liệu',
 } as const;

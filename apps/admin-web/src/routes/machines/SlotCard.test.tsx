@@ -100,10 +100,10 @@ describe('SlotCard Component', () => {
     expect(screen.getByText('Maison Aurore')).toBeDefined();
     expect(screen.getByText('MAISON_AURORE')).toBeDefined();
     // Kiểm tra dung tích còn lại
-    expect(screen.getByText(/45.00 ml/)).toBeDefined();
+    expect(screen.getByText(/45 ml/)).toBeDefined();
     expect(screen.getByText(/375 lượt/)).toBeDefined();
     // Kiểm tra định lượng và ngưỡng cảnh báo
-    expect(screen.getByText('0.12 ml')).toBeDefined();
+    expect(screen.getByText('0,12 ml')).toBeDefined();
     expect(screen.getByText('5 ml')).toBeDefined();
   });
 

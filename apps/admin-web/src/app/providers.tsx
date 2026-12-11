@@ -1,14 +1,34 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App as AntdApp, ConfigProvider } from 'antd';
-import enUS from 'antd/locale/en_US';
-import viVN from 'antd/locale/vi_VN';
+// Bản ESM: Vite nạp `antd/locale/*` (CommonJS) thành `{ default }`, locale antd mất trên trình duyệt.
+import enUS from 'antd/es/locale/en_US';
+import viVN from 'antd/es/locale/vi_VN';
+import type { Locale } from 'antd/es/locale';
 import { useState, type ReactNode } from 'react';
 import { ApiRequestError } from '@/shared/api';
 import { AuthProvider, ReauthProvider } from '@/shared/auth';
 import { I18nProvider, useI18n } from '@/shared/i18n';
 import { ADMIN_THEME } from './theme';
 
-const ANTD_LOCALES = { vi: viVN, en: enUS } as const;
+/**
+ * Ô chọn ngày hiện `30/11/2026` như mọi chỗ khác (shared/format.ts) thay vì `2026-11-30` mặc định của
+ * antd. Chỉ đổi cách hiện; giá trị gửi máy chủ vẫn do màn hình tự `format('YYYY-MM-DD')`.
+ */
+function withDayFirstDates(locale: Locale): Locale {
+  const dayFirst = { fieldDateFormat: 'DD/MM/YYYY', fieldDateTimeFormat: 'DD/MM/YYYY HH:mm' };
+  // DatePicker đơn đọc `DatePicker`, RangePicker đọc `Calendar`: vá cả hai.
+  return {
+    ...locale,
+    ...(locale.DatePicker && {
+      DatePicker: { ...locale.DatePicker, lang: { ...locale.DatePicker.lang, ...dayFirst } },
+    }),
+    ...(locale.Calendar && {
+      Calendar: { ...locale.Calendar, lang: { ...locale.Calendar.lang, ...dayFirst } },
+    }),
+  };
+}
+
+const ANTD_LOCALES = { vi: withDayFirstDates(viVN), en: withDayFirstDates(enUS) } as const;
 
 function createQueryClient(): QueryClient {
   return new QueryClient({

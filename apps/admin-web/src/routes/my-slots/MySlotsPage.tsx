@@ -27,7 +27,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useBrandProducts } from '@/routes/rentals/api';
 import { SlotSetupModal } from '@/routes/rentals/SlotSetupModal';
-import { formatVnd } from '@/shared/format';
+import { formatDate, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
 import {
@@ -209,9 +209,7 @@ export default function MySlotsPage() {
       title: t('ui.mySlotsRentalEnds'),
       key: 'ends',
       render: (_, { rental }) =>
-        rental.stage === 'AWAITING_STOCK'
-          ? '—'
-          : new Date(rental.endsAt).toLocaleDateString('vi-VN'),
+        rental.stage === 'AWAITING_STOCK' ? '—' : formatDate(rental.endsAt),
     },
     {
       title: t('ui.actions'),

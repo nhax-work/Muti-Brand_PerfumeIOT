@@ -3,19 +3,11 @@ import type { ColumnsType } from 'antd/es/table';
 import type { MachineConnectionStatus, MachineOperatingMode } from '@scentstation/contracts';
 import type { MessageKey, MessageParams } from '@scentstation/i18n';
 import type { Location, Machine } from './api';
-
-const STATUS_COLOR_MAP: Record<MachineConnectionStatus, string> = {
-  ONLINE: 'success',
-  UNSTABLE: 'warning',
-  OFFLINE: 'default',
-};
-
-const MODE_COLOR_MAP: Record<MachineOperatingMode, string> = {
-  NORMAL: 'blue',
-  DRAINING: 'gold',
-  MAINTENANCE: 'orange',
-  DISABLED: 'red',
-};
+import { formatDateTime } from '@/shared/format';
+import {
+  MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
+  MACHINE_MODE_COLOR as MODE_COLOR_MAP,
+} from '@/shared/status-colors';
 
 export function getMachineColumns({
   t,
@@ -46,7 +38,7 @@ export function getMachineColumns({
       key: 'locationId',
       render: (locId: string) => {
         const loc = locationsMap.get(locId);
-        return loc ? `${loc.name} (${loc.code})` : locId;
+        return loc ? loc.name : '—';
       },
     },
     {
@@ -101,7 +93,7 @@ export function getMachineColumns({
       key: 'lastSeenAt',
       render: (val: string | null) =>
         val ? (
-          new Date(val).toLocaleString()
+          formatDateTime(val)
         ) : (
           <Typography.Text type="secondary">{t('ui.never')}</Typography.Text>
         ),

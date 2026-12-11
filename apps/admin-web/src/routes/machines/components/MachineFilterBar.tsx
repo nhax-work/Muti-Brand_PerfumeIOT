@@ -34,7 +34,7 @@ export function MachineFilterBar({
 
   const locationOptions = [
     { value: '', label: t('ui.allLocations') },
-    ...locations.map((loc) => ({ value: loc.id, label: `${loc.name} (${loc.code})` })),
+    ...locations.map((loc) => ({ value: loc.id, label: loc.name })),
   ];
 
   const statusOptions = [

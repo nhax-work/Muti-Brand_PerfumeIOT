@@ -7,6 +7,7 @@ import { api, errorMessage, unwrap } from '@/shared/api';
 import { EvidenceMedia, usePublicClaimEvidence } from '@/shared/evidence';
 import { useI18n } from '@/shared/i18n';
 import { looksLikeClaimCode } from './claim-code';
+import { formatDateTime, formatVnd } from '@/shared/format';
 
 type Tracking = components['schemas']['RefundClaimTracking'];
 type Stage = Tracking['stage'];
@@ -113,10 +114,9 @@ function TrackingResult({
   viewKey: string | null;
   onAnother: () => void;
 }) {
-  const { t, locale } = useI18n();
-  const dateLocale = locale === 'vi' ? 'vi-VN' : 'en-GB';
-  const formatDate = (iso: string) => new Date(iso).toLocaleString(dateLocale);
-  const amount = `${Number(data.amount).toLocaleString(dateLocale)} ${data.currency}`;
+  const { t } = useI18n();
+  const formatDate = (iso: string) => formatDateTime(iso);
+  const amount = formatVnd(data.amount);
   const resultLabel = RESULT_LABEL[data.stage];
   const failed = data.stage === 'REJECTED' || data.stage === 'EXPIRED';
 

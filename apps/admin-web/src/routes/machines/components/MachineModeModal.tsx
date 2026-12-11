@@ -390,9 +390,9 @@ export function MachineModeModal({
                         {opt.title}
                       </Typography.Text>
                       {isCurrent && (
-                        <span style={{ fontSize: 10.5, color: '#64748b', fontStyle: 'italic' }}>
-                          (Hiện tại)
-                        </span>
+                        <Typography.Text type="secondary" italic>
+                          ({t('ui.modeCurrentTag')})
+                        </Typography.Text>
                       )}
                     </div>
                     <Typography.Text
