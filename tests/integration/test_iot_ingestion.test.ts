@@ -232,4 +232,35 @@ describe('IOT — MQTT ingestion and configuration', () => {
       messages()[0]!.payload.configuration_version,
     );
   });
+
+  it('test_FR_IOT_06_device_version_ahead_after_db_reset — thiết bị giữ version cao hơn CSDL thì lần đẩy sau vượt nó', async () => {
+    await client.query('UPDATE machines SET configuration_version = 5 WHERE id = $1', [
+      fx.machineId,
+    ]);
+    await deliver('heartbeat', {
+      firmware_version: 'esp-5slot-test',
+      configuration_version: 42742,
+      operating_mode: 'MAINTENANCE',
+    });
+    const publish = vi.fn(async (_message: DeviceConfiguration) => {});
+    await iot.syncConfigurations(publish);
+    const sent = publish.mock.calls
+      .map(([m]) => m)
+      .find((m) => m.machineSerial === fx.machineSerial);
+    expect(sent?.payload).toMatchObject({ configuration_version: 42743, operating_mode: 'NORMAL' });
+
+    // Version thiết bị thấp hơn (bản tin cũ đến trễ) không kéo CSDL lùi lại.
+    await deliver('heartbeat', {
+      firmware_version: 'esp-5slot-test',
+      configuration_version: 7,
+      operating_mode: 'NORMAL',
+    });
+    expect(
+      (
+        await client.query('SELECT configuration_version FROM machines WHERE id = $1', [
+          fx.machineId,
+        ])
+      ).rows[0].configuration_version,
+    ).toBe(42743);
+  });
 });
