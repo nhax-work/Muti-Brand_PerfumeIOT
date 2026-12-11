@@ -56,9 +56,12 @@ services:
       MQTT_URL: mqtt://scent-backend:${MQTT_BACKEND_PASSWORD}@mqtt:1883
       PORT: '3000'
       MEDIA_DIR: /data/media
+      # Bằng chứng camera (ADR-0032): ngoài MEDIA_DIR để không bị phục vụ công khai.
+      MEDIA_PRIVATE_DIR: /data/private-media
       ADMIN_WEB_BASE_URL: https://${ADMIN_HOST}
     volumes:
       - media:/data/media
+      - private_media:/data/private-media
     depends_on:
       db:
         condition: service_healthy
@@ -95,5 +98,6 @@ volumes:
   db_data:
   mqtt_data:
   media:
+  private_media:
   caddy_data:
   caddy_config:
