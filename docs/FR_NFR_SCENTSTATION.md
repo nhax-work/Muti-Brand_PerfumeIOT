@@ -888,3 +888,7 @@ AC của FR-USR-06, 07 (số FR không đổi). Thêm ngưỡng `EMAIL_VERIFICAT
 **Ghi chú bổ sung (2026-12-08, 2).** Áp ADR-0041: hủy phiếu chiết nhập sai khi chai nền tảng chưa dùng. Thêm AC8
 cho FR-INV-40; câu FR giữ nguyên. Thống kê không đổi. Thêm mã lỗi `DECANT_NOT_CANCELLABLE`; không có ngưỡng mới.
 Contract áp cùng migration `1791801140000_adr-0041-huy-phieu-chiet.sql`.
+
+**Ghi chú bổ sung (2026-12-11).** Áp ADR-0042: khi phiếu đã đưa máy vào bảo trì đã `PASS`, phiếu chưa xong cuối
+cùng đạt `PASS` cũng tự đưa máy về NORMAL. Viết lại AC4 của FR-MNT-12; câu FR giữ nguyên. Thống kê không đổi.
+Không đổi contract, mã lỗi hay ngưỡng.

@@ -8,7 +8,8 @@
 Đọc kèm: `spec/glossary.md`, `spec/errors.md`, `spec/constraints.md`,
 `spec/decisions/0015-dung-ban-an-toan-va-bao-ve-khach-tai-may.md`,
 `spec/decisions/0037-hoan-thien-theo-nhan-xet-review-1.md` (mục 1),
-`spec/decisions/0038-hoan-thien-theo-nhan-xet-review-2.md` (mục 1, 2)
+`spec/decisions/0038-hoan-thien-theo-nhan-xet-review-2.md` (mục 1, 2),
+`spec/decisions/0042-phieu-cuoi-cung-pass-mo-ban-lai.md`
 
 ## FR-MNT-01 — Tạo phiếu bảo trì thủ công
 
@@ -174,7 +175,7 @@
 - AC1: Cho máy còn phiếu chưa đóng và chưa đạt `PASS` (ở bất kỳ trạng thái nào), Khi Operations Staff yêu cầu đưa máy về NORMAL, Thì hệ thống từ chối với 409 `MACHINE_IN_MAINTENANCE`.
 - AC2: Cho máy đã vào MAINTENANCE kể từ lần về NORMAL gần nhất và chưa có phiếu nào đạt `PASS` sau lần vào MAINTENANCE gần nhất, Khi yêu cầu đưa máy về NORMAL, kể cả khi máy đã đi vòng qua DISABLED, Thì hệ thống từ chối với 409 `MACHINE_IN_MAINTENANCE`.
 - AC3: Cho máy mới chỉ DRAINING, hoặc có phiếu đạt `PASS` sau lần vào MAINTENANCE gần nhất và không còn phiếu chưa xong, Khi yêu cầu đưa máy về NORMAL, Thì hệ thống không từ chối vì lý do checklist.
-- AC4: Cho phiếu đã đưa máy từ NORMAL vào bảo trì, Khi phiếu đó đạt `PASS` và máy không còn phiếu chưa xong, Thì máy tự về NORMAL trong cùng transaction. Phiếu khác đạt `PASS` không tự đưa máy về NORMAL.
+- AC4 (ADR-0042): Cho máy đã vào bảo trì nhờ một phiếu, Khi một phiếu của máy đạt `PASS`, phiếu đã đưa máy vào bảo trì cũng đã `PASS` (chính phiếu này hoặc trước đó) và máy không còn phiếu chưa xong, Thì máy tự về NORMAL trong cùng transaction. Máy vào bảo trì bằng nút đổi chế độ hoặc ép bảo trì thì không tự về NORMAL.
 - AC5: Cho phiếu đã đạt `PASS`, Khi gửi lại checklist hoặc ghi lại kết quả xử lý, Thì hệ thống từ chối và không đổi thời điểm `PASS`.
 
 **Kiểm tra:** `test_FR_MNT_12_restore_normal`
