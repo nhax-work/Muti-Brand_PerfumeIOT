@@ -49,10 +49,17 @@ Bản debug in lệnh `npm run pay:mock -- <mã đơn>` ở góc màn QR để g
 3. **Màn hình chính:** Cài đặt → Ứng dụng → Ứng dụng mặc định → Ứng dụng màn hình chính → chọn
    *ScentStation Kiosk*. Bật máy là vào kiosk, nút Home cũng quay về kiosk.
 4. **Giờ hệ thống:** bật *Ngày và giờ tự động* — đồng hồ đếm ngược trừ theo giờ của máy.
-5. **Khóa hẳn máy (Lock Task Mode):** chưa làm trong mã — cần app làm device owner
-   (`adb shell dpm set-device-owner ...`) trên máy chưa đăng nhập tài khoản nào.
+5. **Khóa hẳn máy (Lock Task Mode):** đặt app làm chủ thiết bị, trên máy chưa đăng nhập tài khoản nào:
+   ```bash
+   adb shell dpm set-device-owner vn.scentstation.scentstation_kiosk/.KioskAdminReceiver
+   ```
+   Từ đó mỗi lần lên màn hình app tự khóa: khách không kéo được thanh thông báo, không dùng được
+   Home/đa nhiệm/menu nguồn và không mở được app khác. Vuốt từ mép vẫn có thể làm thanh lóe lên nhưng
+   không bấm được gì (giới hạn của Android). Mở khóa ở màn cài đặt (sau PIN):
+   - **Tạm mở khóa** — có hiệu lực tới khi rời app rồi quay lại kiosk thì tự khóa lại.
+   - **Gỡ quyền chủ thiết bị** — tắt hẳn; muốn khóa lại phải chạy lại lệnh trên. Phải gỡ trước khi
+     gỡ cài đặt app, nếu không chỉ còn cách khôi phục cài đặt gốc.
 
 ## Còn thiếu so với bản web
 
 - Hình ba bước ở màn nhấn nút đang là icon tạm (`_stepIcons` trong `press_screen.dart`).
-- Lock Task Mode (mục 5 ở trên).

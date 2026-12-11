@@ -31,17 +31,22 @@ class _KioskShellState extends State<KioskShell> {
   static const _settingsHold = Duration(seconds: 5);
   Timer? _holdTimer;
   late final AppServices _services;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _services = AppScope.of(context);
     _services.session.addListener(_onSessionChanged);
+    // Người lắp máy rời app (ví dụ sang Cài đặt Android sau khi tạm mở khóa): đóng màn cài đặt để
+    // khách không gặp lại nó khi máy quay về kiosk — mở lại phải nhập PIN (ADR-0033).
+    _lifecycle = AppLifecycleListener(onHide: _closeSettings);
     _restartIdle();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _services.session.removeListener(_onSessionChanged);
     _idle?.cancel();
     _holdTimer?.cancel();
@@ -69,7 +74,15 @@ class _KioskShellState extends State<KioskShell> {
     }
     s.i18n.locale = I18n.defaultLocale;
     s.session.startNewSession();
+    _closeSettings();
     _go(KioskRoute.attract);
+  }
+
+  /// Máy chưa cài đặt thì giữ màn cài đặt — chưa có gì khác để hiện.
+  void _closeSettings() {
+    if (!_settingsOpen || !_services.config.isConfigured || !mounted) return;
+    setState(() => _settingsOpen = false);
+    _services.catalog.start();
   }
 
   void _go(KioskRoute route) {
@@ -84,13 +97,18 @@ class _KioskShellState extends State<KioskShell> {
       listenable: Listenable.merge([s.catalog, s.config]),
       builder: (context, _) {
         if (_settingsOpen || !s.config.isConfigured) {
-          return SettingsScreen(
-            onDone: s.config.isConfigured
-                ? () {
-                    setState(() => _settingsOpen = false);
-                    s.catalog.start();
-                  }
-                : null,
+          // Để quên màn cài đặt thì cũng tự đóng sau KIOSK_IDLE_TIMEOUT_SEC như mọi màn (NFR-USA-02).
+          return Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _restartIdle(),
+            child: SettingsScreen(
+              onDone: s.config.isConfigured
+                  ? () {
+                      setState(() => _settingsOpen = false);
+                      s.catalog.start();
+                    }
+                  : null,
+            ),
           );
         }
 
@@ -144,7 +162,10 @@ class _KioskShellState extends State<KioskShell> {
 
   Future<void> _openSettingsGate() async {
     final ok = await confirmSettingsPin(context);
-    if (ok && mounted) setState(() => _settingsOpen = true);
+    if (ok && mounted) {
+      setState(() => _settingsOpen = true);
+      _restartIdle();
+    }
   }
 }
 

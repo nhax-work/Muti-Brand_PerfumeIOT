@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/config.dart';
 import '../../core/i18n.dart';
+import '../../core/kiosk_lock.dart';
 import '../theme.dart';
 
 /// Hỏi mã PIN trước khi mở màn cài đặt. Bản build không đặt KIOSK_SETTINGS_PIN thì không hỏi.
@@ -47,12 +48,19 @@ Future<bool> confirmSettingsPin(BuildContext context) async {
 }
 
 /// Màn cài đặt ẩn — chỉ người lắp máy dùng (ADR-0033): số serial, địa chỉ API, kênh hỗ trợ, trang
-/// khiếu nại. Máy chưa cài đặt thì mở thẳng màn này và không có nút đóng.
+/// khiếu nại, và mở khóa máy (Lock Task Mode). Máy chưa cài đặt thì mở thẳng màn này và không có nút
+/// đóng.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.onDone});
+  const SettingsScreen({
+    super.key,
+    required this.onDone,
+    this.lock = const KioskLock(),
+  });
 
   /// `null` khi máy chưa cài đặt — phải lưu mới ra được.
   final VoidCallback? onDone;
+
+  final KioskLock lock;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -64,6 +72,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _support;
   late final TextEditingController _claim;
 
+  /// `null` khi chưa đọc xong trạng thái khóa máy.
+  KioskLockStatus? _lock;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +83,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _api = TextEditingController(text: c.apiBaseUrl);
     _support = TextEditingController(text: c.supportContact ?? '');
     _claim = TextEditingController(text: c.claimPageUrl ?? '');
+    _refreshLock();
+  }
+
+  Future<void> _refreshLock() async {
+    final status = await widget.lock.status();
+    if (mounted) setState(() => _lock = status);
+  }
+
+  Future<void> _unlock() async {
+    await widget.lock.unlock();
+    await _refreshLock();
+  }
+
+  Future<void> _relinquish() async {
+    final i18n = context.i18n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(i18n.t('kiosk.settingsLockRemove')),
+        content: Text(i18n.t('kiosk.settingsLockRemoveConfirm')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(i18n.t('kiosk.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(i18n.t('kiosk.settingsLockRemove')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await widget.lock.relinquish();
+    await _refreshLock();
+  }
+
+  /// Khối khóa máy: trạng thái và hai lối mở khóa cho người lắp máy.
+  Widget _lockSection(I18n i18n) {
+    final lock = _lock;
+    if (lock == null) return const SizedBox.shrink();
+    final statusKey = !lock.deviceOwner
+        ? 'kiosk.settingsLockNotOwner'
+        : lock.locked
+        ? 'kiosk.settingsLockOn'
+        : 'kiosk.settingsLockOff';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: K.sp4),
+        Text(i18n.t('kiosk.settingsLockTitle'), style: K.sansStyle(K.fsH2)),
+        const SizedBox(height: K.sp1),
+        Text(
+          i18n.t(statusKey),
+          style: K.sansStyle(K.fsSmall, color: K.textMuted),
+        ),
+        if (lock.deviceOwner) ...[
+          const SizedBox(height: K.sp2),
+          Wrap(
+            spacing: K.sp2,
+            runSpacing: K.sp2,
+            children: [
+              if (lock.locked)
+                OutlineButton(
+                  label: i18n.t('kiosk.settingsLockUnlock'),
+                  onPressed: _unlock,
+                ),
+              OutlineButton(
+                label: i18n.t('kiosk.settingsLockRemove'),
+                onPressed: _relinquish,
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -147,6 +234,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onPressed: _save,
                   expand: true,
                 ),
+                _lockSection(i18n),
               ],
             ),
           ),

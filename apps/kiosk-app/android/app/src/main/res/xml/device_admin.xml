@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chủ thiết bị chỉ cần Lock Task Mode và tắt thanh trạng thái: không xin thêm quyền quản trị nào. -->
+<device-admin>
+    <uses-policies />
+</device-admin>
