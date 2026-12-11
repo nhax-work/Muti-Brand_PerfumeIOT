@@ -9,7 +9,8 @@
  *   ép MAINTENANCE      ─tx─▶ MAINTENANCE + đơn PAID chờ lượt FAILED + cảnh báo + thông báo
  *                       ────▶ hủy link các đơn chờ thanh toán (ngoài tx, gọi cổng)
  *   mở phiếu bảo trì    ─tx─▶ NORMAL → DRAINING, ghi nhớ phiếu (ADR-0037 mục 1.1)
- *   phiếu đó đạt PASS   ─tx─▶ NORMAL, nếu máy không còn phiếu nào chưa xong
+ *   phiếu PASS          ─tx─▶ NORMAL, nếu phiếu đã đưa máy vào bảo trì đã PASS và máy không còn
+ *                             phiếu nào chưa xong (ADR-0042)
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -196,9 +197,10 @@ export class MachineModeService {
   }
 
   /**
-   * Phiếu vừa đạt PASS (ADR-0037 mục 1.1), gọi trong `tx` của MNT SAU khi ghi PASS. Chỉ tự về NORMAL khi
-   * chính phiếu này đã đưa máy vào bảo trì và máy không còn phiếu nào chưa xong. Trường hợp khác
-   * (ép bảo trì, đổi chế độ bằng nút, phiếu khác mở trước) để Operations Staff tự chuyển.
+   * Phiếu vừa đạt PASS (ADR-0037 mục 1.1, ADR-0042), gọi trong `tx` của MNT SAU khi ghi PASS. Tự về
+   * NORMAL khi máy vào bảo trì nhờ một phiếu, phiếu đó đã PASS (chính phiếu này hoặc trước đó), và máy
+   * không còn phiếu nào chưa xong. Nhờ vậy phiếu chưa xong cuối cùng đạt PASS cũng mở bán lại. Máy vào
+   * bảo trì bằng nút hay ép bảo trì thì Operations Staff tự chuyển.
    */
   async restoreAfterPass(
     tx: Kysely<DB>,
@@ -208,9 +210,11 @@ export class MachineModeService {
   ): Promise<void> {
     const current = await this.queries.lockMachineMode(ticket.machineId, tx);
     if (options.periodic) await this.queries.recordPeriodicDone(ticket.machineId, options.at, tx);
-    if (current?.maintenanceTicketId !== ticket.id) return;
+    const owner = current?.maintenanceTicketId;
+    if (!owner) return;
     if (current.operatingMode !== 'MAINTENANCE' && current.operatingMode !== 'DRAINING') return;
     if (await this.queries.hasUnfinishedPostTest(ticket.machineId, tx)) return;
+    if (owner !== ticket.id && !(await this.queries.isTicketPassed(owner, tx))) return;
     await this.changeForTicket(tx, actor, ticket, 'NORMAL', {
       reason: translate(DEFAULT_LOCALE, 'mnt.modeReasonPassed', { ticket: ticket.ticketNumber }),
       ticketId: null,
