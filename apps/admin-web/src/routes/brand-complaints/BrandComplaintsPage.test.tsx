@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { installDomStubs, renderScreen, tableRow } from '@/test-utils';
 import BrandComplaintsPage from './BrandComplaintsPage';
 
 const SUPER_ADMIN = { id: 'sa', brandId: null as string | null, roles: ['PLATFORM_SUPER_ADMIN'] };
@@ -128,7 +128,8 @@ describe('BrandComplaintsPage (FR-BND-12..14, ADR-0039)', () => {
     expect(screen.getByRole('columnheader', { name: 'Thương hiệu' })).toBeTruthy();
     expect(screen.getAllByText('Maison Aurore').length).toBeGreaterThan(0);
     expect(screen.getByText('#12')).toBeTruthy();
-    expect(screen.getByText('Chờ nền tảng trả lời')).toBeTruthy();
+    // Nhãn trạng thái có cả ở chip lọc lẫn trong bảng: kiểm trong bảng.
+    expect(within(tableRow('#12')).getByText('Chờ nền tảng trả lời')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Gửi khiếu nại/ })).toBeNull();
   });
 

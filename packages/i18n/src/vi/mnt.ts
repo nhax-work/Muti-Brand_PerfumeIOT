@@ -7,9 +7,9 @@ export const mnt = {
   correctiveActionRequired: 'Biện pháp khắc phục là bắt buộc',
   checklistIncomplete: 'Checklist kiểm tra sau bảo trì chưa hoàn thành',
   postTestIncomplete:
-    'Máy còn phiếu bảo trì chưa hoàn tất checklist sau bảo trì (yêu cầu PASS để trở lại NORMAL)',
+    'Máy còn phiếu bảo trì chưa hoàn tất checklist sau bảo trì; checklist phải đạt thì máy mới bán lại bình thường',
   postTestRequired:
-    'Máy đã vào bảo trì nhưng chưa có phiếu nào đạt checklist sau lần đó. Tạo phiếu, ghi kết quả xử lý và hoàn tất checklist (PASS) trước khi đưa máy về NORMAL',
+    'Máy đã vào bảo trì nhưng chưa có phiếu nào đạt checklist sau lần đó. Tạo phiếu, ghi kết quả xử lý và hoàn tất checklist trước khi cho máy bán lại bình thường',
   ticketClosed: 'Phiếu bảo trì đã hoàn tất hoặc đã đóng',
   cannotStartResolved: 'Phiếu đã ghi kết quả xử lý, hãy hoàn tất checklist thay vì mở lại',
   resultRequiredBeforePass: 'Cần ghi kết quả xử lý trước khi hoàn tất checklist',

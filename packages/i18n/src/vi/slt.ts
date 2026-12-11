@@ -35,7 +35,7 @@ export const slt = {
   slotSwapTimeExpired: 'Đã quá thời hạn 48 giờ kể từ lúc thanh toán để đổi slot',
   slotSwapAlreadySwapped: 'Hóa đơn này đã được đổi slot một lần, không thể đổi tiếp',
   slotSwapBottleInstalled: 'Hóa đơn đã lắp chai đầu tiên, không thể đổi slot',
-  slotSwapNotDraft: 'Hóa đơn không ở trạng thái chờ nạp hàng (DRAFT), không thể đổi slot',
+  slotSwapNotDraft: 'Hóa đơn không còn ở trạng thái chờ nạp hàng nên không đổi slot được',
   slotSwapUnpaid: 'Hóa đơn chưa thanh toán, không thể đổi slot',
   checkoutPaidSubject: '[ScentStation] Xác nhận thanh toán thuê slot thành công ({invoices})',
   checkoutPaidContent:

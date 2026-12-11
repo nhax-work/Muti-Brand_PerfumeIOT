@@ -170,7 +170,7 @@ export default function BrandProfilePage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 900, margin: '0 auto' }}>
+      <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <Space align="center" style={{ marginBottom: 16 }}>
           <Avatar size={56} src={brand.logoUrl ?? undefined}>
             {brand.name.charAt(0)}

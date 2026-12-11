@@ -23,6 +23,7 @@ import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips } from '@/shared/table';
 import {
   type Bottle,
   type BottleStatus,
@@ -183,6 +184,7 @@ function CompensationsTab({ isPlatform, canPayout }: { isPlatform: boolean; canP
     {
       title: t('ui.actions'),
       key: 'actions',
+      fixed: 'right' as const,
       render: (_, c) => (
         <Button type="link" size="small" onClick={() => setSelected(c)}>
           {t('ui.payoutDetail')}
@@ -194,20 +196,16 @@ function CompensationsTab({ isPlatform, canPayout }: { isPlatform: boolean; canP
   return (
     <>
       <Space style={{ marginBottom: 16 }} wrap>
-        <Select<StorageCompensationStatus | 'ALL'>
-          style={{ width: 200 }}
-          value={status ?? 'ALL'}
+        <StatusChips
+          value={status}
           onChange={(v) => {
-            setStatus(v === 'ALL' ? undefined : v);
+            setStatus(v);
             setPage(1);
           }}
-          options={[
-            { value: 'ALL', label: t('ui.allStatuses') },
-            ...COMPENSATION_STATUSES.map((s) => ({
-              value: s,
-              label: codeLabel(t, 'storageCompensationStatus', s),
-            })),
-          ]}
+          options={COMPENSATION_STATUSES.map((s) => ({
+            value: s,
+            label: codeLabel(t, 'storageCompensationStatus', s),
+          }))}
         />
         {isPlatform && (
           <Select<string>
@@ -419,11 +417,17 @@ function DamageTab() {
     {
       title: t('ui.actions'),
       key: 'actions',
+      fixed: 'right' as const,
       render: (_, b) =>
         DAMAGEABLE_STATUSES.includes(b.status) ? (
-          <Button danger size="small" onClick={() => setTarget(b)}>
-            {t('ui.markDamaged')}
-          </Button>
+          <RowActions
+            primary={{
+              key: 'damaged',
+              label: t('ui.markDamaged'),
+              danger: true,
+              onClick: () => setTarget(b),
+            }}
+          />
         ) : b.status === 'DAMAGED' ? (
           <Typography.Text type="secondary">{b.damageReason ?? '—'}</Typography.Text>
         ) : null,
@@ -433,21 +437,19 @@ function DamageTab() {
   return (
     <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('ui.damageHint')} />
-      <Select<BottleStatus | 'ALL'>
-        style={{ width: 220, marginBottom: 16 }}
-        value={status ?? 'ALL'}
-        onChange={(v) => {
-          setStatus(v === 'ALL' ? undefined : v);
-          setPage(1);
-        }}
-        options={[
-          { value: 'ALL', label: t('ui.allStatuses') },
-          ...[...DAMAGEABLE_STATUSES, 'DAMAGED' as const].map((s) => ({
+      <div style={{ marginBottom: 16 }}>
+        <StatusChips
+          value={status}
+          onChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
+          options={[...DAMAGEABLE_STATUSES, 'DAMAGED' as const].map((s) => ({
             value: s,
             label: codeLabel(t, 'bottleStatus', s),
-          })),
-        ]}
-      />
+          }))}
+        />
+      </div>
       <Table
         rowKey="id"
         loading={bottles.isLoading}

@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import DashboardPage from './DashboardPage';
@@ -158,15 +158,31 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
     renderScreen(<DashboardPage />);
 
     expect(screen.getByText('Tổng quan nền tảng')).toBeTruthy();
-    expect(screen.getByText('1,200')).toBeTruthy();
+    expect(screen.getByText('1.200')).toBeTruthy();
     expect(screen.getByText('Kiosk Vincom')).toBeTruthy();
     expect(screen.getByText('Kiosk Crescent')).toBeTruthy();
-    expect(screen.getByText('>10%')).toBeTruthy(); // Cảnh báo forfeited rate > 10%
+    expect(screen.getByText('Bỏ lượt trên 10%')).toBeTruthy(); // Cảnh báo forfeited rate > 10%
   });
 
-  it('hiển thị bảng diễn biến doanh thu theo thời gian', () => {
+  it('vẽ biểu đồ theo thời gian, đơn theo trạng thái và kết quả xịt theo máy', () => {
+    const { container } = renderScreen(<DashboardPage />);
+
+    expect(
+      container.querySelector('svg[aria-label^="Doanh thu và số đơn theo thời gian"]'),
+    ).toBeTruthy();
+    expect(container.querySelector('ul[aria-label="Đơn theo trạng thái"]')).toBeTruthy();
+    // Nhãn trạng thái tiếng Việt, không lộ mã PAID/FORFEITED.
+    expect(screen.getByText('Đã thanh toán')).toBeTruthy();
+    expect(screen.queryByText('FORFEITED')).toBeNull();
+    // Đoạn thanh có tên, số lượng và tỷ lệ cho trình đọc màn hình (ADR-0015: bỏ lượt tách khỏi lỗi).
+    expect(container.querySelector('[aria-label="Khách bỏ lượt: 18 (18,0%)"]')).toBeTruthy();
+    expect(screen.getByText('99,0%')).toBeTruthy();
+  });
+
+  it('chuyển sang dạng bảng để đọc từng con số theo thời gian', () => {
     renderScreen(<DashboardPage />);
 
+    fireEvent.click(screen.getAllByText('Bảng')[0]!);
     expect(screen.getByText('25/10/2026')).toBeTruthy();
     expect(screen.getByText('26/10/2026')).toBeTruthy();
     expect(screen.getByText('120')).toBeTruthy();
@@ -203,7 +219,8 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
     renderScreen(<DashboardPage />);
 
     expect(screen.getByText('Tổng quan thương hiệu')).toBeTruthy();
-    expect(screen.getByText('25/10/2026')).toBeTruthy();
+    expect(screen.getByText('Doanh thu và số đơn theo thời gian')).toBeTruthy();
+    expect(screen.queryByText('Đơn theo trạng thái')).toBeNull();
     expect(screen.queryByText('Kiosk Vincom')).toBeNull();
   });
 

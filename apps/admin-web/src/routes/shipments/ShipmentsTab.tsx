@@ -29,8 +29,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
+import { formatDate } from '@/shared/format';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
+import { type RowAction, RowActions } from '@/shared/table';
 import {
   type ShipmentDeclaration,
   type ShipmentPhotoKind,
@@ -193,8 +195,30 @@ export function ShipmentsTab({
     }
   };
 
+  // Ảnh lô hàng và ghi chú chênh lệch không còn là cột riêng: bảng chín cột không vừa khung 1280px,
+  // cột ngày gửi bị cột thao tác che. Ghi chú nằm dưới trạng thái, ảnh vào cột thao tác.
   const columns: ColumnsType<ShipmentDeclaration> = [
     { title: t('ui.invProduct'), dataIndex: 'productName', key: 'productName' },
+    {
+      title: t('ui.invStatus'),
+      dataIndex: 'status',
+      key: 'status',
+      width: 200,
+      render: (status: ShipmentStatus, record: ShipmentDeclaration) => {
+        const missing = status === 'DECLARED' && !hasAllPhotoKinds(record);
+        return (
+          <Space direction="vertical" size={4}>
+            <Tag color={STATUS_TAGS[status].color} icon={STATUS_TAGS[status].icon}>
+              {t(`shipmentStatus.${status}` as MessageKey)}
+            </Tag>
+            {missing && <Tag color="gold">{t('ui.shipmentPhotosMissing')}</Tag>}
+            {record.discrepancyNotes && (
+              <Typography.Text type="warning">{record.discrepancyNotes}</Typography.Text>
+            )}
+          </Space>
+        );
+      },
+    },
     {
       title: t('ui.declaredQuantity'),
       dataIndex: 'declaredQuantity',
@@ -227,72 +251,45 @@ export function ShipmentsTab({
       title: t('ui.expectedShipDate'),
       dataIndex: 'expectedShipDate',
       key: 'expectedShipDate',
-      render: (value: string | null) => value ?? '—',
+      className: 'text-nowrap',
+      render: (value: string | null) => formatDate(value),
     },
     {
-      title: t('ui.invStatus'),
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: ShipmentStatus) => (
-        <Tag color={STATUS_TAGS[status].color} icon={STATUS_TAGS[status].icon}>
-          {t(`shipmentStatus.${status}` as MessageKey)}
-        </Tag>
-      ),
-    },
-    {
-      title: t('ui.shipmentPhotos'),
-      key: 'photos',
+      title: t('ui.actions'),
+      key: 'actions',
+      fixed: 'right' as const,
+      width: 170,
       render: (_: unknown, record: ShipmentDeclaration) => {
         const missing = record.status === 'DECLARED' && !hasAllPhotoKinds(record);
+        const photos: RowAction = {
+          key: 'photos',
+          label:
+            canDeclare && missing
+              ? t('ui.shipmentPhotosManageButton')
+              : t('ui.shipmentPhotosCount', { count: record.photos?.length ?? 0 }),
+          icon: <PictureOutlined />,
+          onClick: () => setPhotosOf(record.id),
+        };
+        if (!(canReceive && record.status === 'DECLARED')) return <RowActions primary={photos} />;
         return (
-          <Space size={4} wrap>
-            <Button
-              type="link"
-              size="small"
-              icon={<PictureOutlined />}
-              onClick={() => setPhotosOf(record.id)}
-            >
-              {canDeclare && missing
-                ? t('ui.shipmentPhotosManageButton')
-                : t('ui.shipmentPhotosCount', { count: record.photos?.length ?? 0 })}
-            </Button>
-            {missing && <Tag color="gold">{t('ui.shipmentPhotosMissing')}</Tag>}
-          </Space>
+          <RowActions
+            primary={{
+              key: 'receive',
+              label: t('ui.receiveShipment'),
+              icon: <AuditOutlined />,
+              onClick: () => {
+                setReceiving(record);
+                receiveForm.setFieldsValue({
+                  receivedQuantity: record.declaredQuantity,
+                  receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                });
+              },
+            }}
+            actions={[photos]}
+          />
         );
       },
     },
-    {
-      title: t('ui.discrepancyNotes'),
-      dataIndex: 'discrepancyNotes',
-      key: 'discrepancyNotes',
-      render: (value: string | null) =>
-        value ? <Typography.Text type="warning">{value}</Typography.Text> : '—',
-    },
-    ...(canReceive
-      ? [
-          {
-            title: t('ui.actions'),
-            key: 'actions',
-            render: (_: unknown, record: ShipmentDeclaration) =>
-              record.status === 'DECLARED' ? (
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<AuditOutlined />}
-                  onClick={() => {
-                    setReceiving(record);
-                    receiveForm.setFieldsValue({
-                      receivedQuantity: record.declaredQuantity,
-                      receivedBottleVolumeMl: record.declaredBottleVolumeMl,
-                    });
-                  }}
-                >
-                  {t('ui.receiveShipment')}
-                </Button>
-              ) : null,
-          },
-        ]
-      : []),
   ];
 
   return (

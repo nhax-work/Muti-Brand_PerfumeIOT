@@ -1,11 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatVnd, formatVndInput, parseVndInput } from './format';
+import {
+  formatCompact,
+  formatDate,
+  formatDateTime,
+  formatMl,
+  formatNumber,
+  formatPercent,
+  formatVnd,
+  formatVndInput,
+  parseVndInput,
+} from './format';
 
 describe('formatDateTime', () => {
-  it('định dạng thời điểm ISO-8601 sang giờ địa phương', () => {
-    expect(formatDateTime('2026-11-16T04:00:00.000Z')).toBeTruthy();
+  it('ngày đứng trước, giờ 24h đứng sau, đủ hai chữ số', () => {
+    const local = new Date(2026, 0, 5, 9, 7, 3);
+    expect(formatDateTime(local)).toBe('05/01/2026 09:07');
+    expect(formatDateTime(local, { seconds: true })).toBe('05/01/2026 09:07:03');
+    expect(formatDate(local)).toBe('05/01/2026');
+    expect(formatDateTime('không phải ngày')).toBe('—');
     expect(formatDateTime(null)).toBe('—');
     expect(formatDateTime(undefined)).toBe('—');
+  });
+});
+
+describe('formatNumber & formatMl', () => {
+  it('chấm hàng nghìn, phẩy thập phân', () => {
+    expect(formatNumber(1234567)).toBe('1.234.567');
+    expect(formatMl(239.6)).toBe('239,6 ml');
+    expect(formatMl(47.875)).toBe('47,88 ml');
+    expect(formatMl(null)).toBe('—');
+  });
+});
+
+describe('formatCompact', () => {
+  it('rút gọn số lớn cho trục biểu đồ, dấu phẩy thập phân', () => {
+    expect(formatCompact(950)).toBe('950');
+    expect(formatCompact(1500)).toMatch(/^1,5\sN$/);
+    expect(formatCompact(1_300_000)).toMatch(/^1,3\sTr$/);
+    expect(formatCompact(Number.NaN)).toBe('—');
+  });
+
+  it('giao diện tiếng Anh dùng hậu tố K, M', () => {
+    expect(formatCompact(1500, 'en')).toBe('1.5K');
+    expect(formatCompact(1_300_000, 'en')).toBe('1.3M');
+  });
+});
+
+describe('formatPercent', () => {
+  it('phần trăm một chữ số thập phân, dấu phẩy', () => {
+    expect(formatPercent(0.6)).toBe('60,0%');
+    expect(formatPercent(0.9567)).toBe('95,7%');
+    expect(formatPercent(null)).toBe('—');
   });
 });
 

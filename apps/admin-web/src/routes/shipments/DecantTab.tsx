@@ -15,7 +15,6 @@ import {
   Space,
   Table,
   Tag,
-  Tooltip,
   Typography,
   message,
   type UploadFile,
@@ -24,9 +23,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
-import { formatDate, formatDateTime } from '@/shared/format';
+import { formatDate, formatDateTime, formatNumber } from '@/shared/format';
 import { ReauthCancelled } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type DecantSession,
   type InventoryBatch,
@@ -40,7 +40,7 @@ import { PhotoPicker } from './ShipmentPhotos';
 import { PHOTO_MAX_PER_KIND } from './shipment-photos';
 
 /** Số ml dạng 1.234,5 theo tiếng Việt. */
-const ml = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+const ml = (value: number) => formatNumber(value, 2);
 
 interface CreateValues {
   batchId: string;
@@ -214,32 +214,30 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
           {
             title: t('ui.actions'),
             key: 'actions',
+            fixed: 'right' as const,
             render: (_: unknown, s: DecantSession) => {
               if (s.cancelledAt) return null;
               const inStock = s.platformBottles.every((b) => b.status === 'IN_STOCK');
               return (
-                <Space orientation="vertical" size={0} align="start">
-                  <Button
-                    type="link"
-                    size="small"
-                    icon={<PrinterOutlined />}
-                    onClick={() => setLabelsFor(s.id)}
-                  >
-                    {t('ui.sealLabelsReprint')}
-                  </Button>
-                  <Tooltip title={inStock ? undefined : t('ui.decantCancelUnavailable')}>
-                    <Button
-                      type="link"
-                      size="small"
-                      danger
-                      icon={<CloseCircleOutlined />}
-                      disabled={!inStock}
-                      onClick={() => setCancelling(s)}
-                    >
-                      {t('ui.decantCancel')}
-                    </Button>
-                  </Tooltip>
-                </Space>
+                <RowActions
+                  primary={{
+                    key: 'labels',
+                    label: t('ui.sealLabelsReprint'),
+                    icon: <PrinterOutlined />,
+                    onClick: () => setLabelsFor(s.id),
+                  }}
+                  actions={[
+                    {
+                      key: 'cancel',
+                      label: t('ui.decantCancel'),
+                      icon: <CloseCircleOutlined />,
+                      danger: true,
+                      disabled: !inStock,
+                      disabledReason: t('ui.decantCancelUnavailable'),
+                      onClick: () => setCancelling(s),
+                    },
+                  ]}
+                />
               );
             },
           },

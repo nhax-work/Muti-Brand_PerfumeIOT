@@ -2,7 +2,6 @@ import {
   CameraOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
-  EyeOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -24,7 +23,6 @@ import {
   Image,
   Input,
   Modal,
-  Popconfirm,
   Radio,
   Row,
   Select,
@@ -46,6 +44,7 @@ import { useMachines } from '@/routes/machines/api';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
+import { RowActions, StatusChips } from '@/shared/table';
 import { useI18n } from '@/shared/i18n';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
 import { useAssignableStaff } from '@/shared/lookups';
@@ -84,6 +83,16 @@ const MAX_EVIDENCE_PHOTOS = 5;
  * Phiếu chưa bắt đầu xử lý, hoặc đang chờ nhà cung cấp bảo hành, nên còn mở được tại máy (FR-MNT-05,
  * FR-MNT-20).
  */
+/** Chip lọc: các bước chính của phiếu, theo thứ tự xử lý. */
+const FILTER_STATUSES: readonly TicketStatus[] = [
+  'OPEN',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'POST_TEST',
+  'RESOLVED',
+  'CLOSED',
+];
+
 const STARTABLE_STATUSES: readonly TicketStatus[] = [
   'OPEN',
   'ASSIGNED',
@@ -205,7 +214,7 @@ export default function MaintenanceTicketsPage() {
             }
           : {}),
       });
-      message.success(t('ui.success') ?? 'Thành công');
+      message.success(t('ui.success'));
       setIsCreateOpen(false);
       createForm.resetFields();
     } catch (err) {
@@ -247,7 +256,7 @@ export default function MaintenanceTicketsPage() {
         assignedTo: values.assignedTo,
         notes: values.notes,
       });
-      message.success(t('ui.success') ?? 'Thành công');
+      message.success(t('ui.success'));
       setAssignTicketId(null);
       assignForm.resetFields();
     } catch (err) {
@@ -371,38 +380,38 @@ export default function MaintenanceTicketsPage() {
 
   const columns: ColumnsType<MaintenanceTicket> = [
     {
-      title: t('ui.ticketNumber') ?? 'Mã phiếu',
+      title: t('ui.ticketNumber'),
       dataIndex: 'ticketNumber',
       key: 'ticketNumber',
+      // Loại sự cố nằm dưới mã phiếu thay vì một cột riêng, để bảng vừa khung 1280px.
       render: (num: string, record) => (
-        <a onClick={() => setViewTicketId(record.id)}>
-          <strong>{num}</strong>
-        </a>
+        <Space direction="vertical" size={0}>
+          <a className="text-nowrap" onClick={() => setViewTicketId(record.id)}>
+            <strong>{num}</strong>
+          </a>
+          <Typography.Text type="secondary">{categoryLabel(record.category)}</Typography.Text>
+        </Space>
       ),
     },
     {
-      title: t('ui.machine') ?? 'Máy Kiosk',
+      title: t('ui.machine'),
       dataIndex: 'machineId',
       key: 'machineId',
+      width: 170,
       render: (mId: string) => {
         const found = machinesRes?.items?.find((m) => m.id === mId);
         return found ? (
-          <span>
-            {found.displayName} ({found.serialNumber})
-          </span>
+          <Space direction="vertical" size={0}>
+            {found.displayName}
+            <Typography.Text type="secondary">{found.serialNumber}</Typography.Text>
+          </Space>
         ) : (
           <code>{mId.slice(0, 8)}</code>
         );
       },
     },
     {
-      title: t('ui.ticketCategory') ?? 'Hạng mục',
-      dataIndex: 'category',
-      key: 'category',
-      render: (c: string) => categoryLabel(c),
-    },
-    {
-      title: t('ui.ticketPriority') ?? 'Ưu tiên',
+      title: t('ui.ticketPriority'),
       dataIndex: 'priority',
       key: 'priority',
       render: (p: TicketPriority) => {
@@ -412,7 +421,7 @@ export default function MaintenanceTicketsPage() {
       },
     },
     {
-      title: t('ui.ticketSeverity') ?? 'Mức độ',
+      title: t('ui.ticketSeverity'),
       dataIndex: 'severity',
       key: 'severity',
       render: (s: AlertSeverity) => {
@@ -421,7 +430,7 @@ export default function MaintenanceTicketsPage() {
       },
     },
     {
-      title: t('ui.ticketStatus') ?? 'Trạng thái',
+      title: t('ui.ticketStatus'),
       dataIndex: 'status',
       key: 'status',
       render: (st: TicketStatus) => {
@@ -441,116 +450,103 @@ export default function MaintenanceTicketsPage() {
       },
     },
     {
-      title: t('ui.ticketPostTestResult') ?? 'Checklist sau bảo trì',
+      title: t('ui.ticketPostTestResult'),
       dataIndex: 'postTestResult',
       key: 'postTestResult',
       render: (res: string | null) =>
         res === 'PASS' ? (
-          <Tag color="success" icon={<CheckCircleOutlined />}>
-            PASS
+          <Tag color="green" icon={<CheckCircleOutlined />}>
+            {t('ui.postTestPassed')}
           </Tag>
         ) : res === 'FAIL' ? (
-          <Tag color="error" icon={<CloseCircleOutlined />}>
-            FAIL
+          <Tag color="red" icon={<CloseCircleOutlined />}>
+            {t('ui.postTestFailed')}
           </Tag>
         ) : (
-          <span style={{ color: '#aaa' }}>-</span>
+          '—'
         ),
     },
     {
-      title: t('ui.ticketDueAt') ?? 'Hạn xử lý',
+      title: t('ui.ticketDueAt'),
       dataIndex: 'dueAt',
       key: 'dueAt',
-      render: (date: string | null) => (date ? formatDateTime(date) : '-'),
+      render: (date: string | null) => formatDateTime(date),
     },
     {
-      title: t('ui.actions') ?? 'Thao tác',
+      title: t('ui.actions'),
       key: 'actions',
       render: (_, record) => (
-        <Space wrap>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => setViewTicketId(record.id)}>
-            {t('ui.details') ?? 'Xem'}
-          </Button>
-
-          {record.status !== 'CLOSED' && (
-            <Button
-              size="small"
-              icon={<UserOutlined />}
-              onClick={() => {
-                setAssignTicketId(record.id);
-                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
-              }}
-            >
-              {t('ui.ticketAssign') ?? 'Phân công'}
-            </Button>
-          )}
-
-          {STARTABLE_STATUSES.includes(record.status) && (
-            <Popconfirm
-              title={t('ui.ticketStartConfirmTitle')}
-              description={<div style={{ maxWidth: 320 }}>{t('ui.ticketStartConfirm')}</div>}
-              okText={t('ui.ticketStart')}
-              cancelText={t('ui.cancel')}
-              onConfirm={() => handleStart(record.id)}
-            >
-              <Button size="small" icon={<PlayCircleOutlined />}>
-                {t('ui.ticketStart')}
-              </Button>
-            </Popconfirm>
-          )}
-
-          {record.category === WARRANTY && WARRANTY_SENDABLE.includes(record.status) && (
-            <Button
-              size="small"
-              icon={<SafetyCertificateOutlined />}
-              onClick={() => {
-                setWarrantyTicketId(record.id);
-                warrantyForm.setFieldsValue({
-                  warrantyProvider: record.warrantyProvider ?? undefined,
-                  warrantyReference: record.warrantyReference ?? undefined,
-                  notes: undefined,
-                });
-              }}
-            >
-              {t('ui.ticketWarrantySend')}
-            </Button>
-          )}
-
-          {record.status !== 'CLOSED' && record.status !== 'RESOLVED' && (
-            <Button
-              size="small"
-              type="primary"
-              ghost
-              icon={<ToolOutlined />}
-              onClick={() => {
+        <RowActions
+          primary={{
+            key: 'view',
+            label: t('ui.details'),
+            onClick: () => setViewTicketId(record.id),
+          }}
+          actions={[
+            {
+              key: 'postTest',
+              label: t('ui.ticketPostTest'),
+              icon: <CheckCircleOutlined />,
+              // API chuyển phiếu sang POST_TEST sau khi ghi kết quả (FR-MNT-11).
+              visible:
+                record.status === 'POST_TEST' ||
+                (record.status === 'RESOLVED' && record.postTestResult !== 'PASS'),
+              onClick: () => {
+                setPostTestTicketId(record.id);
+                postTestForm.resetFields();
+              },
+            },
+            {
+              key: 'resolve',
+              label: t('ui.ticketResolve'),
+              icon: <ToolOutlined />,
+              visible: record.status !== 'CLOSED' && record.status !== 'RESOLVED',
+              onClick: () => {
                 setResolveTicketId(record.id);
                 resolveForm.setFieldsValue({
                   diagnosis: record.diagnosis ?? '',
                   correctiveAction: record.correctiveAction ?? '',
                   replacementParts: record.replacementParts ?? [],
                 });
-              }}
-            >
-              {t('ui.ticketResolve') ?? 'Xử lý'}
-            </Button>
-          )}
-
-          {/* API chuyển phiếu sang POST_TEST sau khi ghi kết quả (FR-MNT-11). */}
-          {(record.status === 'POST_TEST' ||
-            (record.status === 'RESOLVED' && record.postTestResult !== 'PASS')) && (
-            <Button
-              size="small"
-              type="primary"
-              icon={<CheckCircleOutlined />}
-              onClick={() => {
-                setPostTestTicketId(record.id);
-                postTestForm.resetFields();
-              }}
-            >
-              {t('ui.ticketPostTest') ?? 'Checklist'}
-            </Button>
-          )}
-        </Space>
+              },
+            },
+            {
+              key: 'start',
+              label: t('ui.ticketStart'),
+              icon: <PlayCircleOutlined />,
+              visible: STARTABLE_STATUSES.includes(record.status),
+              confirm: {
+                title: t('ui.ticketStartConfirmTitle'),
+                content: t('ui.ticketStartConfirm'),
+              },
+              onClick: () => handleStart(record.id),
+            },
+            {
+              key: 'assign',
+              label: t('ui.ticketAssign'),
+              icon: <UserOutlined />,
+              visible: record.status !== 'CLOSED',
+              onClick: () => {
+                setAssignTicketId(record.id);
+                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
+              },
+            },
+            {
+              key: 'warranty',
+              label: t('ui.ticketWarrantySend'),
+              icon: <SafetyCertificateOutlined />,
+              visible: record.category === WARRANTY && WARRANTY_SENDABLE.includes(record.status),
+              onClick: () => {
+                setWarrantyTicketId(record.id);
+                warrantyForm.setFieldsValue({
+                  warrantyProvider: record.warrantyProvider ?? undefined,
+                  warrantyReference: record.warrantyReference ?? undefined,
+                  notes: undefined,
+                });
+              },
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -560,21 +556,24 @@ export default function MaintenanceTicketsPage() {
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <div>
           <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.maintenanceTickets') ?? 'Phiếu bảo trì'}
+            {t('ui.maintenanceTickets')}
           </Typography.Title>
-          <Typography.Text type="secondary">
-            {t('ui.maintenanceTicketsSubtitle') ??
-              'Quản lý vòng đời sửa chữa, phân công nhân viên và checklist kiểm tra sau bảo trì (FR-MNT-01 ÷ 14).'}
-          </Typography.Text>
+          <Typography.Text type="secondary">{t('ui.maintenanceTicketsSubtitle')}</Typography.Text>
         </div>
 
-        <Card size="small">
+        <Card size="small" className="filter-card">
+          <StatusChips
+            label={t('ui.ticketStatus')}
+            value={status}
+            onChange={setStatus}
+            options={FILTER_STATUSES.map((value) => ({ value, label: t(`ticketStatus.${value}`) }))}
+          />
           <Row justify="space-between" align="middle" gutter={[16, 16]}>
             <Col>
               <Space wrap>
                 <Select
                   style={{ width: 200 }}
-                  placeholder={t('ui.selectMachine') ?? 'Chọn máy'}
+                  placeholder={t('ui.selectMachine')}
                   allowClear
                   value={machineId}
                   onChange={setMachineId}
@@ -584,22 +583,8 @@ export default function MaintenanceTicketsPage() {
                   }))}
                 />
                 <Select
-                  style={{ width: 150 }}
-                  placeholder={t('ui.ticketStatus') ?? 'Trạng thái'}
-                  allowClear
-                  value={status}
-                  onChange={setStatus}
-                  options={[
-                    { label: t('ticketStatus.OPEN'), value: 'OPEN' },
-                    { label: t('ticketStatus.ASSIGNED'), value: 'ASSIGNED' },
-                    { label: t('ticketStatus.IN_PROGRESS'), value: 'IN_PROGRESS' },
-                    { label: t('ticketStatus.RESOLVED'), value: 'RESOLVED' },
-                    { label: t('ticketStatus.CLOSED'), value: 'CLOSED' },
-                  ]}
-                />
-                <Select
                   style={{ width: 140 }}
-                  placeholder={t('ui.ticketPriority') ?? 'Ưu tiên'}
+                  placeholder={t('ui.ticketPriority')}
                   allowClear
                   value={priority}
                   onChange={setPriority}
@@ -612,7 +597,7 @@ export default function MaintenanceTicketsPage() {
                 />
                 <Select
                   style={{ width: 140 }}
-                  placeholder={t('ui.ticketSeverity') ?? 'Mức độ'}
+                  placeholder={t('ui.ticketSeverity')}
                   allowClear
                   value={severity}
                   onChange={setSeverity}
@@ -631,14 +616,14 @@ export default function MaintenanceTicketsPage() {
                   onClick={() => void refetch()}
                   loading={isLoading}
                 >
-                  {t('ui.refresh') ?? 'Làm mới'}
+                  {t('ui.refresh')}
                 </Button>
                 <Button
                   type="primary"
                   icon={<PlusOutlined />}
                   onClick={() => setIsCreateOpen(true)}
                 >
-                  {t('ui.createTicket') ?? 'Tạo phiếu mới'}
+                  {t('ui.createTicket')}
                 </Button>
               </Space>
             </Col>
@@ -659,31 +644,23 @@ export default function MaintenanceTicketsPage() {
         />
         {/* Modal Tạo phiếu bảo trì */}
         <Modal
-          title={t('ui.createTicket') ?? 'Tạo phiếu bảo trì'}
+          title={t('ui.createTicket')}
           open={isCreateOpen}
           onOk={handleCreate}
           onCancel={() => setIsCreateOpen(false)}
           confirmLoading={createMutation.isPending}
         >
           <Form form={createForm} layout="vertical">
-            <Form.Item
-              name="machineId"
-              label={t('ui.machine') ?? 'Máy Kiosk'}
-              rules={[{ required: true }]}
-            >
+            <Form.Item name="machineId" label={t('ui.machine')} rules={[{ required: true }]}>
               <Select
-                placeholder={t('ui.selectMachine') ?? 'Chọn máy'}
+                placeholder={t('ui.selectMachine')}
                 options={(machinesRes?.items ?? []).map((m) => ({
                   label: `${m.displayName} (${m.serialNumber})`,
                   value: m.id,
                 }))}
               />
             </Form.Item>
-            <Form.Item
-              name="category"
-              label={t('ui.ticketCategory') ?? 'Hạng mục'}
-              rules={[{ required: true }]}
-            >
+            <Form.Item name="category" label={t('ui.ticketCategory')} rules={[{ required: true }]}>
               <Select
                 placeholder={t('ui.ticketCategoryPlaceholder')}
                 options={USER_CATEGORIES.map((c) => ({ label: categoryLabel(c), value: c }))}
@@ -723,7 +700,7 @@ export default function MaintenanceTicketsPage() {
               <Col span={12}>
                 <Form.Item
                   name="priority"
-                  label={t('ui.ticketPriority') ?? 'Ưu tiên'}
+                  label={t('ui.ticketPriority')}
                   initialValue="MEDIUM"
                   rules={[{ required: true }]}
                 >
@@ -740,7 +717,7 @@ export default function MaintenanceTicketsPage() {
               <Col span={12}>
                 <Form.Item
                   name="severity"
-                  label={t('ui.ticketSeverity') ?? 'Mức độ'}
+                  label={t('ui.ticketSeverity')}
                   initialValue="WARNING"
                   rules={[{ required: true }]}
                 >
@@ -755,10 +732,10 @@ export default function MaintenanceTicketsPage() {
                 </Form.Item>
               </Col>
             </Row>
-            <Form.Item name="dueAtDate" label={t('ui.ticketDueAt') ?? 'Hạn xử lý'}>
+            <Form.Item name="dueAtDate" label={t('ui.ticketDueAt')}>
               <DatePicker showTime style={{ width: '100%' }} />
             </Form.Item>
-            <Form.Item name="description" label={t('ui.description') ?? 'Mô tả chi tiết'}>
+            <Form.Item name="description" label={t('ui.description')}>
               <Input.TextArea rows={3} placeholder={t('ui.ticketDescriptionPlaceholder')} />
             </Form.Item>
           </Form>
@@ -809,7 +786,7 @@ export default function MaintenanceTicketsPage() {
 
         {/* Modal Phân công */}
         <Modal
-          title={t('ui.ticketAssignTitle') ?? 'Phân công nhân viên bảo trì'}
+          title={t('ui.ticketAssignTitle')}
           open={Boolean(assignTicketId)}
           onOk={handleAssign}
           onCancel={() => setAssignTicketId(null)}
@@ -829,7 +806,7 @@ export default function MaintenanceTicketsPage() {
                 placeholder={t('ui.selectStaffPlaceholder')}
               />
             </Form.Item>
-            <Form.Item name="notes" label={t('ui.notes') ?? 'Ghi chú phân công'}>
+            <Form.Item name="notes" label={t('ui.notes')}>
               <Input.TextArea rows={2} />
             </Form.Item>
           </Form>
@@ -837,7 +814,7 @@ export default function MaintenanceTicketsPage() {
 
         {/* Modal Ghi nhận xử lý */}
         <Modal
-          title={t('ui.ticketResolveTitle') ?? 'Ghi nhận kết quả xử lý'}
+          title={t('ui.ticketResolveTitle')}
           open={Boolean(resolveTicketId)}
           onOk={handleResolve}
           onCancel={() => {
@@ -849,25 +826,22 @@ export default function MaintenanceTicketsPage() {
           <Form form={resolveForm} layout="vertical">
             <Form.Item
               name="diagnosis"
-              label={t('ui.ticketDiagnosis') ?? 'Chẩn đoán sự cố'}
+              label={t('ui.ticketDiagnosis')}
               rules={[{ required: true }]}
             >
               <Input.TextArea rows={2} placeholder={t('ui.ticketDiagnosisPlaceholder')} />
             </Form.Item>
             <Form.Item
               name="correctiveAction"
-              label={t('ui.ticketCorrectiveAction') ?? 'Biện pháp khắc phục'}
+              label={t('ui.ticketCorrectiveAction')}
               rules={[{ required: true }]}
             >
               <Input.TextArea rows={2} placeholder={t('ui.ticketCorrectiveActionPlaceholder')} />
             </Form.Item>
-            <Form.Item
-              name="replacementParts"
-              label={t('ui.ticketReplacementParts') ?? 'Linh kiện thay thế (cách nhau dấu phẩy)'}
-            >
+            <Form.Item name="replacementParts" label={t('ui.ticketReplacementParts')}>
               <Input placeholder={t('ui.ticketPartsPlaceholder')} />
             </Form.Item>
-            <Form.Item name="costAmount" label={t('ui.ticketCost') ?? 'Chi phí sửa chữa (VND)'}>
+            <Form.Item name="costAmount" label={t('ui.ticketCost')}>
               <Input placeholder="350000" />
             </Form.Item>
             <Form.Item label={t('ui.ticketEvidenceOptional')}>
@@ -893,7 +867,7 @@ export default function MaintenanceTicketsPage() {
 
         {/* Modal Checklist sau bảo trì */}
         <Modal
-          title={t('ui.ticketPostTestTitle') ?? 'Checklist kiểm tra sau bảo trì'}
+          title={t('ui.ticketPostTestTitle')}
           open={Boolean(postTestTicketId)}
           onOk={handlePostTest}
           onCancel={() => {
@@ -903,14 +877,7 @@ export default function MaintenanceTicketsPage() {
           confirmLoading={postTestMutation.isPending || uploadEvidenceMutation.isPending}
         >
           <div style={{ marginBottom: 16 }}>
-            <Alert
-              type="info"
-              showIcon
-              message={
-                t('ui.checklistRequirement') ??
-                'Quy định: Máy chỉ được phép quay lại chế độ NORMAL sau khi checklist sau bảo trì đạt kết quả PASS (FR-MNT-11, 12).'
-              }
-            />
+            <Alert type="info" showIcon message={t('ui.checklistRequirement')} />
           </div>
           <Form form={postTestForm} layout="vertical">
             <Form.Item
@@ -937,23 +904,17 @@ export default function MaintenanceTicketsPage() {
             </Form.Item>
             <Form.Item
               name="result"
-              label={t('ui.ticketPostTestResult') ?? 'Kết quả kiểm tra'}
+              label={t('ui.ticketPostTestResult')}
               rules={[{ required: true }]}
             >
               <Radio.Group>
-                <Radio value="PASS">
-                  <Tag color="success">PASS</Tag> -{' '}
-                  {t('ui.ticketPostTestPass') ?? 'Đạt (Cho phép đưa máy về NORMAL)'}
-                </Radio>
+                <Radio value="PASS">{t('ui.ticketPostTestPass')}</Radio>
                 <div style={{ marginTop: 8 }}>
-                  <Radio value="FAIL">
-                    <Tag color="error">FAIL</Tag> -{' '}
-                    {t('ui.ticketPostTestFail') ?? 'Không đạt (Tiếp tục xử lý)'}
-                  </Radio>
+                  <Radio value="FAIL">{t('ui.ticketPostTestFail')}</Radio>
                 </div>
               </Radio.Group>
             </Form.Item>
-            <Form.Item name="notes" label={t('ui.notes') ?? 'Ghi chú kiểm tra'}>
+            <Form.Item name="notes" label={t('ui.notes')}>
               <Input.TextArea rows={2} />
             </Form.Item>
             <Form.Item label={t('ui.ticketEvidenceOptional')}>
@@ -991,29 +952,31 @@ export default function MaintenanceTicketsPage() {
           {viewingTicket && (
             <Space direction="vertical" size="large" style={{ width: '100%' }}>
               <Descriptions column={2} bordered size="small">
-                <Descriptions.Item label={t('ui.ticketNumber') ?? 'Mã phiếu'}>
+                <Descriptions.Item label={t('ui.ticketNumber')}>
                   <strong>{viewingTicket.ticketNumber}</strong>
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.ticketStatus') ?? 'Trạng thái'}>
+                <Descriptions.Item label={t('ui.ticketStatus')}>
                   <Tag>{t(`ticketStatus.${viewingTicket.status}`) ?? viewingTicket.status}</Tag>
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.ticketPriority') ?? 'Ưu tiên'}>
+                <Descriptions.Item label={t('ui.ticketPriority')}>
                   <Tag>
                     {t(`ticketPriority.${viewingTicket.priority}`) ?? viewingTicket.priority}
                   </Tag>
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.ticketSeverity') ?? 'Mức độ'}>
+                <Descriptions.Item label={t('ui.ticketSeverity')}>
                   <Tag>
                     {t(`alertSeverity.${viewingTicket.severity}`) ?? viewingTicket.severity}
                   </Tag>
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.ticketDueAt') ?? 'Hạn xử lý'} span={2}>
+                <Descriptions.Item label={t('ui.ticketDueAt')} span={2}>
                   {viewingTicket.dueAt ? formatDateTime(viewingTicket.dueAt) : '-'}
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.ticketPostTestResult') ?? 'Checklist'} span={2}>
+                <Descriptions.Item label={t('ui.ticketPostTestResult')} span={2}>
                   {viewingTicket.postTestResult ? (
-                    <Tag color={viewingTicket.postTestResult === 'PASS' ? 'success' : 'error'}>
-                      {viewingTicket.postTestResult}
+                    <Tag color={viewingTicket.postTestResult === 'PASS' ? 'green' : 'red'}>
+                      {viewingTicket.postTestResult === 'PASS'
+                        ? t('ui.postTestPassed')
+                        : t('ui.postTestFailed')}
                     </Tag>
                   ) : (
                     '-'
@@ -1030,17 +993,17 @@ export default function MaintenanceTicketsPage() {
                   </Descriptions.Item>
                 )}
                 {viewingTicket.diagnosis && (
-                  <Descriptions.Item label={t('ui.ticketDiagnosis') ?? 'Chẩn đoán'} span={2}>
+                  <Descriptions.Item label={t('ui.ticketDiagnosis')} span={2}>
                     {viewingTicket.diagnosis}
                   </Descriptions.Item>
                 )}
                 {viewingTicket.correctiveAction && (
-                  <Descriptions.Item label={t('ui.ticketCorrectiveAction') ?? 'Khắc phục'} span={2}>
+                  <Descriptions.Item label={t('ui.ticketCorrectiveAction')} span={2}>
                     {viewingTicket.correctiveAction}
                   </Descriptions.Item>
                 )}
                 {viewingTicket.replacementParts && viewingTicket.replacementParts.length > 0 && (
-                  <Descriptions.Item label={t('ui.ticketReplacementParts') ?? 'Linh kiện'} span={2}>
+                  <Descriptions.Item label={t('ui.ticketReplacementParts')} span={2}>
                     {viewingTicket.replacementParts.join(', ')}
                   </Descriptions.Item>
                 )}
@@ -1111,9 +1074,7 @@ export default function MaintenanceTicketsPage() {
               </div>
 
               <div>
-                <Typography.Title level={5}>
-                  {t('ui.ticketActivities') ?? 'Nhật ký hoạt động'}
-                </Typography.Title>
+                <Typography.Title level={5}>{t('ui.ticketActivities')}</Typography.Title>
                 <Timeline
                   items={(activities ?? []).map((act) => ({
                     color: act.activityType.includes('RESOLV')

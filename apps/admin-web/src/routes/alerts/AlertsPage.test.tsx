@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, openRowMenu, renderScreen } from '@/test-utils';
 import AlertsPage from './AlertsPage';
 import type { Alert } from './api';
 
@@ -117,20 +117,29 @@ describe('AlertsPage', () => {
     closeMock.mockReset();
   });
 
-  it('Operations Staff thấy danh sách cảnh báo và các nút xử lý', () => {
+  it('Operations Staff thấy danh sách cảnh báo và các nút xử lý', async () => {
     renderScreen(<AlertsPage />);
     expect(screen.getByText('Hết nước hoa tại slot')).toBeTruthy();
     expect(screen.getByText('Cửa mở quá hạn')).toBeTruthy();
-    expect(screen.getByText('Tiếp nhận')).toBeTruthy();
-    expect(screen.getAllByText('Phân công')).toHaveLength(2);
-    expect(screen.getByText('Xử lý')).toBeTruthy();
-    expect(screen.getByText('Đóng cảnh báo')).toBeTruthy();
+
+    const openMenu = await openRowMenu('Hết nước hoa tại slot');
+    const openItems = within(openMenu)
+      .getAllByRole('menuitem')
+      .map((el) => el.textContent);
+    expect(openItems).toEqual(['Tiếp nhận', 'Xử lý', 'Phân công']);
+
+    const resolvedMenu = await openRowMenu('Cửa mở quá hạn');
+    const resolvedItems = within(resolvedMenu)
+      .getAllByRole('menuitem')
+      .map((el) => el.textContent);
+    expect(resolvedItems).toEqual(['Phân công', 'Đóng cảnh báo']);
   });
 
   it('Brand Admin chỉ xem danh sách cảnh báo, không có các nút xử lý vận hành', () => {
     mockUser = BRAND_ADMIN;
     renderScreen(<AlertsPage />);
     expect(screen.getByText('Hết nước hoa tại slot')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Thao tác khác' })).toBeNull();
     expect(screen.queryByText('Tiếp nhận')).toBeNull();
     expect(screen.queryByText('Phân công')).toBeNull();
     expect(screen.queryByText('Xử lý')).toBeNull();
@@ -140,7 +149,7 @@ describe('AlertsPage', () => {
   it('Bấm Tiếp nhận cảnh báo gọi acknowledge API', async () => {
     acknowledgeMock.mockResolvedValue({ ...openAlert, status: 'ACKNOWLEDGED' });
     renderScreen(<AlertsPage />);
-    fireEvent.click(screen.getByText('Tiếp nhận'));
+    await clickRowAction('Hết nước hoa tại slot', 'Tiếp nhận');
     expect(acknowledgeMock).toHaveBeenCalledWith('alr-open-1');
   });
 
@@ -160,7 +169,7 @@ describe('AlertsPage', () => {
   it('Đóng cảnh báo đã giải quyết gọi close API', async () => {
     closeMock.mockResolvedValue({ ...resolvedAlert, status: 'CLOSED' });
     renderScreen(<AlertsPage />);
-    fireEvent.click(screen.getByText('Đóng cảnh báo'));
+    await clickRowAction('Cửa mở quá hạn', 'Đóng cảnh báo');
     fireEvent.click(await screen.findByText('Xác nhận'));
     expect(closeMock).toHaveBeenCalledWith('alr-resolved-2');
   });

@@ -22,6 +22,7 @@ import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { formatBankName } from '@/shared/banks';
 import { EvidencePanel } from '@/shared/evidence';
 import { useI18n } from '@/shared/i18n';
+import { StatusChips } from '@/shared/table';
 import {
   type RefundAccountView,
   type RefundClaim,
@@ -33,6 +34,7 @@ import {
   useRejectClaim,
   useRevealAccount,
 } from './api';
+import { formatDateTime, formatVnd } from '@/shared/format';
 
 const STATUS_TAGS: Record<RefundClaimStatus, { color: string; label: MessageKey }> = {
   OPEN: { color: 'gold', label: 'ui.claimStatusOpen' },
@@ -41,8 +43,8 @@ const STATUS_TAGS: Record<RefundClaimStatus, { color: string; label: MessageKey 
   EXPIRED: { color: 'red', label: 'ui.claimStatusExpired' },
 };
 
-function money(amount: string, currency: string): string {
-  return `${Number(amount).toLocaleString('vi-VN')} ${currency}`;
+function money(amount: string, _currency: string): string {
+  return formatVnd(amount);
 }
 
 /**
@@ -111,7 +113,7 @@ export default function RefundClaimsPage() {
         const overdue = c.status === 'OPEN' && new Date(c.slaDueAt).getTime() < Date.now();
         return (
           <Space direction="vertical" size={0}>
-            <span>{new Date(c.slaDueAt).toLocaleString('vi-VN')}</span>
+            <span>{formatDateTime(c.slaDueAt)}</span>
             {overdue && <Tag color="red">{t('ui.claimOverdue')}</Tag>}
           </Space>
         );
@@ -139,7 +141,7 @@ export default function RefundClaimsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.refundClaims')}</Typography.Title>
         <Space style={{ marginBottom: 16 }} wrap>
           <Input.Search
@@ -152,21 +154,17 @@ export default function RefundClaimsPage() {
               setPage(1);
             }}
           />
-          <Select<RefundClaimStatus | 'ALL'>
-            style={{ width: 180 }}
+          <StatusChips
+            value={status}
             disabled={code !== ''}
-            value={status ?? 'ALL'}
             onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
+              setStatus(v);
               setPage(1);
             }}
-            options={[
-              { value: 'ALL', label: t('ui.claimAllStatuses') },
-              ...(Object.keys(STATUS_TAGS) as RefundClaimStatus[]).map((s) => ({
-                value: s,
-                label: t(STATUS_TAGS[s].label),
-              })),
-            ]}
+            options={(Object.keys(STATUS_TAGS) as RefundClaimStatus[]).map((s) => ({
+              value: s,
+              label: t(STATUS_TAGS[s].label),
+            }))}
           />
           {isOps && (
             <Space>
@@ -260,10 +258,10 @@ function ClaimDrawer({
           {claim.refundOrder ? t('ui.claimTypeOrder') : t('ui.claimTypeExtra')}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimCreatedAt')}>
-          {new Date(claim.createdAt).toLocaleString('vi-VN')}
+          {formatDateTime(claim.createdAt)}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimSlaDue')}>
-          {new Date(claim.slaDueAt).toLocaleString('vi-VN')}
+          {formatDateTime(claim.slaDueAt)}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimStatus')}>
           <Tag color={STATUS_TAGS[claim.status].color}>{t(STATUS_TAGS[claim.status].label)}</Tag>

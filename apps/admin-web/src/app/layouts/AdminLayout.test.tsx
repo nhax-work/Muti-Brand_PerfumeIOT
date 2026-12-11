@@ -97,12 +97,22 @@ describe('AdminLayout', () => {
     expect(screen.getByRole('button', { name: EXPAND })).toBeTruthy();
   });
 
-  it('menu cấp đầu hiện tên nhóm thay cho từng màn hình', () => {
+  it('menu chia theo nhóm việc, mọi nhóm mở sẵn', () => {
     renderScreen(<AdminLayout />);
-    expect(screen.getByText(/Vận hành máy|Machine Operations/)).toBeTruthy();
-    expect(screen.getByText(/Tài chính|Finance/)).toBeTruthy();
-    // Màn hình trong nhóm đang đóng không hiện ra cho tới khi mở nhóm.
-    expect(screen.queryByText(/Nhật ký kiểm toán|Audit Log/)).toBeNull();
+    expect(screen.getAllByText(/^(Theo dõi|Monitoring)$/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/^(Tài chính|Finance)$/)).toBeTruthy();
+    // Nhóm mở sẵn: màn hình ở nhóm cuối cũng hiện ngay, không phải bấm mở.
+    expect(screen.getByText(/Nhật ký kiểm toán|Audit Log/)).toBeTruthy();
+  });
+
+  it('thẻ tài khoản ở đáy menu hiện tên, vai trò và mở đổi mật khẩu, đăng xuất', () => {
+    renderScreen(<AdminLayout />);
+    const account = screen.getByRole('button', { name: /Tài khoản đang đăng nhập|Signed-in/ });
+    expect(account.textContent).toContain('Nguyen Quan Tri');
+    expect(account.textContent).toMatch(/Quản trị nền tảng|Platform/);
+    fireEvent.click(account);
+    expect(screen.getByText(/^(Đổi mật khẩu|Change password)$/)).toBeTruthy();
+    expect(screen.getByText(/^(Đăng xuất|Log out|Sign out)$/)).toBeTruthy();
   });
 
   it('Super Admin không có hướng dẫn thương hiệu', () => {

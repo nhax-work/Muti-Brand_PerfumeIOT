@@ -14,7 +14,7 @@ const mockLogs: AuditLogEntry[] = [
     id: 'log-1',
     actorType: 'USER',
     actorId: 'admin-uuid-1',
-    action: 'brand.create',
+    action: 'bnd.brand.created',
     targetType: 'Brand',
     targetId: 'brand-uuid-1',
     sourceIp: '192.168.1.100',
@@ -57,7 +57,7 @@ describe('AuditLogsPage (FR-AUD-08)', () => {
     renderScreen(<AuditLogsPage />);
 
     expect(screen.getByText('Nhật ký kiểm toán hệ thống')).toBeTruthy();
-    expect(screen.getByText('brand.create')).toBeTruthy();
+    expect(screen.getByText('Tạo thương hiệu')).toBeTruthy();
     expect(screen.getByText('machine.mode_change')).toBeTruthy();
     expect(screen.getByText('192.168.1.100')).toBeTruthy();
   });
@@ -70,7 +70,7 @@ describe('AuditLogsPage (FR-AUD-08)', () => {
 
     fireEvent.click(detailButtons[0]!);
     expect(screen.getByText('Dữ liệu trước / sau thao tác')).toBeTruthy();
-    expect(screen.getByText('Before Data')).toBeTruthy();
-    expect(screen.getByText('After Data')).toBeTruthy();
+    expect(screen.getByText('Trước thao tác')).toBeTruthy();
+    expect(screen.getByText('Sau thao tác')).toBeTruthy();
   });
 });

@@ -7,7 +7,6 @@ import {
   Form,
   Input,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Table,
@@ -22,6 +21,7 @@ import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type RoleCode,
   type User,
@@ -144,40 +144,34 @@ export default function UsersPage() {
       key: 'actions',
       render: (_, u) =>
         u.id === me?.id || u.status === 'DISABLED' ? null : (
-          <Space>
-            <Popconfirm
-              title={t('ui.userResetConfirm')}
-              okText={t('ui.confirm')}
-              cancelText={t('ui.cancel')}
-              onConfirm={() => doReset(u)}
-            >
-              <Button type="link" size="small">
-                {t('ui.userResetPassword')}
-              </Button>
-            </Popconfirm>
-            <Popconfirm
-              title={t('ui.userDisableConfirm')}
-              okText={t('ui.userDisable')}
-              cancelText={t('ui.cancel')}
-              onConfirm={() =>
-                disable
-                  .mutateAsync(u.id)
-                  .then(() => message.success(t('ui.userDisabledNotice')))
-                  .catch((e) => message.error(errorMessage(e, t)))
-              }
-            >
-              <Button type="link" size="small" danger>
-                {t('ui.userDisable')}
-              </Button>
-            </Popconfirm>
-          </Space>
+          <RowActions
+            actions={[
+              {
+                key: 'reset',
+                label: t('ui.userResetPassword'),
+                confirm: { title: t('ui.userResetConfirm'), okText: t('ui.confirm') },
+                onClick: () => doReset(u),
+              },
+              {
+                key: 'disable',
+                label: t('ui.userDisable'),
+                danger: true,
+                confirm: { title: t('ui.userDisableConfirm') },
+                onClick: () =>
+                  disable
+                    .mutateAsync(u.id)
+                    .then(() => message.success(t('ui.userDisabledNotice')))
+                    .catch((e) => message.error(errorMessage(e, t))),
+              },
+            ]}
+          />
         ),
     },
   ];
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.users')}</Typography.Title>
         <Space style={{ marginBottom: 16 }} wrap>
           <Button

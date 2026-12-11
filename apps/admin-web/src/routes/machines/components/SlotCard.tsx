@@ -26,6 +26,7 @@ import type { SlotStatus } from '@scentstation/contracts';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { useSetSlotEnabled, type Brand, type MachineSlot, type SlotRental } from '../api';
+import { formatMl, formatNumber, formatVnd } from '@/shared/format';
 
 const SLOT_STATUS_COLOR: Record<SlotStatus, string> = {
   AVAILABLE: 'success',
@@ -303,7 +304,7 @@ export function SlotCard({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {Number(rental.pricePerSpray).toLocaleString()} VND
+                    {formatVnd(rental.pricePerSpray)}
                   </Typography.Text>
                 </div>
               </div>
@@ -352,7 +353,7 @@ export function SlotCard({
               </Typography.Text>
             </Space>
             <Typography.Text strong style={{ fontSize: 13, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              {remainingMl.toFixed(2)} ml ({remainingSprays} {t('ui.sprays')})
+              {formatMl(remainingMl)} ({remainingSprays} {t('ui.sprays')})
             </Typography.Text>
           </div>
           <Progress
@@ -387,14 +388,12 @@ export function SlotCard({
         <Descriptions column={1} size="small">
           <Descriptions.Item label={t('ui.calibratedDosage')}>
             <Typography.Text strong style={{ whiteSpace: 'nowrap' }}>
-              {slot.calibratedDosageMl} ml
+              {formatNumber(slot.calibratedDosageMl, 4)} ml
             </Typography.Text>
           </Descriptions.Item>
           <Descriptions.Item label={t('ui.lowStockThreshold')}>
             <Typography.Text style={{ whiteSpace: 'nowrap' }}>
-              {slot.lowStockThresholdMl !== null && slot.lowStockThresholdMl !== undefined
-                ? `${slot.lowStockThresholdMl} ml`
-                : '-'}
+              {formatMl(slot.lowStockThresholdMl)}
             </Typography.Text>
           </Descriptions.Item>
           <Descriptions.Item label={t('ui.activeBottle')}>
@@ -553,7 +552,7 @@ export function SlotCard({
                 {t('ui.remainingVolume')}:
               </Typography.Text>
               <Typography.Text strong style={{ fontSize: 13 }}>
-                {remainingMl.toFixed(2)} ml ({remainingSprays} {t('ui.sprays')})
+                {formatMl(remainingMl)} ({remainingSprays} {t('ui.sprays')})
               </Typography.Text>
             </div>
           </div>

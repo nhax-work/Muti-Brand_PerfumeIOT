@@ -7,16 +7,27 @@
  */
 
 import { allergen } from './allergen.js';
-import { alr, alertSeverity, alertStatus, notificationChannel, notificationStatus } from './alr.js';
+import {
+  alertSeverity,
+  alertStatus,
+  alertType,
+  alr,
+  notificationChannel,
+  notificationStatus,
+} from './alr.js';
 import { auth } from './auth.js';
 import { bnd, brandComplaintCategory, brandComplaintStatus } from './bnd.js';
 import {
   actorType,
+  auditSeverity,
+  auditTarget,
+  auditAction,
   brandPayoutStatus,
   commandStatus,
   credentialStatus,
   dispenseType,
   orderCode,
+  paymentStatus,
   revenueOwner,
   statusSource,
 } from './codes.js';
@@ -72,6 +83,7 @@ export const vi = {
   alr,
   alertSeverity,
   alertStatus,
+  alertType,
   notificationStatus,
   notificationChannel,
   slotStatus,
@@ -81,6 +93,10 @@ export const vi = {
   slotRentalStatus,
   orderCode,
   actorType,
+  paymentStatus,
+  auditSeverity,
+  auditTarget,
+  auditAction,
   revenueOwner,
   credentialStatus,
   statusSource,

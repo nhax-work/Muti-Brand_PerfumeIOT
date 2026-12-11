@@ -26,7 +26,7 @@ import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
-import { formatDateTime } from '@/shared/format';
+import { formatDateTime, formatMl } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import {
   useBrands,
@@ -53,19 +53,10 @@ import { SlotCard } from './components/SlotCard';
 import { SlotConfigModal } from './components/SlotConfigModal';
 import { StatusHistoryCard } from './components/StatusHistoryCard';
 import { TelemetryCard } from './components/TelemetryCard';
-
-const STATUS_COLOR_MAP = {
-  ONLINE: 'success',
-  UNSTABLE: 'warning',
-  OFFLINE: 'default',
-} as const;
-
-const MODE_COLOR_MAP = {
-  NORMAL: 'blue',
-  DRAINING: 'gold',
-  MAINTENANCE: 'orange',
-  DISABLED: 'red',
-} as const;
+import {
+  MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
+  MACHINE_MODE_COLOR as MODE_COLOR_MAP,
+} from '@/shared/status-colors';
 
 export default function MachineDetailPage() {
   const { t } = useI18n();
@@ -140,7 +131,7 @@ export default function MachineDetailPage() {
 
   // Thống kê nhanh mức máy
   const machineSlotStats = useMemo(() => {
-    if (!slots) return { rented: 0, vacant: 0, totalMl: 0, totalSprays: 0 };
+    if (!slots) return { rented: 0, vacant: 0, totalMl: formatMl(0), totalSprays: 0 };
     let rented = 0;
     let totalMl = 0;
     let totalSprays = 0;
@@ -156,7 +147,7 @@ export default function MachineDetailPage() {
     return {
       rented,
       vacant: slots.length - rented,
-      totalMl: totalMl.toFixed(1),
+      totalMl: formatMl(totalMl),
       totalSprays,
     };
   }, [slots, rentalsBySlotId]);
@@ -279,10 +270,8 @@ export default function MachineDetailPage() {
                 )}
                 {location && (
                   <Space size={4} style={{ color: '#475569', fontSize: 13 }}>
-                    <EnvironmentOutlined style={{ color: '#0284c7' }} />
-                    <span>
-                      {location.name} ({location.code})
-                    </span>
+                    <EnvironmentOutlined style={{ color: 'var(--text-muted)' }} />
+                    <span>{location.name}</span>
                   </Space>
                 )}
               </div>
@@ -387,10 +376,7 @@ export default function MachineDetailPage() {
                 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                   {t('ui.rentedSlots')}
                 </Typography.Text>
-                <Typography.Title
-                  level={3}
-                  style={{ margin: 0, fontWeight: 800, color: '#059669' }}
-                >
+                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
                   {machineSlotStats.rented} / {machine.slotCount}
                 </Typography.Title>
               </Space>
@@ -402,11 +388,8 @@ export default function MachineDetailPage() {
                 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                   {t('ui.fragranceVolume')}
                 </Typography.Text>
-                <Typography.Title
-                  level={3}
-                  style={{ margin: 0, fontWeight: 800, color: '#6d28d9' }}
-                >
-                  {machineSlotStats.totalMl} ml
+                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
+                  {machineSlotStats.totalMl}
                 </Typography.Title>
               </Space>
             </div>
@@ -417,10 +400,7 @@ export default function MachineDetailPage() {
                 <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                   {t('ui.availableSprays')}
                 </Typography.Text>
-                <Typography.Title
-                  level={3}
-                  style={{ margin: 0, fontWeight: 800, color: '#d97706' }}
-                >
+                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
                   {machineSlotStats.totalSprays} {t('ui.sprays')}
                 </Typography.Title>
               </Space>
@@ -434,7 +414,7 @@ export default function MachineDetailPage() {
           className="premium-card"
           title={
             <Space>
-              <ThunderboltOutlined style={{ color: '#0284c7' }} />
+              <ThunderboltOutlined style={{ color: 'var(--text-muted)' }} />
               <span>{t('ui.machineInfo')}</span>
             </Space>
           }
@@ -471,7 +451,7 @@ export default function MachineDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.displayName')}>{machine.displayName}</Descriptions.Item>
             <Descriptions.Item label={t('ui.location')}>
-              {location ? `${location.name} (${location.code})` : machine.locationId}
+              {location ? location.name : '—'}
               {location?.address ? ` — ${location.address}` : ''}
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.firmwareVersion')}>
@@ -483,7 +463,7 @@ export default function MachineDetailPage() {
               <Tag color="purple">v{machine.configurationVersion}</Tag>
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.lastSeenAt')}>
-              {machine.lastSeenAt ? new Date(machine.lastSeenAt).toLocaleString() : t('ui.never')}
+              {machine.lastSeenAt ? formatDateTime(machine.lastSeenAt) : t('ui.never')}
             </Descriptions.Item>
           </Descriptions>
         </Card>

@@ -41,7 +41,9 @@ describe('MachineModeModal (FR-MNT-05, FR-MNT-17, FR-MCH-09)', () => {
   it('máy đang DRAINING: hiển thị thông báo còn đơn dở dang', () => {
     renderScreen(<MachineModeModal machine={mockMachineDraining} open={true} onClose={vi.fn()} />);
 
-    expect(screen.getAllByText(/DRAINING/).length).toBeGreaterThan(0);
+    // Nói bằng lời, không hiện mã chế độ.
+    expect(screen.getAllByText(/dừng bán chờ bảo trì/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/DRAINING/)).toBeNull();
     expect(screen.getByText(/còn 3 đơn dở dang/)).toBeTruthy();
   });
 

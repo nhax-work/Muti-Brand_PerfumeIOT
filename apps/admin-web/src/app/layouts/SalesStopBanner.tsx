@@ -39,7 +39,7 @@ export function SalesStopBanner() {
     <Alert
       type="warning"
       showIcon
-      banner
+      className="admin-notice"
       role="status"
       title={t('ui.salesStopTitle', { count: items.length })}
       description={

@@ -6,6 +6,7 @@ import { api, errorMessage, unwrap } from '@/shared/api';
 import { VIETQR_BANKS } from '@/shared/banks';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
+import { formatVnd } from '@/shared/format';
 
 type ClaimCreate = components['schemas']['RefundClaimCreate'];
 
@@ -43,7 +44,7 @@ export default function ClaimPage() {
   }
 
   if (submit.data) {
-    const amount = `${Number(submit.data.amount).toLocaleString('vi-VN')} ${submit.data.currency}`;
+    const amount = formatVnd(submit.data.amount);
     return (
       <Card className="login-card">
         <Result

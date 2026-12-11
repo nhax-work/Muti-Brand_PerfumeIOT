@@ -45,9 +45,9 @@ export function EmailVerificationBanner() {
   return (
     <div data-tour="email-verification">
       <Alert
-        banner
+        showIcon
         type="warning"
-        className="email-verification-banner"
+        className="admin-notice email-verification-banner"
         message={t('ui.emailVerificationBanner', { email: user.email })}
         action={
           <Space size={8}>

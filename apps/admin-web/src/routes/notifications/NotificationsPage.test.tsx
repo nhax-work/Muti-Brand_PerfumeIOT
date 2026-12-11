@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, openRowMenu, renderScreen } from '@/test-utils';
 import NotificationsPage from './NotificationsPage';
 import type { Notification } from './api';
 
@@ -87,10 +87,12 @@ describe('NotificationsPage', () => {
     retry.mockReset();
   });
 
-  it('Super Admin thấy hòm thư nhận và nút gửi lại chỉ ở email FAILED', () => {
+  it('Super Admin thấy hòm thư nhận và nút gửi lại chỉ ở email FAILED', async () => {
     renderScreen(<NotificationsPage />);
     expect(screen.getAllByText('admin@maison.vn')).toHaveLength(2);
-    expect(screen.getAllByText('Gửi lại email')).toHaveLength(1);
+    expect(document.querySelectorAll('button[aria-label="Thao tác khác"]')).toHaveLength(1);
+    const menu = await openRowMenu('Xác nhận thanh toán thuê slot (HD-002)');
+    expect(within(menu).getByText('Gửi lại email')).toBeTruthy();
   });
 
   it('Brand Admin không thấy cột hòm thư và không gửi lại được', () => {
@@ -113,7 +115,7 @@ describe('NotificationsPage', () => {
   it('Gửi lại đưa email vào hàng đợi', async () => {
     retry.mockResolvedValue({ ...failed, status: 'PENDING' });
     renderScreen(<NotificationsPage />);
-    fireEvent.click(screen.getByText('Gửi lại email'));
+    await clickRowAction('Xác nhận thanh toán thuê slot (HD-002)', 'Gửi lại email');
     fireEvent.click(await screen.findByText('Xác nhận'));
     expect(retry).toHaveBeenCalledWith('notif-failed');
   });
