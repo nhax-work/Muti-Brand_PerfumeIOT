@@ -1846,4 +1846,14 @@ export const ui = {
   cameraLabelHint:
     'Ví dụ "Cam-03 · Vincom Q1 · tầng 2" — để người đi lấy hình biết tua đầu ghi nào.',
   cameraLabelSaved: 'Đã lưu nhãn camera',
+  // Tên bốn giao diện của web quản trị, theo vai trò (app/portal.ts)
+  portalPlatform: 'Trung tâm quản trị',
+  portalOperations: 'Vận hành máy',
+  portalInventory: 'Kho vận',
+  portalBrand: 'Cổng thương hiệu',
+  operationsOverview: 'Tổng quan vận hành',
+  platformOverviewSubtitle: 'Doanh thu, đơn hàng và tình trạng mọi máy của nền tảng',
+  operationsOverviewSubtitle: 'Tình trạng máy, tỷ lệ xịt thành công và sự cố cần xử lý',
+  inventoryOverviewSubtitle: 'Lượng nước hoa còn lại ở từng slot và các slot sắp hết',
+  brandOverviewSubtitle: 'Doanh thu và đơn hàng trên các slot thương hiệu đang thuê',
 } as const;

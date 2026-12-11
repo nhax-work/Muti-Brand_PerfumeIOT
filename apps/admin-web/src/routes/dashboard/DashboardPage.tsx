@@ -37,6 +37,7 @@ import { useI18n } from '@/shared/i18n';
 import { useBrandComplaints } from '@/routes/brand-complaints/api';
 import { useMyBrand } from '@/routes/brand-profile/api';
 import { LEGAL_PROFILE_ANCHOR } from '@/routes/brand-profile/legal';
+import { PORTAL_OVERVIEW, portalOf } from '@/app/portal';
 import { LegalStatusAlert } from '@/routes/brand-profile/LegalStatusAlert';
 import { InventoryReportTab } from '@/routes/shipments/InventoryReportTab';
 import {
@@ -60,6 +61,8 @@ export default function DashboardPage() {
   const isInventoryUser = !canSeeTimeseries && can('inventory.manage');
   // Thương hiệu chưa có slot nào thì Tổng quan mời thuê slot đầu tiên thay vì chỉ một bảng trống.
   const isBrandAdmin = user?.roles?.includes('BRAND_ADMIN') ?? false;
+  // Tiêu đề theo cổng của vai trò; khối số liệu bên dưới vẫn chọn theo quyền như trên.
+  const overview = PORTAL_OVERVIEW[portalOf(user?.roles ?? [])];
   const { hasSlot } = useBrandHasSlot(isBrandAdmin);
   const { data: myBrand } = useMyBrand(isBrandAdmin);
   // ADR-0039: Super Admin thấy ngay số phiếu khiếu nại đang chờ nền tảng trả lời.
@@ -273,15 +276,9 @@ export default function DashboardPage() {
         <Row justify="space-between" align="middle" gutter={[16, 16]}>
           <Col>
             <Typography.Title level={4} style={{ margin: 0 }}>
-              {isPlatformUser
-                ? t('ui.platformOverview')
-                : isInventoryUser
-                  ? t('ui.inventoryOverview')
-                  : t('ui.brandOverview')}
+              {t(overview.title)}
             </Typography.Title>
-            <Typography.Text type="secondary">
-              {t('ui.dashboardWelcome', { fullName: user?.fullName ?? '' })}
-            </Typography.Text>
+            <Typography.Text type="secondary">{t(overview.subtitle)}</Typography.Text>
           </Col>
           {canSeeTimeseries && (
             <Col>

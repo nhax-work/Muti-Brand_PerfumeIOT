@@ -2521,6 +2521,15 @@ export const en: SameKeysAs<typeof vi> = {
     cameraLabelHint:
       'For example "Cam-03 · Vincom Q1 · 2nd floor" — so staff know which recorder to rewind.',
     cameraLabelSaved: 'Camera label saved',
+    portalPlatform: 'Admin center',
+    portalOperations: 'Operations',
+    portalInventory: 'Inventory',
+    portalBrand: 'Brand portal',
+    operationsOverview: 'Operations overview',
+    platformOverviewSubtitle: 'Revenue, orders and the health of every machine on the platform',
+    operationsOverviewSubtitle: 'Machine health, dispense success rate and incidents to handle',
+    inventoryOverviewSubtitle: 'Perfume left in each slot and the slots running low',
+    brandOverviewSubtitle: 'Revenue and orders on the slots the brand rents',
   },
 
   kiosk: {

@@ -20,12 +20,13 @@ import {
   Typography,
 } from 'antd';
 import type { MenuProps } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { FrameworkAgreementModal, useCurrentAgreement } from '@/shared/agreement';
 import { useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 import { activeNavPath, groupOfPath, isNavGroup, visibleNav } from '../navigation';
+import { PORTAL_NAME, PORTAL_ROLE, portalOf } from '../portal';
 import { SIDER_THEME } from '../theme';
 import { BrandOnboardingTour } from '../onboarding/BrandOnboardingTour';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
@@ -69,6 +70,16 @@ export function AdminLayout() {
   const [agreementOpen, setAgreementOpen] = useState(false);
   const agreement = useCurrentAgreement({ enabled: isBrandAdmin });
   const agreementPending = !!agreement.data && agreement.data.acceptance === null;
+  const portal = portalOf(user?.roles ?? []);
+  const portalName = t(PORTAL_NAME[portal]);
+
+  // Tab trình duyệt cũng mang tên cổng, để mở nhiều tài khoản cùng lúc vẫn phân biệt được.
+  useEffect(() => {
+    document.title = `${portalName} · ScentStation`;
+    return () => {
+      document.title = 'ScentStation';
+    };
+  }, [portalName]);
 
   const entries = visibleNav(user?.roles ?? []);
   const activePath = activeNavPath(entries, pathname);
@@ -127,16 +138,19 @@ export function AdminLayout() {
         breakpoint="lg"
         onBreakpoint={(narrow) => narrow && setCollapsed(true)}
       >
-        <Typography.Title level={5} className="admin-brand">
+        <div className="admin-brand">
           {collapsed ? (
-            <span className="brand-logo" role="img" aria-label={t('ui.appName')} />
+            <span className="brand-logo" role="img" aria-label={`ScentStation · ${portalName}`} />
           ) : (
             <>
               <span className="brand-logo" aria-hidden="true" />
-              {t('ui.appName')}
+              <span className="admin-brand-text">
+                <span className="admin-brand-name">ScentStation</span>
+                <span className="admin-brand-portal">{portalName}</span>
+              </span>
             </>
           )}
-        </Typography.Title>
+        </div>
         <ConfigProvider theme={SIDER_THEME}>
           <Menu
             theme="dark"
@@ -152,7 +166,7 @@ export function AdminLayout() {
       {/* KHUNG NỘI DUNG CHÍNH (HEADER CỐ ĐỊNH, CHỈ CUỘN PHẦN BODY) */}
       <Layout className="admin-main-layout">
         <Layout.Header className="admin-header">
-          {/* GÓC TRÁI HEADER: nút thu/mở menu, Xin chào, Fullname! */}
+          {/* GÓC TRÁI HEADER: nút thu/mở menu, tên và vai trò người đang đăng nhập */}
           <div className="admin-header-left">
             <Space align="center" size={10}>
               <Tooltip title={toggleLabel}>
@@ -166,20 +180,19 @@ export function AdminLayout() {
                 />
               </Tooltip>
               <Avatar
-                size="default"
-                style={{
-                  backgroundColor: '#0284c7',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  boxShadow: '0 2px 6px rgba(2, 132, 199, 0.35)',
-                }}
-                icon={<UserOutlined />}
+                className="admin-user-avatar"
+                icon={user?.fullName ? undefined : <UserOutlined />}
               >
                 {user?.fullName?.charAt(0).toUpperCase()}
               </Avatar>
-              <Typography.Text style={{ fontSize: 14, color: '#334155' }}>
-                {t('ui.welcomeUser', { fullName: user?.fullName || 'Admin' })}
-              </Typography.Text>
+              <span className="admin-user">
+                <Typography.Text strong className="admin-user-name">
+                  {user?.fullName}
+                </Typography.Text>
+                <Typography.Text type="secondary" className="admin-user-role">
+                  {t(PORTAL_ROLE[portal])}
+                </Typography.Text>
+              </span>
             </Space>
           </div>
 
