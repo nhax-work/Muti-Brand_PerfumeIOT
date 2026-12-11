@@ -60,6 +60,17 @@ export class DiagnosticDispenseController {
     const { id } = parseBody(IdParam, params);
     return this.service.createDiagnostic(actor, id, parseBody(DiagnosticBody, body));
   }
+
+  /** Read only, scoped to this machine and DIAGNOSTIC; does not require order.view. */
+  @Get(':id/diagnostic-dispense/:commandId')
+  @RequirePermissions('dispense.diagnostic')
+  result(@Param() params: unknown) {
+    const { id, commandId } = parseBody(
+      z.object({ id: z.string().uuid(), commandId: z.string().uuid() }),
+      params,
+    );
+    return this.service.getDiagnosticCommand(id, commandId);
+  }
 }
 
 @Controller()

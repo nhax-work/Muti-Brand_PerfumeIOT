@@ -3,6 +3,11 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "ValveDriver.h"
+#include "WifiRetry.h"
+#include "DevicePolicy.h"
+#include "SlotCycle.h"
+#include "DoorAlarm.h"
+#include "FlowPolicy.h"
 #include <ArduinoJson.h>
 #include <ArduinoMqttClient.h>
 #include <Ed25519.h>
@@ -10,6 +15,7 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <esp_wifi.h>
 #include <mbedtls/base64.h>
 #include <hal/gpio_ll.h>
 #include <soc/gpio_struct.h>
@@ -22,9 +28,16 @@
 #error "Copy config.example.h to config.h and configure this device before compiling."
 #endif
 
-#ifndef ALLOW_DIAGNOSTIC_COMMANDS
-#define ALLOW_DIAGNOSTIC_COMMANDS false
+#ifndef PCF_DOOR_ALARM_ENABLED
+#define PCF_DOOR_ALARM_ENABLED 1
 #endif
+constexpr uint16_t DOOR_INPUT_MASK = PCF_DOOR_ALARM_ENABLED ? (1U << 6) : 0;
+constexpr uint16_t BUZZER_OUTPUT_MASK = PCF_DOOR_ALARM_ENABLED ? (1U << 7) : 0;
+DoorAlarm doorAlarm;
+bool buzzerOn = false;
+bool doorChanged = false;
+bool lastDoorOpen = true;
+unsigned long lastDoorSampleMs = 0;
 
 #ifndef VALVE_LEAD_MS
 #define VALVE_LEAD_MS 0UL
@@ -48,7 +61,7 @@ constexpr uint8_t PUMP_OFF_LEVEL = PUMP_ON_LEVEL == HIGH ? LOW : HIGH;
 constexpr uint8_t LIGHT_OFF_LEVEL = LIGHT_ON_LEVEL == HIGH ? LOW : HIGH;
 constexpr unsigned long DEBOUNCE_MS = 30;
 // Thời gian bơm cố định trên ESP; MQTT vẫn quyết định slot được phép chạy.
-constexpr unsigned long PUMP_RUN_MS = 2000;
+constexpr unsigned long PUMP_RUN_MS = 800;
 constexpr unsigned long ACTUATOR_MAX_MS = 3500;
 static_assert(PUMP_RUN_MS > 0 && PUMP_RUN_MS < ACTUATOR_MAX_MS,
               "Pump duration must be below the hardware cutoff");
@@ -63,7 +76,7 @@ constexpr uint16_t OUTBOX_SIZE = 500;
 
 enum class DeviceState { IDLE, WAITING, DISPENSING };
 struct ButtonState { uint8_t raw; uint8_t stable; unsigned long changedAt; bool released; };
-struct SlotConfig { bool enabled; unsigned long runMs; };
+struct SlotConfig { bool enabled; unsigned long runMs; bool diagnosticEnabled; };
 ButtonState buttons[SLOT_COUNT];
 SlotConfig slots[SLOT_COUNT];
 DeviceState state = DeviceState::IDLE;
@@ -82,17 +95,39 @@ unsigned long lastWatchdogPulseMs = 0;
 unsigned long lastValveCheckMs = 0;
 
 struct ValveBus {
+  uint16_t lastWritten = 0xffff;
+  uint16_t lastRead = 0;
+  const char* firstFault = nullptr;
+  uint16_t faultWritten = 0;
+  uint16_t faultRead = 0;
+  uint8_t faultDetail = 0;
+  void rememberFault(const char* reason, uint8_t detail) {
+    if (firstFault) return;
+    firstFault = reason;
+    faultWritten = lastWritten;
+    faultRead = lastRead;
+    faultDetail = detail;
+  }
   bool write(uint16_t word) {
+    lastWritten = word;
     Wire.beginTransmission(VALVE_I2C_ADDRESS);
     Wire.write(static_cast<uint8_t>(word));
     Wire.write(static_cast<uint8_t>(word >> 8));
-    return Wire.endTransmission() == 0;
+    const uint8_t status = Wire.endTransmission();
+    if (status != 0) rememberFault("WRITE_ERROR", status);
+    return status == 0;
   }
   bool read(uint16_t& word) {
-    if (Wire.requestFrom(static_cast<uint8_t>(VALVE_I2C_ADDRESS), size_t(2)) != 2) return false;
+    const size_t received = Wire.requestFrom(static_cast<uint8_t>(VALVE_I2C_ADDRESS), size_t(2));
+    if (received != 2) {
+      rememberFault("READ_SHORT", static_cast<uint8_t>(received));
+      return false;
+    }
     const uint8_t low = Wire.read();
     const uint8_t high = Wire.read();
     word = uint16_t(low) | (uint16_t(high) << 8);
+    lastRead = word;
+    if (((word ^ lastWritten) & ~DOOR_INPUT_MASK) != 0) rememberFault("READ_MISMATCH", 0);
     return true;
   }
 };
@@ -109,7 +144,7 @@ struct LoadGate {
 };
 ValveBus valveBus;
 LoadGate loadGate;
-ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate);
+ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate, DOOR_INPUT_MASK, BUZZER_OUTPUT_MASK);
 bool storageReady = false;
 bool configReady = false;
 bool customerArmed = false;
@@ -133,9 +168,11 @@ unsigned long pumpStartedAtMs = 0;
 unsigned long lastStoppedAtMs = 0;
 bool resting = false;
 bool testMode = false;
+SlotCycle slotCycle;
 bool testPumpRunning = false;
 int testSlot = -1;
 bool primeActive = false;
+bool flowForever = false;
 uint8_t primeSlot = 0;
 unsigned long primeRemainingMs = 0;
 unsigned long testTargetMs = 0;
@@ -148,13 +185,39 @@ unsigned long telemetryMs = 60000;
 unsigned long pressWindowMs = 60000;
 unsigned long lastHeartbeat = 0;
 unsigned long lastTelemetry = 0;
-unsigned long lastWifiAttempt = 0;
+WifiRetry wifiRetry;
+bool wifiScanActive = false;
+bool wifiScanStarted = false;
+unsigned long wifiScanRequestedAt = 0;
+bool driverFaultEventQueued = false;
+bool driverFaultObserved = false;
 unsigned long lastMqttAttempt = 0;
 unsigned long lastOutboxAttempt = 0;
 uint32_t queueHead = 0;
 uint32_t queueTail = 0;
 uint32_t eventSequence = 0;
 uint16_t historyNext = 0;
+
+bool doorOpen() {
+  return PCF_DOOR_ALARM_ENABLED ? doorAlarm.open() :
+    (DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH);
+}
+
+void serviceDoorAlarm() {
+  if (!PCF_DOOR_ALARM_ENABLED || millis() - lastDoorSampleMs < 25) return;
+  lastDoorSampleMs = millis();
+  const bool valid = valves.sample();
+  doorAlarm.sample((valves.inputs() & DOOR_INPUT_MASK) != 0, valid, millis());
+  if (lastDoorOpen != doorAlarm.open()) {
+    lastDoorOpen = doorAlarm.open(); doorChanged = true;
+    Serial.printf("DOOR %s; authorized=%u\n", lastDoorOpen ? "OPEN" : "CLOSED", unsigned(doorAlarm.authorized(millis())));
+  }
+  const bool alarm = doorAlarm.alarm(millis());
+  if (alarm != buzzerOn) {
+    doorChanged = true;
+    if (valves.setAuxiliary(alarm ? 0 : BUZZER_OUTPUT_MASK)) buzzerOn = alarm;
+  }
+}
 
 String topic(const char* suffix) { return String("scentstation/") + MACHINE_SERIAL + "/" + suffix; }
 
@@ -177,6 +240,7 @@ void stopOutputs() {
 
 // Progress pulse for the Rev B CD74HC123; not generated by a background timer.
 void serviceDriver() {
+  serviceDoorAlarm();
   if (hardTimeout) valves.trip();
   if (!valves.healthy()) { loadGate.disable(); return; }
   const unsigned long now = millis();
@@ -202,7 +266,7 @@ bool waitValveDelay(unsigned long duration) {
     if (testMode) handleTestSerial();
     if (generation != stopGeneration) return false;
     if (hardTimeout || !valves.healthy() ||
-        (DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH)) {
+        (doorOpen())) {
       valves.trip(); return false;
     }
     delay(1);
@@ -344,11 +408,11 @@ String canonicalJson(JsonVariantConst value) {
   return result;
 }
 
-bool verifyCommand(JsonDocument& doc) {
+bool verifyCommand(JsonDocument& doc, bool allowDevelopment = true) {
   const String encodedSignature = doc["signature"] | "";
   if (encodedSignature.isEmpty()) return false;
 #if DEV_ALLOW_UNSIGNED_COMMANDS
-  if (encodedSignature == "dev-unsigned" || encodedSignature == "DEV_ONLY") return true;
+  if (allowDevelopment && (encodedSignature == "dev-unsigned" || encodedSignature == "DEV_ONLY")) return true;
 #endif
   String keyHex = COMMAND_PUBLIC_KEY_HEX;
   if (keyHex.length() != 64 || encodedSignature.length() != 86) return false;
@@ -381,12 +445,22 @@ bool commandExpiry(const String& value, time_t& expiry) {
   return expiry > 0;
 }
 
-const char* safetyCheck(int slot) {
-  if (!valves.healthy() || hardTimeout) return "ACTUATOR_FAULT";
-  if (DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH) return "DOOR_OPEN";
-  if (!configReady || operatingMode != "NORMAL") return "MACHINE_IN_MAINTENANCE";
-  if (slot < 0 || slot >= SLOT_COUNT || !slots[slot].enabled) return "SLOT_EMPTY";
-  return nullptr;
+const char* safetyCheck(int slot, bool diagnostic = false) {
+  const bool valid = slot >= 0 && slot < SLOT_COUNT;
+  const DevicePolicy::Eligibility eligibility{
+    valves.healthy(), hardTimeout,
+    doorOpen(), configReady,
+    operatingMode == "NORMAL" ? DevicePolicy::Mode::Normal :
+      (operatingMode == "MAINTENANCE" ? DevicePolicy::Mode::Maintenance : DevicePolicy::Mode::Disabled),
+    valid, valid && slots[slot].enabled, valid && slots[slot].diagnosticEnabled
+  };
+  switch (eligibility.check(diagnostic)) {
+    case DevicePolicy::Refusal::ActuatorFault: return "ACTUATOR_FAULT";
+    case DevicePolicy::Refusal::DoorOpen: return "DOOR_OPEN";
+    case DevicePolicy::Refusal::MachineUnavailable: return "MACHINE_IN_MAINTENANCE";
+    case DevicePolicy::Refusal::SlotUnavailable: return "SLOT_EMPTY";
+    default: return nullptr;
+  }
 }
 
 void rejectCommand(const String& token, const char* reason) {
@@ -412,7 +486,7 @@ void startPump(bool customer) {
   if (customer && digitalRead(LIGHT_PINS[activeSlot]) != LIGHT_ON_LEVEL) {
     rejectCommand(commandToken, "ACTUATOR_FAULT"); clearCommand(); return;
   }
-  if (const char* reason = safetyCheck(activeSlot)) {
+  if (const char* reason = safetyCheck(activeSlot, !customer)) {
     rejectCommand(commandToken, reason); clearCommand(); return;
   }
   if (!prepareValve(activeSlot, slots[activeSlot].runMs)) {
@@ -423,6 +497,7 @@ void startPump(bool customer) {
   pumpStartedAtMs = millis();
   state = DeviceState::DISPENSING;
   customerArmed = false;
+  digitalWrite(LIGHT_PINS[activeSlot], LIGHT_ON_LEVEL);
   digitalWrite(PUMP_PINS[activeSlot], PUMP_ON_LEVEL);
   Serial.printf("Slot %d: pump ON; target=%lu ms; cutoff=%lu ms; config=%lu\n",
                 activeSlot + 1, slots[activeSlot].runMs, ACTUATOR_MAX_MS,
@@ -464,7 +539,11 @@ void acceptCommand(JsonDocument& doc) {
   if (testMode) return;
   const String token = doc["command_token"] | "";
   if (token.isEmpty() || token.length() > 255) return;
-  if (!verifyCommand(doc)) { rejectCommand(token, "CMD_INVALID_SIGNATURE"); return; }
+  const bool diagnostic = String(doc["dispense_type"] | "") == "DIAGNOSTIC";
+  // A diagnostic starts without a physical press, so development signatures never authorize it.
+  if (!verifyCommand(doc, DevicePolicy::allowDevelopmentSignature(diagnostic, DEV_ALLOW_UNSIGNED_COMMANDS))) {
+    rejectCommand(token, "CMD_INVALID_SIGNATURE"); return;
+  }
   if (String(doc["machine_serial"] | "") != MACHINE_SERIAL) { rejectCommand(token, "CMD_WRONG_MACHINE"); return; }
   time_t expiry = 0;
   if (!clockReady || !commandExpiry(doc["expires_at"] | "", expiry) || expiry <= time(nullptr)) {
@@ -476,11 +555,8 @@ void acceptCommand(JsonDocument& doc) {
   if (doc["schema_version"] != 1 || String(doc["command_type"] | "") != "DISPENSE") return;
   const String type = doc["dispense_type"] | "";
   if (type != "CUSTOMER" && type != "DIAGNOSTIC") return;
-  if (type == "DIAGNOSTIC" && !ALLOW_DIAGNOSTIC_COMMANDS) {
-    rejectCommand(token, "MACHINE_IN_MAINTENANCE"); return;
-  }
   const int slot = (doc["slot_number"] | 0) - 1;
-  if (const char* reason = safetyCheck(slot)) { rejectCommand(token, reason); return; }
+  if (const char* reason = safetyCheck(slot, diagnostic)) { rejectCommand(token, reason); return; }
   // Reserve a result slot and refuse to arm if durable replay protection cannot be written.
   if (!storageReady || queueTail - queueHead >= OUTBOX_SIZE - 1 || !cutoffTimer || !rememberToken(token)) {
     storageReady = false; rejectCommand(token, "ACTUATOR_FAULT"); return;
@@ -526,7 +602,10 @@ void applyConfiguration(JsonDocument& doc) {
     const unsigned long duration = slot["actuator_run_ms"] | 0UL;
     if (index < 0 || index >= SLOT_COUNT || seen[index] || !duration || duration >= ACTUATOR_MAX_MS) return;
     seen[index] = true;
-    next[index] = {slot["enabled"] | false, PUMP_RUN_MS};
+    const bool enabled = slot["enabled"] | false;
+    if (!slot["diagnostic_enabled"].isNull() && !slot["diagnostic_enabled"].is<bool>()) return;
+    // Older configs may diagnose only slots already enabled for sales.
+    next[index] = {enabled, PUMP_RUN_MS, slot["diagnostic_enabled"] | enabled};
   }
   for (uint8_t i = 0; i < SLOT_COUNT; ++i) if (!seen[i]) return;
   if (preferences.putUInt("cfgVersion", version) != sizeof(uint32_t)) { storageReady = false; return; }
@@ -535,6 +614,19 @@ void applyConfiguration(JsonDocument& doc) {
   heartbeatMs = heartbeat * 1000; telemetryMs = telemetry * 1000; pressWindowMs = window * 1000;
   for (uint8_t i = 0; i < SLOT_COUNT; ++i) slots[i] = next[i];
   configReady = true;
+  doorAlarm.revoke();
+  if (doc["door_access"].is<JsonObject>()) {
+    JsonDocument grant;
+    grant.set(doc["door_access"]);
+    time_t expiry = 0;
+    if (clockReady && verifyCommand(grant, false) && grant["schema_version"] == 1 &&
+        String(grant["command_type"] | "") == "DOOR_ACCESS" &&
+        String(grant["machine_serial"] | "") == MACHINE_SERIAL &&
+        (grant["configuration_version"] | 0U) == version && grant["allowed"] == true &&
+        commandExpiry(grant["expires_at"] | "", expiry) && expiry > time(nullptr) && expiry - time(nullptr) <= 120) {
+      doorAlarm.allow(millis(), static_cast<uint32_t>(expiry - time(nullptr)) * 1000);
+    }
+  }
   if (state == DeviceState::WAITING) {
     if (const char* reason = safetyCheck(activeSlot)) { rejectCommand(commandToken, reason); clearCommand(); }
   }
@@ -559,6 +651,7 @@ void readIncoming(int messageSize) {
 // Maintenance commands via USB or signed MQTT: never create customer dispense results.
 void cancelPrime() {
   primeActive = false;
+  flowForever = false;
   primeRemainingMs = 0;
 }
 
@@ -566,6 +659,10 @@ void stopTestPump() {
   ++stopGeneration;
   stopOutputs();
   if (cutoffTimer) timerStop(cutoffTimer);
+  if (slotCycle.waiting() || slotCycle.running()) {
+    slotCycle.finish();
+    Serial.println("CYCLE stopped: pump/valve/light OFF; send CYCLE to arm again");
+  }
   testPumpRunning = false;
   testSlot = -1;
   resting = true;
@@ -575,43 +672,300 @@ void stopTestPump() {
 
 void startTestPump(uint8_t slot) {
   if (slot >= SLOT_COUNT || !testMode || testPumpRunning || valveTransition || state != DeviceState::IDLE || resting || !cutoffTimer) return;
-  if (DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH) {
+  if (doorOpen()) {
     Serial.println("TEST blocked: door open"); return;
   }
-  testTargetMs = primeActive ? std::min(primeRemainingMs, PUMP_RUN_MS) : testRunMs[slot];
+  if (slotCycle.enabled() && !slotCycle.press(slot, millis())) return;
+  testTargetMs = slotCycle.running() ? slotCycle.duration() :
+    (primeActive ? flowBurst(primeRemainingMs, flowForever) : testRunMs[slot]);
   valveTransition = true;
   const bool prepared = prepareValve(slot, testTargetMs);
   valveTransition = false;
   if (!prepared) {
+    if (slotCycle.enabled()) stopTestPump();
     cancelPrime(); Serial.println("TEST blocked: valve driver fault or invalid cycle duration"); return;
   }
   testSlot = slot;
   testStartedAtMs = millis();
   testPumpRunning = true;
+  digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL);
   digitalWrite(PUMP_PINS[slot], PUMP_ON_LEVEL);
   Serial.printf("TEST slot %u ON for %lu ms\n", slot + 1, testTargetMs);
+  if (slotCycle.running())
+    Serial.printf("CYCLE slot %u: valve commanded OPEN; pump/light ON for %lu ms\n", slot + 1, testTargetMs);
 }
 
-bool processTestCommand(String line) {
+bool armSlotCycle(uint8_t slot, unsigned long duration) {
+  if (!testMode || state != DeviceState::IDLE || testPumpRunning || primeActive ||
+      resting || valveTransition || !cutoffTimer || slotCycle.waiting() || slotCycle.running() ||
+      slot >= SLOT_COUNT || duration == 0 || duration >= ACTUATOR_MAX_MS - VALVE_LEAD_MS - VALVE_TAIL_MS ||
+      hardTimeout || !valves.healthy()) return false;
+  if (doorOpen()) return false;
+  // Waiting lights may be ON, but every pump and valve stays OFF until a fresh correct press.
+  stopOutputs();
+  if (!valves.healthy() || !valves.enable()) return false;
+  if (!slotCycle.arm(slot, duration, millis())) { stopOutputs(); return false; }
+  for (uint8_t i = 0; i < SLOT_COUNT; ++i)
+    buttons[i] = {static_cast<uint8_t>(digitalRead(BUTTON_PINS[i])), LOW, millis(), false};
+  digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL);
+  Serial.printf("CYCLE slot %u ARMED: light ON; pumps/valves OFF; release then press button %u within 60 s\n", slot + 1, slot + 1);
+  return true;
+}
+
+void serviceSlotCycle() {
+  if (!slotCycle.waiting()) return;
+  const bool fault = hardTimeout || !valves.healthy();
+  const bool opened = doorOpen();
+  if (!fault && !opened && !slotCycle.expired(millis())) return;
+  Serial.println(fault ? "CYCLE aborted: driver fault" :
+                 (opened ? "CYCLE aborted: door open" : "CYCLE PRESS_TIMEOUT: no fresh correct button press"));
+  stopTestPump();
+}
+
+// Exercise one lamp with all valve bits closed and every pump output OFF.
+// Reuse the independent cutoff and service STOP/watchdog while waiting.
+bool runTestLight(uint8_t slot, unsigned long duration) {
+  if (slot >= SLOT_COUNT || !testMode || testPumpRunning || valveTransition ||
+      primeActive || resting || state != DeviceState::IDLE || !cutoffTimer ||
+      duration == 0 || duration > 3000 || hardTimeout || !valves.healthy()) return false;
+  if (doorOpen()) return false;
+  valveTransition = true;
+  stopOutputs();
+  timerWrite(cutoffTimer, 0);
+  timerStart(cutoffTimer);
+  serviceDriver();
+  bool completed = false;
+  if (valves.healthy() && valves.enable()) {
+    digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL);
+    Serial.printf("LIGHT slot %u ON for %lu ms; pumps and valves OFF\n", slot + 1, duration);
+    completed = waitValveDelay(duration);
+  }
+  stopOutputs();
+  timerStop(cutoffTimer);
+  valveTransition = false;
+  resting = true;
+  lastStoppedAtMs = millis();
+  Serial.println(completed ? "LIGHT OFF" : "LIGHT stopped or driver fault");
+  return completed;
+}
+
+void printDriverStatus() {
+  Serial.printf("DRIVER healthy=%u hardTimeout=%u timer=%u state=%u test=%u pump=%u prime=%u resting=%u transition=%u doorOpen=%u\n",
+                unsigned(valves.healthy()), unsigned(hardTimeout), unsigned(cutoffTimer != nullptr),
+                unsigned(state), unsigned(testMode), unsigned(testPumpRunning), unsigned(primeActive),
+                unsigned(resting), unsigned(valveTransition),
+                unsigned(doorOpen()));
+  Serial.printf("PCF lastWritten=0x%04X lastRead=0x%04X firstFault=%s expected=0x%04X actual=0x%04X detail=%u\n",
+                unsigned(valveBus.lastWritten), unsigned(valveBus.lastRead),
+                valveBus.firstFault ? valveBus.firstFault : "NONE",
+                unsigned(valveBus.faultWritten), unsigned(valveBus.faultRead), unsigned(valveBus.faultDetail));
+  Serial.print("BUTTON raw (1=released, 0=pressed):");
+  for (uint8_t i = 0; i < SLOT_COUNT; ++i)
+    Serial.printf(" %u=%d", i + 1, digitalRead(BUTTON_PINS[i]));
+  Serial.println();
+}
+
+const char* wifiStatusName(wl_status_t status) {
+  switch (status) {
+    case WL_IDLE_STATUS: return "IDLE";
+    case WL_NO_SSID_AVAIL: return "NO_SSID_AVAIL";
+    case WL_SCAN_COMPLETED: return "SCAN_COMPLETED";
+    case WL_CONNECTED: return "CONNECTED";
+    case WL_CONNECT_FAILED: return "CONNECT_FAILED";
+    case WL_CONNECTION_LOST: return "CONNECTION_LOST";
+    case WL_DISCONNECTED: return "DISCONNECTED";
+    default: return "OTHER";
+  }
+}
+
+void printWifiStatus() {
+  const wl_status_t status = WiFi.status();
+  Serial.printf("WiFi status=%d (%s) connected=%u scan=%u\n",
+                int(status), wifiStatusName(status), unsigned(status == WL_CONNECTED),
+                unsigned(wifiScanActive));
+  if (status == WL_CONNECTED)
+    Serial.printf("WiFi RSSI=%ld dBm channel=%ld MQTT=%u\n",
+                  long(WiFi.RSSI()), long(WiFi.channel()), unsigned(mqtt.connected()));
+  else
+    Serial.println("WiFi RSSI=N/A (not connected); use WIFISCAN in idle USB TEST mode");
+}
+
+void cancelWifiScan() {
+  if (!wifiScanActive) return;
+  if (wifiScanStarted) esp_wifi_scan_stop();
+  WiFi.scanDelete();
+  wifiScanActive = false;
+  wifiScanStarted = false;
+  // Reconnect on the normal 30-second schedule after scanning, not during it.
+  wifiRetry.next(millis(), true);
+  // A button held during scanning must be released before it can run a test.
+  for (uint8_t i = 0; i < SLOT_COUNT; ++i)
+    buttons[i] = {static_cast<uint8_t>(digitalRead(BUTTON_PINS[i])), LOW, millis(), false};
+}
+
+void serviceWifiScan() {
+  if (!wifiScanActive) return;
+  if (millis() - wifiScanRequestedAt >= 10000) {
+    cancelWifiScan();
+    Serial.println("WiFi scan timed out; no signal conclusion; retry later");
+    return;
+  }
+  if (!wifiScanStarted) {
+    // Let the previous connection attempt stop; never wait in a blocking loop.
+    if (millis() - wifiScanRequestedAt < 250) return;
+    if (WiFi.scanNetworks(true, true, false, 180) != WIFI_SCAN_RUNNING) {
+      cancelWifiScan();
+      Serial.println("WiFi scan could not start; retry WIFISCAN");
+      return;
+    }
+    wifiScanStarted = true;
+    return;
+  }
+  const int16_t count = WiFi.scanComplete();
+  if (count == WIFI_SCAN_RUNNING) return;
+  if (count < 0) {
+    cancelWifiScan();
+    Serial.println("WiFi scan failed; no signal conclusion; retry later");
+    return;
+  }
+  unsigned int matches = 0;
+  for (int16_t i = 0; i < count; ++i) {
+    if (WiFi.SSID(i) != WIFI_SSID) continue;
+    ++matches;
+    Serial.printf("Configured WiFi FOUND: RSSI=%ld dBm channel=%ld auth=%u\n",
+                  long(WiFi.RSSI(i)), long(WiFi.channel(i)), unsigned(WiFi.encryptionType(i)));
+  }
+  Serial.printf("WiFi scan complete: %d AP(s), configured SSID %s; loads OFF\n",
+                count, matches ? "FOUND" : "NOT FOUND");
+  cancelWifiScan();
+}
+
+bool processTestCommand(String line, bool fromSerial = false) {
   line.trim();
   if (valveTransition && line != "STOP" && line != "TEST OFF" && line != "SHOW") return false;
-  if (line == "TEST OFF") {
+  if (wifiScanActive && line != "STOP" && line != "TEST OFF" && line != "SHOW" && line != "WIFI") {
+    Serial.println("WiFi scan running; wait for completion or send STOP"); return false;
+  }
+  if (slotCycle.enabled() && line != "STOP" && line != "TEST OFF" && line != "TEST ON" &&
+      line != "SHOW" && line != "WIFI" && !line.startsWith("CYCLE ")) {
+    Serial.println("CYCLE owns the button test; use CYCLE again after stopping, or TEST ON for free tests");
+    return false;
+  }
+  if (line == "WIFI") {
+    printWifiStatus();
+  } else if (line == "WIFISCAN") {
+    if (!fromSerial || !testMode || wifiTestSession || state != DeviceState::IDLE ||
+        testPumpRunning || primeActive || resting || valveTransition) {
+      Serial.println("WIFISCAN requires idle USB TEST mode; stops WiFi temporarily, keeps loads OFF");
+      return false;
+    }
+    stopOutputs();
+    if (!WiFi.disconnect(false, false)) {
+      Serial.println("WiFi disconnect failed; scan not started"); return false;
+    }
+    wifiScanRequestedAt = millis();
+    wifiScanStarted = false;
+    wifiScanActive = true;
+    Serial.println("WiFi scan started; configured SSID only, no passwords; loads OFF");
+  } else if (line == "I2CSCAN") {
+    if (state != DeviceState::IDLE || testPumpRunning || primeActive || resting) {
+      Serial.println("I2CSCAN blocked: stop the current operation first"); return false;
+    }
+    // Address-only probes with OE disabled; never clear a latched driver fault.
+    stopOutputs();
+    Serial.printf("I2C scan: SDA=%d SCL=%d configured=0x%02X\n",
+                  VALVE_I2C_SDA, VALVE_I2C_SCL, VALVE_I2C_ADDRESS);
+    unsigned int found = 0;
+    bool configuredFound = false;
+    for (uint8_t address = 1; address < 127; ++address) {
+      Wire.beginTransmission(address);
+      const uint8_t result = Wire.endTransmission();
+      if (result == 0) {
+        ++found;
+        configuredFound |= address == VALVE_I2C_ADDRESS;
+        Serial.printf("I2C ACK at 0x%02X%s\n", address,
+                      address == VALVE_I2C_ADDRESS ? " (configured address)" : "");
+      }
+      delay(1);
+    }
+    Serial.printf("I2C scan complete: %u address(es), configured address %s; loads OFF\n",
+                  found, configuredFound ? "FOUND" : "NOT FOUND");
+    if (!valves.healthy() || hardTimeout)
+      Serial.println("Driver fault remains latched; fix wiring/address, then reset");
+  } else if (line == "TEST OFF") {
+    cancelWifiScan();
     if (testMode) { cancelPrime(); stopTestPump(); testMode = false; wifiTestSession = false; }
+    slotCycle.clear();
     Serial.println("TEST OFF");
   } else if (line == "STOP") {
+    cancelWifiScan();
     if (testMode) { cancelPrime(); stopTestPump(); }
   } else if (line == "TEST ON") {
     if (state != DeviceState::IDLE || testPumpRunning || primeActive || resting || !cutoffTimer) {
       Serial.println("TEST blocked: device busy or timer unavailable"); return false;
     }
     testMode = true;
+    slotCycle.clear();
     incomingCommand = "";
     stopOutputs();
     // Require release before accepting any button after entering test mode.
     for (uint8_t i = 0; i < SLOT_COUNT; ++i) {
       buttons[i] = {static_cast<uint8_t>(digitalRead(BUTTON_PINS[i])), LOW, millis(), false};
     }
-    Serial.println("TEST ON: SET <slot 1-5> <ms 1-3499>, PRIME <slot 1-5> <ms 1-60000>, SHOW, STOP, TEST OFF; press a physical button to test");
+    Serial.println("TEST ON: FLOW <slot> <seconds|FOREVER> via USB; CYCLE <slot 1-5> <ms 1-3499> waits for one button press; SET, RUN, LIGHT, PRIME, SHOW, STOP, TEST OFF also available");
+  } else if (line.startsWith("CYCLE ")) {
+    char slotText[3] = {}, durationText[5] = {}, extra;
+    if (sscanf(line.c_str(), "CYCLE %2s %4s %c", slotText, durationText, &extra) != 2) {
+      Serial.println("Use CYCLE <slot 1-5> <ms 1-3499>"); return false;
+    }
+    bool digits = true;
+    for (const char* c = slotText; *c; ++c) if (*c < '0' || *c > '9') digits = false;
+    for (const char* c = durationText; *c; ++c) if (*c < '0' || *c > '9') digits = false;
+    const unsigned long slot = strtoul(slotText, nullptr, 10);
+    const unsigned long duration = strtoul(durationText, nullptr, 10);
+    if (!digits || slot < 1 || slot > SLOT_COUNT || duration == 0 || duration >= ACTUATOR_MAX_MS - VALVE_LEAD_MS - VALVE_TAIL_MS ||
+        !armSlotCycle(static_cast<uint8_t>(slot - 1), duration)) {
+      Serial.println("CYCLE blocked: requires idle TEST mode, healthy driver and valid duration");
+      printDriverStatus(); return false;
+    }
+  } else if (line.startsWith("LIGHT ")) {
+    char slotText[3] = {}, durationText[5] = {}, extra;
+    if (sscanf(line.c_str(), "LIGHT %2s %4s %c", slotText, durationText, &extra) != 2) {
+      Serial.println("Use LIGHT <slot 1-5> <ms 1-3000>"); return false;
+    }
+    bool digits = true;
+    for (const char* c = slotText; *c; ++c) if (*c < '0' || *c > '9') digits = false;
+    for (const char* c = durationText; *c; ++c) if (*c < '0' || *c > '9') digits = false;
+    const unsigned long slot = strtoul(slotText, nullptr, 10);
+    const unsigned long duration = strtoul(durationText, nullptr, 10);
+    if (!digits || slot < 1 || slot > SLOT_COUNT || duration == 0 || duration > 3000) {
+      Serial.println("Use LIGHT <slot 1-5> <ms 1-3000>"); return false;
+    }
+    if (!runTestLight(static_cast<uint8_t>(slot - 1), duration)) {
+      Serial.println("LIGHT blocked or interrupted: check TEST mode, idle state and driver");
+      printDriverStatus();
+      return false;
+    }
+  } else if (line.startsWith("FLOW ")) {
+    if (!testMode || testPumpRunning || primeActive || resting || valveTransition ||
+        state != DeviceState::IDLE || wifiTestSession || !fromSerial) {
+      Serial.println("FLOW requires idle local USB TEST mode; stop the previous operation first"); return false;
+    }
+    char slotText[3] = {}, secondsText[12] = {}, extra;
+    if (sscanf(line.c_str(), "FLOW %2s %11s %c", slotText, secondsText, &extra) != 2 ||
+        strlen(slotText) != 1 || slotText[0] < '1' || slotText[0] > '5') {
+      Serial.println("Use FLOW <slot 1-5> <seconds 1-4294967|FOREVER>"); return false;
+    }
+    const FlowRequest request = parseFlowDuration(secondsText);
+    if (!request.valid) { Serial.println("Use FLOW <slot 1-5> <seconds 1-4294967|FOREVER>"); return false; }
+    primeSlot = slotText[0] - '1';
+    primeRemainingMs = request.milliseconds;
+    flowForever = request.forever;
+    primeActive = true;
+    Serial.printf("FLOW slot %u: %s; 2000 ms bursts with 500 ms rests; STOP cancels\n",
+                  primeSlot + 1, flowForever ? "FOREVER" : secondsText);
+    startTestPump(primeSlot);
+    if (!testPumpRunning) { cancelPrime(); return false; }
   } else if (line.startsWith("PRIME ")) {
     if (!testMode || testPumpRunning || primeActive || resting) {
       Serial.println("PRIME requires idle TEST mode"); return false;
@@ -633,6 +987,7 @@ bool processTestCommand(String line) {
     }
     primeSlot = slot - 1;
     primeRemainingMs = duration;
+    flowForever = false;
     primeActive = true;
     Serial.println("PRIME: keep outlet unobstructed; use STOP to cancel");
     startTestPump(primeSlot);
@@ -642,8 +997,12 @@ bool processTestCommand(String line) {
     startTestPump(line[4] - '1');
     if (!testPumpRunning) return false;
   } else if (line == "SHOW") {
+    printDriverStatus();
+    Serial.printf("CYCLE state=%s slot=%u duration=%lu ms\n", slotCycle.phaseName(),
+                  slotCycle.enabled() ? slotCycle.slot() + 1 : 0, static_cast<unsigned long>(slotCycle.duration()));
     Serial.printf("TEST %s; PRIME %s; remaining commanded ON time=%lu ms\n",
                   testMode ? "ON" : "OFF", primeActive ? "ON" : "OFF", primeRemainingMs);
+    Serial.printf("FLOW forever=%u (duration counts pump ON time, excluding rests)\n", unsigned(flowForever));
     for (uint8_t i = 0; i < SLOT_COUNT; ++i) Serial.printf("Slot %u: %lu ms\n", i + 1, testRunMs[i]);
   } else if (line.startsWith("SET ")) {
     if (!testMode || testPumpRunning || valveTransition || primeActive || resting) { Serial.println("SET requires idle TEST mode"); return false; }
@@ -679,7 +1038,7 @@ void handleTestSerial() {
     String line = serialLine;
     serialLine = "";
     if (serialOverflow) { serialOverflow = false; Serial.println("TEST input too long"); continue; }
-    processTestCommand(line);
+    processTestCommand(line, true);
   }
 }
 
@@ -707,6 +1066,9 @@ void handleWifiTest() {
   response["accepted"] = accepted;
   response["test_mode"] = testMode;
   response["prime_active"] = primeActive;
+  response["cycle_state"] = slotCycle.phaseName();
+  response["cycle_slot"] = slotCycle.enabled() ? slotCycle.slot() + 1 : 0;
+  response["cycle_duration_ms"] = slotCycle.duration();
   response["remaining_ms"] = primeRemainingMs;
   for (uint8_t i = 0; i < SLOT_COUNT; ++i) response["durations_ms"].add(testRunMs[i]);
   String encoded;
@@ -726,10 +1088,82 @@ void updateButtons() {
     if (button.stable == HIGH) { button.released = true; continue; }
     if (!button.released) continue;
     button.released = false;
-    if (testMode) { if (!primeActive) startTestPump(i); continue; }
+    if (testMode) {
+      if (slotCycle.enabled()) {
+        if (slotCycle.waiting() && i == slotCycle.slot()) {
+          Serial.printf("CYCLE button %u accepted\n", i + 1);
+          startTestPump(i);
+        } else Serial.printf("CYCLE button %u ignored; state=%s selected=%u\n", i + 1, slotCycle.phaseName(), slotCycle.slot() + 1);
+      } else if (!primeActive) startTestPump(i);
+      continue;
+    }
     if (state == DeviceState::WAITING && activeSlot == i && now - armedAtMs < pressWindowMs) startPump(true);
     else Serial.printf("Button %u ignored: no matching armed command\n", i + 1);
   }
+}
+
+bool driverFaulted() {
+  return DevicePolicy::driverFaulted(valves.healthy(), hardTimeout);
+}
+
+void writeDriverSnapshot(JsonObject driver) {
+  driver["healthy"] = !driverFaulted();
+  driver["hard_timeout"] = bool(hardTimeout);
+  driver["fault_code"] = hardTimeout ? "HARD_TIMEOUT" :
+    (valveBus.firstFault ? valveBus.firstFault : (valves.healthy() ? "NONE" : "ACTUATOR_FAULT"));
+  driver["pcf_expected"] = valveBus.firstFault ? valveBus.faultWritten : valveBus.lastWritten;
+  driver["pcf_actual"] = valveBus.firstFault ? valveBus.faultRead : valveBus.lastRead;
+  driver["i2c_detail"] = valveBus.firstFault ? valveBus.faultDetail : 0;
+}
+
+void serviceFaultReporting() {
+  // Flash and network work must never run while a pump/light cycle is active.
+  if (state != DeviceState::IDLE || testPumpRunning || valveTransition) return;
+  if (doorChanged && clockReady && storageReady && queueTail - queueHead < OUTBOX_SIZE) {
+    lastTelemetry = millis() - telemetryMs;
+    JsonDocument event;
+    commonFields(event);
+    event["device_event_id"] = nextEventId();
+    event["event_type"] = doorOpen() ? "DOOR_OPENED" : "DOOR_CLOSED";
+    event["payload"]["authorized"] = doorAlarm.authorized(millis());
+    event["payload"]["buzzer_on"] = buzzerOn;
+    if (queueMessage("event", event)) doorChanged = false;
+  }
+  const bool fault = driverFaulted();
+  if (fault != driverFaultObserved) {
+    driverFaultObserved = fault;
+    lastTelemetry = millis() - telemetryMs; // Report a new fault without waiting a minute.
+  }
+  if (!fault || driverFaultEventQueued || !clockReady || !storageReady ||
+      queueTail - queueHead >= OUTBOX_SIZE) return;
+  JsonDocument event;
+  commonFields(event);
+  event["device_event_id"] = nextEventId();
+  event["event_type"] = "DISPENSE_ERROR";
+  event["payload"]["source"] = "shared_load_driver";
+  writeDriverSnapshot(event["payload"]["driver"].to<JsonObject>());
+  driverFaultEventQueued = queueMessage("event", event);
+}
+
+void publishTelemetry() {
+  if (!mqtt.connected() || !clockReady || millis() - lastTelemetry < telemetryMs) return;
+  JsonDocument doc;
+  commonFields(doc);
+  doc["door_open"] = doorOpen();
+  doc["door_alarm"]["sensor_present"] = PCF_DOOR_ALARM_ENABLED || DOOR_SENSOR_PIN >= 0;
+  doc["door_alarm"]["authorized"] = doorAlarm.authorized(millis());
+  doc["door_alarm"]["buzzer_on"] = buzzerOn;
+  doc["power_status"] = "AC";
+  writeDriverSnapshot(doc["driver"].to<JsonObject>());
+  for (uint8_t i = 0; i < SLOT_COUNT; ++i) {
+    JsonObject slot = doc["slots"].add<JsonObject>();
+    slot["slot_number"] = i + 1;
+    // The shared driver gates all 15 loads. FAULT does not identify a broken individual MOSFET.
+    slot["actuator_status"] = driverFaulted() ? "FAULT" : "IDLE";
+  }
+  String payload;
+  serializeJson(doc, payload);
+  if (publishPayload("telemetry", payload, 0)) lastTelemetry = millis();
 }
 
 void publishHealth() {
@@ -744,25 +1178,25 @@ void publishHealth() {
     String payload; serializeJson(doc, payload);
     if (publishPayload("heartbeat", payload, 0)) lastHeartbeat = millis();
   }
-  if (millis() - lastTelemetry >= telemetryMs) {
-    JsonDocument doc;
-    commonFields(doc);
-    doc["door_open"] = DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH;
-    doc["power_status"] = "AC";
-    for (uint8_t i = 0; i < SLOT_COUNT; ++i) {
-      JsonObject slot = doc["slots"].add<JsonObject>();
-      slot["slot_number"] = i + 1;
-      slot["actuator_status"] = "IDLE";
-    }
-    String payload; serializeJson(doc, payload);
-    if (publishPayload("telemetry", payload, 0)) lastTelemetry = millis();
-  }
+  publishTelemetry();
 }
 
 void connectNetwork() {
   const unsigned long now = millis();
-  if (WiFi.status() != WL_CONNECTED) {
-    if (now - lastWifiAttempt >= 5000) { lastWifiAttempt = now; WiFi.begin(WIFI_SSID, WIFI_PASSWORD); }
+  const bool wifiConnected = WiFi.status() == WL_CONNECTED;
+  const WifiRetry::Action wifiAction = wifiRetry.next(now, wifiConnected);
+  if (!wifiConnected) {
+    if (wifiAction == WifiRetry::Action::Begin) {
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      Serial.println("WiFi connection started; USB test remains available");
+    } else if (wifiAction == WifiRetry::Action::Reconnect) {
+      // Stop an unfinished attempt before reconnecting with the saved config.
+      // Repeating begin() while STA is connecting causes 'cannot set config'.
+      const bool disconnected = WiFi.disconnect(false, false);
+      const bool reconnecting = disconnected && WiFi.reconnect();
+      Serial.printf("WiFi retry: status=%d (%s) accepted=%u; request only, next retry in 30 s\n",
+                    int(WiFi.status()), wifiStatusName(WiFi.status()), unsigned(reconnecting));
+    }
     return;
   }
   if (mqtt.connected() || now - lastMqttAttempt < 2000 || !clockReady) return;
@@ -780,7 +1214,7 @@ void connectNetwork() {
   JsonDocument event;
   commonFields(event); event["device_event_id"] = nextEventId();
   event["event_type"] = firstConnection ? "BOOT" : "RECONNECTED";
-  event["payload"]["door_sensor_present"] = DOOR_SENSOR_PIN >= 0;
+  event["payload"]["door_sensor_present"] = PCF_DOOR_ALARM_ENABLED || DOOR_SENSOR_PIN >= 0;
   event["payload"]["delivery_sensor_present"] = false;
   queueMessage("event", event);
   firstConnection = false;
@@ -833,6 +1267,7 @@ void setup() {
     timerStop(cutoffTimer);
   }
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(false); // connectNetwork() owns the bounded retry schedule.
 #if MQTT_USE_TLS
   transport.setCACert(MQTT_ROOT_CA);
 #endif
@@ -843,7 +1278,6 @@ void setup() {
   mqtt.onMessage(readIncoming);
   setenv("TZ", "UTC0", 1); tzset();
   configTime(0, 0, "pool.ntp.org", "time.google.com");
-  lastWifiAttempt = millis() - 5000;
   Serial.println("ScentStation system firmware: safe startup, all pumps and lights OFF");
   if (!storageReady) Serial.println("ERROR: durable storage unavailable; pumps disabled");
 #if DEV_ALLOW_UNSIGNED_COMMANDS
@@ -859,8 +1293,10 @@ void flushTestResponse() {
 }
 
 void exitTestMode() {
+  cancelWifiScan();
   cancelPrime();
   stopTestPump();
+  slotCycle.clear();
   testMode = false;
   wifiTestSession = false;
   incomingCommand = "";
@@ -870,36 +1306,59 @@ void loop() {
   serviceDriver();
   // Customer cycle keeps its original priority and never polls the network while pumping.
   if (state == DeviceState::DISPENSING) {
-    if (DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH) valves.trip();
+    if (doorOpen()) valves.trip();
     if (hardTimeout || !valves.healthy() || millis() - pumpStartedAtMs >= slots[activeSlot].runMs) finishPump();
     else delay(1);
     return;
   }
   if (resting && millis() - lastStoppedAtMs >= RESTART_GAP_MS) resting = false;
   handleTestSerial();
+  // Scan only with idle local TEST ownership; keep driver service and STOP live.
+  // Skip network commands and physical actuation until this asynchronous job ends.
+  if (wifiScanActive) { serviceWifiScan(); delay(1); return; }
   if (testMode) {
     if (wifiTestSession && (millis() - testActivityMs >= 120000 || WiFi.status() != WL_CONNECTED)) {
       exitTestMode();
       return;
     }
+    serviceSlotCycle();
     if (testPumpRunning) {
-      const bool doorOpen = DOOR_SENSOR_PIN >= 0 && digitalRead(DOOR_SENSOR_PIN) == HIGH;
-      if (hardTimeout || !valves.healthy() || doorOpen) {
+      const bool opened = doorOpen();
+      if (hardTimeout || !valves.healthy() || opened) {
         cancelPrime(); stopTestPump();
         Serial.println("TEST aborted: hardware cutoff or door open");
       } else if (millis() - testStartedAtMs >= testTargetMs) {
+        const bool completedCycle = slotCycle.running();
         digitalWrite(PUMP_PINS[testSlot], PUMP_OFF_LEVEL);
-        waitValveDelay(VALVE_TAIL_MS);
-        if (hardTimeout || !valves.healthy()) { cancelPrime(); stopTestPump(); return; }
-        if (primeActive) {
-          primeRemainingMs -= testTargetMs;
+        const bool tailCompleted = waitValveDelay(VALVE_TAIL_MS);
+        if (!tailCompleted || hardTimeout || !valves.healthy()) { cancelPrime(); stopTestPump(); return; }
+        if (primeActive && !flowForever) {
+          primeRemainingMs = flowRemaining(primeRemainingMs, testTargetMs);
           if (primeRemainingMs == 0) cancelPrime();
         }
         stopTestPump();
+        if (completedCycle) Serial.println(!hardTimeout && valves.healthy()
+          ? "CYCLE COMPLETE: pump OFF, valve CLOSE, light OFF; send CYCLE to repeat"
+          : "CYCLE aborted: driver fault while closing; loads OFF");
       } else delay(1);
       return;
     }
+    // Local button testing must remain responsive even if Wi-Fi/MQTT is unavailable.
+    if (primeActive && !wifiTestSession) {
+      if (!resting) {
+        startTestPump(primeSlot);
+        if (!testPumpRunning) cancelPrime();
+      }
+      delay(1);
+      return;
+    }
+    if (slotCycle.waiting() && !wifiTestSession) {
+      updateButtons();
+      delay(1);
+      return;
+    }
     clockReady = time(nullptr) >= 1700000000;
+    serviceFaultReporting();
     if (wifiTestSession && !mqtt.connected()) { exitTestMode(); return; }
     connectNetwork();
     mqtt.poll();
@@ -907,6 +1366,13 @@ void loop() {
     flushTestResponse();
     if (testPumpRunning || !testMode) return;
     if (wifiTestSession && !mqtt.connected()) { exitTestMode(); return; }
+    if (driverFaulted()) {
+      cancelPrime();
+      flushOutbox();
+      publishTelemetry();
+      delay(1);
+      return;
+    }
     if (primeActive && !resting) {
       startTestPump(primeSlot);
       if (!testPumpRunning) cancelPrime();
@@ -919,9 +1385,15 @@ void loop() {
   // Original payment/button flow: timeout -> physical press -> network -> config -> paid command.
   clockReady = time(nullptr) >= 1700000000;
   if (resting && millis() - lastStoppedAtMs >= RESTART_GAP_MS) resting = false;
+  if (state == DeviceState::WAITING && driverFaulted()) {
+    stopOutputs();
+    rejectCommand(commandToken, "ACTUATOR_FAULT");
+    clearCommand();
+  }
   if (state == DeviceState::WAITING && millis() - armedAtMs >= pressWindowMs) {
     stopOutputs(); rejectCommand(commandToken, "PRESS_TIMEOUT"); clearCommand();
   }
+  serviceFaultReporting();
   updateButtons();
   if (state == DeviceState::DISPENSING) return;
   connectNetwork();

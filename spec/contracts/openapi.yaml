@@ -233,6 +233,13 @@ components:
       description: Thành công, không có nội dung trả về
 
   schemas:
+    MachineDoorAccess:
+      type: object
+      required: [authorized, serviceAuthorized, manualUntil]
+      properties:
+        authorized: { type: boolean }
+        serviceAuthorized: { type: boolean }
+        manualUntil: { type: [string, 'null'], format: date-time }
     # ---------------------------------------------------------------------------------
     # Kiểu dùng chung
     # ---------------------------------------------------------------------------------
@@ -3612,6 +3619,10 @@ components:
         slotId: { type: [string, 'null'], format: uuid }
         readingType: { type: string }
         numericValue: { type: [number, 'null'] }
+        payload:
+          type: [object, 'null']
+          additionalProperties: true
+          description: Chi tiết số đo, gồm actuator_status hoặc snapshot driver PCF khi thiết bị gửi.
         unit: { type: [string, 'null'] }
         measuredAt: { type: string, format: date-time }
     Alert:
@@ -8808,6 +8819,29 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
 
   # -----------------------------------------------------------------------------------
+  /machines/{id}/diagnostic-dispense/{commandId}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - name: commandId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [DSP]
+      summary: Theo dõi kết quả lượt xịt chẩn đoán
+      operationId: getDiagnosticDispense
+      description: >-
+        Chỉ đọc, cần quyền dispense.diagnostic. Chỉ trả lệnh DIAGNOSTIC của đúng máy;
+        HTTP 202 khi tạo lệnh hoặc ACK chưa phải bằng chứng xịt thành công.
+      responses:
+        '200':
+          description: Trạng thái lệnh và kết quả thiết bị nếu đã có
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DispenseCommand' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # IOT — Giám sát thiết bị
   # -----------------------------------------------------------------------------------
   /machines/{id}/device-events:
@@ -8893,6 +8927,54 @@ paths:
               schema: { $ref: '#/components/schemas/Machine' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /machines/{id}/door-access:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [IOT]
+      summary: Xem quyền mở cửa hiện tại
+      operationId: getMachineDoorAccess
+      description: Quyền phía server; không phải xác nhận ESP đã nhận hoặc cửa đã mở. Cần machine.view.
+      responses:
+        '200':
+          description: Quyền tạm và quyền theo phiên bảo trì/nạp chai
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineDoorAccess' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [IOT]
+      summary: Cho phép mở cửa tạm thời hoặc thu hồi quyền tạm
+      operationId: setMachineDoorAccess
+      parameters:
+        - $ref: '#/components/parameters/reauthToken'
+      description: >-
+        Cần machine.operate và xác thực lại. seconds=0 thu hồi quyền tạm, không đóng phiên bảo trì/nạp chai.
+        Chỉ cấp khi máy ONLINE và không có đơn/lệnh đang hiệu lực. Quyền tạm dừng nhận đơn mới.
+        API chạy một tiến trình (ADR-0003); khởi động lại thu hồi quyền tạm. ESP nhận lease ký thật tối đa
+        120 giây qua config. HTTP 202 chưa chứng minh ESP đã áp dụng. Không điều khiển chốt khóa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [seconds]
+              properties:
+                seconds: { type: integer, minimum: 0, maximum: 600 }
+      responses:
+        '202':
+          description: Đã ghi quyền tạm và yêu cầu đồng bộ config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineDoorAccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # -----------------------------------------------------------------------------------
   # ALR — Cảnh báo

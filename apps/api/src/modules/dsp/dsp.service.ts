@@ -26,6 +26,10 @@ import type { Kysely } from 'kysely';
 import { createCommandSigner, type CommandSigner } from '../../adapters/mqtt/command-signature.js';
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
+import {
+  diagnosticMachineAllowed,
+  diagnosticSlotAllowed,
+} from '../../shared/device/diagnostic-policy.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import type { DB } from '../../shared/db/index.js';
 import type { CommandStatus, Json } from '../../shared/db/types.generated.js';
@@ -211,8 +215,13 @@ export class DspService {
       if (target.machineStatus !== 'ONLINE') {
         throw new AppError('MACHINE_OFFLINE', 'dsp.machineOffline');
       }
+      if (!diagnosticMachineAllowed(target.machineMode)) {
+        throw new AppError('MACHINE_IN_MAINTENANCE', 'dsp.diagnosticModeUnavailable');
+      }
       // Lệnh không có liều để gửi (mqtt.md §5) — cùng lý do armQueuedOrders đánh FAILED đơn khách.
-      if (target.dosageMl === null) throw new AppError('SLOT_UNAVAILABLE', 'dsp.slotNotCalibrated');
+      if (!diagnosticSlotAllowed(target.slotStatus, target.dosageMl)) {
+        throw new AppError('SLOT_UNAVAILABLE', 'dsp.diagnosticSlotUnavailable');
+      }
       if (await this.queries.machineIsBusy(target.machineId, tx)) {
         throw new AppError('MACHINE_BUSY', 'dsp.machineBusy');
       }
@@ -263,6 +272,13 @@ export class DspService {
       `Ghi lệnh chẩn đoán ${record.commandToken} (máy ${machineId}, slot ${input.slotId})`,
     );
     return toCommandDto(record);
+  }
+
+  /** Read a diagnostic result under the same machine/type boundary as its creation. */
+  async getDiagnosticCommand(machineId: string, commandId: string): Promise<DispenseCommand> {
+    const command = await this.queries.findDiagnosticCommand(machineId, commandId);
+    if (!command) throw new AppError('NOT_FOUND', 'dsp.commandNotFound');
+    return toCommandDto(command);
   }
 
   /** FR-DSP-20: danh sách lệnh trong phạm vi người gọi. */

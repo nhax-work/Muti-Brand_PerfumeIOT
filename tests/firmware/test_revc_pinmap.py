@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PCB_PATH = ROOT / 'AI gen/KiCad/RevC/scentstation-rev-c.kicad_pcb'
+PCB_PATH = ROOT / 'AI gen/Outputs/RevC-USB20-HCT-FP2/KiCad/scentstation-rev-c.kicad_pcb'
 
 
 def parse_sexpr(source):
@@ -60,6 +60,15 @@ class RevCPinmap(unittest.TestCase):
         self.assertEqual(self.pads['U6']['2'], 'GPIO4')
         for pin, net in [('1', 'PCF_P00'), ('2', 'VALVE1'), ('3', 'PCF_P01'), ('4', 'VALVE2'), ('5', 'PCF_P02'), ('6', 'VALVE3'), ('9', 'PCF_P03'), ('8', 'VALVE4'), ('11', 'PCF_P04'), ('10', 'VALVE5'), ('13', 'PCF_P05'), ('12', 'EXP_READY')]:
             self.assertEqual(self.pads['U5'][pin], net)
+
+    def test_fp2_hct245_direction_and_output_enable(self):
+        # FP2 uses HCT245 instead of the original AHCT541. A -> B must
+        # remain selected, with /OE controlled by the hardware load lock.
+        for ref in ('U1', 'U2'):
+            self.assertEqual(self.pads[ref]['1'], '5V')
+            self.assertEqual(self.pads[ref]['19'], 'OE_N')
+            self.assertEqual(self.pads[ref]['10'], 'GND')
+            self.assertEqual(self.pads[ref]['20'], '5V')
 
     def test_revc_power_changes(self):
         self.assertEqual(self.pads['J12'], {'1': '12V_IN', '2': 'GND'})

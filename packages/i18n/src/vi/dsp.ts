@@ -6,6 +6,9 @@ export const dsp = {
   slotNotFound: 'Không tìm thấy slot này trên máy',
   machineOffline: 'Máy đang mất kết nối nên không gửi được lệnh chẩn đoán',
   slotNotCalibrated: 'Slot chưa được hiệu chuẩn lượng xịt nên không xịt chẩn đoán được',
+  diagnosticSlotUnavailable:
+    'Slot đang bị vô hiệu hoặc chưa có liều hiệu chuẩn hợp lệ nên không thể xịt chẩn đoán',
+  diagnosticModeUnavailable: 'Máy không hỗ trợ xịt chẩn đoán ở chế độ hiện tại',
   machineBusy:
     'Máy đang phục vụ khách hoặc đang chạy một lệnh khác. Vui lòng thử lại sau khi máy rảnh.',
   commandNotFound: 'Đơn này chưa có lệnh xịt',

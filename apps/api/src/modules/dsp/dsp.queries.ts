@@ -21,7 +21,7 @@ import type {
   Json,
   SlotStatus,
 } from '../../shared/db/types.generated.js';
-import { MODES_SERVING_PAID_QUEUE, openRefillSessionOn } from '../ord/index.js';
+import { MODES_SERVING_PAID_QUEUE, doorOpenOn, openRefillSessionOn } from '../ord/index.js';
 import { ACTIVE_COMMAND_STATUSES } from './dispense-outcome.js';
 
 type Executor = Kysely<DB>;
@@ -89,6 +89,8 @@ export interface DiagnosticTarget {
   readonly machineId: string;
   readonly machineSerial: string;
   readonly machineStatus: string;
+  readonly machineMode: string;
+  readonly slotStatus: string;
   readonly slotId: string;
   readonly slotNumber: number;
   readonly dosageMl: string | null;
@@ -174,6 +176,7 @@ export class DspQueries {
       .where('m.status', '=', 'ONLINE')
       .where('m.operating_mode', 'in', [...MODES_SERVING_PAID_QUEUE])
       .where(({ not }) => not(openRefillSessionOn('m.id')))
+      .where(({ not }) => not(doorOpenOn('m.id')))
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
@@ -588,7 +591,7 @@ export class DspQueries {
   ): Promise<DiagnosticTarget | null> {
     const machine = await executor
       .selectFrom('machines')
-      .select(['id', 'serial_number', 'status'])
+      .select(['id', 'serial_number', 'status', 'operating_mode'])
       .where('id', '=', machineId)
       .forUpdate()
       .executeTakeFirst();
@@ -598,7 +601,7 @@ export class DspQueries {
       .leftJoin('slot_rentals as sr', (join) =>
         join.onRef('sr.slot_id', '=', 'ms.id').on('sr.status', 'in', [...HOLDING_RENTAL_STATUSES]),
       )
-      .select(['ms.id', 'ms.slot_number', 'ms.calibrated_dosage_ml', 'sr.brand_id'])
+      .select(['ms.id', 'ms.slot_number', 'ms.status', 'ms.calibrated_dosage_ml', 'sr.brand_id'])
       .where('ms.id', '=', slotId)
       .where('ms.machine_id', '=', machineId)
       .executeTakeFirst();
@@ -607,6 +610,8 @@ export class DspQueries {
       machineId: machine.id,
       machineSerial: machine.serial_number,
       machineStatus: machine.status,
+      machineMode: machine.operating_mode,
+      slotStatus: slot.status,
       slotId: slot.id,
       slotNumber: slot.slot_number,
       dosageMl: slot.calibrated_dosage_ml,
@@ -696,6 +701,13 @@ export class DspQueries {
       .where('dc.id', '=', commandId)
       .executeTakeFirst();
     return row ? toCommandRecord(row) : null;
+  }
+
+  async findDiagnosticCommand(machineId: string, commandId: string): Promise<CommandRecord | null> {
+    const command = await this.findCommandById(commandId, this.db);
+    return command?.machineId === machineId && command.commandType === 'DIAGNOSTIC'
+      ? command
+      : null;
   }
 }
 

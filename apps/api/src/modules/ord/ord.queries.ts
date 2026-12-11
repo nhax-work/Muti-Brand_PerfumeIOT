@@ -10,7 +10,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
-import { openRefillSessionOn } from './sales-stop.js';
+import { doorOpenOn, openRefillSessionOn } from './sales-stop.js';
 import type {
   BrandStatus,
   CommandStatus,
@@ -62,6 +62,7 @@ export interface KioskMachineRecord {
   readonly timeZone: string;
   /** Có phiếu nạp STARTED — cả máy dừng nhận đơn (FR-INV-30, ADR-0015 mục 6). */
   readonly hasOpenRefillSession: boolean;
+  readonly doorOpen?: boolean;
 }
 
 /** Một slot của máy kèm hóa đơn đang chiếm dụng (nếu có) — đủ để quyết định bán được hay không. */
@@ -69,6 +70,7 @@ export interface SlotOfferRecord {
   readonly slotId: string;
   readonly slotNumber: number;
   readonly slotStatus: SlotStatus;
+  readonly activeBottleId: string | null;
   readonly rentalId: string | null;
   readonly rentalStatus: SlotRentalStatus | null;
   readonly brandId: string | null;
@@ -195,6 +197,7 @@ export class OrdQueries {
       .innerJoin('locations as l', 'l.id', 'm.location_id')
       .select(['m.id', 'm.serial_number', 'm.status', 'm.operating_mode', 'l.timezone'])
       .select(openRefillSessionOn('m.id').as('has_open_refill_session'))
+      .select(doorOpenOn('m.id').as('door_open'))
       .where('m.serial_number', '=', serialNumber)
       .$if(lock, (qb) => qb.forUpdate('m'))
       .executeTakeFirst();
@@ -206,6 +209,7 @@ export class OrdQueries {
       operatingMode: row.operating_mode,
       timeZone: row.timezone,
       hasOpenRefillSession: Boolean(row.has_open_refill_session),
+      doorOpen: Boolean(row.door_open),
     };
     return record;
   }
@@ -234,6 +238,7 @@ export class OrdQueries {
         'ms.id as slot_id',
         'ms.slot_number',
         'ms.status as slot_status',
+        'ms.active_bottle_id',
         'sr.id as rental_id',
         'sr.status as rental_status',
         'sr.brand_id',
@@ -261,6 +266,7 @@ export class OrdQueries {
       slotId: r.slot_id,
       slotNumber: r.slot_number,
       slotStatus: r.slot_status,
+      activeBottleId: r.active_bottle_id,
       rentalId: r.rental_id,
       rentalStatus: r.rental_status,
       brandId: r.brand_id,

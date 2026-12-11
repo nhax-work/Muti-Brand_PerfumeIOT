@@ -2,14 +2,212 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // Rào chắn mã nguồn; không thay thế đo mức GPIO và thử tải trên thiết bị thật.
-const source = readFileSync('arduino/ScentStationDevice/ScentStationDevice.ino', 'utf8');
+const source = readFileSync('arduino/ScentStationValveDevice/ScentStationValveDevice.ino', 'utf8');
 function body(name: string) {
-  const start = source.search(new RegExp(`^(?:void|bool) ${name}\\(`, 'm'));
+  const start = source.search(
+    new RegExp(`^(?:void|bool|const char\\*) ${name}\\([^\\n;]*\\)\\s*\\{`, 'm'),
+  );
   expect(start).toBeGreaterThan(-1);
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }
 
 describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
+  it('CYCLE chỉ sáng đèn chờ, giữ bơm/van tắt và yêu cầu nhả rồi nhấn mới', () => {
+    const arm = body('armSlotCycle');
+    for (const guard of [
+      '!testMode',
+      'testPumpRunning',
+      'primeActive',
+      'resting',
+      '!cutoffTimer',
+      'hardTimeout',
+      '!valves.healthy()',
+    ])
+      expect(arm).toContain(guard);
+    expect(arm).toContain('doorOpen()');
+    expect(arm.indexOf('stopOutputs()')).toBeLessThan(arm.indexOf('valves.enable()'));
+    expect(arm).not.toMatch(/valves\.select|PUMP_ON_LEVEL|startTestPump\(/);
+    expect(arm).toContain('LOW, millis(), false');
+    expect(arm).toContain('digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL)');
+    expect(body('updateButtons')).toContain('slotCycle.waiting() && i == slotCycle.slot()');
+    expect(body('startTestPump')).toContain('!slotCycle.press(slot, millis())');
+    expect(body('startTestPump')).toContain('slotCycle.duration()');
+  });
+
+  it('CYCLE hết lượt/STOP không trả về chế độ nút tự do; timeout/lỗi/cửa mở tắt tải', () => {
+    const stop = body('stopTestPump');
+    expect(stop.indexOf('stopOutputs()')).toBeLessThan(stop.indexOf('slotCycle.finish()'));
+    expect(stop).not.toContain('slotCycle.clear()');
+    const safety = body('serviceSlotCycle');
+    expect(safety).toContain('slotCycle.expired(millis())');
+    expect(safety).toContain('hardTimeout || !valves.healthy()');
+    expect(safety).toContain('doorOpen()');
+    expect(safety).toContain('stopTestPump()');
+    const commands = body('processTestCommand');
+    expect(commands).toContain('slotCycle.enabled() && line != "STOP"');
+    expect(commands).toContain('line.startsWith("CYCLE ")');
+    expect(body('exitTestMode')).toContain('slotCycle.clear()');
+    const loop = body('loop');
+    const localWait = loop.indexOf('if (slotCycle.waiting() && !wifiTestSession)');
+    expect(localWait).toBeGreaterThan(loop.indexOf('serviceSlotCycle()'));
+    expect(localWait).toBeLessThan(loop.indexOf('connectNetwork()'));
+    expect(loop).toContain('if (completedCycle) Serial.println(!hardTimeout && valves.healthy()');
+    expect(loop.indexOf('if (!tailCompleted || hardTimeout')).toBeLessThan(
+      loop.indexOf('CYCLE COMPLETE'),
+    );
+  });
+  it('chẩn đoán ký thật dùng quyền slot riêng và không bỏ khóa driver/cửa', () => {
+    expect(body('acceptCommand')).toContain(
+      'DevicePolicy::allowDevelopmentSignature(diagnostic, DEV_ALLOW_UNSIGNED_COMMANDS)',
+    );
+    expect(body('acceptCommand')).toContain('safetyCheck(slot, diagnostic)');
+    expect(body('startPump')).toContain('safetyCheck(activeSlot, !customer)');
+    expect(body('applyConfiguration')).toContain('diagnostic_enabled');
+    expect(body('safetyCheck')).toContain('doorOpen()');
+    expect(body('safetyCheck')).toContain('valves.healthy(), hardTimeout');
+  });
+
+  it('báo FAULT không ghi flash khi đang chạy tải, giữ snapshot và sự kiện có outbox', () => {
+    const report = body('serviceFaultReporting');
+    expect(
+      report.indexOf('state != DeviceState::IDLE || testPumpRunning || valveTransition'),
+    ).toBeLessThan(report.indexOf('queueMessage('));
+    expect(report).toContain('driverFaultEventQueued');
+    expect(report).toContain('!clockReady || !storageReady');
+    expect(report).toContain('"DISPENSE_ERROR"');
+    expect(report).toContain('queueMessage("event", event)');
+    const snapshot = body('writeDriverSnapshot');
+    expect(snapshot).toContain('valveBus.faultWritten');
+    expect(snapshot).toContain('valveBus.faultRead');
+    expect(body('publishTelemetry')).toContain('driverFaulted() ? "FAULT" : "IDLE"');
+    expect(body('publishTelemetry')).not.toMatch(/digitalWrite|valves\.(enable|begin)|timerStart/);
+    expect(body('serviceDriver')).not.toMatch(/queueMessage|LittleFS|publishPayload/);
+    const loop = body('loop');
+    expect(loop.indexOf('state == DeviceState::WAITING && driverFaulted()')).toBeLessThan(
+      loop.indexOf('state == DeviceState::WAITING && millis() - armedAtMs >= pressWindowMs'),
+    );
+  });
+  it('đo tín hiệu Wi-Fi không điều khiển tải, chỉ quét trong phiên USB rảnh', () => {
+    const status = body('printWifiStatus');
+    expect(status).toContain('status == WL_CONNECTED');
+    expect(status).toContain('RSSI=N/A');
+    expect(status).not.toMatch(
+      /digitalWrite|valves\.|timerStart|WiFi\.(begin|disconnect|reconnect)/,
+    );
+    const action = body('processTestCommand');
+    const scan = action.slice(
+      action.indexOf('line == "WIFISCAN"'),
+      action.indexOf('line == "I2CSCAN"'),
+    );
+    for (const guard of [
+      '!fromSerial',
+      '!testMode',
+      'wifiTestSession',
+      'state != DeviceState::IDLE',
+      'testPumpRunning',
+      'primeActive',
+      'resting',
+      'valveTransition',
+    ])
+      expect(scan).toContain(guard);
+    expect(scan.indexOf('stopOutputs()')).toBeLessThan(scan.indexOf('WiFi.disconnect'));
+    expect(body('handleTestSerial')).toContain('processTestCommand(line, true)');
+    expect(body('handleWifiTest')).toContain('processTestCommand(action)');
+  });
+
+  it('quét Wi-Fi không chặn watchdog/STOP và không cho nút chạy tải trong lúc quét', () => {
+    const loop = body('loop');
+    const scanReturn = loop.indexOf('if (wifiScanActive) { serviceWifiScan(); delay(1); return; }');
+    expect(scanReturn).toBeGreaterThan(loop.indexOf('serviceDriver()'));
+    expect(scanReturn).toBeGreaterThan(loop.indexOf('handleTestSerial()'));
+    expect(scanReturn).toBeLessThan(loop.indexOf('updateButtons()'));
+    const scan = body('serviceWifiScan');
+    expect(scan).toContain('WiFi.scanNetworks(true,');
+    expect(scan).toContain('>= 10000');
+    expect(scan).not.toMatch(/\bwhile\s*\(|startTestPump|valves\.enable/);
+    const cancel = body('cancelWifiScan');
+    expect(cancel).toContain('esp_wifi_scan_stop()');
+    expect(cancel).toContain('wifiScanActive = false');
+    expect(cancel).toContain('LOW, millis(), false');
+    const action = body('processTestCommand');
+    for (const command of ['TEST OFF', 'STOP']) {
+      const start = action.indexOf(`} else if (line == "${command}")`);
+      expect(action.slice(start, action.indexOf('} else if', start + 1))).toContain(
+        'cancelWifiScan()',
+      );
+    }
+  });
+
+  it('SHOW và LIGHT bị chặn báo trạng thái mà không thay đổi đầu ra', () => {
+    const status = body('printDriverStatus');
+    for (const field of ['healthy=', 'hardTimeout=', 'resting=', 'firstFault=', 'BUTTON raw']) {
+      expect(status).toContain(field);
+    }
+    expect(status).not.toMatch(/Wire\.|digitalWrite|valves\.(begin|enable|close|trip)|timerStart/);
+    const action = body('processTestCommand');
+    expect(
+      action.slice(
+        action.indexOf('if (!runTestLight'),
+        action.indexOf('line.startsWith("PRIME ")'),
+      ),
+    ).toContain('printDriverStatus()');
+    expect(
+      action.slice(action.indexOf('line == "SHOW"', action.indexOf('line.startsWith("RUN ")'))),
+    ).toContain('printDriverStatus()');
+  });
+
+  it('giữ lại lỗi PCF đầu tiên dù stopOutputs ghi đóng tải sau đó', () => {
+    const start = source.indexOf('void rememberFault(');
+    const remember = source.slice(start, source.indexOf('\n  }', start));
+    expect(remember.indexOf('if (firstFault) return')).toBeLessThan(
+      remember.indexOf('firstFault = reason'),
+    );
+    for (const reason of ['WRITE_ERROR', 'READ_SHORT', 'READ_MISMATCH'])
+      expect(source).toContain(`rememberFault("${reason}"`);
+  });
+  it('quét địa chỉ I2C với tải tắt và không xóa lỗi driver', () => {
+    const action = body('processTestCommand');
+    const scan = action.slice(
+      action.indexOf('line == "I2CSCAN"'),
+      action.indexOf('line == "TEST OFF"', action.indexOf('line == "I2CSCAN"')),
+    );
+    expect(scan).toContain(
+      'state != DeviceState::IDLE || testPumpRunning || primeActive || resting',
+    );
+    expect(scan.indexOf('stopOutputs()')).toBeLessThan(
+      scan.indexOf('Wire.beginTransmission(address)'),
+    );
+    expect(scan).toContain('address < 127');
+    expect(scan).toContain('Wire.endTransmission()');
+    expect(scan).not.toMatch(/valves\.begin|valves\.enable|hardTimeout\s*=|Wire\.write/);
+  });
+  it('thử riêng đèn giữ van đóng, bơm tắt và giữ bộ ngắt độc lập', () => {
+    const light = body('runTestLight');
+    expect(light).toContain('!testMode || testPumpRunning || valveTransition');
+    expect(light).toContain('primeActive || resting || state != DeviceState::IDLE');
+    expect(light).toContain('duration == 0 || duration > 3000');
+    expect(light).toContain('hardTimeout || !valves.healthy()');
+    expect(light).toContain('doorOpen()');
+    expect(light.indexOf('stopOutputs()')).toBeLessThan(light.indexOf('valves.enable()'));
+    expect(light.indexOf('timerStart(cutoffTimer)')).toBeLessThan(light.indexOf('valves.enable()'));
+    expect(light).toContain('digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL)');
+    expect(light).toContain('waitValveDelay(duration)');
+    expect(light.lastIndexOf('stopOutputs()')).toBeGreaterThan(
+      light.indexOf('waitValveDelay(duration)'),
+    );
+    expect(light).toContain('timerStop(cutoffTimer)');
+    expect(light).not.toMatch(/valves\.select|PUMP_ON_LEVEL|digitalWrite\(PUMP_PINS/);
+    expect(body('waitValveDelay')).toContain('handleTestSerial()');
+    expect(body('waitValveDelay')).toContain('generation != stopGeneration');
+  });
+
+  it('test bơm bật đúng đèn cùng slot và dừng tắt mọi đèn', () => {
+    expect(body('startTestPump')).toContain('digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL)');
+    expect(body('startTestPump')).toContain('digitalWrite(PUMP_PINS[slot], PUMP_ON_LEVEL)');
+    expect(body('stopTestPump')).toContain('stopOutputs()');
+    expect(body('stopOutputs')).toContain('digitalWrite(LIGHT_PINS[i], LIGHT_OFF_LEVEL)');
+  });
+
   it('khởi động với test/mồi tắt, đặt bơm OFF và không gọi hàm chạy tải', () => {
     expect(source).toContain('bool testMode = false;');
     expect(source).toContain('bool testPumpRunning = false;');
@@ -23,6 +221,7 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     expect(pump).toContain('!customerArmed || state != DeviceState::WAITING || activeSlot < 0');
     expect(pump).toContain('digitalRead(LIGHT_PINS[activeSlot]) != LIGHT_ON_LEVEL');
     expect(pump).toContain('customerArmed = false;');
+    expect(pump).toContain('digitalWrite(LIGHT_PINS[activeSlot], LIGHT_ON_LEVEL)');
     expect(body('updateButtons')).toContain('state == DeviceState::WAITING && activeSlot == i');
     expect(body('updateButtons')).toContain('startPump(true)');
   });
@@ -41,7 +240,7 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     const action = body('processTestCommand');
     const on = action.slice(
       action.indexOf('line == "TEST ON"'),
-      action.indexOf('line.startsWith("PRIME ")'),
+      action.indexOf('line.startsWith("CYCLE ")', action.indexOf('line == "TEST ON"')),
     );
     expect(on).toContain('state != DeviceState::IDLE');
     expect(on).toContain('incomingCommand = ""');
@@ -57,6 +256,24 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     );
     expect(normal.indexOf('acceptCommand(doc)')).toBeLessThan(normal.indexOf('handleWifiTest()'));
     expect(loop).toContain('slots[activeSlot].runMs');
+  });
+
+  it('quyền mở cửa cần chữ ký thật, khớp version và có hạn; FLOW chỉ nhận USB', () => {
+    const config = body('applyConfiguration');
+    expect(config).toContain('doorAlarm.revoke()');
+    expect(config).toContain('verifyCommand(grant, false)');
+    expect(config).toContain('(grant["configuration_version"] | 0U) == version');
+    expect(config).toContain('expiry - time(nullptr) <= 120');
+    const action = body('processTestCommand');
+    const flow = action.slice(
+      action.indexOf('line.startsWith("FLOW ")'),
+      action.indexOf('line.startsWith("PRIME ")'),
+    );
+    expect(flow).toContain('!fromSerial');
+    expect(flow).toContain('wifiTestSession');
+    expect(flow).toContain('parseFlowDuration(secondsText)');
+    expect(body('cancelPrime')).toContain('flowForever = false');
+    expect(body('serviceDriver')).toContain('serviceDoorAlarm()');
   });
 
   it('không nhận lệnh retained và không giữ lệnh khách phát trong lúc test để chạy về sau', () => {

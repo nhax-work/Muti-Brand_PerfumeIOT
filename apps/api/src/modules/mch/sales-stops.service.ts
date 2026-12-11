@@ -14,12 +14,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { sql } from 'kysely';
 import { DATABASE, type Database } from '../../shared/db/index.js';
+import { DoorAccessStore } from '../../shared/device/door-access.js';
 import type {
   MachineConnectionStatus,
   MachineOperatingMode,
 } from '../../shared/db/types.generated.js';
 import { brandHoldsSlotNow, type BrandScope } from '../../shared/scoping/index.js';
-import { openRefillSessionOn, salesStopReason } from '../ord/index.js';
+import { doorOpenOn, openRefillSessionOn, salesStopReason } from '../ord/index.js';
 
 export type MachineSalesStop = Schema<'MachineSalesStop'>;
 
@@ -33,6 +34,7 @@ interface Row {
   readonly last_seen_at: Date | null;
   readonly mode_since: Date | null;
   readonly has_open_refill_session: boolean;
+  readonly door_open: boolean;
   readonly refill_session_id: string | null;
   readonly refill_slot_number: number | null;
   readonly refill_performed_by: string | null;
@@ -41,9 +43,13 @@ interface Row {
 
 @Injectable()
 export class SalesStopsService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(DoorAccessStore) private readonly doorAccess: DoorAccessStore,
+  ) {}
 
   async list(scope: BrandScope): Promise<MachineSalesStop[]> {
+    const accessIds = this.doorAccess.activeMachineIds();
     const holdsSlot =
       scope.kind === 'UNRESTRICTED'
         ? sql`true`
@@ -60,6 +66,7 @@ export class SalesStopsService {
              (SELECT max(h.occurred_at) FROM machine_status_histories h
                WHERE h.machine_id = m.id AND h.to_operating_mode = m.operating_mode) AS mode_since,
              ${openRefillSessionOn('m.id')} AS has_open_refill_session,
+             ${doorOpenOn('m.id')} AS door_open,
              rs.id            AS refill_session_id,
              ms.slot_number   AS refill_slot_number,
              u.full_name      AS refill_performed_by,
@@ -74,7 +81,8 @@ export class SalesStopsService {
         ) rs ON true
         LEFT JOIN machine_slots ms ON ms.id = rs.slot_id
         LEFT JOIN users u ON u.id = rs.performed_by
-       WHERE (m.status <> 'ONLINE' OR m.operating_mode <> 'NORMAL' OR rs.id IS NOT NULL)
+       WHERE (m.status <> 'ONLINE' OR m.operating_mode <> 'NORMAL' OR rs.id IS NOT NULL
+              OR m.id = ANY(${accessIds}::uuid[]) OR ${doorOpenOn('m.id')})
          AND ${holdsSlot}
        ORDER BY m.display_name`.execute(this.db);
 
@@ -84,6 +92,8 @@ export class SalesStopsService {
         status: r.status,
         operatingMode: r.operating_mode,
         hasOpenRefillSession: r.has_open_refill_session,
+        doorOpen: r.door_open,
+        hasDoorAccess: accessIds.includes(r.machine_id),
       });
       if (reason === null) continue;
       const since =
@@ -91,7 +101,9 @@ export class SalesStopsService {
           ? r.last_seen_at
           : reason === 'REFILL_SESSION'
             ? r.refill_started_at
-            : r.mode_since;
+            : r.operating_mode === 'NORMAL'
+              ? null
+              : r.mode_since;
       items.push({
         machineId: r.machine_id,
         machineName: r.machine_name,

@@ -16,6 +16,37 @@ export type Product = components['schemas']['Product'];
 export type SensorReading = components['schemas']['SensorReading'];
 export type DeviceEvent = components['schemas']['DeviceEvent'];
 
+export function useDoorAccess(machineId: string) {
+  return useQuery({
+    queryKey: ['door-access', machineId],
+    refetchInterval: 5000,
+    queryFn: () =>
+      unwrap(api.GET('/machines/{id}/door-access', { params: { path: { id: machineId } } })),
+  });
+}
+
+export function useSetDoorAccess(machineId: string) {
+  const reauth = useReauth();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (seconds: number) => {
+      const token = await reauth();
+      return unwrap(
+        api.POST('/machines/{id}/door-access', {
+          params: {
+            path: { id: machineId },
+            header: { 'X-Reauth-Token': token },
+          },
+          body: { seconds },
+        }),
+      );
+    },
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['door-access', machineId] });
+    },
+  });
+}
+
 export interface MachineFilterParams {
   readonly page?: number;
   readonly pageSize?: number;
@@ -261,6 +292,31 @@ export function useDiagnosticDispense() {
         }),
       );
     },
+  });
+}
+
+export type DispenseCommand = components['schemas']['DispenseCommand'];
+export const DIAGNOSTIC_TERMINAL_STATUSES = new Set([
+  'SUCCEEDED',
+  'FAILED',
+  'REJECTED',
+  'EXPIRED',
+  'UNKNOWN',
+]);
+
+/** Poll the one command the operator submitted; never submit a replacement on timeout/error. */
+export function useDiagnosticCommand(machineId: string, commandId: string | undefined) {
+  return useQuery({
+    queryKey: ['diagnostic-command', machineId, commandId],
+    enabled: Boolean(machineId && commandId),
+    queryFn: () =>
+      unwrap(
+        api.GET('/machines/{id}/diagnostic-dispense/{commandId}', {
+          params: { path: { id: machineId, commandId: commandId! } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data && DIAGNOSTIC_TERMINAL_STATUSES.has(query.state.data.status) ? false : 2000,
   });
 }
 

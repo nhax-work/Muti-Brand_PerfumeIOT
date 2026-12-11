@@ -2,6 +2,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import { CLOCK, type Clock } from '../../shared/clock.js';
+import { diagnosticSlotAllowed } from '../../shared/device/diagnostic-policy.js';
+import { DoorAccessStore } from '../../shared/device/door-access.js';
+import { createCommandSigner } from '../../adapters/mqtt/command-signature.js';
+import { AppError } from '../../shared/errors/index.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { DATABASE, type Database } from '../../shared/db/index.js';
 import type {
@@ -12,6 +16,7 @@ import type {
 import type { Transaction } from 'kysely';
 import { AlrService } from '../alr/index.js';
 import type { DeviceEvent, Heartbeat, Telemetry } from './iot.messages.js';
+import { telemetrySlots } from './iot.messages.js';
 
 export interface DeviceConfiguration {
   readonly machineSerial: string;
@@ -24,9 +29,11 @@ export interface DeviceConfiguration {
     telemetry_interval_sec: number;
     operating_mode: string;
     press_window_sec: number;
+    door_access?: Record<string, string | number | boolean | null>;
     slots: {
       slot_number: number;
       enabled: boolean;
+      diagnostic_enabled: boolean;
       calibrated_dosage_ml: number | null;
       actuator_run_ms: number;
     }[];
@@ -43,6 +50,7 @@ export class IotService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(AlrService) private readonly alr: AlrService,
+    @Inject(DoorAccessStore) private readonly doorAccess: DoorAccessStore,
   ) {}
 
   async heartbeat(message: Heartbeat): Promise<boolean> {
@@ -126,8 +134,19 @@ export class IotService {
         });
       };
       add('DOOR_OPEN', null, message.door_open ? 1 : 0, null, { door_open: message.door_open });
+      if (message.door_alarm)
+        add('DOOR_ALARM', null, message.door_alarm.buzzer_on ? 1 : 0, null, message.door_alarm);
       add('POWER_STATUS', null, null, null, { power_status: message.power_status });
-      for (const slot of message.slots) {
+      if (message.driver)
+        add(
+          'DRIVER_STATUS',
+          null,
+          message.driver.healthy && !message.driver.hard_timeout ? 1 : 0,
+          null,
+          message.driver,
+        );
+      const actuatorSlots = telemetrySlots(message);
+      for (const slot of actuatorSlots) {
         const id = ids.get(slot.slot_number)!;
         add('ACTUATOR_STATUS', id, null, null, slot);
         if (slot.estimated_remaining_ml !== undefined) {
@@ -140,7 +159,7 @@ export class IotService {
       // FR-ALR-18: cửa vừa mở ngoài phiếu thì cảnh báo ngay (ADR-0038 mục 3).
       if (message.door_open) await this.alr.checkDoorOpened(tx, machine.id, measuredAt);
       // FR-ALR-05: cơ cấu xịt báo lỗi (mqtt.md §3). Lỗi kéo dài qua nhiều bản tin chỉ là một cảnh báo.
-      for (const slot of message.slots.filter((s) => s.actuator_status === 'FAULT')) {
+      for (const slot of actuatorSlots.filter((s) => s.actuator_status === 'FAULT')) {
         const slotId = ids.get(slot.slot_number)!;
         const params = { slot: slot.slot_number };
         await this.alr.raiseAlert(
@@ -297,7 +316,22 @@ export class IotService {
       .where('machine_id', '=', machine.id)
       .orderBy('slot_number')
       .execute();
+    const access = await this.doorAccessState(machine.id);
+    if (!access) throw new Error('Machine disappeared while building configuration');
+    const now = this.clock.now().getTime();
+    // Renew active service grants once a minute. A stale retained grant expires locally.
+    const leaseEnd = Math.floor(now / 60000) * 60000 + 120000;
     return {
+      door_access: {
+        allowed: access.authorized,
+        expires_at: access.authorized
+          ? new Date(
+              access.serviceAuthorized
+                ? leaseEnd
+                : Math.min(leaseEnd, Date.parse(access.manualUntil!)),
+            ).toISOString()
+          : null,
+      },
       heartbeat_interval_sec: this.config.constraint('HEARTBEAT_INTERVAL_SEC'),
       telemetry_interval_sec: this.config.constraint('HEARTBEAT_INTERVAL_SEC') * 2,
       operating_mode: deviceOperatingMode(machine.operating_mode),
@@ -308,6 +342,7 @@ export class IotService {
           s.status === 'AVAILABLE' &&
           s.active_bottle_id !== null &&
           s.calibrated_dosage_ml !== null,
+        diagnostic_enabled: diagnosticSlotAllowed(s.status, s.calibrated_dosage_ml),
         calibrated_dosage_ml:
           s.calibrated_dosage_ml === null ? null : Number(s.calibrated_dosage_ml),
         actuator_run_ms: this.config.constraint('ACTUATOR_RUN_MS'),
@@ -339,10 +374,97 @@ export class IotService {
         ts: this.clock.now().toISOString(),
         configuration_version: version,
         ...content,
+        door_access: this.signDoorAccess(machine.serial_number, version, content.door_access),
       },
     });
     this.published.set(machine.id, JSON.stringify(content));
     return version;
+  }
+
+  private signDoorAccess(
+    serial: string,
+    version: number,
+    access: { allowed: boolean; expires_at: string | null },
+  ) {
+    const grant = {
+      schema_version: 1,
+      command_type: 'DOOR_ACCESS',
+      machine_serial: serial,
+      configuration_version: version,
+      ...access,
+    };
+    return { ...grant, signature: createCommandSigner(this.config.dispenseSigningKey).sign(grant) };
+  }
+
+  async doorAccessState(machineId: string) {
+    const machine = await this.db
+      .selectFrom('machines as m')
+      .select(['m.id', 'm.operating_mode'])
+      .select((eb) => [
+        eb
+          .exists(
+            eb
+              .selectFrom('refill_sessions as r')
+              .select('r.id')
+              .whereRef('r.machine_id', '=', 'm.id')
+              .where('r.status', '=', 'STARTED'),
+          )
+          .as('refilling'),
+        eb
+          .exists(
+            eb
+              .selectFrom('maintenance_tickets as t')
+              .select('t.id')
+              .whereRef('t.machine_id', '=', 'm.id')
+              .where('t.status', '=', 'IN_PROGRESS'),
+          )
+          .as('repairing'),
+      ])
+      .where('m.id', '=', machineId)
+      .executeTakeFirst();
+    if (!machine) return null;
+    const manual = this.doorAccess.until(machineId);
+    const serviceAuthorized =
+      machine.operating_mode === 'MAINTENANCE' ||
+      Boolean(machine.refilling) ||
+      Boolean(machine.repairing);
+    return {
+      authorized: serviceAuthorized || manual !== null,
+      serviceAuthorized,
+      manualUntil: manual === null ? null : new Date(manual).toISOString(),
+    };
+  }
+
+  async setDoorAccess(machineId: string, seconds: number): Promise<boolean> {
+    return this.db.transaction().execute(async (tx) => {
+      const machine = await tx
+        .selectFrom('machines')
+        .select(['id', 'status'])
+        .where('id', '=', machineId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!machine) return false;
+      if (seconds > 0) {
+        if (machine.status !== 'ONLINE')
+          throw new AppError('MACHINE_OFFLINE', 'ord.machineOffline');
+        const order = await tx
+          .selectFrom('orders')
+          .select('id')
+          .where('machine_id', '=', machineId)
+          .where('status', 'in', ['CREATED', 'PENDING_PAYMENT', 'PAID', 'DISPENSE_REQUESTED'])
+          .executeTakeFirst();
+        const command = await tx
+          .selectFrom('dispense_commands')
+          .select('id')
+          .where('machine_id', '=', machineId)
+          .where('status', 'in', ['CREATED', 'SENT', 'ACKNOWLEDGED', 'UNKNOWN'])
+          .executeTakeFirst();
+        if (order || command) throw new AppError('MACHINE_BUSY', 'ord.machineBusy');
+      }
+      this.doorAccess.set(machineId, seconds);
+      this.published.delete(machineId);
+      return true;
+    });
   }
 
   private async history(

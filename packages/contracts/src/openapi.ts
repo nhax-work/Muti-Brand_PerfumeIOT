@@ -3695,6 +3695,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/machines/{id}/diagnostic-dispense/{commandId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Theo dõi kết quả lượt xịt chẩn đoán
+         * @description Chỉ đọc, cần quyền dispense.diagnostic. Chỉ trả lệnh DIAGNOSTIC của đúng máy; HTTP 202 khi tạo lệnh hoặc ACK chưa phải bằng chứng xịt thành công.
+         */
+        get: operations["getDiagnosticDispense"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machines/{id}/device-events": {
         parameters: {
             query?: {
@@ -3781,6 +3804,32 @@ export interface paths {
          * @description FR-IOT-06: gửi cấu hình hiện tại xuống topic config của máy, tăng configurationVersion. Thiết bị chỉ áp cấu hình có version lớn hơn version đang giữ (spec/contracts/mqtt.md). Thao tác nhạy cảm — cần xác thực lại (FR-AUTH-09).
          */
         post: operations["pushMachineConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/door-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Xem quyền mở cửa hiện tại
+         * @description Quyền phía server; không phải xác nhận ESP đã nhận hoặc cửa đã mở. Cần machine.view.
+         */
+        get: operations["getMachineDoorAccess"];
+        put?: never;
+        /**
+         * Cho phép mở cửa tạm thời hoặc thu hồi quyền tạm
+         * @description Cần machine.operate và xác thực lại. seconds=0 thu hồi quyền tạm, không đóng phiên bảo trì/nạp chai. Chỉ cấp khi máy ONLINE và không có đơn/lệnh đang hiệu lực. Quyền tạm dừng nhận đơn mới. API chạy một tiến trình (ADR-0003); khởi động lại thu hồi quyền tạm. ESP nhận lease ký thật tối đa 120 giây qua config. HTTP 202 chưa chứng minh ESP đã áp dụng. Không điều khiển chốt khóa.
+         */
+        post: operations["setMachineDoorAccess"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4455,6 +4504,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        MachineDoorAccess: {
+            authorized: boolean;
+            serviceAuthorized: boolean;
+            /** Format: date-time */
+            manualUntil: string | null;
+        };
         Error: {
             /** @description Mã lỗi. **Chỉ dùng mã có trong `spec/errors.md`.** */
             code: string;
@@ -7046,6 +7101,10 @@ export interface components {
             slotId?: string | null;
             readingType: string;
             numericValue?: number | null;
+            /** @description Chi tiết số đo, gồm actuator_status hoặc snapshot driver PCF khi thiết bị gửi. */
+            payload?: {
+                [key: string]: unknown;
+            } | null;
             unit?: string | null;
             /** Format: date-time */
             measuredAt: string;
@@ -12920,6 +12979,31 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getDiagnosticDispense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                commandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái lệnh và kết quả thiết bị nếu đã có */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispenseCommand"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listDeviceEvents: {
         parameters: {
             query?: {
@@ -13020,6 +13104,68 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getMachineDoorAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quyền tạm và quyền theo phiên bảo trì/nạp chai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineDoorAccess"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setMachineDoorAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Token xác thực lại lấy từ `POST /auth/reauth`. Bắt buộc với mọi thao tác nhạy cảm
+                 *     (FR-AUTH-09). Thiếu hoặc hết hạn trả `REAUTH_REQUIRED`.
+                 */
+                "X-Reauth-Token": components["parameters"]["reauthToken"];
+            };
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    seconds: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã ghi quyền tạm và yêu cầu đồng bộ config */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineDoorAccess"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listAlerts: {

@@ -199,6 +199,36 @@ describe('ORD — kiosk', () => {
     }
   });
 
+  it('slot chưa gắn chai bị ẩn thông tin bán và từ chối tạo QR thanh toán', async () => {
+    const slotId = fx.slots[4] as string;
+    await client.query('UPDATE machine_slots SET active_bottle_id = NULL WHERE id = $1', [slotId]);
+    try {
+      const catalog = await app.inject({
+        method: 'GET',
+        url: `/api/v1/kiosk/machines/${fx.machineSerial}/catalog`,
+      });
+      expect(catalog.statusCode).toBe(200);
+      const item = catalog
+        .json<{ items: Array<{ slotId: string }> }>()
+        .items.find((entry) => entry.slotId === slotId);
+      expect(item).toMatchObject({ available: false, brandName: null, product: null });
+
+      const response = await createOrder(4);
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'SLOT_UNAVAILABLE' });
+      const orders = await client.query(
+        "SELECT count(*)::int AS count FROM orders WHERE slot_id = $1 AND status = 'PENDING_PAYMENT'",
+        [slotId],
+      );
+      expect(orders.rows[0].count).toBe(0);
+    } finally {
+      await client.query('UPDATE machine_slots SET active_bottle_id = $1 WHERE id = $2', [
+        fx.bottles[4],
+        slotId,
+      ]);
+    }
+  });
+
   it('test_FR_ORD_04_validate_machine_and_slot_prerequisites', async () => {
     await withMachine({ status: 'OFFLINE' }, async () => {
       const res = await createOrder(0);
