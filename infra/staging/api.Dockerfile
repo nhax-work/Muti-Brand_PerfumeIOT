@@ -24,9 +24,9 @@ COPY apps/api apps/api
 COPY migrations migrations
 COPY scripts scripts
 
-# Ảnh sản phẩm khi MEDIA_STORAGE_DRIVER=local. Volume mới gắn vào đây nhận quyền của thư mục này,
-# nên tiến trình chạy bằng user `node` vẫn ghi được.
-RUN mkdir -p /data/media && chown node:node /data/media
+# Ảnh sản phẩm và bằng chứng camera (ADR-0032) khi MEDIA_STORAGE_DRIVER=local. Volume mới gắn vào
+# đây nhận quyền của thư mục này, nên tiến trình chạy bằng user `node` vẫn ghi được.
+RUN mkdir -p /data/media /data/private-media && chown node:node /data/media /data/private-media
 
 ENV NODE_ENV=production
 USER node
