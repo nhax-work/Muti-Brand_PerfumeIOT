@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, renderScreen } from '@/test-utils';
 import { DecantTab } from './DecantTab';
 import type { DecantSealLabel, DecantSession, InventoryBatch } from './api';
 
@@ -131,8 +131,9 @@ describe('DecantTab (FR-INV-40, ADR-0038 mục 5)', () => {
   it('test_FR_INV_40_cancel_session — hủy phiếu: nêu chai về kho, chai bị xóa, bắt lý do rồi gửi', async () => {
     mockCancel.mockClear();
     renderScreen(<DecantTab canManage />);
-    // Phiếu đã hủy không có nút hủy, nên chỉ còn đúng một nút.
-    fireEvent.click(screen.getByRole('button', { name: /Hủy phiếu/ }));
+    // Phiếu đã hủy không còn thao tác nào, nên chỉ phiếu còn hiệu lực có nút ⋮.
+    expect(screen.getAllByRole('button', { name: 'Thao tác khác' })).toHaveLength(1);
+    await clickRowAction('Trần Kho', /Hủy phiếu/);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/LOT-01-001, LOT-01-002/)).toBeTruthy();
     expect(within(dialog).getByText(/MA-01-LOT-01-P001/)).toBeTruthy();

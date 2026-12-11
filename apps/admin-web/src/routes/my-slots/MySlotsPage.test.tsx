@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { clickRowAction } from '@/test-utils';
 import { I18nProvider } from '@/shared/i18n';
 import MySlotsPage from './MySlotsPage';
 import { periodRange } from './period';
@@ -221,8 +222,8 @@ describe('MySlotsPage — Slot của tôi', () => {
 
   it('nút Cấu hình mở modal cấu hình ngay tại trang, không rời Slot của tôi', async () => {
     renderPage();
-    const row = screen.getByText('Máy Vincom #1 · Slot #2').closest('tr')!;
-    fireEvent.click(within(row).getByText('Cấu hình'));
+    // Slot sắp hết: nút hiện sẵn là "Yêu cầu bổ sung", Cấu hình nằm trong ⋮.
+    await clickRowAction('Máy Vincom #1 · Slot #2', 'Cấu hình');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Cấu hình slot')).toBeTruthy();
     expect(within(dialog).getByText('Máy Vincom #1 · Slot #2')).toBeTruthy();
@@ -237,10 +238,9 @@ describe('MySlotsPage — Slot của tôi', () => {
     expect(within(dialog).getByText('Giá mỗi lượt xịt: 40.000 VND')).toBeTruthy();
   });
 
-  it('nút Hóa đơn vẫn dẫn tới trang hóa đơn của slot', () => {
+  it('nút Hóa đơn vẫn dẫn tới trang hóa đơn của slot', async () => {
     renderPage();
-    const row = screen.getByText('Máy Vincom #1 · Slot #2').closest('tr')!;
-    fireEvent.click(within(row).getByText('Hóa đơn'));
+    await clickRowAction('Máy Vincom #1 · Slot #2', 'Hóa đơn');
     expect(mockNavigate).toHaveBeenCalledWith('/rentals/r-unpriced');
   });
 });

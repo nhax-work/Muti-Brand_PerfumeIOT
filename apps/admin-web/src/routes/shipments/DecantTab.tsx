@@ -15,7 +15,6 @@ import {
   Space,
   Table,
   Tag,
-  Tooltip,
   Typography,
   message,
   type UploadFile,
@@ -27,6 +26,7 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDate, formatDateTime, formatNumber } from '@/shared/format';
 import { ReauthCancelled } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type DecantSession,
   type InventoryBatch,
@@ -214,32 +214,30 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
           {
             title: t('ui.actions'),
             key: 'actions',
+            fixed: 'right' as const,
             render: (_: unknown, s: DecantSession) => {
               if (s.cancelledAt) return null;
               const inStock = s.platformBottles.every((b) => b.status === 'IN_STOCK');
               return (
-                <Space orientation="vertical" size={0} align="start">
-                  <Button
-                    type="link"
-                    size="small"
-                    icon={<PrinterOutlined />}
-                    onClick={() => setLabelsFor(s.id)}
-                  >
-                    {t('ui.sealLabelsReprint')}
-                  </Button>
-                  <Tooltip title={inStock ? undefined : t('ui.decantCancelUnavailable')}>
-                    <Button
-                      type="link"
-                      size="small"
-                      danger
-                      icon={<CloseCircleOutlined />}
-                      disabled={!inStock}
-                      onClick={() => setCancelling(s)}
-                    >
-                      {t('ui.decantCancel')}
-                    </Button>
-                  </Tooltip>
-                </Space>
+                <RowActions
+                  primary={{
+                    key: 'labels',
+                    label: t('ui.sealLabelsReprint'),
+                    icon: <PrinterOutlined />,
+                    onClick: () => setLabelsFor(s.id),
+                  }}
+                  actions={[
+                    {
+                      key: 'cancel',
+                      label: t('ui.decantCancel'),
+                      icon: <CloseCircleOutlined />,
+                      danger: true,
+                      disabled: !inStock,
+                      disabledReason: t('ui.decantCancelUnavailable'),
+                      onClick: () => setCancelling(s),
+                    },
+                  ]}
+                />
               );
             },
           },

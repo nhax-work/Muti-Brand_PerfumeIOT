@@ -7,7 +7,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Row,
   Select,
   Space,
@@ -25,6 +24,7 @@ import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips } from '@/shared/table';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo, withParams } from '@/shared/return-to';
 import {
   type AllergenCode,
@@ -233,25 +233,20 @@ export default function ProductsPage() {
             title: t('ui.actions'),
             key: 'actions',
             render: (_: unknown, p: Product) => (
-              <Space>
-                <Button type="link" size="small" onClick={() => open(p)}>
-                  {t('ui.pricingEdit')}
-                </Button>
-                {p.status === 'ACTIVE' && (
-                  <Popconfirm
-                    title={t('ui.productDiscontinueConfirm')}
-                    okText={t('ui.productDiscontinue')}
-                    cancelText={t('ui.cancel')}
-                    onConfirm={() =>
-                      discontinue.mutateAsync(p.id).catch((e) => message.error(errorMessage(e, t)))
-                    }
-                  >
-                    <Button type="link" size="small" danger>
-                      {t('ui.productDiscontinue')}
-                    </Button>
-                  </Popconfirm>
-                )}
-              </Space>
+              <RowActions
+                primary={{ key: 'edit', label: t('ui.pricingEdit'), onClick: () => open(p) }}
+                actions={[
+                  {
+                    key: 'discontinue',
+                    label: t('ui.productDiscontinue'),
+                    danger: true,
+                    visible: p.status === 'ACTIVE',
+                    confirm: { title: t('ui.productDiscontinueConfirm') },
+                    onClick: () =>
+                      discontinue.mutateAsync(p.id).catch((e) => message.error(errorMessage(e, t))),
+                  },
+                ]}
+              />
             ),
           },
         ]
@@ -260,7 +255,7 @@ export default function ProductsPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN', 'PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.products')}</Typography.Title>
         {returnTo && (
           <Alert
@@ -285,15 +280,13 @@ export default function ProductsPage() {
               {t('ui.productAdd')}
             </Button>
           )}
-          <Select<ProductStatus | 'ALL'>
-            style={{ width: 200 }}
-            value={status ?? 'ALL'}
+          <StatusChips
+            value={status}
             onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
+              setStatus(v);
               setPage(1);
             }}
             options={[
-              { value: 'ALL', label: t('ui.allStatuses') },
               { value: 'ACTIVE', label: t('ui.productActive') },
               { value: 'DISCONTINUED', label: t('ui.productDiscontinued') },
             ]}

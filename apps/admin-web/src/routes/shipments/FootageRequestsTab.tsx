@@ -1,5 +1,5 @@
 import type { MessageKey } from '@scentstation/i18n';
-import { Button, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@/shared/evidence';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { StatusChips } from '@/shared/table';
 
 const STATUSES: readonly FootageRequestStatus[] = ['OPEN', 'FULFILLED', 'UNAVAILABLE'];
 
@@ -91,20 +92,16 @@ export function FootageRequestsTab({
   return (
     <Space orientation="vertical" size="middle" className="evidence-panel">
       <Typography.Text type="secondary">{t('ui.footageRequestsHint')}</Typography.Text>
-      <Select<FootageRequestStatus | 'ALL'>
-        className="footage-status-filter"
-        value={status ?? 'ALL'}
+      <StatusChips
+        value={status}
         onChange={(v) => {
-          setStatus(v === 'ALL' ? undefined : v);
+          setStatus(v);
           setPage(1);
         }}
-        options={[
-          { value: 'ALL', label: t('ui.claimAllStatuses') },
-          ...STATUSES.map((s) => ({
-            value: s,
-            label: t(`footageRequestStatus.${s}` as MessageKey),
-          })),
-        ]}
+        options={STATUSES.map((s) => ({
+          value: s,
+          label: t(`footageRequestStatus.${s}` as MessageKey),
+        }))}
       />
       <Table<FootageRequest>
         rowKey="id"

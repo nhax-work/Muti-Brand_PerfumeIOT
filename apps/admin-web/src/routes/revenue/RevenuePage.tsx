@@ -46,7 +46,7 @@ export default function RevenuePage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1100, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.revenueSplit')}</Typography.Title>
         <Alert
           type="info"

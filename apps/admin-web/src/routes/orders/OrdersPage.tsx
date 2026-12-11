@@ -208,7 +208,7 @@ export default function OrdersPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.orders')}</Typography.Title>
         {canReview ? (
           <Tabs

@@ -205,7 +205,7 @@ export default function CheckoutDetailPage() {
 
   if (error || !checkout) {
     return (
-      <div style={{ padding: 24, maxWidth: 800, margin: '0 auto' }}>
+      <div style={{ maxWidth: 800, margin: '0 auto' }}>
         <Alert
           type="error"
           message={error ? errorMessage(error, t) : t('common.notFound')}

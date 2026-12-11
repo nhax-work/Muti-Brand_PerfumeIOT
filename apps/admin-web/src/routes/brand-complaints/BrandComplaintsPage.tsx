@@ -27,6 +27,7 @@ import { useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { StatusChips } from '@/shared/table';
 import {
   COMPLAINT_CATEGORIES,
   type BrandComplaint,
@@ -123,7 +124,7 @@ export default function BrandComplaintsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.brandComplaints')}</Typography.Title>
         <Alert
           type="info"
@@ -132,20 +133,16 @@ export default function BrandComplaintsPage() {
           message={t(isPlatform ? 'ui.complaintHintPlatform' : 'ui.complaintHintBrand')}
         />
         <Space style={{ marginBottom: 16 }} wrap>
-          <Select<BrandComplaintStatus | 'ALL'>
-            style={{ width: 220 }}
-            value={status ?? 'ALL'}
+          <StatusChips
+            value={status}
             onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
+              setStatus(v);
               setPage(1);
             }}
-            options={[
-              { value: 'ALL', label: t('ui.allStatuses') },
-              ...(Object.keys(STATUS_COLOR) as BrandComplaintStatus[]).map((s) => ({
-                value: s,
-                label: codeLabel(t, 'brandComplaintStatus', s),
-              })),
-            ]}
+            options={(Object.keys(STATUS_COLOR) as BrandComplaintStatus[]).map((s) => ({
+              value: s,
+              label: codeLabel(t, 'brandComplaintStatus', s),
+            }))}
           />
           <Select<BrandComplaintCategory | 'ALL'>
             style={{ width: 220 }}

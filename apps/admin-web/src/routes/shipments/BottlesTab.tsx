@@ -22,6 +22,7 @@ import { ReauthCancelled } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDate } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips } from '@/shared/table';
 import { useNameLookups } from '@/shared/lookups';
 import { BottleHistoryDrawer } from './BottleHistoryDrawer';
 import {
@@ -331,38 +332,39 @@ export function BottlesTab({
     {
       title: t('ui.actions'),
       key: 'actions',
+      fixed: 'right' as const,
       render: (_, record) => (
-        <Space size="small" wrap={false}>
-          <Button size="small" onClick={() => setHistoryBottle(record)}>
-            {t('ui.bottleHistory')}
-          </Button>
-          {canAdjust && record.status !== 'DECANTED' && (
-            <Button
-              size="small"
-              onClick={() => {
+        <RowActions
+          primary={{
+            key: 'history',
+            label: t('ui.bottleHistory'),
+            onClick: () => setHistoryBottle(record),
+          }}
+          actions={[
+            {
+              key: 'adjust',
+              label: t('ui.adjustInventory'),
+              visible: canAdjust && record.status !== 'DECANTED',
+              onClick: () => {
                 setAdjusting(record);
                 adjustForm.setFieldsValue({
                   afterQuantityMl: record.currentEstimatedMl,
                   reason: '',
                 });
-              }}
-            >
-              {t('ui.adjustInventory')}
-            </Button>
-          )}
-          {canManage && Boolean(record.installedSlotId) && (
-            <Button
-              size="small"
-              danger
-              onClick={() => {
+              },
+            },
+            {
+              key: 'remove',
+              label: t('ui.removeFromSlot'),
+              danger: true,
+              visible: canManage && Boolean(record.installedSlotId),
+              onClick: () => {
                 setRemoving(record);
                 removeForm.resetFields();
-              }}
-            >
-              {t('ui.removeFromSlot')}
-            </Button>
-          )}
-        </Space>
+              },
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -377,29 +379,17 @@ export function BottlesTab({
 
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-      <Space wrap size={[8, 8]} role="group" aria-label={t('ui.invStatus')}>
-        {visibleStatuses.map((status) => (
-          <Button
-            key={status}
-            size="small"
-            type={statusFilter === status ? 'primary' : 'default'}
-            aria-pressed={statusFilter === status}
-            onClick={() => selectStatus(status)}
-          >
-            {codeLabel(t, 'bottleStatus', status)}
-            <span className="bottle-status-count">{statusCounts[status] ?? '…'}</span>
-          </Button>
-        ))}
-        <Button
-          size="small"
-          type={statusFilter === undefined ? 'primary' : 'default'}
-          aria-pressed={statusFilter === undefined}
-          onClick={() => selectStatus(undefined)}
-        >
-          {t('ui.filterAllStatuses')}
-          <span className="bottle-status-count">{countsReady ? totalCount : '…'}</span>
-        </Button>
-      </Space>
+      <StatusChips
+        label={t('ui.invStatus')}
+        value={statusFilter}
+        onChange={selectStatus}
+        allCount={countsReady ? totalCount : '…'}
+        options={visibleStatuses.map((status) => ({
+          value: status,
+          label: codeLabel(t, 'bottleStatus', status),
+          count: statusCounts[status] ?? '…',
+        }))}
+      />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <Space wrap>

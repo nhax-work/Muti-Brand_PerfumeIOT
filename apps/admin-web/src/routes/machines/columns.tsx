@@ -1,9 +1,10 @@
-import { Button, Space, Tag, Typography } from 'antd';
+import { Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { MachineConnectionStatus, MachineOperatingMode } from '@scentstation/contracts';
 import type { MessageKey, MessageParams } from '@scentstation/i18n';
 import type { Location, Machine } from './api';
 import { formatDateTime } from '@/shared/format';
+import { RowActions } from '@/shared/table';
 import {
   MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
   MACHINE_MODE_COLOR as MODE_COLOR_MAP,
@@ -103,11 +104,13 @@ export function getMachineColumns({
       key: 'actions',
       align: 'center',
       render: (_, record) => (
-        <Space orientation="horizontal" size="small">
-          <Button type="primary" size="small" onClick={() => onViewDetail(record)}>
-            {t('ui.viewDetail')}
-          </Button>
-        </Space>
+        <RowActions
+          primary={{
+            key: 'view',
+            label: t('ui.viewDetail'),
+            onClick: () => onViewDetail(record),
+          }}
+        />
       ),
     },
   ];

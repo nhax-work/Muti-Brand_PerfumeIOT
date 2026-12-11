@@ -31,6 +31,7 @@ import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type ShipmentDeclaration,
   type ShipmentPhotoKind,
@@ -273,22 +274,23 @@ export function ShipmentsTab({
           {
             title: t('ui.actions'),
             key: 'actions',
+            fixed: 'right' as const,
             render: (_: unknown, record: ShipmentDeclaration) =>
               record.status === 'DECLARED' ? (
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<AuditOutlined />}
-                  onClick={() => {
-                    setReceiving(record);
-                    receiveForm.setFieldsValue({
-                      receivedQuantity: record.declaredQuantity,
-                      receivedBottleVolumeMl: record.declaredBottleVolumeMl,
-                    });
+                <RowActions
+                  primary={{
+                    key: 'receive',
+                    label: t('ui.receiveShipment'),
+                    icon: <AuditOutlined />,
+                    onClick: () => {
+                      setReceiving(record);
+                      receiveForm.setFieldsValue({
+                        receivedQuantity: record.declaredQuantity,
+                        receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                      });
+                    },
                   }}
-                >
-                  {t('ui.receiveShipment')}
-                </Button>
+                />
               ) : null,
           },
         ]

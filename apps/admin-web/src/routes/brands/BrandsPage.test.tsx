@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, renderScreen } from '@/test-utils';
 import BrandsPage from './BrandsPage';
 
 vi.mock('@/app/guards/RequireRole', () => ({
@@ -63,7 +63,7 @@ describe('BrandsPage (FR-BND-01 ÷ 03, 07, FR-BND-10)', () => {
     renderScreen(<BrandsPage />);
     const row = screen.getByText('Maison Aurore').closest('tr')!;
     expect(within(row).getByText('hello@aurore.vn · 0901234567')).toBeTruthy();
-    fireEvent.click(within(row).getByText('Đình chỉ'));
+    await clickRowAction('Maison Aurore', 'Đình chỉ');
     fireEvent.click(await screen.findByText('Xác nhận'));
     await waitFor(() =>
       expect(mockSetStatus).toHaveBeenCalledWith({ id: 'b-1', status: 'SUSPENDED' }),
@@ -80,7 +80,7 @@ describe('BrandsPage (FR-BND-01 ÷ 03, 07, FR-BND-10)', () => {
 
   it('FR-BND-10: Super Admin mở modal xác minh pháp nhân, thấy đầy đủ tài khoản và xác nhận', async () => {
     renderScreen(<BrandsPage />);
-    fireEvent.click(screen.getByText('Xác minh pháp nhân'));
+    await clickRowAction('Maison Aurore', 'Xác minh pháp nhân');
     const dialog = await screen.findByRole('dialog');
     // Số tài khoản giữ nguyên cả số 0 ở đầu để đối chiếu hồ sơ.
     expect(within(dialog).getByText('0123456789')).toBeTruthy();

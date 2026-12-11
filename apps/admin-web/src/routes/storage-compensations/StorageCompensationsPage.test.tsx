@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { installDomStubs, renderScreen, tableRow } from '@/test-utils';
 import StorageCompensationsPage from './StorageCompensationsPage';
 
 const SUPER_ADMIN = {
@@ -86,7 +86,7 @@ describe('StorageCompensationsPage (FR-SLT-44 ÷ 46)', () => {
     expect(screen.getByText('BTL-001')).toBeTruthy();
     expect(screen.getAllByText('Maison Aurore').length).toBeGreaterThan(0);
     expect(screen.getByText('HD-2026-0001')).toBeTruthy();
-    expect(screen.getByText('Chờ chi trả')).toBeTruthy();
+    expect(within(tableRow('BTL-001')).getByText('Chờ chi trả')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Chi tiết'));
     const reference = await screen.findByPlaceholderText('Mã giao dịch');

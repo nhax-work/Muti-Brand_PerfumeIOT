@@ -1,10 +1,4 @@
-import {
-  EyeOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  RollbackOutlined,
-  SendOutlined,
-} from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, RollbackOutlined, SendOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -25,9 +19,11 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type BottleReturn,
   type BottleReturnCreate,
@@ -40,6 +36,10 @@ import {
 import { ReturnShipmentSection } from './ReturnShipmentSection';
 
 export default function BottleReturnsPage() {
+  const { user } = useAuth();
+  const canHandover =
+    user?.roles.some((role) => role === 'PLATFORM_SUPER_ADMIN' || role === 'INVENTORY_STAFF') ??
+    false;
   const { t } = useI18n();
 
   // Filters
@@ -238,33 +238,26 @@ export default function BottleReturnsPage() {
     {
       title: t('ui.actions'),
       key: 'action',
-      width: 180,
       fixed: 'right',
       render: (_, record) => {
         const isClosed = Boolean(record.handedOverAt || record.forfeitedAt);
         return (
-          <Space>
-            <Button
-              type="text"
-              icon={<EyeOutlined />}
-              size="small"
-              onClick={() => handleOpenDetail(record)}
-            >
-              {t('ui.details')}
-            </Button>
-            {!isClosed && (
-              <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'INVENTORY_STAFF']} fallback={null}>
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<SendOutlined />}
-                  onClick={() => handleOpenHandover(record)}
-                >
-                  {t('ui.handoverReturn')}
-                </Button>
-              </RequireRole>
-            )}
-          </Space>
+          <RowActions
+            primary={{
+              key: 'view',
+              label: t('ui.details'),
+              onClick: () => handleOpenDetail(record),
+            }}
+            actions={[
+              {
+                key: 'handover',
+                label: t('ui.handoverReturn'),
+                icon: <SendOutlined />,
+                visible: !isClosed && canHandover,
+                onClick: () => handleOpenHandover(record),
+              },
+            ]}
+          />
         );
       },
     },

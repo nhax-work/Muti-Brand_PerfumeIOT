@@ -2,7 +2,6 @@ import {
   CameraOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
-  EyeOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -24,7 +23,6 @@ import {
   Image,
   Input,
   Modal,
-  Popconfirm,
   Radio,
   Row,
   Select,
@@ -46,6 +44,7 @@ import { useMachines } from '@/routes/machines/api';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
+import { RowActions, StatusChips } from '@/shared/table';
 import { useI18n } from '@/shared/i18n';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
 import { useAssignableStaff } from '@/shared/lookups';
@@ -84,6 +83,16 @@ const MAX_EVIDENCE_PHOTOS = 5;
  * Phiếu chưa bắt đầu xử lý, hoặc đang chờ nhà cung cấp bảo hành, nên còn mở được tại máy (FR-MNT-05,
  * FR-MNT-20).
  */
+/** Chip lọc: các bước chính của phiếu, theo thứ tự xử lý. */
+const FILTER_STATUSES: readonly TicketStatus[] = [
+  'OPEN',
+  'ASSIGNED',
+  'IN_PROGRESS',
+  'POST_TEST',
+  'RESOLVED',
+  'CLOSED',
+];
+
 const STARTABLE_STATUSES: readonly TicketStatus[] = [
   'OPEN',
   'ASSIGNED',
@@ -375,7 +384,7 @@ export default function MaintenanceTicketsPage() {
       dataIndex: 'ticketNumber',
       key: 'ticketNumber',
       render: (num: string, record) => (
-        <a onClick={() => setViewTicketId(record.id)}>
+        <a className="text-nowrap" onClick={() => setViewTicketId(record.id)}>
           <strong>{num}</strong>
         </a>
       ),
@@ -467,90 +476,77 @@ export default function MaintenanceTicketsPage() {
       title: t('ui.actions'),
       key: 'actions',
       render: (_, record) => (
-        <Space wrap>
-          <Button size="small" icon={<EyeOutlined />} onClick={() => setViewTicketId(record.id)}>
-            {t('ui.details')}
-          </Button>
-
-          {record.status !== 'CLOSED' && (
-            <Button
-              size="small"
-              icon={<UserOutlined />}
-              onClick={() => {
-                setAssignTicketId(record.id);
-                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
-              }}
-            >
-              {t('ui.ticketAssign')}
-            </Button>
-          )}
-
-          {STARTABLE_STATUSES.includes(record.status) && (
-            <Popconfirm
-              title={t('ui.ticketStartConfirmTitle')}
-              description={<div style={{ maxWidth: 320 }}>{t('ui.ticketStartConfirm')}</div>}
-              okText={t('ui.ticketStart')}
-              cancelText={t('ui.cancel')}
-              onConfirm={() => handleStart(record.id)}
-            >
-              <Button size="small" icon={<PlayCircleOutlined />}>
-                {t('ui.ticketStart')}
-              </Button>
-            </Popconfirm>
-          )}
-
-          {record.category === WARRANTY && WARRANTY_SENDABLE.includes(record.status) && (
-            <Button
-              size="small"
-              icon={<SafetyCertificateOutlined />}
-              onClick={() => {
-                setWarrantyTicketId(record.id);
-                warrantyForm.setFieldsValue({
-                  warrantyProvider: record.warrantyProvider ?? undefined,
-                  warrantyReference: record.warrantyReference ?? undefined,
-                  notes: undefined,
-                });
-              }}
-            >
-              {t('ui.ticketWarrantySend')}
-            </Button>
-          )}
-
-          {record.status !== 'CLOSED' && record.status !== 'RESOLVED' && (
-            <Button
-              size="small"
-              type="primary"
-              ghost
-              icon={<ToolOutlined />}
-              onClick={() => {
+        <RowActions
+          primary={{
+            key: 'view',
+            label: t('ui.details'),
+            onClick: () => setViewTicketId(record.id),
+          }}
+          actions={[
+            {
+              key: 'postTest',
+              label: t('ui.ticketPostTest'),
+              icon: <CheckCircleOutlined />,
+              // API chuyển phiếu sang POST_TEST sau khi ghi kết quả (FR-MNT-11).
+              visible:
+                record.status === 'POST_TEST' ||
+                (record.status === 'RESOLVED' && record.postTestResult !== 'PASS'),
+              onClick: () => {
+                setPostTestTicketId(record.id);
+                postTestForm.resetFields();
+              },
+            },
+            {
+              key: 'resolve',
+              label: t('ui.ticketResolve'),
+              icon: <ToolOutlined />,
+              visible: record.status !== 'CLOSED' && record.status !== 'RESOLVED',
+              onClick: () => {
                 setResolveTicketId(record.id);
                 resolveForm.setFieldsValue({
                   diagnosis: record.diagnosis ?? '',
                   correctiveAction: record.correctiveAction ?? '',
                   replacementParts: record.replacementParts ?? [],
                 });
-              }}
-            >
-              {t('ui.ticketResolve')}
-            </Button>
-          )}
-
-          {/* API chuyển phiếu sang POST_TEST sau khi ghi kết quả (FR-MNT-11). */}
-          {(record.status === 'POST_TEST' ||
-            (record.status === 'RESOLVED' && record.postTestResult !== 'PASS')) && (
-            <Button
-              size="small"
-              type="primary"
-              icon={<CheckCircleOutlined />}
-              onClick={() => {
-                setPostTestTicketId(record.id);
-                postTestForm.resetFields();
-              }}
-            >
-              {t('ui.ticketPostTest')}
-            </Button>
-          )}
-        </Space>
+              },
+            },
+            {
+              key: 'start',
+              label: t('ui.ticketStart'),
+              icon: <PlayCircleOutlined />,
+              visible: STARTABLE_STATUSES.includes(record.status),
+              confirm: {
+                title: t('ui.ticketStartConfirmTitle'),
+                content: t('ui.ticketStartConfirm'),
+              },
+              onClick: () => handleStart(record.id),
+            },
+            {
+              key: 'assign',
+              label: t('ui.ticketAssign'),
+              icon: <UserOutlined />,
+              visible: record.status !== 'CLOSED',
+              onClick: () => {
+                setAssignTicketId(record.id);
+                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
+              },
+            },
+            {
+              key: 'warranty',
+              label: t('ui.ticketWarrantySend'),
+              icon: <SafetyCertificateOutlined />,
+              visible: record.category === WARRANTY && WARRANTY_SENDABLE.includes(record.status),
+              onClick: () => {
+                setWarrantyTicketId(record.id);
+                warrantyForm.setFieldsValue({
+                  warrantyProvider: record.warrantyProvider ?? undefined,
+                  warrantyReference: record.warrantyReference ?? undefined,
+                  notes: undefined,
+                });
+              },
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -565,7 +561,13 @@ export default function MaintenanceTicketsPage() {
           <Typography.Text type="secondary">{t('ui.maintenanceTicketsSubtitle')}</Typography.Text>
         </div>
 
-        <Card size="small">
+        <Card size="small" className="filter-card">
+          <StatusChips
+            label={t('ui.ticketStatus')}
+            value={status}
+            onChange={setStatus}
+            options={FILTER_STATUSES.map((value) => ({ value, label: t(`ticketStatus.${value}`) }))}
+          />
           <Row justify="space-between" align="middle" gutter={[16, 16]}>
             <Col>
               <Space wrap>
@@ -579,20 +581,6 @@ export default function MaintenanceTicketsPage() {
                     label: `${m.displayName} (${m.serialNumber})`,
                     value: m.id,
                   }))}
-                />
-                <Select
-                  style={{ width: 150 }}
-                  placeholder={t('ui.ticketStatus')}
-                  allowClear
-                  value={status}
-                  onChange={setStatus}
-                  options={[
-                    { label: t('ticketStatus.OPEN'), value: 'OPEN' },
-                    { label: t('ticketStatus.ASSIGNED'), value: 'ASSIGNED' },
-                    { label: t('ticketStatus.IN_PROGRESS'), value: 'IN_PROGRESS' },
-                    { label: t('ticketStatus.RESOLVED'), value: 'RESOLVED' },
-                    { label: t('ticketStatus.CLOSED'), value: 'CLOSED' },
-                  ]}
                 />
                 <Select
                   style={{ width: 140 }}

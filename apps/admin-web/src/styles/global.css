@@ -1001,10 +1001,6 @@ body {
   margin-top: 12px;
 }
 
-.footage-status-filter {
-  width: 200px;
-}
-
 .camera-label-input {
   width: 100%;
   max-width: 480px;
@@ -1770,12 +1766,6 @@ button.rent-bay.is-selected:hover {
   isolation: isolate;
 }
 
-.bottle-status-count {
-  margin-left: 6px;
-  font-weight: 600;
-  opacity: 0.75;
-}
-
 .location-picker {
   height: 260px;
   border: 1px solid var(--line);
@@ -1962,4 +1952,50 @@ button.rent-bay.is-selected:hover {
 /* Nhãn trạng thái viết hoa chữ đầu dù nhãn i18n viết thường để còn ghép vào câu ("bình thường") */
 .ant-tag::first-letter {
   text-transform: uppercase;
+}
+
+/* Cột thao tác: nút chữ + ⋮ trên một dòng, không xuống hàng làm dòng bảng cao lên. */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+/* Chip lọc trạng thái (shared/table/StatusChips). Màn hình hẹp: cuộn ngang thay vì xuống nhiều hàng. */
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .status-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+}
+
+/* Card bộ lọc: hàng chip trạng thái ở trên, các ô lọc khác ở dưới. */
+.filter-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.status-chip-count {
+  margin-left: 6px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.text-nowrap {
+  white-space: nowrap;
+}
+
+/* Bảng không khai báo `scroll` vẫn cuộn ngang được trên màn hẹp, thay vì tràn khỏi khung trang. */
+.ant-table-wrapper .ant-table-content {
+  overflow-x: auto;
 }

@@ -29,6 +29,7 @@ import { useBrandProducts } from '@/routes/rentals/api';
 import { SlotSetupModal } from '@/routes/rentals/SlotSetupModal';
 import { formatDate, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, type RowAction } from '@/shared/table';
 import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
 import {
   HELD_STAGES,
@@ -214,44 +215,41 @@ export default function MySlotsPage() {
     {
       title: t('ui.actions'),
       key: 'actions',
-      render: (_, row) => (
-        <Space size={0} wrap>
-          <Button
-            type="link"
-            size="small"
-            icon={<SettingOutlined />}
-            onClick={() => setConfiguringId(row.rental.id)}
-          >
-            {t('ui.mySlotsConfigure')}
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<FileTextOutlined />}
-            onClick={() => void navigate(`/rentals/${row.rental.id}`)}
-          >
-            {t('ui.mySlotsInvoice')}
-          </Button>
-          {/* FR-RFQ-03: máy chủ gắn cờ sắp hết, màn hình gợi ý tạo yêu cầu điền sẵn slot. */}
-          {row.map?.lowStock && (
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<InteractionOutlined />}
-              onClick={() => void navigate(`/refill-requests?rentalId=${row.rental.id}`)}
-            >
-              {t('ui.mySlotsRequestRefill')}
-            </Button>
-          )}
-        </Space>
-      ),
+      fixed: 'right' as const,
+      render: (_, row) => {
+        const configure: RowAction = {
+          key: 'configure',
+          label: t('ui.mySlotsConfigure'),
+          icon: <SettingOutlined />,
+          onClick: () => setConfiguringId(row.rental.id),
+        };
+        // FR-RFQ-03: máy chủ gắn cờ sắp hết thì việc cần làm trước là tạo yêu cầu nạp (điền sẵn slot).
+        const refill: RowAction = {
+          key: 'refill',
+          label: t('ui.mySlotsRequestRefill'),
+          icon: <InteractionOutlined />,
+          danger: true,
+          visible: Boolean(row.map?.lowStock),
+          onClick: () => void navigate(`/refill-requests?rentalId=${row.rental.id}`),
+        };
+        const invoice: RowAction = {
+          key: 'invoice',
+          label: t('ui.mySlotsInvoice'),
+          icon: <FileTextOutlined />,
+          onClick: () => void navigate(`/rentals/${row.rental.id}`),
+        };
+        return refill.visible ? (
+          <RowActions primary={refill} actions={[configure, invoice]} />
+        ) : (
+          <RowActions primary={configure} actions={[invoice]} />
+        );
+      },
     },
   ];
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
+      <div>
         <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
           <Typography.Title level={3} style={{ margin: 0 }}>
             {t('ui.mySlots')}

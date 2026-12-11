@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, openRowMenu, renderScreen } from '@/test-utils';
 import MaintenanceTicketsPage from './MaintenanceTicketsPage';
 import type { MaintenanceTicket } from './api';
 
@@ -145,7 +145,7 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
 
   it('test_FR_MNT_11_post_maintenance_checklist: phiếu POST_TEST phải tích đủ 4 bước mới gửi được', async () => {
     renderScreen(<MaintenanceTicketsPage />);
-    fireEvent.click(screen.getByText('Checklist sau bảo trì'));
+    await clickRowAction('MNT-20261026-0002', 'Checklist sau bảo trì');
 
     const dialog = await screen.findByRole('dialog');
     const steps = within(dialog).getAllByRole('checkbox');
@@ -172,15 +172,16 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
 
   it('test_FR_MNT_05_start_ticket_from_web: hỏi xác nhận rồi mới mở phiếu, chỉ với phiếu chưa xử lý', async () => {
     renderScreen(<MaintenanceTicketsPage />);
-    // Phiếu OPEN có nút, phiếu POST_TEST thì không.
-    const buttons = screen.getAllByRole('button', { name: /Mở phiếu tại máy/ });
-    expect(buttons).toHaveLength(1);
+    // Phiếu OPEN có thao tác, phiếu POST_TEST thì không.
+    const postTestMenu = await openRowMenu('MNT-20261026-0002');
+    expect(within(postTestMenu).queryByRole('menuitem', { name: /Mở phiếu tại máy/ })).toBeNull();
 
-    fireEvent.click(buttons[0]!);
-    expect(await screen.findByText('Mở phiếu và dừng bán để bảo trì?')).toBeTruthy();
+    await clickRowAction('MNT-20261026-0001', /Mở phiếu tại máy/);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Mở phiếu và dừng bán để bảo trì?')).toBeTruthy();
     expect(mockStart).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Mở phiếu tại máy/ }).at(-1)!);
+    fireEvent.click(within(dialog).getByRole('button', { name: /Mở phiếu tại máy/ }));
     await waitFor(() => expect(mockStart).toHaveBeenCalledWith('ticket-1'));
   });
 
@@ -194,10 +195,10 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
   it('test_FR_MNT_20_send_to_warranty_from_web: chỉ phiếu bảo hành có nút, nhà cung cấp điền sẵn', async () => {
     renderScreen(<MaintenanceTicketsPage />);
     expect(screen.getByText('Bảo hành')).toBeTruthy();
-    const buttons = screen.getAllByRole('button', { name: /Gửi bảo hành/ });
-    expect(buttons).toHaveLength(1);
+    const openMenu = await openRowMenu('MNT-20261026-0001');
+    expect(within(openMenu).queryByRole('menuitem', { name: /Gửi bảo hành/ })).toBeNull();
 
-    fireEvent.click(buttons[0]!);
+    await clickRowAction('MNT-20261205-0003', /Gửi bảo hành/);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByDisplayValue('Công ty Bơm Việt')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('Mã phiếu bảo hành'), {

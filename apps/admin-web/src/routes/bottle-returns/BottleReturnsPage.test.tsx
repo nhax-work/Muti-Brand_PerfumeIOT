@@ -5,6 +5,10 @@ import { installDomStubs, renderScreen } from '@/test-utils';
 import BottleReturnsPage from './BottleReturnsPage';
 import type { BottleReturn } from './api';
 
+vi.mock('@/shared/auth', () => ({
+  useAuth: () => ({ user: { id: 'u-sa', roles: ['PLATFORM_SUPER_ADMIN'] } }),
+}));
+
 vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));

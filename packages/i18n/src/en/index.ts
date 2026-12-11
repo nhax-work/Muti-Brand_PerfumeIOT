@@ -2614,6 +2614,8 @@ export const en: SameKeysAs<typeof vi> = {
     auditBefore: 'Before',
     auditAfter: 'After',
     auditNoData: 'No data',
+    moreActions: 'More actions',
+    statusFilter: 'Filter by status',
   },
 
   kiosk: {

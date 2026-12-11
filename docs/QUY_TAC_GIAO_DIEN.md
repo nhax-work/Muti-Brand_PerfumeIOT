@@ -167,6 +167,8 @@ Mọi trang danh sách theo một khung:
 - Trang chi tiết: nút quay lại (`ArrowLeftOutlined`, `type="text"`) bên trái tiêu đề; thông tin chính
   trong `Descriptions bordered` đặt trong Card.
 - Khoảng cách giữa khối: `Space size="large"` (24px) hoặc `Row gutter={[16, 16]}`; không đặt `margin` lẻ.
+- Khung trang đã có lề (`--page-pad`); trang không tự bọc thêm `padding: 24`. Trang danh sách dùng hết
+  bề ngang; trang chi tiết hẹp có thể giới hạn `maxWidth`.
 - Trang có nhiều phần cùng cấp thì dùng `Tabs` trong trang, không tách thành nhiều mục menu.
 
 ### 2.3 Bảng và bộ lọc
@@ -174,10 +176,18 @@ Mọi trang danh sách theo một khung:
 - `Table` có `rowKey="id"`, `size="middle"`, phân trang máy chủ (`pagination` đọc `total` từ API).
 - Bộ lọc nằm trên bảng, trong cùng Card, xếp ngang bằng `Space wrap`; ô tìm kiếm đứng đầu, nút "Xóa
   lọc" đứng cuối.
+- **Lọc theo trạng thái** dùng hàng chip `StatusChips` (`shared/table`), chip "Tất cả" đứng đầu, đặt
+  trên các ô lọc khác (Card bộ lọc thêm `className="filter-card"`). Chỉ dùng khi có tối đa 6 trạng
+  thái; nhiều hơn (đơn hàng, lệnh xịt) thì giữ ô chọn. Màn hẹp: hàng chip cuộn ngang.
 - Cột **tiền** canh phải, `formatVnd`. Cột **thời gian** `formatDateTime`.
 - **Không hiện UUID thô.** Tên máy, slot, lô, thương hiệu, nhân viên lấy qua `useNameLookups()`
   (`shared/lookups.ts`). Mã nghiệp vụ (số hóa đơn, mã đơn) hiện nguyên, chữ đậm.
-- Cột hành động ở cuối, tiêu đề trống, nút `type="link"` `size="small"`.
+- Cột thao tác ở cuối, dùng `RowActions` (`shared/table`): **tối đa một nút chữ hiện sẵn** (`primary`,
+  thường là "Chi tiết" hoặc bước kế tiếp của bản ghi), mọi thao tác khác vào nút ⋮. Thao tác không áp
+  dụng cho dòng thì `visible: false`, không để nút bấm được rồi báo lỗi; thao tác bị khóa có lý do thì
+  `disabled` kèm `disabledReason`. Hỏi lại trước khi chạy bằng `confirm`, không bọc `Popconfirm`.
+- Bảng cuộn ngang (`scroll.x`) thì cột thao tác `fixed: 'right'` để không bị khuất.
+- Mã nghiệp vụ dài (mã phiếu, mã đơn) không xuống dòng: `className="text-nowrap"`.
 - Bảng rỗng: `locale={{ emptyText: t('ui.xxxEmpty') }}` với câu nói rõ vì sao rỗng ("Chưa có yêu cầu
   bổ sung nào"), không để "No data".
 - Bảng nhiều cột: `scroll={{ x: 'max-content' }}`, không để tràn trang.
@@ -210,7 +220,8 @@ Cùng một nghĩa thì cùng một màu ở mọi màn. Chọn theo nhóm nghĩ
   dấu `*` tự động. Gợi ý dưới ô dùng `extra`, không viết thêm `Text` rời.
 - Footer: **Hủy bên trái, nút chính bên phải**; nút chính nói rõ việc ("Tạo phiếu", "Xác nhận chi trả").
 - Thao tác không hoàn tác được (thanh lý, chấm dứt, thu hồi khóa, ghi nhận chi trả): nút `danger`, hỏi
-  lại bằng `Popconfirm` hoặc Modal xác nhận; FR yêu cầu xác thực lại thì qua `useReauth`.
+  lại bằng Modal xác nhận (trong bảng: `confirm` của `RowActions`); FR yêu cầu xác thực lại thì qua
+  `useReauth`.
 - Thông báo kết quả: `App.useApp().message` — `message.success(…)`, `message.error(errorMessage(err, t))`.
   Không dùng `alert()`, `window.confirm()`.
 

@@ -3,7 +3,6 @@ import {
   CheckCircleOutlined,
   ClockCircleOutlined,
   CloseCircleOutlined,
-  EyeOutlined,
   MailOutlined,
   RedoOutlined,
 } from '@ant-design/icons';
@@ -13,7 +12,6 @@ import {
   Descriptions,
   Drawer,
   Empty,
-  Popconfirm,
   Select,
   Space,
   Table,
@@ -28,6 +26,7 @@ import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips } from '@/shared/table';
 import {
   type Notification,
   type NotificationChannel,
@@ -147,30 +146,24 @@ export default function NotificationsPage() {
     {
       title: t('ui.actions'),
       key: 'actions',
-      width: 220,
       render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="link"
-            size="small"
-            icon={<EyeOutlined />}
-            onClick={() => setSelectedId(record.id)}
-          >
-            {t('ui.viewNotificationEvidence')}
-          </Button>
-          {canRetry(record) && (
-            <Popconfirm
-              title={t('ui.retryNotificationConfirm')}
-              onConfirm={() => handleRetry(record.id)}
-              okText={t('ui.confirm')}
-              cancelText={t('ui.cancel')}
-            >
-              <Button type="link" danger size="small" icon={<RedoOutlined />}>
-                {t('ui.retryNotificationSend')}
-              </Button>
-            </Popconfirm>
-          )}
-        </Space>
+        <RowActions
+          primary={{
+            key: 'view',
+            label: t('ui.viewNotificationEvidence'),
+            onClick: () => setSelectedId(record.id),
+          }}
+          actions={[
+            {
+              key: 'retry',
+              label: t('ui.retryNotificationSend'),
+              icon: <RedoOutlined />,
+              visible: canRetry(record),
+              confirm: { title: t('ui.retryNotificationConfirm'), okText: t('ui.confirm') },
+              onClick: () => handleRetry(record.id),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -208,21 +201,19 @@ export default function NotificationsPage() {
               }))}
             />
           )}
-          <Select<NotificationStatus>
-            allowClear
-            value={status}
-            onChange={(value) => {
-              setStatus(value);
-              setPage(1);
-            }}
-            style={{ width: 200 }}
-            placeholder={t('ui.filterAllStatuses')}
-            options={(Object.keys(STATUS_TAGS) as NotificationStatus[]).map((s) => ({
-              value: s,
-              label: t(`notificationStatus.${s}` as MessageKey),
-            }))}
-          />
         </Space>
+
+        <StatusChips
+          value={status}
+          onChange={(value) => {
+            setStatus(value);
+            setPage(1);
+          }}
+          options={(Object.keys(STATUS_TAGS) as NotificationStatus[]).map((s) => ({
+            value: s,
+            label: t(`notificationStatus.${s}` as MessageKey),
+          }))}
+        />
 
         <Table<Notification>
           rowKey="id"

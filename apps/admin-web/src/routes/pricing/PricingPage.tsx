@@ -14,7 +14,7 @@ export default function PricingPage() {
   const { t } = useI18n();
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.pricing')}</Typography.Title>
         <Alert
           type="info"

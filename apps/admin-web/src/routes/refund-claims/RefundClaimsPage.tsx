@@ -22,6 +22,7 @@ import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { formatBankName } from '@/shared/banks';
 import { EvidencePanel } from '@/shared/evidence';
 import { useI18n } from '@/shared/i18n';
+import { StatusChips } from '@/shared/table';
 import {
   type RefundAccountView,
   type RefundClaim,
@@ -140,7 +141,7 @@ export default function RefundClaimsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.refundClaims')}</Typography.Title>
         <Space style={{ marginBottom: 16 }} wrap>
           <Input.Search
@@ -153,21 +154,17 @@ export default function RefundClaimsPage() {
               setPage(1);
             }}
           />
-          <Select<RefundClaimStatus | 'ALL'>
-            style={{ width: 180 }}
+          <StatusChips
+            value={status}
             disabled={code !== ''}
-            value={status ?? 'ALL'}
             onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
+              setStatus(v);
               setPage(1);
             }}
-            options={[
-              { value: 'ALL', label: t('ui.claimAllStatuses') },
-              ...(Object.keys(STATUS_TAGS) as RefundClaimStatus[]).map((s) => ({
-                value: s,
-                label: t(STATUS_TAGS[s].label),
-              })),
-            ]}
+            options={(Object.keys(STATUS_TAGS) as RefundClaimStatus[]).map((s) => ({
+              value: s,
+              label: t(STATUS_TAGS[s].label),
+            }))}
           />
           {isOps && (
             <Space>

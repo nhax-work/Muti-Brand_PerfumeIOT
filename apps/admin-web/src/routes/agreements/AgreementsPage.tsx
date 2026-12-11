@@ -1,4 +1,4 @@
-import { CheckCircleOutlined, EyeOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -23,6 +23,7 @@ import { AgreementDocument } from '@/shared/agreement';
 import { ReauthCancelled, useReauth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type AgreementVersion,
   type AgreementVersionCreate,
@@ -167,35 +168,39 @@ export default function AgreementsPage() {
     {
       title: t('ui.actions'),
       key: 'actions',
-      width: 200,
       render: (_, record) => (
-        <Space>
-          <Button
-            type="link"
-            size="small"
-            icon={<EyeOutlined />}
-            onClick={() => setViewingVersion(record)}
-          >
-            {t('ui.agreementViewContent')}
-          </Button>
-          {!record.publishedAt && (
-            <Button
-              type="primary"
-              size="small"
-              icon={<SendOutlined />}
-              onClick={() => setPublishingVersion(record)}
-            >
-              {t('ui.agreementPublishBtn')}
-            </Button>
-          )}
-        </Space>
+        <RowActions
+          // Bản nháp: bước kế tiếp là công bố, xem nội dung lùi vào ⋮.
+          primary={
+            record.publishedAt
+              ? {
+                  key: 'view',
+                  label: t('ui.agreementViewContent'),
+                  onClick: () => setViewingVersion(record),
+                }
+              : {
+                  key: 'publish',
+                  label: t('ui.agreementPublishBtn'),
+                  icon: <SendOutlined />,
+                  onClick: () => setPublishingVersion(record),
+                }
+          }
+          actions={[
+            {
+              key: 'view',
+              label: t('ui.agreementViewContent'),
+              visible: !record.publishedAt,
+              onClick: () => setViewingVersion(record),
+            },
+          ]}
+        />
       ),
     },
   ];
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <div
           style={{
             display: 'flex',

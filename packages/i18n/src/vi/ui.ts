@@ -1873,4 +1873,6 @@ export const ui = {
   auditBefore: 'Trước thao tác',
   auditAfter: 'Sau thao tác',
   auditNoData: 'Không có dữ liệu',
+  moreActions: 'Thao tác khác',
+  statusFilter: 'Lọc theo trạng thái',
 } as const;

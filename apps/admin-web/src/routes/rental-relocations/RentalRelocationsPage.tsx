@@ -23,6 +23,7 @@ import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { StatusChips } from '@/shared/table';
 import {
   type RentalRelocation,
   type RentalRelocationChoice,
@@ -116,7 +117,7 @@ export default function RentalRelocationsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.rentalRelocations')}</Typography.Title>
         <Alert
           type="info"
@@ -124,21 +125,19 @@ export default function RentalRelocationsPage() {
           style={{ marginBottom: 16 }}
           message={t('ui.rentalRelocationsHint')}
         />
-        <Select<RentalRelocationStatus | 'ALL'>
-          style={{ width: 200, marginBottom: 16 }}
-          value={status ?? 'ALL'}
-          onChange={(v) => {
-            setStatus(v === 'ALL' ? undefined : v);
-            setPage(1);
-          }}
-          options={[
-            { value: 'ALL', label: t('ui.allStatuses') },
-            ...(Object.keys(STATUS_COLOR) as RentalRelocationStatus[]).map((s) => ({
+        <div style={{ marginBottom: 16 }}>
+          <StatusChips
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+            options={(Object.keys(STATUS_COLOR) as RentalRelocationStatus[]).map((s) => ({
               value: s,
               label: codeLabel(t, 'rentalRelocationStatus', s),
-            })),
-          ]}
-        />
+            }))}
+          />
+        </div>
         <Table
           rowKey="id"
           loading={relocations.isLoading}
