@@ -2633,6 +2633,17 @@ export const en: SameKeysAs<typeof vi> = {
     settingsSave: 'Save',
     settingsPinPrompt: 'Enter the settings PIN',
     settingsPinWrong: 'Wrong PIN',
+    settingsLockTitle: 'App lock mode',
+    settingsLockOn:
+      'Locked: customers cannot pull down the notification shade, use the Home button or open other apps.',
+    settingsLockOff:
+      'Temporarily unlocked. The device locks again when you leave the app and come back to the kiosk.',
+    settingsLockNotOwner:
+      'Cannot lock: the app is not set as device owner yet (see the installation guide).',
+    settingsLockUnlock: 'Unlock temporarily',
+    settingsLockRemove: 'Remove device owner',
+    settingsLockRemoveConfirm:
+      'After removal the device no longer locks itself. To lock it again, set the app as device owner from a computer.',
   },
 
   inv: {

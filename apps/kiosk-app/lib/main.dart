@@ -19,7 +19,8 @@ import 'ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Màn đặt ngang, luôn sáng, ẩn thanh hệ thống. Khóa hẳn máy (Lock Task Mode) cấu hình khi lắp máy.
+  // Màn đặt ngang, luôn sáng, ẩn thanh hệ thống. Khóa hẳn máy (Lock Task Mode) do MainActivity làm khi
+  // app là chủ thiết bị — đặt khi lắp máy (README, mục Cài đặt trên máy thật).
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,

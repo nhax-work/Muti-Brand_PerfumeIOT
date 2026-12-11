@@ -125,4 +125,15 @@ export const kiosk = {
   settingsSave: 'Lưu',
   settingsPinPrompt: 'Nhập mã PIN cài đặt',
   settingsPinWrong: 'Mã PIN không đúng',
+  // Khóa máy bằng Lock Task Mode (ADR-0033 mục 6)
+  settingsLockTitle: 'Chế độ khóa ứng dụng',
+  settingsLockOn:
+    'Đang khóa: khách không kéo được thanh thông báo, không dùng được nút Home và không mở được ứng dụng khác.',
+  settingsLockOff: 'Đang tạm mở khóa. Máy tự khóa lại khi bạn rời ứng dụng rồi quay lại kiosk.',
+  settingsLockNotOwner:
+    'Chưa khóa được: ứng dụng chưa được đặt làm chủ thiết bị (xem hướng dẫn lắp máy).',
+  settingsLockUnlock: 'Tạm mở khóa',
+  settingsLockRemove: 'Gỡ quyền chủ thiết bị',
+  settingsLockRemoveConfirm:
+    'Sau khi gỡ, máy không tự khóa nữa. Muốn khóa lại phải đặt lại ứng dụng làm chủ thiết bị bằng máy tính.',
 } as const;
