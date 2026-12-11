@@ -31,7 +31,7 @@ Giữ nguyên tầng đảo, khóa OE và watchdog theo sơ đồ Rev B. PCF bit
 1. Boot giữ GPIO14 thấp, bơm và đèn tắt; ghi/đọc lại `FFFF`, rồi `FFDF`. Lỗi ghi, thiếu byte đọc hoặc mức chân không khớp làm khóa driver cho tới reset.
 2. Lệnh khách vẫn kiểm Ed25519, máy, TTL, token chống lặp và an toàn; bật đèn slot rồi ACK, chờ một lần nhấn mới. Van chưa mở ở bước chờ.
 3. Nhấn đúng nút: giữ khóa tải, đóng các van cũ, chọn van đúng slot và đọc lại; khởi động bộ ngắt phần cứng, cấp RUN_REQUEST, chờ `VALVE_LEAD_MS`, rồi bật bơm đúng slot.
-4. Lượt khách chạy 2000 ms. Dừng bơm, chờ `VALVE_TAIL_MS`, hạ RUN_REQUEST và đóng van. Lưu RESULT sau khi tải đã tắt.
+4. Lượt khách chạy 800 ms (`PUMP_RUN_MS`). Dừng bơm, chờ `VALVE_TAIL_MS`, hạ RUN_REQUEST và đóng van. Lưu RESULT sau khi tải đã tắt.
 5. Đọc lại PCF khoảng mỗi 25 ms khi vòng điều khiển chạy. Lỗi bus/sai mức/cửa mở khi chạy làm khóa tải. ISR quá 3500 ms hạ trực tiếp GPIO14 và tắt bơm, không gọi Wire/I²C trong ISR. Lỗi được giữ tới reset, không tự thử mở lại.
 
 Thời hạn 3500 ms tính cho cả thời gian van được cấp điện và bơm chạy, gồm khoảng dẫn/đuôi. `VALVE_LEAD_MS` và `VALVE_TAIL_MS` mặc định 0 vì chưa có số đo cơ khí. Mỗi giá trị tối đa 1000 ms và tổng chu kỳ phải nhỏ hơn 3500 ms; cấu hình không hợp lệ bị chặn khi biên dịch hoặc khi bắt đầu lượt test. Hiệu chuẩn lại liều ml/lượt sau khi chọn thời gian van. Firmware này không thay DB hoặc hợp đồng backend.
@@ -73,7 +73,7 @@ Sau khi hoàn tất, đợi ít nhất 1 giây rồi gửi lại `CYCLE 1 2000` 
 
 ### Xịt chẩn đoán một slot từ web quản trị
 
-Trên trang chi tiết máy, chọn **Xịt chẩn đoán** ở slot cần kiểm tra, xác nhận và nhập lại mật khẩu. Máy phải ONLINE và rảnh, ở NORMAL hoặc MAINTENANCE; slot chưa DISABLED, có liều hiệu chuẩn dương và được config `diagnostic_enabled` cho phép. Một lệnh ký thật chạy bơm + van + đèn đúng slot trong 2000 ms, không cần bấm nút. Khóa driver, cảm biến cửa nếu đã lắp, watchdog và cutoff 3500 ms vẫn áp dụng.
+Trên trang chi tiết máy, chọn **Xịt chẩn đoán** ở slot cần kiểm tra, xác nhận và nhập lại mật khẩu. Máy phải ONLINE và rảnh, ở NORMAL hoặc MAINTENANCE; slot chưa DISABLED, có liều hiệu chuẩn dương và được config `diagnostic_enabled` cho phép. Một lệnh ký thật chạy bơm + van + đèn đúng slot trong 800 ms (`PUMP_RUN_MS`), không cần bấm nút. Khóa driver, cảm biến cửa nếu đã lắp, watchdog và cutoff 3500 ms vẫn áp dụng.
 
 Trước khi dùng web, gửi `TEST OFF` trong Serial và xác nhận có `MQTT connected` cùng `Configuration applied`. Lệnh DIAGNOSTIC của BE không chạy trong phiên TEST USB/MQTT. Sau khi deploy BE/web và nạp đủ thư mục sketch mới (gồm DevicePolicy.h, WifiRetry.h, SlotCycle.h), push config mới cho đúng máy rồi thử một slot.
 

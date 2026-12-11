@@ -61,7 +61,7 @@ constexpr uint8_t PUMP_OFF_LEVEL = PUMP_ON_LEVEL == HIGH ? LOW : HIGH;
 constexpr uint8_t LIGHT_OFF_LEVEL = LIGHT_ON_LEVEL == HIGH ? LOW : HIGH;
 constexpr unsigned long DEBOUNCE_MS = 30;
 // Thời gian bơm cố định trên ESP; MQTT vẫn quyết định slot được phép chạy.
-constexpr unsigned long PUMP_RUN_MS = 2000;
+constexpr unsigned long PUMP_RUN_MS = 800;
 constexpr unsigned long ACTUATOR_MAX_MS = 3500;
 static_assert(PUMP_RUN_MS > 0 && PUMP_RUN_MS < ACTUATOR_MAX_MS,
               "Pump duration must be below the hardware cutoff");
