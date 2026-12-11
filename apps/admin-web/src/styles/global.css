@@ -1969,6 +1969,13 @@ button.rent-bay.is-selected:hover {
   overflow-x: auto;
 }
 
+/* Tiêu đề cột chỉ xuống dòng giữa các từ: antd mặc định cắt cả trong từ, cột hẹp thì "Actions" thành
+   một cột chữ dọc, "Compensation" thành "Compensatio / n". */
+.ant-table-wrapper .ant-table-thead > tr > th {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /* ============================================================
  * Biểu đồ (shared/charts). Nét mảnh, lưới một nấc lệch nền, chữ dùng màu chữ — dữ liệu là thứ duy
  * nhất được nổi. Chuỗi đơn dùng màu mực (--ink); bộ màu kết quả xịt ở CHART_OUTCOME_COLORS.
@@ -2267,4 +2274,11 @@ button.rent-bay.is-selected:hover {
   .dash-stat .ant-statistic-content-prefix {
     display: none;
   }
+}
+
+/* Trang kết quả (Result): biểu tượng màu chữ, không xanh lá hay xanh dương của antd. Trạng thái lỗi
+   vẫn giữ màu đỏ vì là màu chức năng. */
+.ant-result-success .ant-result-icon > .anticon,
+.ant-result-info .ant-result-icon > .anticon {
+  color: var(--text-strong);
 }

@@ -1,4 +1,4 @@
-import { PlusOutlined, ReloadOutlined, RollbackOutlined, SendOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -8,7 +8,6 @@ import {
   Form,
   Input,
   Modal,
-  Radio,
   Space,
   Table,
   Tag,
@@ -23,7 +22,7 @@ import { useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
-import { RowActions } from '@/shared/table';
+import { RowActions, StatusChips } from '@/shared/table';
 import {
   type BottleReturn,
   type BottleReturnCreate,
@@ -165,21 +164,10 @@ export default function BottleReturnsPage() {
       title: t('ui.returnTicketId'),
       dataIndex: 'id',
       key: 'id',
-      width: 140,
+      width: 120,
       render: (id: string) => (
-        <Typography.Text copyable ellipsis>
-          {id}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: t('ui.slotRentalId'),
-      dataIndex: 'slotRentalId',
-      key: 'slotRentalId',
-      width: 140,
-      render: (id: string) => (
-        <Typography.Text copyable ellipsis>
-          {id}
+        <Typography.Text strong className="text-nowrap">
+          {id.slice(0, 8).toUpperCase()}
         </Typography.Text>
       ),
     },
@@ -187,7 +175,7 @@ export default function BottleReturnsPage() {
       title: t('ui.returnMethod'),
       dataIndex: 'returnMethod',
       key: 'returnMethod',
-      width: 160,
+      width: 140,
       render: (m: string) => (
         <Tag color={m === 'SHIP_TO_BRAND' ? 'blue' : 'orange'}>
           {m === 'SHIP_TO_BRAND' ? t('ui.returnMethodShip') : t('ui.returnMethodPickup')}
@@ -197,7 +185,7 @@ export default function BottleReturnsPage() {
     {
       title: t('ui.bottleCount'),
       key: 'bottleCount',
-      width: 100,
+      width: 90,
       align: 'center',
       render: (_, record) => record.bottles.length,
     },
@@ -205,14 +193,14 @@ export default function BottleReturnsPage() {
       title: t('ui.readyAt'),
       dataIndex: 'readyAt',
       key: 'readyAt',
-      width: 160,
+      width: 150,
       render: (val: string) => formatDateTime(val),
     },
     {
       title: t('ui.pickupDeadline'),
       dataIndex: 'pickupDeadline',
       key: 'pickupDeadline',
-      width: 160,
+      width: 150,
       render: (val: string) => {
         const isNear = dayjs(val).diff(dayjs(), 'day') <= 3;
         return (
@@ -225,7 +213,7 @@ export default function BottleReturnsPage() {
     {
       title: t('ui.returnStatus'),
       key: 'status',
-      width: 150,
+      width: 140,
       render: (_, record) => (
         <Space direction="vertical" size={4}>
           {renderStatusTag(record)}
@@ -239,6 +227,7 @@ export default function BottleReturnsPage() {
       title: t('ui.actions'),
       key: 'action',
       fixed: 'right',
+      width: 120,
       render: (_, record) => {
         const isClosed = Boolean(record.handedOverAt || record.forfeitedAt);
         return (
@@ -264,21 +253,11 @@ export default function BottleReturnsPage() {
   ];
 
   return (
-    <div style={{ padding: 24 }}>
-      <Card>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            marginBottom: 20,
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
+    <div>
+      <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
           <div>
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              <RollbackOutlined style={{ marginRight: 8 }} />
+            <Typography.Title level={3} style={{ margin: 0 }}>
               {t('ui.bottleReturnsTitle')}
             </Typography.Title>
             <Typography.Text type="secondary">{t('ui.bottleReturnsSubtitle')}</Typography.Text>
@@ -303,40 +282,38 @@ export default function BottleReturnsPage() {
               </Button>
             </RequireRole>
           </Space>
-        </div>
+        </Space>
 
-        {/* Filter bar */}
-        <div style={{ marginBottom: 16 }}>
-          <Radio.Group
-            value={openOnly}
-            onChange={(e) => {
-              setOpenOnly(e.target.value);
+        <Card className="filter-card">
+          <StatusChips<'open'>
+            value={openOnly ? 'open' : undefined}
+            onChange={(v) => {
+              setOpenOnly(v === 'open');
               setPage(1);
             }}
-          >
-            <Radio.Button value={false}>{t('ui.all')}</Radio.Button>
-            <Radio.Button value={true}>{t('ui.openReturnsOnly')}</Radio.Button>
-          </Radio.Group>
-        </div>
+            options={[{ value: 'open', label: t('ui.openReturnsOnly') }]}
+          />
 
-        <Table
-          rowKey="id"
-          columns={columns}
-          dataSource={returnsData?.items ?? []}
-          loading={isLoading}
-          pagination={{
-            current: page,
-            pageSize,
-            total: returnsData?.meta.total ?? 0,
-            showSizeChanger: true,
-            onChange: (p, ps) => {
-              setPage(p);
-              setPageSize(ps);
-            },
-          }}
-          scroll={{ x: 1050 }}
-        />
-      </Card>
+          <Table
+            rowKey="id"
+            columns={columns}
+            dataSource={returnsData?.items ?? []}
+            loading={isLoading}
+            pagination={{
+              current: page,
+              pageSize,
+              total: returnsData?.meta.total ?? 0,
+              showSizeChanger: true,
+              onChange: (p, ps) => {
+                setPage(p);
+                setPageSize(ps);
+              },
+            }}
+            scroll={{ x: 'max-content' }}
+            locale={{ emptyText: t('ui.bottleReturnsEmpty') }}
+          />
+        </Card>
+      </Space>
 
       {/* Detail Drawer */}
       <Drawer

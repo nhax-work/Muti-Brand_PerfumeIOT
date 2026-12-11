@@ -158,6 +158,7 @@ export default function MySlotsPage() {
     {
       title: t('ui.mySlotsSlot'),
       key: 'slot',
+      width: 180,
       render: (_, { invoice, rental }) => (
         <Space direction="vertical" size={0}>
           <Typography.Text strong>
@@ -175,17 +176,25 @@ export default function MySlotsPage() {
       ),
     },
     {
-      title: t('ui.mySlotsProduct'),
+      title: `${t('ui.mySlotsProduct')} · ${t('ui.mySlotsSelling')}`,
       key: 'product',
-      render: (_, { map, report: r, rental }) =>
-        map?.productName ?? r?.productName ?? productName(rental.fragranceProductId) ?? '—',
+      width: 180,
+      // Trạng thái bán và giá mỗi lượt nằm cùng ô sản phẩm, để bảng vừa khung 1280px.
+      render: (_, row) => {
+        const { map, report: r, rental } = row;
+        return (
+          <Space direction="vertical" size={2}>
+            {map?.productName ?? r?.productName ?? productName(rental.fragranceProductId) ?? '—'}
+            {sellingTag(row)}
+            {rental.pricePerSpray != null && (
+              <Typography.Text type="secondary">
+                {formatVnd(rental.pricePerSpray)} / {t('ui.mySlotsPerSpray')}
+              </Typography.Text>
+            )}
+          </Space>
+        );
+      },
     },
-    {
-      title: t('ui.pricePerSpray'),
-      key: 'price',
-      render: (_, { rental }) => formatVnd(rental.pricePerSpray),
-    },
-    { title: t('ui.mySlotsSelling'), key: 'selling', render: (_, row) => sellingTag(row) },
     {
       title: t('ui.mySlotsRemainingSprays'),
       key: 'remaining',
@@ -204,11 +213,15 @@ export default function MySlotsPage() {
     {
       title: t('ui.mySlotsRevenue'),
       key: 'revenue',
-      render: (_, { report: r }) => formatVnd(r?.revenue ?? '0'),
+      align: 'right',
+      render: (_, { report: r }) => (
+        <span className="text-nowrap">{formatVnd(r?.revenue ?? '0')}</span>
+      ),
     },
     {
       title: t('ui.mySlotsRentalEnds'),
       key: 'ends',
+      className: 'text-nowrap',
       render: (_, { rental }) =>
         rental.stage === 'AWAITING_STOCK' ? '—' : formatDate(rental.endsAt),
     },
@@ -216,6 +229,7 @@ export default function MySlotsPage() {
       title: t('ui.actions'),
       key: 'actions',
       fixed: 'right' as const,
+      width: 130,
       render: (_, row) => {
         const configure: RowAction = {
           key: 'configure',
@@ -316,7 +330,7 @@ export default function MySlotsPage() {
             columns={columns}
             dataSource={rows}
             pagination={false}
-            scroll={{ x: 1100 }}
+            scroll={{ x: 880 }}
             locale={{ emptyText: <Empty description={t('ui.mySlotsEmpty')} /> }}
           />
           <Alert

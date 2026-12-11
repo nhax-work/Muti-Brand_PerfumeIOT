@@ -25,7 +25,6 @@ import {
   CalendarOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
-  FileTextOutlined,
   ReloadOutlined,
   SettingOutlined,
   StopOutlined,
@@ -62,14 +61,14 @@ import { SlotSetupModal } from './SlotSetupModal';
 const { Title, Text, Paragraph } = Typography;
 
 const STAGE_TAGS: Record<RentalInvoiceStage, { color: string; labelKey: string }> = {
-  AWAITING_PAYMENT: { color: 'orange', labelKey: 'ui.stageAwaitingPayment' },
-  AWAITING_STOCK: { color: 'cyan', labelKey: 'ui.stageAwaitingStock' },
+  AWAITING_PAYMENT: { color: 'gold', labelKey: 'ui.stageAwaitingPayment' },
+  AWAITING_STOCK: { color: 'blue', labelKey: 'ui.stageAwaitingStock' },
   ACTIVE: { color: 'green', labelKey: 'ui.stageActive' },
   EXPIRING: { color: 'gold', labelKey: 'ui.stageExpiring' },
-  GRACE: { color: 'magenta', labelKey: 'ui.stageGrace' },
+  GRACE: { color: 'orange', labelKey: 'ui.stageGrace' },
   LIQUIDATED: { color: 'purple', labelKey: 'ui.stageLiquidated' },
   ENDED: { color: 'default', labelKey: 'ui.stageEnded' },
-  CANCELLED: { color: 'red', labelKey: 'ui.stageCancelled' },
+  CANCELLED: { color: 'default', labelKey: 'ui.stageCancelled' },
 };
 
 export default function RentalDetailPage() {
@@ -384,7 +383,6 @@ export default function RentalDetailPage() {
           >
             <div>
               <Title level={3} style={{ marginBottom: 4 }}>
-                <FileTextOutlined style={{ marginRight: 8, color: '#1677ff' }} />
                 {t('ui.invoiceDetailTitle', {
                   number: invoice.invoiceNumber || t('ui.unpaid'),
                 })}
@@ -393,11 +391,6 @@ export default function RentalDetailPage() {
                 <Tag color={stageConfig.color}>{t(stageConfig.labelKey as never)}</Tag>
                 {rental?.nonRenewalRequestedAt && (
                   <Tag color="orange">{t('ui.nonRenewingTag')}</Tag>
-                )}
-                {invoice.checkoutId && (
-                  <Text type="secondary">
-                    {t('ui.checkoutSessionLabel', { id: invoice.checkoutId })}
-                  </Text>
                 )}
               </Space>
             </div>
@@ -557,9 +550,7 @@ export default function RentalDetailPage() {
               </Descriptions.Item>
             )}
             <Descriptions.Item label={t('ui.totalFee')}>
-              <Text strong style={{ fontSize: 16, color: '#1677ff' }}>
-                {formatVnd(invoice.totalAmount)}
-              </Text>
+              <Text strong>{formatVnd(invoice.totalAmount)}</Text>
             </Descriptions.Item>
           </Descriptions>
 

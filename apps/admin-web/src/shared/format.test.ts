@@ -39,6 +39,11 @@ describe('formatCompact', () => {
     expect(formatCompact(1_300_000)).toMatch(/^1,3\sTr$/);
     expect(formatCompact(Number.NaN)).toBe('—');
   });
+
+  it('giao diện tiếng Anh dùng hậu tố K, M', () => {
+    expect(formatCompact(1500, 'en')).toBe('1.5K');
+    expect(formatCompact(1_300_000, 'en')).toBe('1.3M');
+  });
 });
 
 describe('formatPercent', () => {

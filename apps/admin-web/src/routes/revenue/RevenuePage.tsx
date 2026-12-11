@@ -2,7 +2,7 @@ import { Alert, Card, Col, DatePicker, Row, Select, Space, Statistic, Typography
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
-import { formatVnd } from '@/shared/format';
+import { formatDate, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useMachineOptions, useRevenueSplit } from './api';
 
@@ -85,7 +85,10 @@ export default function RevenuePage() {
         </Space>
         {data && (
           <Typography.Paragraph type="secondary">
-            {t('ui.revenuePeriod', { from: data.periodStart, to: data.periodEnd })}
+            {t('ui.revenuePeriod', {
+              from: formatDate(data.periodStart),
+              to: formatDate(data.periodEnd),
+            })}
           </Typography.Paragraph>
         )}
         <Row gutter={16}>

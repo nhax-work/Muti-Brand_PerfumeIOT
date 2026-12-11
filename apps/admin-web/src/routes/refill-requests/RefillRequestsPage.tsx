@@ -255,7 +255,7 @@ export default function RefillRequestsPage() {
             loading={requests.isLoading}
             columns={columns}
             dataSource={requests.data?.items ?? []}
-            scroll={{ x: 1000 }}
+            scroll={{ x: 880 }}
             locale={{ emptyText: t('ui.noRefillRequests') }}
             pagination={{
               current: page,

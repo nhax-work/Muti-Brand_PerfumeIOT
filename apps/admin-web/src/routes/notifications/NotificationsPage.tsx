@@ -104,14 +104,14 @@ export default function NotificationsPage() {
       title: t('ui.notificationCreatedAtLabel'),
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 170,
+      width: 150,
       render: (value: string) => formatDateTime(value),
     },
     {
       title: t('ui.notificationChannelLabel'),
       dataIndex: 'channel',
       key: 'channel',
-      width: 140,
+      width: 110,
       render: (value: NotificationChannel) => <ChannelTag channel={value} />,
     },
     ...(isAuditor
@@ -120,6 +120,8 @@ export default function NotificationsPage() {
             title: t('ui.notificationAddressLabel'),
             dataIndex: 'recipientAddress',
             key: 'recipientAddress',
+            width: 200,
+            ellipsis: true,
             render: (value: string | null) => value ?? '—',
           },
         ]
@@ -127,25 +129,22 @@ export default function NotificationsPage() {
     {
       title: t('ui.notificationSubjectLabel'),
       key: 'subject',
+      // Loại sự kiện là mã tiếng Anh (MAINTENANCE_TICKET_AUTO_CREATED) nên chỉ hiện trong ngăn chi tiết.
       render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>
-            {record.subject || t('ui.notificationNoSubject')}
-          </Typography.Text>
-          <Typography.Text type="secondary">{record.type}</Typography.Text>
-        </Space>
+        <Typography.Text strong>{record.subject || t('ui.notificationNoSubject')}</Typography.Text>
       ),
     },
     {
       title: t('ui.claimStatus'),
       dataIndex: 'status',
       key: 'status',
-      width: 150,
+      width: 120,
       render: (value: NotificationStatus) => <StatusTag status={value} />,
     },
     {
       title: t('ui.actions'),
       key: 'actions',
+      width: 200,
       render: (_, record) => (
         <RowActions
           primary={{

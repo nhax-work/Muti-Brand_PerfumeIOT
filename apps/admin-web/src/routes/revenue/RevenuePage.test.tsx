@@ -34,6 +34,6 @@ describe('RevenuePage (FR-REV-04)', () => {
     expect(screen.getByText('Doanh thu nền tảng')).toBeTruthy();
     expect(screen.getByText('400 đơn')).toBeTruthy();
     expect(screen.getByText('5 đơn')).toBeTruthy();
-    expect(screen.getByText('Từ 2026-10-01 đến 2026-10-21')).toBeTruthy();
+    expect(screen.getByText('Từ 01/10/2026 đến 21/10/2026')).toBeTruthy();
   });
 });

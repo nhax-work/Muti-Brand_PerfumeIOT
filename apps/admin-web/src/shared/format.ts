@@ -30,10 +30,17 @@ export function formatPercent(rate: number | null | undefined): string {
   return `${(rate * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
-/** Số rút gọn cho trục biểu đồ: `1.500` → `1,5 N`, `1.300.000` → `1,3 Tr`, `3.400.000.000` → `3,4 T`. */
-export function formatCompact(value: number): string {
+/**
+ * Số rút gọn cho trục biểu đồ: `1.500` → `1,5 N`, `1.300.000` → `1,3 Tr`, `3.400.000.000` → `3,4 T`.
+ * Giao diện tiếng Anh dùng hậu tố tiếng Anh (`1.5K`, `1.3M`): "N", "Tr" không có nghĩa với người đọc
+ * tiếng Anh.
+ */
+export function formatCompact(value: number, locale: 'vi' | 'en' = 'vi'): string {
   return Number.isFinite(value)
-    ? value.toLocaleString('vi-VN', { notation: 'compact', maximumFractionDigits: 1 })
+    ? value.toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN', {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      })
     : '—';
 }
 

@@ -91,7 +91,7 @@ function ViewToggle({ value, onChange }: { value: ViewMode; onChange: (v: ViewMo
 }
 
 export default function DashboardPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { user } = useAuth();
 
   // Chọn khối hiển thị theo QUYỀN báo cáo chứ không theo tên vai trò — đúng với cái máy chủ kiểm.
@@ -384,7 +384,7 @@ export default function DashboardPage() {
           data={timeseriesChartData}
           seriesName={metric === 'revenue' ? t('ui.chartRevenue') : t('ui.chartOrders')}
           formatValue={metric === 'revenue' ? formatVnd : (v) => formatNumber(v)}
-          formatTick={formatCompact}
+          formatTick={(v) => formatCompact(v, locale)}
           ariaLabel={`${t('ui.revenueTimeseries')} — ${
             metric === 'revenue' ? t('ui.chartRevenue') : t('ui.chartOrders')
           }`}

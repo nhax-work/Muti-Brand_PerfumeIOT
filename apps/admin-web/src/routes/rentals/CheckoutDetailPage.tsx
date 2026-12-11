@@ -278,11 +278,7 @@ export default function CheckoutDetailPage() {
                       ]}
                     >
                       <List.Item.Meta
-                        title={
-                          <Text strong style={{ color: '#52c41a' }}>
-                            {item.invoiceNumber || t('ui.unpaid')}
-                          </Text>
-                        }
+                        title={<Text strong>{item.invoiceNumber || t('ui.unpaid')}</Text>}
                         description={
                           <CheckoutInvoiceLine rentalId={item.id} totalAmount={item.totalAmount} />
                         }
@@ -356,7 +352,7 @@ export default function CheckoutDetailPage() {
               <Card
                 title={
                   <span>
-                    <FileProtectOutlined style={{ marginRight: 8, color: '#1677ff' }} />
+                    <FileProtectOutlined style={{ marginRight: 8 }} />
                     {t('ui.checkoutAnnexTitle')}
                   </span>
                 }
@@ -477,7 +473,7 @@ export default function CheckoutDetailPage() {
         <Modal
           title={
             <span>
-              <QrcodeOutlined style={{ marginRight: 8, color: '#1677ff' }} />
+              <QrcodeOutlined style={{ marginRight: 8 }} />
               {t('ui.paymentQr')}
             </span>
           }

@@ -383,32 +383,32 @@ export default function MaintenanceTicketsPage() {
       title: t('ui.ticketNumber'),
       dataIndex: 'ticketNumber',
       key: 'ticketNumber',
+      // Loại sự cố nằm dưới mã phiếu thay vì một cột riêng, để bảng vừa khung 1280px.
       render: (num: string, record) => (
-        <a className="text-nowrap" onClick={() => setViewTicketId(record.id)}>
-          <strong>{num}</strong>
-        </a>
+        <Space direction="vertical" size={0}>
+          <a className="text-nowrap" onClick={() => setViewTicketId(record.id)}>
+            <strong>{num}</strong>
+          </a>
+          <Typography.Text type="secondary">{categoryLabel(record.category)}</Typography.Text>
+        </Space>
       ),
     },
     {
       title: t('ui.machine'),
       dataIndex: 'machineId',
       key: 'machineId',
+      width: 170,
       render: (mId: string) => {
         const found = machinesRes?.items?.find((m) => m.id === mId);
         return found ? (
-          <span>
-            {found.displayName} ({found.serialNumber})
-          </span>
+          <Space direction="vertical" size={0}>
+            {found.displayName}
+            <Typography.Text type="secondary">{found.serialNumber}</Typography.Text>
+          </Space>
         ) : (
           <code>{mId.slice(0, 8)}</code>
         );
       },
-    },
-    {
-      title: t('ui.ticketCategory'),
-      dataIndex: 'category',
-      key: 'category',
-      render: (c: string) => categoryLabel(c),
     },
     {
       title: t('ui.ticketPriority'),
@@ -470,7 +470,7 @@ export default function MaintenanceTicketsPage() {
       title: t('ui.ticketDueAt'),
       dataIndex: 'dueAt',
       key: 'dueAt',
-      render: (date: string | null) => (date ? formatDateTime(date) : '-'),
+      render: (date: string | null) => formatDateTime(date),
     },
     {
       title: t('ui.actions'),

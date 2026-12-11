@@ -1,13 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Button, Card, Col, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Card, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import {
-  AppstoreAddOutlined,
-  EyeOutlined,
-  FileTextOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
+import { AppstoreAddOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useBrands } from '@/routes/machines/api';
 import { useAuth } from '@/shared/auth';
@@ -18,14 +13,14 @@ import { formatDate, formatVnd } from '@/shared/format';
 const { Title, Text } = Typography;
 
 const STAGE_TAGS: Record<RentalInvoiceStage, { color: string; labelKey: string }> = {
-  AWAITING_PAYMENT: { color: 'orange', labelKey: 'ui.stageAwaitingPayment' },
-  AWAITING_STOCK: { color: 'cyan', labelKey: 'ui.stageAwaitingStock' },
+  AWAITING_PAYMENT: { color: 'gold', labelKey: 'ui.stageAwaitingPayment' },
+  AWAITING_STOCK: { color: 'blue', labelKey: 'ui.stageAwaitingStock' },
   ACTIVE: { color: 'green', labelKey: 'ui.stageActive' },
   EXPIRING: { color: 'gold', labelKey: 'ui.stageExpiring' },
-  GRACE: { color: 'magenta', labelKey: 'ui.stageGrace' },
+  GRACE: { color: 'orange', labelKey: 'ui.stageGrace' },
   LIQUIDATED: { color: 'purple', labelKey: 'ui.stageLiquidated' },
   ENDED: { color: 'default', labelKey: 'ui.stageEnded' },
-  CANCELLED: { color: 'red', labelKey: 'ui.stageCancelled' },
+  CANCELLED: { color: 'default', labelKey: 'ui.stageCancelled' },
 };
 
 export default function RentalsPage() {
@@ -51,28 +46,24 @@ export default function RentalsPage() {
   const rentals = data?.items ?? [];
   const total = data?.meta?.total ?? 0;
 
-  const brandColumn: ColumnsType<SlotRental> = isBrandAdmin
-    ? []
-    : [
-        {
-          title: t('ui.rentalBrandColumn'),
-          dataIndex: 'brandId',
-          key: 'brandId',
-          render: (brandId: string) => <Text>{brandName(brandId)}</Text>,
-        },
-      ];
-
   const columns: ColumnsType<SlotRental> = [
-    ...brandColumn,
     {
       title: t('ui.invoiceNumber'),
       dataIndex: 'invoiceNumber',
       key: 'invoiceNumber',
-      render: (invoiceNumber: string | null) => (
-        <Space direction="vertical" size={2}>
-          <Text strong style={{ color: invoiceNumber ? '#1677ff' : '#8c8c8c' }}>
+      width: 210,
+      // Super Admin xem mọi thương hiệu: tên thương hiệu nằm dưới số hóa đơn thay vì một cột riêng,
+      // để bảng vừa khung 1280px.
+      render: (invoiceNumber: string | null, record) => (
+        <Space direction="vertical" size={0}>
+          <Text
+            strong={Boolean(invoiceNumber)}
+            type={invoiceNumber ? undefined : 'secondary'}
+            className="text-nowrap"
+          >
             {invoiceNumber || t('ui.unpaid')}
           </Text>
+          {!isBrandAdmin && <Text type="secondary">{brandName(record.brandId)}</Text>}
         </Space>
       ),
     },
@@ -94,18 +85,23 @@ export default function RentalsPage() {
       title: t('ui.totalFee'),
       dataIndex: 'totalAmount',
       key: 'totalAmount',
-      render: (amount: string | null) => <Text strong>{formatVnd(amount || 0)}</Text>,
+      align: 'right',
+      render: (amount: string | null) => (
+        <Text strong className="text-nowrap">
+          {formatVnd(amount || 0)}
+        </Text>
+      ),
     },
     {
       title: t('ui.rentalPeriod'),
       key: 'period',
       render: (_, record) => (
         <Space direction="vertical" size={2}>
-          <Text style={{ fontSize: 13 }}>
-            {record.durationMonths ? t('ui.monthsCount', { months: record.durationMonths }) : '-'}
+          <Text>
+            {record.durationMonths ? t('ui.monthsCount', { months: record.durationMonths }) : '—'}
           </Text>
           {record.paidAt && (
-            <Text type="secondary" style={{ fontSize: 12 }}>
+            <Text type="secondary" className="text-nowrap">
               {t('ui.paidOnDate', { date: formatDate(record.paidAt) })}
             </Text>
           )}
@@ -116,11 +112,16 @@ export default function RentalsPage() {
       title: t('ui.pricePerSpray'),
       dataIndex: 'pricePerSpray',
       key: 'pricePerSpray',
-      render: (price: string | null) => <Text>{price ? formatVnd(price) : '—'}</Text>,
+      align: 'right',
+      render: (price: string | null) => (
+        <Text className="text-nowrap">{price ? formatVnd(price) : '—'}</Text>
+      ),
     },
     {
       title: t('ui.actions'),
       key: 'actions',
+      fixed: 'right',
+      width: 130,
       render: (_, record) => {
         if (isBrandAdmin && record.stage === 'AWAITING_PAYMENT' && record.checkoutId) {
           return (
@@ -149,20 +150,13 @@ export default function RentalsPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN', 'PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: '24px', maxWidth: 1200, margin: '0 auto' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 24,
-          }}
-        >
+      <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
           <div>
-            <Title level={2} style={{ marginBottom: 4 }}>
-              <FileTextOutlined style={{ marginRight: 8, color: '#1677ff' }} />
+            <Title level={3} style={{ margin: 0 }}>
               {t('ui.rentalsList')}
             </Title>
+            <Text type="secondary">{t('ui.rentalsListSubtitle')}</Text>
           </div>
           <Space>
             {isBrandAdmin && (
@@ -174,34 +168,34 @@ export default function RentalsPage() {
                 {t('ui.rentNewSlot')}
               </Button>
             )}
-            <Button icon={<ReloadOutlined />} onClick={() => void refetch()} />
+            <Button
+              icon={<ReloadOutlined />}
+              aria-label={t('ui.refresh')}
+              onClick={() => void refetch()}
+            />
           </Space>
-        </div>
+        </Space>
 
-        <Card style={{ marginBottom: 16 }}>
-          <Row gutter={[16, 16]} align="middle">
-            <Col xs={24} sm={8}>
-              <Select
-                allowClear
-                placeholder={t('ui.rentalStage')}
-                style={{ width: '100%' }}
-                value={stageFilter}
-                onChange={setStageFilter}
-                options={Object.keys(STAGE_TAGS).map((stage) => ({
-                  label: t(STAGE_TAGS[stage as RentalInvoiceStage].labelKey as never),
-                  value: stage,
-                }))}
-              />
-            </Col>
-          </Row>
-        </Card>
-
-        <Card>
+        <Card className="filter-card">
+          <Space wrap>
+            <Select
+              allowClear
+              placeholder={t('ui.rentalStage')}
+              style={{ width: 220 }}
+              value={stageFilter}
+              onChange={setStageFilter}
+              options={Object.keys(STAGE_TAGS).map((stage) => ({
+                label: t(STAGE_TAGS[stage as RentalInvoiceStage].labelKey as never),
+                value: stage,
+              }))}
+            />
+          </Space>
           <Table
             rowKey="id"
             columns={columns}
             dataSource={rentals}
             loading={isLoading}
+            scroll={{ x: 880 }}
             pagination={{
               current: page,
               pageSize,
@@ -213,7 +207,7 @@ export default function RentalsPage() {
             }}
           />
         </Card>
-      </div>
+      </Space>
     </RequireRole>
   );
 }

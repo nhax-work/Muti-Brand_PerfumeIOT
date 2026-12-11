@@ -23,7 +23,7 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
-import { codeLabel } from '@/shared/codes';
+import { auditActionLabel, codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { type AuditLogEntry, useAuditLogs } from './api';
@@ -96,7 +96,7 @@ export default function AuditLogsPage() {
       title: t('ui.auditAction'),
       dataIndex: 'action',
       key: 'action',
-      render: (act: string) => <Typography.Text code>{act}</Typography.Text>,
+      render: (act: string) => auditActionLabel(t, act),
     },
     {
       title: t('ui.auditTarget'),
@@ -232,7 +232,10 @@ export default function AuditLogsPage() {
                   {viewingLog.sourceIp ?? '—'}
                 </Descriptions.Item>
                 <Descriptions.Item label={t('ui.auditAction')}>
-                  <Typography.Text code>{viewingLog.action}</Typography.Text>
+                  {auditActionLabel(t, viewingLog.action)}{' '}
+                  <Typography.Text type="secondary" code>
+                    {viewingLog.action}
+                  </Typography.Text>
                 </Descriptions.Item>
                 <Descriptions.Item label={t('ui.auditTarget')}>
                   {viewingLog.targetType

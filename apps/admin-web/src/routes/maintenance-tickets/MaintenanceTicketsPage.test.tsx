@@ -138,7 +138,8 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
 
     expect(screen.getByText('MNT-20261026-0001')).toBeTruthy();
     expect(screen.getByText('MNT-20261026-0002')).toBeTruthy();
-    expect(screen.getAllByText('Kiosk Vincom (SN-001)').length).toBeGreaterThanOrEqual(1);
+    // Tên máy và số serial nằm hai dòng trong cùng ô.
+    expect(screen.getAllByText('SN-001').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Vòi xịt nghẹt')).toBeTruthy();
     expect(screen.getByText('Cảm biến nắp máy')).toBeTruthy();
   });

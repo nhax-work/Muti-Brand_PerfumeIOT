@@ -41,3 +41,13 @@ export function codeLabel(
   const key = `${namespace}.${code}`;
   return isMessageKey(key) ? t(key) : code;
 }
+
+/**
+ * Nhãn của mã hành động nhật ký (`auth.login.succeeded` → "Đăng nhập"). Khóa i18n đổi dấu chấm thành
+ * gạch dưới vì khóa chỉ có hai tầng; mã chưa có nhãn thì hiện nguyên mã.
+ */
+export function auditActionLabel(t: Translate, action: string | null | undefined): string {
+  if (!action) return '—';
+  const key = `auditAction.${action.replaceAll('.', '_')}`;
+  return isMessageKey(key) ? t(key) : action;
+}

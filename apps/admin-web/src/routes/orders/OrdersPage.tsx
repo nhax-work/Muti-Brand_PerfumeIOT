@@ -85,29 +85,43 @@ export default function OrdersPage() {
     {
       title: t('ui.orderReference'),
       key: 'ref',
+      width: 210,
       render: (_, o) => (
-        <Space>
-          <Typography.Text strong copyable>
-            {o.paymentReference}
-          </Typography.Text>
-          {o.needsManualReview && <WarningOutlined style={{ color: '#fa541c' }} />}
+        <Space direction="vertical" size={0}>
+          <Space size={4} className="text-nowrap">
+            <Typography.Text strong copyable>
+              {o.paymentReference}
+            </Typography.Text>
+            {o.needsManualReview && (
+              <Typography.Text type="warning">
+                <WarningOutlined />
+              </Typography.Text>
+            )}
+          </Space>
+          <Typography.Text type="secondary">{formatDateTime(o.createdAt)}</Typography.Text>
         </Space>
       ),
     },
-    { title: t('ui.createdAt'), key: 'createdAt', render: (_, o) => formatDateTime(o.createdAt) },
     { title: t('ui.mySlotsProduct'), dataIndex: 'productNameSnapshot', key: 'product' },
-    { title: t('ui.orderAmount'), key: 'amount', render: (_, o) => formatVnd(o.amount) },
+    {
+      title: t('ui.orderAmount'),
+      key: 'amount',
+      align: 'right',
+      render: (_, o) => <span className="text-nowrap">{formatVnd(o.amount)}</span>,
+    },
     {
       title: t('ui.pricingStatus'),
       dataIndex: 'status',
       key: 'status',
+      width: 170,
       render: (s: OrderStatus) => <Tag color={STATUS_TAG_COLOR[s]}>{t(ORDER_STATUS_LABEL[s])}</Tag>,
     },
     {
       title: t('ui.orderFailureCode'),
       dataIndex: 'failureCode',
       key: 'failureCode',
-      render: (c: string | null) => (c ? <Tag>{codeLabel(t, 'orderCode', c)}</Tag> : '—'),
+      width: 170,
+      render: (c: string | null) => (c ? codeLabel(t, 'orderCode', c) : '—'),
     },
     ...(isPlatform
       ? [
@@ -115,13 +129,15 @@ export default function OrdersPage() {
             title: t('ui.orderRevenueOwner'),
             dataIndex: 'revenueOwner',
             key: 'revenueOwner',
-            render: (r: string) => <Tag>{codeLabel(t, 'revenueOwner', r)}</Tag>,
+            render: (r: string) => codeLabel(t, 'revenueOwner', r),
           },
         ]
       : []),
     {
       title: t('ui.actions'),
       key: 'actions',
+      fixed: 'right',
+      width: 100,
       render: (_, o) => (
         <Button type="link" size="small" onClick={() => setSelected(o)}>
           {t('ui.orderDetail')}
@@ -176,7 +192,7 @@ export default function OrdersPage() {
         loading={orders.isLoading}
         columns={columns}
         dataSource={orders.data?.items ?? []}
-        scroll={{ x: 1000 }}
+        scroll={{ x: 900 }}
         pagination={{
           current: page,
           pageSize: 20,
@@ -195,7 +211,7 @@ export default function OrdersPage() {
         loading={review.isLoading}
         columns={columns}
         dataSource={review.data?.items ?? []}
-        scroll={{ x: 1000 }}
+        scroll={{ x: 900 }}
         pagination={{
           current: reviewPage,
           pageSize: 20,
