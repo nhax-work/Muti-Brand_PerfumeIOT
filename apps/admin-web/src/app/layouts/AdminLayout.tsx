@@ -1,21 +1,23 @@
 import {
-  GlobalOutlined,
   LockOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
+  MenuOutlined,
   MenuUnfoldOutlined,
+  MoreOutlined,
   QuestionCircleOutlined,
-  UserOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { LOCALES, translate, type Locale } from '@scentstation/i18n';
 import {
   Avatar,
   Button,
   ConfigProvider,
+  Drawer,
+  Dropdown,
   Layout,
   Menu,
-  Select,
-  Space,
+  Segmented,
   Tooltip,
   Typography,
 } from 'antd';
@@ -25,7 +27,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { FrameworkAgreementModal, useCurrentAgreement } from '@/shared/agreement';
 import { useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
-import { activeNavPath, groupOfPath, isNavGroup, visibleNav } from '../navigation';
+import { activeNavPath, locateNav, visibleNav, type NavItem } from '../navigation';
 import { PORTAL_NAME, PORTAL_ROLE, portalOf } from '../portal';
 import { SIDER_THEME } from '../theme';
 import { BrandOnboardingTour } from '../onboarding/BrandOnboardingTour';
@@ -34,8 +36,12 @@ import { NotificationBell } from './NotificationBell';
 import { SalesStopBanner } from './SalesStopBanner';
 import { isOnboardingDone, markOnboardingDone } from '../onboarding/onboarding-storage';
 
-/** Tên mỗi ngôn ngữ viết bằng chính ngôn ngữ đó, nên không đổi theo ngôn ngữ đang chọn. */
-const localeOptions = LOCALES.map((l) => ({ value: l, label: translate(l, 'ui.localeName') }));
+/** Nút gạt VI | EN; rê chuột hiện tên ngôn ngữ viết bằng chính ngôn ngữ đó. */
+const localeOptions = LOCALES.map((l) => ({
+  value: l,
+  label: l.toUpperCase(),
+  title: translate(l, 'ui.localeName'),
+}));
 
 /** Nhớ người dùng đã thu gọn menu hay chưa giữa các lần tải trang. */
 const COLLAPSED_STORAGE_KEY = 'scentstation.admin.siderCollapsed';
@@ -56,17 +62,34 @@ function saveCollapsed(collapsed: boolean): void {
   }
 }
 
+/** Dưới mức này (điện thoại) menu trái thành ngăn kéo trượt ra, không chiếm chỗ của nội dung. */
+const MOBILE_QUERY = '(max-width: 767px)';
+
+function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(() => window.matchMedia?.(MOBILE_QUERY).matches === true);
+  useEffect(() => {
+    const query = window.matchMedia?.(MOBILE_QUERY);
+    if (!query) return;
+    const onChange = () => setMobile(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return mobile;
+}
+
 export function AdminLayout() {
   const { t, locale, setLocale } = useI18n();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const isMobile = useIsMobile();
   const isBrandAdmin = user?.roles.includes('BRAND_ADMIN') ?? false;
   // Brand Admin mới: tự bật hướng dẫn ở lần đầu, và mở rộng menu để có chỗ trỏ vào.
   const [tourOpen, setTourOpen] = useState(
     () => isBrandAdmin && !!user && !isOnboardingDone(user.id),
   );
   const [collapsed, setCollapsed] = useState(() => readCollapsed() && !tourOpen);
+  const [drawerOpen, setDrawerOpen] = useState(() => isMobile && tourOpen);
   const [agreementOpen, setAgreementOpen] = useState(false);
   const agreement = useCurrentAgreement({ enabled: isBrandAdmin });
   const agreementPending = !!agreement.data && agreement.data.acceptance === null;
@@ -81,37 +104,44 @@ export function AdminLayout() {
     };
   }, [portalName]);
 
-  const entries = visibleNav(user?.roles ?? []);
-  const activePath = activeNavPath(entries, pathname);
-  const activeGroup = groupOfPath(entries, activePath);
+  const groups = visibleNav(user?.roles ?? []);
+  const activePath = activeNavPath(groups, pathname);
+  const located = locateNav(groups, activePath);
+  // Mọi nhóm mở sẵn như các mục của một trang mục lục; người dùng gập nhóm nào thì nhóm đó gập.
+  const [openKeys, setOpenKeys] = useState<string[]>(() => groups.map((g) => g.key));
 
   // `data-tour` cho màn hướng dẫn biết trỏ vào dòng menu nào.
-  const items: MenuProps['items'] = entries.map((entry) =>
-    isNavGroup(entry)
-      ? {
-          key: entry.key,
-          icon: entry.icon,
-          label: <span data-tour={entry.key}>{t(entry.label)}</span>,
-          children: entry.children.map((item) => ({
-            key: item.path,
-            icon: item.icon,
-            label: <span data-tour={item.path}>{t(item.label)}</span>,
-          })),
-        }
-      : {
-          key: entry.path,
-          icon: entry.icon,
-          label: <span data-tour={entry.path}>{t(entry.label)}</span>,
-        },
-  );
+  const itemOf = (item: NavItem) => ({
+    key: item.path,
+    icon: item.icon,
+    label: <span data-tour={item.path}>{t(item.label)}</span>,
+  });
+  const menuItems = (iconsOnly: boolean): MenuProps['items'] =>
+    iconsOnly
+      ? // Menu thu gọn: một cột icon, các nhóm ngăn bằng đường kẻ.
+        groups.flatMap((group, index) => [
+          ...(index > 0 ? [{ type: 'divider' as const, key: `divider-${group.key}` }] : []),
+          ...group.children.map(itemOf),
+        ])
+      : groups.map((group) => ({
+          key: group.key,
+          label: <span data-tour={group.key}>{t(group.label)}</span>,
+          children: group.children.map(itemOf),
+        }));
   const tourTargets = [
-    ...entries.map((e) => (isNavGroup(e) ? e.key : e.path)),
+    ...groups.flatMap((g) => [g.key, ...g.children.map((c) => c.path)]),
     'help',
     ...(user?.emailVerificationPending ? ['email-verification'] : []),
   ];
 
+  const go = (path: string) => {
+    setDrawerOpen(false);
+    void navigate(path);
+  };
+
   const startTour = () => {
     setCollapsed(false);
+    if (isMobile) setDrawerOpen(true);
     setTourOpen(true);
   };
   const closeTour = () => {
@@ -123,127 +153,177 @@ export function AdminLayout() {
     setCollapsed(next);
     saveCollapsed(next);
   };
-  const toggleLabel = collapsed ? t('ui.expandMenu') : t('ui.collapseMenu');
+  const toggleLabel = isMobile
+    ? t('ui.openMenu')
+    : collapsed
+      ? t('ui.expandMenu')
+      : t('ui.collapseMenu');
+
+  const initial = user?.fullName?.charAt(0).toUpperCase();
+  const roleLabel = t(PORTAL_ROLE[portal]);
+  const accountItems: MenuProps['items'] = [
+    { key: 'change-password', icon: <LockOutlined />, label: t('ui.changePassword') },
+    { type: 'divider' },
+    { key: 'logout', icon: <LogoutOutlined />, label: t('ui.logout'), danger: true },
+  ];
+
+  /** Thân menu trái — dùng chung cho thanh cố định (máy tính) và ngăn kéo (điện thoại). */
+  const siderBody = (iconsOnly: boolean) => (
+    <div className="admin-sider-body">
+      <div className="admin-brand">
+        {iconsOnly ? (
+          <span className="brand-logo" role="img" aria-label={`ScentStation · ${portalName}`} />
+        ) : (
+          <>
+            <span className="brand-logo" aria-hidden="true" />
+            <span className="admin-brand-text">
+              <span className="admin-brand-name">ScentStation</span>
+              <span className="admin-brand-portal">{portalName}</span>
+            </span>
+          </>
+        )}
+      </div>
+
+      <nav className="admin-sider-nav" aria-label={portalName}>
+        <ConfigProvider theme={SIDER_THEME}>
+          <Menu
+            className="admin-menu"
+            mode="inline"
+            inlineIndent={12}
+            selectedKeys={activePath ? [activePath] : []}
+            {...(iconsOnly ? {} : { openKeys, onOpenChange: setOpenKeys })}
+            items={menuItems(iconsOnly)}
+            onClick={({ key }) => go(key)}
+          />
+        </ConfigProvider>
+      </nav>
+
+      {/* Thẻ tài khoản ở đáy menu: ai đang đăng nhập, vai trò gì; bấm để đổi mật khẩu, đăng xuất. */}
+      <Dropdown
+        trigger={['click']}
+        placement="topLeft"
+        menu={{
+          items: accountItems,
+          onClick: ({ key }) => (key === 'logout' ? void logout() : go('/change-password')),
+        }}
+      >
+        <button
+          type="button"
+          className={iconsOnly ? 'admin-account is-compact' : 'admin-account'}
+          aria-label={t('ui.accountMenu')}
+          title={iconsOnly ? `${user?.fullName ?? ''} · ${roleLabel}` : undefined}
+        >
+          <Avatar className="admin-user-avatar">{initial}</Avatar>
+          {!iconsOnly && (
+            <>
+              <span className="admin-user">
+                <Typography.Text strong ellipsis className="admin-user-name">
+                  {user?.fullName}
+                </Typography.Text>
+                <Typography.Text type="secondary" ellipsis className="admin-user-role">
+                  {roleLabel}
+                </Typography.Text>
+              </span>
+              <MoreOutlined className="admin-account-more" aria-hidden="true" />
+            </>
+          )}
+        </button>
+      </Dropdown>
+    </div>
+  );
 
   return (
     <Layout className="admin-layout">
-      {/* SIDER MENU CỐ ĐỊNH BÊN TRÁI — thu gọn còn cột icon */}
-      <Layout.Sider
-        className="admin-sider"
-        width={240}
-        collapsedWidth={72}
-        collapsible
-        collapsed={collapsed}
-        trigger={null}
-        breakpoint="lg"
-        onBreakpoint={(narrow) => narrow && setCollapsed(true)}
-      >
-        <div className="admin-brand">
-          {collapsed ? (
-            <span className="brand-logo" role="img" aria-label={`ScentStation · ${portalName}`} />
-          ) : (
-            <>
-              <span className="brand-logo" aria-hidden="true" />
-              <span className="admin-brand-text">
-                <span className="admin-brand-name">ScentStation</span>
-                <span className="admin-brand-portal">{portalName}</span>
-              </span>
-            </>
-          )}
-        </div>
-        <ConfigProvider theme={SIDER_THEME}>
-          <Menu
-            theme="dark"
-            mode="inline"
-            selectedKeys={activePath ? [activePath] : []}
-            defaultOpenKeys={activeGroup ? [activeGroup] : []}
-            items={items}
-            onClick={({ key }) => void navigate(key)}
-          />
-        </ConfigProvider>
-      </Layout.Sider>
+      {isMobile ? (
+        <Drawer
+          placement="left"
+          size={280}
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          closable={false}
+          rootClassName="admin-drawer"
+        >
+          {siderBody(false)}
+        </Drawer>
+      ) : (
+        // Thanh menu cố định bên trái — thu gọn còn cột icon.
+        <Layout.Sider
+          className="admin-sider"
+          width={256}
+          collapsedWidth={72}
+          collapsible
+          collapsed={collapsed}
+          trigger={null}
+          breakpoint="xl"
+          onBreakpoint={(narrow) => narrow && setCollapsed(true)}
+        >
+          {siderBody(collapsed)}
+        </Layout.Sider>
+      )}
 
       {/* KHUNG NỘI DUNG CHÍNH (HEADER CỐ ĐỊNH, CHỈ CUỘN PHẦN BODY) */}
       <Layout className="admin-main-layout">
         <Layout.Header className="admin-header">
-          {/* GÓC TRÁI HEADER: nút thu/mở menu, tên và vai trò người đang đăng nhập */}
+          {/* Trái: nút menu và vị trí đang đứng "Nhóm › Màn hình" */}
           <div className="admin-header-left">
-            <Space align="center" size={10}>
-              <Tooltip title={toggleLabel}>
+            <Tooltip title={toggleLabel}>
+              <Button
+                type="text"
+                icon={
+                  isMobile ? (
+                    <MenuOutlined />
+                  ) : collapsed ? (
+                    <MenuUnfoldOutlined />
+                  ) : (
+                    <MenuFoldOutlined />
+                  )
+                }
+                onClick={() => (isMobile ? setDrawerOpen(true) : toggle(!collapsed))}
+                aria-label={toggleLabel}
+                aria-expanded={isMobile ? drawerOpen : !collapsed}
+                className="admin-sider-toggle"
+              />
+            </Tooltip>
+            {located && (
+              <div className="admin-crumb">
+                <span className="admin-crumb-group">{t(located.group.label)}</span>
+                <RightOutlined className="admin-crumb-sep" aria-hidden="true" />
+                <span className="admin-crumb-page">{t(located.item.label)}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Phải: hướng dẫn (thương hiệu), thông báo, ngôn ngữ */}
+          <div className="admin-header-right">
+            {isBrandAdmin && (
+              <Tooltip title={t('ui.onboardingReplay')}>
                 <Button
                   type="text"
-                  icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                  onClick={() => toggle(!collapsed)}
-                  aria-label={toggleLabel}
-                  aria-expanded={!collapsed}
+                  icon={<QuestionCircleOutlined />}
+                  onClick={startTour}
+                  aria-label={t('ui.onboardingReplay')}
+                  data-tour="help"
                   className="admin-sider-toggle"
                 />
               </Tooltip>
-              <Avatar
-                className="admin-user-avatar"
-                icon={user?.fullName ? undefined : <UserOutlined />}
-              >
-                {user?.fullName?.charAt(0).toUpperCase()}
-              </Avatar>
-              <span className="admin-user">
-                <Typography.Text strong className="admin-user-name">
-                  {user?.fullName}
-                </Typography.Text>
-                <Typography.Text type="secondary" className="admin-user-role">
-                  {t(PORTAL_ROLE[portal])}
-                </Typography.Text>
-              </span>
-            </Space>
-          </div>
-
-          {/* GÓC PHẢI HEADER: Chuyển đổi ngôn ngữ & Nút Đăng xuất */}
-          <div className="admin-header-right">
-            <Space align="center" size={12}>
-              {isBrandAdmin && (
-                <Tooltip title={t('ui.onboardingReplay')}>
-                  <Button
-                    type="text"
-                    icon={<QuestionCircleOutlined />}
-                    onClick={startTour}
-                    aria-label={t('ui.onboardingReplay')}
-                    data-tour="help"
-                    className="admin-sider-toggle"
-                  />
-                </Tooltip>
-              )}
-              <NotificationBell />
-              <Select<Locale>
+            )}
+            <NotificationBell />
+            <div role="group" aria-label={t('ui.language')}>
+              <Segmented<Locale>
+                className="admin-locale"
                 value={locale}
                 onChange={setLocale}
                 options={localeOptions}
-                aria-label={t('ui.language')}
-                style={{ width: 130 }}
-                prefix={<GlobalOutlined style={{ color: '#64748b' }} />}
               />
-              <Button
-                icon={<LockOutlined />}
-                onClick={() => void navigate('/change-password')}
-                style={{ borderRadius: 8 }}
-              >
-                {t('ui.changePassword')}
-              </Button>
-              <Button
-                icon={<LogoutOutlined />}
-                onClick={() => void logout()}
-                danger
-                style={{
-                  borderRadius: 8,
-                  fontWeight: 500,
-                }}
-              >
-                {t('ui.logout')}
-              </Button>
-            </Space>
+            </div>
           </div>
         </Layout.Header>
 
-        <EmailVerificationBanner />
-        <SalesStopBanner />
+        {/* Thanh nhắc dùng chung cho mọi trang; không có gì thì khối này rỗng và ẩn đi. */}
+        <div className="admin-notices">
+          <EmailVerificationBanner />
+          <SalesStopBanner />
+        </div>
 
         {/* NỘI DUNG CUỘN CHUỘT (BODY) */}
         <Layout.Content className="admin-content">

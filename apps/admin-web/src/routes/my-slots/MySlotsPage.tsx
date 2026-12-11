@@ -277,7 +277,7 @@ export default function MySlotsPage() {
         </Row>
         <Typography.Paragraph type="secondary">{t('ui.mySlotsIntro')}</Typography.Paragraph>
 
-        <Space style={{ marginBottom: 16 }}>
+        <Space wrap style={{ marginBottom: 16 }}>
           <Typography.Text>{t('ui.mySlotsPeriod')}:</Typography.Text>
           <Segmented<PeriodKey>
             value={period}

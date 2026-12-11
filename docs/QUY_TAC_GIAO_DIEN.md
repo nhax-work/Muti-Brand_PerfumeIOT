@@ -26,7 +26,7 @@ Từ 08/11 code đã đóng băng. Chỉnh giao diện được làm trong ranh 
 
 | App | Màu, font, khoảng cách, bo góc đặt ở |
 |---|---|
-| `apps/admin-web` | `theme.token` của `ConfigProvider` (`src/app/providers.tsx`) + biến `:root` trong `src/styles/global.css` |
+| `apps/admin-web` | `ADMIN_THEME` / `SIDER_THEME` / `AUTH_THEME` trong `src/app/theme.ts` (gắn vào `ConfigProvider`) + biến `:root` trong `src/styles/global.css` |
 | `apps/kiosk` | biến `:root` trong `src/styles/global.css` |
 | `apps/landing` | biến `:root` ở đầu `styles.css` |
 
@@ -85,20 +85,52 @@ prettier cả thư mục sinh hàng trăm thay đổi giả). Commit theo Conven
 
 ### 2.1 Token
 
+Web quản trị cùng tông đen trắng với trang đăng nhập, kiosk và landing: nút chính đen, nền xám trung
+tính, không xanh dương. Màu chỉ xuất hiện ở trạng thái (mục 2.4) và cảnh báo.
+
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| Màu chính — `colorPrimary` / `--color-primary` | `#0284c7` | Nút chính, liên kết, mục menu đang chọn |
-| Nền trang — `--bg-main` | `#f8fafc` | Nền vùng nội dung |
-| Nền menu trái — `--sider-bg` + `SIDER_THEME` (`src/app/theme.ts`) | `#111111` | Chỉ thanh menu; than chì cùng nền landing và favicon. Đổi thì đổi cả hai chỗ, không menu và nền bên dưới lệch màu |
-| Chữ chính | `#1e293b` | Thân bài |
-| Chữ phụ | `Typography.Text type="secondary"` | Mô tả, chú thích — không tự đặt màu xám |
+| Màu chính — `colorPrimary` (`ADMIN_THEME`) / `--ink`, `--color-primary` | `#111111` | Nút chính, liên kết, mục menu đang mở, tab và lựa chọn đang chọn |
+| Chữ trên nền màu chính — `--on-ink` | `#ffffff` | |
+| Nền trang — `--bg-main` / `colorBgLayout` | `#f4f4f5` | Nền vùng nội dung |
+| Mặt thẻ — `--surface` | `#ffffff` | Card, header, menu trái |
+| Đường kẻ — `--line` · mặt phụ `--surface-muted` | `#e4e4e7` · `#f4f4f5` | Viền, nền ô phụ, hover |
+| Menu trái — `--sider-*` + `SIDER_THEME` | nền trắng; mục đang mở là viên `#111111` chữ trắng; tiêu đề nhóm chữ in nhỏ `--sider-text-muted` | Chỉ thanh menu. Đổi một bên thì đổi bên kia |
+| Chữ chính · đậm · phụ | `--text-main` `#18181b` · `--text-strong` `#09090b` · `Typography.Text type="secondary"` | Không tự đặt màu xám |
 | Trực tuyến / chập chờn / ngoại tuyến | `--color-online` `#10b981` · `--color-unstable` `#f59e0b` · `--color-offline` `#94a3b8` | Chấm trạng thái kết nối máy |
 | Font | Plus Jakarta Sans (nạp ở `index.html`) | Toàn bộ admin |
-| Bo góc | `--radius-lg` 12px cho Card, `--radius-xl` 16px cho khối lớn; mặc định antd cho nút, ô nhập | |
+| Bo góc | `borderRadius` 8 cho nút, ô nhập; `--radius-lg` 12px cho Card; `--radius-xl` 16px cho khối lớn | |
 | Bóng | `--shadow-sm`, `--shadow-md`, `--shadow-lg` | Không tự viết `box-shadow` |
+| Bố cục | `--sider-width` 256px · `--header-h` 64px (56px trên điện thoại) · `--page-pad` 28 / 20 / 12px | Lề trang theo cỡ màn (mục 2.7) |
 
 Màu chức năng lấy từ antd: `success`, `warning`, `error`, `Typography.Text type="danger"`. Không dùng
-`#1677ff` (xanh mặc định của antd, lệch với màu chính).
+xanh dương làm màu nhấn: không `#1677ff` (mặc định antd), không `#0284c7` (màu chính cũ).
+
+### 2.1a Khung chung và tên bốn cổng
+
+Mỗi vai trò vào một cổng có tên riêng (`src/app/portal.ts`). Tên cổng hiện dưới chữ ScentStation trên
+menu và trên tab trình duyệt (`<tên cổng> · ScentStation`):
+
+| Vai trò | Tên cổng | Nhãn vai trò dưới tên người dùng |
+|---|---|---|
+| Platform Super Admin | Trung tâm quản trị | Quản trị nền tảng |
+| Operations Staff | Vận hành máy | Nhân viên vận hành |
+| Inventory Staff | Kho vận | Nhân viên kho |
+| Brand Admin | Cổng thương hiệu | Quản trị thương hiệu |
+
+Tài khoản nhiều vai trò lấy cổng của vai trò rộng nhất (thứ tự như bảng). Trang Tổng quan có tiêu đề và
+một câu mô tả theo cổng.
+
+- **Menu trái** chia theo việc người dùng làm: Theo dõi · Vận hành máy · Bán hàng · Thuê slot · Kho &
+  bổ sung · Tài chính · Quản lý (`src/app/navigation.tsx`). Mọi nhóm mở sẵn, tiêu đề nhóm chữ in nhỏ.
+  Thứ tự nhóm theo cổng: việc chính của vai trò đứng ngay sau Theo dõi. Nhóm chỉ còn một mục vẫn giữ
+  tiêu đề nhóm. Màn hình mới thêm vào nhóm cùng việc, không thêm mục lẻ ngoài nhóm.
+- **Thẻ tài khoản** dính đáy menu: chữ cái đầu, họ tên, vai trò; bấm mở Đổi mật khẩu và Đăng xuất. Không
+  đặt hai nút này trên header.
+- **Header:** trái là nút thu/mở menu và vị trí "Nhóm › Màn hình"; phải là nút xem hướng dẫn (chỉ
+  thương hiệu), chuông thông báo, nút gạt VI | EN. Không thêm nút khác lên header.
+- **Thanh nhắc chung** (xác minh email, máy dừng bán) là `Alert` bo góc nằm trong lề trang, phía trên
+  nội dung, không tràn mép.
 
 ### 2.2 Khung một trang
 
@@ -191,7 +223,11 @@ Cùng một nghĩa thì cùng một màu ở mọi màn. Chọn theo nhóm nghĩ
 
 ### 2.7 Kích thước màn hình
 
-- Admin thiết kế cho **≥ 1280px**, dùng được ở 1024px (menu thu gọn).
+- Admin thiết kế cho **≥ 1280px**. Từ 1200px trở lên menu trái đầy đủ; 768–1199px menu tự thu còn cột
+  icon (các nhóm ngăn bằng đường kẻ, rê chuột hiện tên); dưới 768px menu thành ngăn kéo trượt từ
+  trái, mở bằng nút ☰ trên header, header chỉ giữ tên màn hình.
+- Dưới 768px: bộ chọn `Segmented` cuộn ngang, nút của `Alert` xuống dòng dưới chữ, thẻ bớt lề. Hàng
+  nhãn + bộ chọn dùng `Space wrap` để không ép nhãn thành cột chữ dọc.
 - Trang công khai `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`,
   `/claim` mở trên điện thoại — phải dùng được ở **360px**.
 
@@ -339,9 +375,8 @@ trên header có `.label-long` / `.label-short` ("Đăng ký" / "Register") cho 
 
 Việc 1–2 là nền tảng, làm trước để các thay đổi màn hình dựa vào.
 
-1. **Admin chưa có theme antd.** `app/providers.tsx` không truyền `theme` vào `ConfigProvider`, nên nút
-   chính đang là `#1677ff` trong khi CSS dùng `#0284c7`. Thêm
-   `theme={{ token: { colorPrimary: '#0284c7', fontFamily: …, borderRadius: … } }}`.
+1. ~~Admin chưa có theme antd~~ — đã thêm `ADMIN_THEME` (đen trắng, mục 2.1). Còn mã hex xanh viết
+   thẳng trong một số màn (`#1677ff`, `#0284c7` ở `routes/machines/`, `routes/rentals/`): sửa theo mục 3.
 2. **Bảng màu trạng thái bị chép nhiều nơi và lệch nghĩa.** Màu trạng thái máy khai báo lặp ở
    `MachinesPage.tsx`, `MachineDetailPage.tsx`, `machines/columns.tsx`; `magenta` vừa là `FORFEITED`
    (đơn) vừa là `GRACE` (hóa đơn), `red` vừa là `FAILED` vừa là `CANCELLED`, có màn dùng `cyan`,

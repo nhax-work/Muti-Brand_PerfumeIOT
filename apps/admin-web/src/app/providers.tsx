@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { ApiRequestError } from '@/shared/api';
 import { AuthProvider, ReauthProvider } from '@/shared/auth';
 import { I18nProvider, useI18n } from '@/shared/i18n';
+import { ADMIN_THEME } from './theme';
 
 const ANTD_LOCALES = { vi: viVN, en: enUS } as const;
 
@@ -22,11 +23,14 @@ function createQueryClient(): QueryClient {
   });
 }
 
-/** Chữ của component antd (phân trang, DatePicker, Empty...) đi theo ngôn ngữ đang chọn. */
+/**
+ * Chữ của component antd (phân trang, DatePicker, Empty...) đi theo ngôn ngữ đang chọn. Theme đen
+ * trắng đặt ở đây; trang xác thực lồng `AUTH_THEME` để có góc vuông, ô nhập cao.
+ */
 function AntdLocaleBridge({ children }: { children: ReactNode }) {
   const { locale } = useI18n();
   return (
-    <ConfigProvider locale={ANTD_LOCALES[locale]}>
+    <ConfigProvider locale={ANTD_LOCALES[locale]} theme={ADMIN_THEME}>
       <AntdApp>{children}</AntdApp>
     </ConfigProvider>
   );

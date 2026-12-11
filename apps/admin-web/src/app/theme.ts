@@ -19,16 +19,45 @@ export const AUTH_THEME: ThemeConfig = {
 };
 
 /**
- * Menu trái của phần quản trị: nền than chì cùng màu nền landing và favicon, để vừa đăng nhập vào
- * không thấy lệch tông. Menu `theme="dark"` của antd tự tô `#001529` lên vùng các mục — phải đặt cùng
- * màu với `--sider-bg` ở `styles/global.css`, không thì menu và phần nền bên dưới thành hai màu.
+ * Theme của phần quản trị bên trong: đen trắng như trang đăng nhập, kiosk và landing — nút chính
+ * đen, liên kết đen, nền xám trung tính. Màu trạng thái (Tag, Alert) vẫn theo bảng màu theo nghĩa
+ * của antd. Giá trị khớp biến `--ink`, `--bg-main` ở `styles/global.css`.
+ */
+export const ADMIN_THEME: ThemeConfig = {
+  token: {
+    colorPrimary: '#111111',
+    colorLink: '#111111',
+    colorLinkHover: '#52525b',
+    colorLinkActive: '#000000',
+    colorBgLayout: '#f4f4f5',
+    colorTextBase: '#18181b',
+    borderRadius: 8,
+    fontFamily:
+      "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  },
+};
+
+/**
+ * Menu trái: nền trắng, mục đang mở là viên thuốc đen chữ trắng, tiêu đề nhóm chữ in nhỏ màu xám.
+ * Khớp các biến `--sider-*` ở `styles/global.css`.
  */
 export const SIDER_THEME: ThemeConfig = {
   components: {
     Menu: {
-      darkItemBg: '#111111',
-      darkPopupBg: '#111111',
-      darkSubMenuItemBg: '#0a0a0a',
+      itemBg: 'transparent',
+      subMenuItemBg: 'transparent',
+      itemColor: '#3f3f46',
+      itemHoverColor: '#111111',
+      itemHoverBg: '#f4f4f5',
+      itemActiveBg: '#e4e4e7',
+      itemSelectedBg: '#111111',
+      itemSelectedColor: '#ffffff',
+      itemBorderRadius: 10,
+      itemHeight: 40,
+      itemMarginInline: 12,
+      itemMarginBlock: 2,
+      activeBarBorderWidth: 0,
+      collapsedWidth: 72,
     },
   },
 };

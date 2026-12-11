@@ -1,25 +1,32 @@
 :root {
   --font-family:
     'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --bg-main: #f8fafc;
-  --sider-bg: #111111;
-  --sider-text: #ffffff;
-  --sider-text-muted: rgba(255, 255, 255, 0.55);
-  --sider-line: rgba(255, 255, 255, 0.08);
-  --color-primary: #0284c7;
+  --bg-main: #f4f4f5;
+  /* Màu chính đen như nút trang đăng nhập; khớp ADMIN_THEME ở app/theme.ts */
+  --ink: #111111;
+  --on-ink: #ffffff;
+  /* Menu trái nền trắng; khớp SIDER_THEME ở app/theme.ts */
+  --sider-bg: #ffffff;
+  --sider-text: #111111;
+  --sider-text-muted: #a1a1aa;
+  --sider-line: #ececee;
+  --sider-width: 256px;
+  --header-h: 64px;
+  --page-pad: 28px;
+  --color-primary: var(--ink);
   --color-online: #10b981;
   --color-unstable: #f59e0b;
   --color-offline: #94a3b8;
-  --surface-muted: #f1f5f9;
-  --line: #e2e8f0;
+  --surface-muted: #f4f4f5;
+  --line: #e4e4e7;
   --surface: #ffffff;
   --surface-fade: rgba(255, 255, 255, 0);
-  --text-main: #1e293b;
-  --text-strong: #0f172a;
-  --text-muted: #64748b;
-  --color-primary-soft: #f0f9ff;
+  --text-main: #18181b;
+  --text-strong: #09090b;
+  --text-muted: #71717a;
+  --color-primary-soft: #f4f4f5;
   --glow-online: 0 0 0 3px rgba(16, 185, 129, 0.2);
-  --glow-primary: 0 0 0 3px rgba(2, 132, 199, 0.2);
+  --glow-primary: 0 0 0 3px rgba(17, 17, 17, 0.12);
   --radius-lg: 12px;
   --radius-xl: 16px;
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
@@ -54,7 +61,7 @@ body {
   margin: 0;
   font-family: var(--font-family);
   background-color: var(--bg-main);
-  color: #1e293b;
+  color: var(--text-main);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -68,21 +75,110 @@ body {
 .admin-layout .ant-layout-sider,
 .admin-sider {
   background: var(--sider-bg);
-  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.06);
+  border-inline-end: 1px solid var(--sider-line);
   height: 100vh;
   position: sticky;
   top: 0;
   left: 0;
-  overflow-y: auto;
-  /* Ẩn thanh cuộn nhưng vẫn cuộn được bằng chuột/cảm ứng khi menu dài hơn màn hình. */
-  scrollbar-width: none;
+  overflow: hidden;
   z-index: 100;
   flex-shrink: 0;
 }
 
-.admin-layout .ant-layout-sider::-webkit-scrollbar,
-.admin-sider::-webkit-scrollbar {
+/* Thân menu: logo trên cùng, danh sách cuộn ở giữa, thẻ tài khoản dính đáy */
+.admin-sider-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.admin-sider-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+  /* Ẩn thanh cuộn nhưng vẫn cuộn được bằng chuột/cảm ứng khi menu dài hơn màn hình. */
+  scrollbar-width: none;
+}
+
+.admin-sider-nav::-webkit-scrollbar {
   display: none;
+}
+
+.admin-sider-nav .ant-menu.ant-menu-root.ant-menu-inline,
+.admin-sider-nav .ant-menu.ant-menu-root.ant-menu-vertical {
+  border-inline-end: none;
+}
+
+/* Tiêu đề nhóm: chữ in nhỏ giãn rộng, như "THEO DÕI · VẬN HÀNH" của trang mục lục */
+.admin-menu.ant-menu-inline > .ant-menu-submenu > .ant-menu-submenu-title {
+  height: 32px;
+  line-height: 32px;
+  margin-top: 14px;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sider-text-muted);
+  background: transparent;
+}
+
+.admin-menu.ant-menu-inline > .ant-menu-submenu:first-child > .ant-menu-submenu-title {
+  margin-top: 6px;
+}
+
+.admin-menu.ant-menu-inline > .ant-menu-submenu > .ant-menu-submenu-title:hover,
+.admin-menu.ant-menu-inline > .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: var(--sider-text);
+}
+
+.admin-menu .ant-menu-item {
+  font-weight: 500;
+}
+
+/* Thẻ tài khoản ở đáy menu */
+.admin-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 24px);
+  margin: 12px;
+  padding: 10px;
+  border: 1px solid var(--sider-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.admin-account:hover,
+.admin-account:focus-visible {
+  background: var(--surface-muted);
+}
+
+.admin-account.is-compact {
+  justify-content: center;
+  width: auto;
+  padding: 6px;
+  border-color: transparent;
+}
+
+.admin-account .admin-user {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-account-more {
+  color: var(--text-muted);
+}
+
+/* Điện thoại: menu là ngăn kéo trượt từ trái, cùng thân với thanh menu cố định */
+.admin-drawer .ant-drawer-body {
+  padding: 0;
 }
 
 .admin-main-layout {
@@ -116,7 +212,6 @@ body {
   min-height: 72px;
   padding: 16px 24px;
   color: var(--sider-text);
-  border-bottom: 1px solid var(--sider-line);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -157,8 +252,9 @@ body {
 
 /* Người đang đăng nhập ở góc trái header: tên, dưới là vai trò */
 .admin-user-avatar.ant-avatar {
-  background: var(--sider-bg);
-  color: var(--sider-text);
+  flex: none;
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 700;
 }
 
@@ -174,7 +270,7 @@ body {
 
 .admin-sider-toggle.ant-btn {
   font-size: 18px;
-  color: #334155;
+  color: var(--text-main);
 }
 
 /* Văn bản hợp đồng khung / phụ lục (shared/agreement/AgreementDocument) */
@@ -405,28 +501,130 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #ffffff;
-  padding: 0 28px;
-  height: 64px;
-  border-bottom: 1px solid #e2e8f0;
-  box-shadow: 0 1px 4px 0 rgba(0, 0, 0, 0.03);
+  gap: 12px;
+  background: var(--surface);
+  padding: 0 var(--page-pad);
+  height: var(--header-h);
+  line-height: normal;
+  border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
 .admin-header-left {
   display: flex;
   align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .admin-header-right {
   display: flex;
   align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* Vị trí đang đứng: "Nhóm › Màn hình" */
+.admin-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.admin-crumb-group,
+.admin-crumb-sep {
+  color: var(--text-muted);
+}
+
+.admin-crumb-sep {
+  font-size: 10px;
+}
+
+.admin-crumb-page {
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Thanh nhắc chung (xác minh email, máy dừng bán): thẻ bo góc trong lề trang, không tràn mép */
+.admin-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px var(--page-pad) 0;
+}
+
+.admin-notices:empty {
+  display: none;
+}
+
+.admin-notice.ant-alert {
+  border-radius: var(--radius-lg);
 }
 
 .admin-content {
   flex: 1;
-  margin: 24px 28px;
+  margin: 24px var(--page-pad);
   min-height: 0;
+  min-width: 0;
+}
+
+/* Máy tính bảng: lề hẹp hơn */
+@media (max-width: 1199px) {
+  :root {
+    --page-pad: 20px;
+  }
+}
+
+/* Điện thoại: lề sát, header chỉ giữ tên màn hình, bảng cuộn ngang trong thẻ */
+@media (max-width: 767px) {
+  :root {
+    --page-pad: 12px;
+    --header-h: 56px;
+  }
+
+  .admin-content {
+    margin-top: 16px;
+  }
+
+  .admin-crumb-group,
+  .admin-crumb-sep {
+    display: none;
+  }
+
+  .admin-header-right {
+    gap: 2px;
+  }
+
+  .admin-content .ant-card .ant-card-body {
+    padding: 16px;
+  }
+
+  .admin-content .ant-typography h3,
+  .admin-content h3.ant-typography {
+    font-size: 20px;
+  }
+
+  /* Bộ chọn kỳ, chế độ xem: cuộn ngang thay vì tràn khỏi màn */
+  .admin-content .ant-segmented {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* Thông báo có nút: nút xuống dòng dưới chữ thay vì ép chữ thành cột hẹp */
+  .admin-layout .ant-alert {
+    flex-wrap: wrap;
+  }
+
+  .admin-layout .ant-alert-actions {
+    margin-inline-start: 0;
+    margin-top: 12px;
+    flex-basis: 100%;
+  }
 }
 
 /* =========================================================================
@@ -895,7 +1093,7 @@ body {
 /* Premium Card with subtle lift */
 .premium-card {
   border-radius: var(--radius-lg);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
   background: #ffffff;
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -909,7 +1107,7 @@ body {
 /* KPI / Metric stat cards */
 .kpi-card {
   border-radius: var(--radius-lg);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   background: #ffffff;
   padding: 18px 20px;
   position: relative;
@@ -950,7 +1148,7 @@ body {
 /* Cartridge Slot Card styling */
 .slot-bay-card {
   border-radius: var(--radius-lg);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
   transition: all 0.25s ease;
   overflow: hidden;
@@ -992,16 +1190,16 @@ body {
 }
 
 .slot-liquid-chamber {
-  background: #f1f5f9;
+  background: var(--surface-muted);
   border-radius: 8px;
   padding: 12px 14px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   margin: 12px 0;
 }
 
 .slot-bay-card.slot-unavailable {
   background: #fafaf9;
-  border-color: #e2e8f0;
+  border-color: var(--line);
 }
 
 .btn-slot-enable {
@@ -1099,8 +1297,8 @@ body {
   text-align: center;
   font-size: 11px;
   font-weight: 700;
-  color: #334155;
-  background-color: #f1f5f9 !important;
+  color: var(--text-main);
+  background-color: var(--surface-muted) !important;
   border-bottom: 1px solid #cbd5e1;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   pointer-events: none;

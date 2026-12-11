@@ -1856,4 +1856,8 @@ export const ui = {
   operationsOverviewSubtitle: 'Tình trạng máy, tỷ lệ xịt thành công và sự cố cần xử lý',
   inventoryOverviewSubtitle: 'Lượng nước hoa còn lại ở từng slot và các slot sắp hết',
   brandOverviewSubtitle: 'Doanh thu và đơn hàng trên các slot thương hiệu đang thuê',
+  navGroupMonitor: 'Theo dõi',
+  navGroupManagement: 'Quản lý',
+  openMenu: 'Mở menu',
+  accountMenu: 'Tài khoản đang đăng nhập',
 } as const;

@@ -2530,6 +2530,10 @@ export const en: SameKeysAs<typeof vi> = {
     operationsOverviewSubtitle: 'Machine health, dispense success rate and incidents to handle',
     inventoryOverviewSubtitle: 'Perfume left in each slot and the slots running low',
     brandOverviewSubtitle: 'Revenue and orders on the slots the brand rents',
+    navGroupMonitor: 'Monitoring',
+    navGroupManagement: 'Management',
+    openMenu: 'Open menu',
+    accountMenu: 'Signed-in account',
   },
 
   kiosk: {
