@@ -47,6 +47,8 @@
 - AC2: Cho máy đang ở chế độ MAINTENANCE, Khi cửa mở quá `DOOR_OPEN_ALERT_MIN`, Thì hệ thống không sinh cảnh báo theo điều kiện này.
 - AC3: Cho tồn tại một `RefillSession` trạng thái `STARTED` trên cùng máy/slot (phiếu nạp đang mở, FR-INV-29), Khi cửa mở quá `DOOR_OPEN_ALERT_MIN`, Thì hệ thống không sinh cảnh báo theo điều kiện này — kể cả khi máy đang ở chế độ NORMAL (FR-INV-30).
 - AC4: Cho phiếu nạp vừa được đóng (`RefillSession` chuyển `COMPLETED`), Khi cửa tiếp tục mở quá `DOOR_OPEN_ALERT_MIN` sau thời điểm đóng phiếu, Thì hệ thống sinh cảnh báo trở lại (FR-INV-31).
+- AC5: Cho máy đang OFFLINE mà số đo cửa cuối cùng là mở, Khi job quét chạy, Thì hệ thống không sinh và không cộng dồn cảnh báo này — tình trạng cửa không còn biết được, cảnh báo mất kết nối (FR-ALR-01) đã báo thay.
+- AC6: Cho cửa mở liên tục và cảnh báo của lần mở đó chưa xử lý, Khi job quét chạy nhiều lần, Thì số lần lặp giữ nguyên; chỉ khi cửa đóng rồi mở lại quá `DOOR_OPEN_ALERT_MIN` thì số lần lặp mới tăng thêm một.
 
 > **Hai ngoại lệ, không phải một.** Inventory Staff nạp/tháo chai **không** chuyển máy sang
 > MAINTENANCE, nên nếu chỉ loại trừ chế độ MAINTENANCE thì mỗi lần nạp hàng quá

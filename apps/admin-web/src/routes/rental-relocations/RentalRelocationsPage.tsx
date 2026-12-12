@@ -16,13 +16,13 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { useRecordParam } from '@/shared/record-param';
 import { StatusChips } from '@/shared/table';
 import {
   type RentalRelocation,
@@ -54,10 +54,7 @@ export default function RentalRelocationsPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<RentalRelocationStatus | undefined>();
   // `?id=` mở thẳng một bản ghi, dùng cho nút trên hóa đơn.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get('id');
-  const select = (id: string | null) =>
-    setSearchParams(id === null ? {} : { id }, { replace: true });
+  const [selectedId, select] = useRecordParam();
   const relocations = useRentalRelocations({ page, pageSize: 20, status });
 
   const columns: ColumnsType<RentalRelocation> = [

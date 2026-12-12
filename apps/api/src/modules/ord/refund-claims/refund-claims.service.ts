@@ -296,7 +296,7 @@ export class RefundClaimsService {
   private claimNotice(
     claim: Pick<
       RefundClaimRecord,
-      'id' | 'orderId' | 'brandId' | 'amount' | 'currency' | 'createdAt'
+      'id' | 'paymentReference' | 'brandId' | 'amount' | 'currency' | 'createdAt'
     >,
     type: string,
     key: 'ord.claimSubmitted' | 'ord.claimAssigned',
@@ -306,7 +306,7 @@ export class RefundClaimsService {
     const params = {
       amount: formatAmount(claim.amount),
       currency: claim.currency,
-      orderId: claim.orderId,
+      order: claim.paymentReference,
       deadline: formatVnDateTime(new Date(claim.createdAt.getTime() + slaMs)),
     };
     return {

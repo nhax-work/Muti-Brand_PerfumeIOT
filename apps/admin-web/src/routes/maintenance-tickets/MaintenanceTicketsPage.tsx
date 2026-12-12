@@ -47,6 +47,7 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
 import { RowActions, StatusChips } from '@/shared/table';
 import { useI18n } from '@/shared/i18n';
+import { useRecordParam } from '@/shared/record-param';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
 import { useAssignableStaff } from '@/shared/lookups';
 import {
@@ -180,7 +181,7 @@ export default function MaintenanceTicketsPage() {
   const [resolveTicketId, setResolveTicketId] = useState<string | null>(null);
   const [postTestTicketId, setPostTestTicketId] = useState<string | null>(null);
   const [warrantyTicketId, setWarrantyTicketId] = useState<string | null>(null);
-  const [viewTicketId, setViewTicketId] = useState<string | null>(null);
+  const [viewTicketId, setViewTicketId] = useRecordParam();
   const [resolvePhotos, setResolvePhotos] = useState<UploadFile[]>([]);
   const [postTestPhotos, setPostTestPhotos] = useState<UploadFile[]>([]);
 

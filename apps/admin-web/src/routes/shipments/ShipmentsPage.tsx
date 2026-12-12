@@ -47,6 +47,10 @@ export default function ShipmentsPage() {
           }
         : undefined,
   }));
+  const [tab, setTab] = useState(entry.tab);
+  // Đang ở sẵn trang này mà bấm thông báo hay nút trên thanh nhắc thì vẫn phải đổi tab.
+  const requestedTab = searchParams.get('tab');
+  if (requestedTab && requestedTab !== tab) setTab(requestedTab);
   useEffect(() => {
     if (searchParams.size > 0) setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
@@ -64,7 +68,8 @@ export default function ShipmentsPage() {
         </div>
         <Card>
           <Tabs
-            defaultActiveKey={entry.tab}
+            activeKey={tab}
+            onChange={setTab}
             items={[
               {
                 key: 'shipments',

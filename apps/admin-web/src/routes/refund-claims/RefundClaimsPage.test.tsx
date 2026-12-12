@@ -22,6 +22,14 @@ vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+vi.mock('@/shared/lookups', () => ({
+  useNameLookups: () => ({
+    userName: (id: string | null | undefined) => (id === 'ops-2' ? 'Trần Vận Hành' : '—'),
+  }),
+}));
+
+let mockAssignedTo: string | null = null;
+
 const OVERDUE = {
   id: 'claim-1',
   orderId: 'order-1',
@@ -45,8 +53,15 @@ vi.mock('./api', async () => {
   return {
     ...actual,
     useRefundClaims: () => ({
-      data: { items: [OVERDUE], meta: { page: 1, pageSize: 20, total: 1 } },
+      data: {
+        items: [{ ...OVERDUE, assignedTo: mockAssignedTo }],
+        meta: { page: 1, pageSize: 20, total: 1 },
+      },
       isLoading: false,
+    }),
+    // Phiếu ngoài trang danh sách đang xem.
+    useRefundClaim: (id: string | null) => ({
+      data: id === 'claim-9' ? { ...OVERDUE, id, code: 'KN-NGOAI-TRANG' } : undefined,
     }),
     useOperationsStaff: () => ({ data: { items: [] }, isLoading: false }),
     useAssignClaim: () => ({ mutate: mockAssign, isPending: false }),
@@ -95,13 +110,14 @@ afterEach(() => {
   cleanup();
   mockAssign.mockReset();
   mockRoles = ['OPERATIONS_STAFF'];
+  mockAssignedTo = null;
 });
 
-function renderPage() {
+function renderPage(entry = '/refund-claims') {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <I18nProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[entry]}>
           <RefundClaimsPage />
         </MemoryRouter>
       </I18nProvider>
@@ -116,6 +132,14 @@ describe('Màn xử lý khiếu nại hoàn tiền (FR-ORD-20, FR-ORD-32)', () =
     expect(screen.getByText('42.000 VND')).toBeTruthy();
     expect(screen.getByText('Quá hạn xử lý')).toBeTruthy();
     expect(screen.getByText('Chưa phân công')).toBeTruthy();
+  });
+
+  it('test_FR_ORD_30_claim_list_shows_assignee_name_not_id', () => {
+    mockRoles = ['PLATFORM_SUPER_ADMIN'];
+    mockAssignedTo = 'ops-2';
+    renderPage();
+    expect(screen.getByText('Trần Vận Hành')).toBeTruthy();
+    expect(screen.queryByText('ops-2')).toBeNull();
   });
 
   it('test_FR_ORD_20_operations_staff_takes_over_unassigned_claim', () => {
@@ -137,6 +161,11 @@ describe('Màn xử lý khiếu nại hoàn tiền (FR-ORD-20, FR-ORD-32)', () =
     expect(screen.queryByRole('button', { name: 'Nhận xử lý' })).toBeNull();
     expect(screen.getByText('Phân công cho')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Xem tài khoản nhận tiền' })).toBeNull();
+  });
+
+  it('test_FR_ORD_20_notification_link_opens_claim_outside_current_page', () => {
+    renderPage('/refund-claims?id=claim-9');
+    expect(screen.getByText('KN-NGOAI-TRANG')).toBeTruthy();
   });
 
   it('test_FR_ORD_20_claim_detail_shows_dispense_command_of_order', () => {

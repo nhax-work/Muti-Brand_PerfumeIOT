@@ -1,45 +1,29 @@
 import { useState } from 'react';
 import {
-  Alert,
   Avatar,
   Button,
   Card,
-  Descriptions,
   Modal,
   Progress,
-  Space,
   Tag,
   Tooltip,
   Typography,
   notification,
 } from 'antd';
-import {
-  SettingOutlined,
-  PoweroffOutlined,
-  ShopOutlined,
-  ExperimentOutlined,
-  AlertOutlined,
-  CheckCircleFilled,
-  ThunderboltOutlined,
-} from '@ant-design/icons';
-import type { SlotStatus } from '@scentstation/contracts';
+import { ShopOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useSetSlotEnabled, type Brand, type MachineSlot, type SlotRental } from '../api';
 import { formatMl, formatNumber, formatVnd } from '@/shared/format';
-
-const SLOT_STATUS_COLOR: Record<SlotStatus, string> = {
-  AVAILABLE: 'success',
-  UNAVAILABLE: 'default',
-  MAINTENANCE: 'orange',
-  DISABLED: 'error',
-};
+import { SLOT_RENTAL_STATUS_COLOR, SLOT_STATUS_COLOR } from '@/shared/status-colors';
 
 export interface SlotProductInfo {
   readonly id?: string;
   readonly name: string;
   readonly sku?: string;
+  /** Dung tích chai đầy; thiếu thì không vẽ thanh mức còn lại vì không biết đầy là bao nhiêu. */
+  readonly fullBottleMl?: number | null | undefined;
 }
 
 interface SlotCardProps {
@@ -76,11 +60,13 @@ export function SlotCard({
 
   const isAvailable = slot.status === 'AVAILABLE';
   const isUnavailable = slot.status === 'UNAVAILABLE';
-  const isMaintenance = slot.status === 'MAINTENANCE';
+  const canToggle = isAvailable || isUnavailable;
   const diagnosticDisabled =
     slot.status === 'DISABLED' || slot.calibratedDosageMl == null || slot.calibratedDosageMl <= 0;
 
-  const progressPercent = Math.min(100, Math.max(0, Math.round((remainingMl / 50) * 100)));
+  const fullMl = product?.fullBottleMl;
+  const remainingPercent =
+    fullMl && fullMl > 0 ? Math.min(100, Math.max(0, (remainingMl / fullMl) * 100)) : null;
 
   const handleConfirmToggle = async () => {
     try {
@@ -94,34 +80,14 @@ export function SlotCard({
       });
       setToggleModalOpen(false);
 
-      notification.open({
-        message: (
-          <span style={{ fontWeight: 700, fontSize: 15, color: '#0f172a' }}>
-            {nextEnabled
-              ? t('ui.slotEnabledSuccess', { slotNumber: slot.slotNumber })
-              : t('ui.slotDisabledSuccess', { slotNumber: slot.slotNumber })}
-          </span>
-        ),
-        description: (
-          <div style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
-            {nextEnabled
-              ? t('ui.slotEnabledDesc', { slotNumber: slot.slotNumber })
-              : t('ui.slotDisabledDesc', { slotNumber: slot.slotNumber })}
-          </div>
-        ),
-        icon: nextEnabled ? (
-          <CheckCircleFilled style={{ color: '#10b981', fontSize: 24 }} />
-        ) : (
-          <PoweroffOutlined style={{ color: '#ef4444', fontSize: 24 }} />
-        ),
+      notification.success({
+        message: nextEnabled
+          ? t('ui.slotEnabledSuccess', { slotNumber: slot.slotNumber })
+          : t('ui.slotDisabledSuccess', { slotNumber: slot.slotNumber }),
+        description: nextEnabled
+          ? t('ui.slotEnabledDesc', { slotNumber: slot.slotNumber })
+          : t('ui.slotDisabledDesc', { slotNumber: slot.slotNumber }),
         placement: 'topRight',
-        duration: 4,
-        style: {
-          borderRadius: 14,
-          border: '1px solid #e2e8f0',
-          boxShadow:
-            '0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1)',
-        },
       });
     } catch (err) {
       notification.error({
@@ -136,45 +102,100 @@ export function SlotCard({
     <>
       <Card
         className={`slot-bay-card ${isUnavailable ? 'slot-unavailable' : ''}`}
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <span
-              className={`iot-status-dot ${
-                isAvailable ? 'online' : isMaintenance ? 'unstable' : 'offline'
-              }`}
-              style={{ flexShrink: 0 }}
-            />
-            <Typography.Text strong style={{ fontSize: 15, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              {t('ui.slotNumber', { slotNumber: slot.slotNumber })}
+        title={t('ui.slotNumber', { slotNumber: slot.slotNumber })}
+        extra={<Tag color={SLOT_STATUS_COLOR[slot.status]}>{t(`slotStatus.${slot.status}`)}</Tag>}
+      >
+        {/* CHAI ĐANG LẮP VÀ THƯƠNG HIỆU THUÊ */}
+        <div className="slot-bay-bottle">
+          <Avatar
+            src={brand?.logoUrl}
+            icon={<ShopOutlined />}
+            shape="square"
+            size={44}
+            className="slot-bay-logo"
+          />
+          <div className="slot-bay-names">
+            <Typography.Text strong ellipsis={{ tooltip: true }}>
+              {product?.name ??
+                (slot.activeBottleId ? t('ui.activeBottle') : t('ui.noBottleInstalled'))}
             </Typography.Text>
-            <Tag
-              color={
-                isAvailable ? 'success' : isUnavailable ? 'default' : SLOT_STATUS_COLOR[slot.status]
-              }
-              style={{
-                fontWeight: 600,
-                margin: 0,
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-                display: 'inline-flex',
-                alignItems: 'center',
-                padding: '1px 8px',
-                borderRadius: 4,
-                textTransform: 'capitalize',
-              }}
-            >
-              {t(`slotStatus.${slot.status}`)}
-            </Tag>
+            <Typography.Text type="secondary" ellipsis={{ tooltip: true }}>
+              {rental && brand ? brand.name : t('ui.vacantSlotDesc')}
+            </Typography.Text>
           </div>
-        }
-        extra={
-          <Space size={6} wrap style={{ flexShrink: 0 }}>
+          {rental && brand ? (
+            <Tag color={SLOT_RENTAL_STATUS_COLOR[rental.status]}>
+              {t(`slotRentalStatus.${rental.status}`)}
+            </Tag>
+          ) : (
+            <Tag>{t('ui.vacantSlot')}</Tag>
+          )}
+        </div>
+
+        {/* LƯỢNG NƯỚC HOA CÒN LẠI */}
+        <div className="slot-bay-volume">
+          <div className="slot-bay-row">
+            <Typography.Text type="secondary">{t('ui.remainingVolume')}</Typography.Text>
+            <Typography.Text strong type={isLowStock ? 'danger' : undefined}>
+              {formatMl(remainingMl)} ({formatNumber(remainingSprays)} {t('ui.sprays')})
+            </Typography.Text>
+          </div>
+          {remainingPercent !== null && (
+            <Progress
+              percent={remainingPercent}
+              showInfo={false}
+              size="small"
+              status={isLowStock ? 'exception' : 'normal'}
+            />
+          )}
+          {isLowStock && <Typography.Text type="danger">{t('ui.lowStockAlert')}</Typography.Text>}
+        </div>
+
+        {/* CẤU HÌNH VÒI XỊT */}
+        <dl className="slot-bay-specs">
+          {product?.sku && (
+            <div className="slot-bay-row">
+              <dt>{t('ui.productSku')}</dt>
+              <dd>{product.sku}</dd>
+            </div>
+          )}
+          {rental && (
+            <div className="slot-bay-row">
+              <dt>{t('ui.pricePerSpray')}</dt>
+              <dd>{formatVnd(rental.pricePerSpray)}</dd>
+            </div>
+          )}
+          <div className="slot-bay-row">
+            <dt>{t('ui.pumpRunTimeSeconds')}</dt>
+            <dd>
+              {slot.actuatorRunMs == null
+                ? t('ui.pumpRunTimeBoardDefault', {
+                    seconds: formatNumber(SPEC_CONSTRAINTS.ACTUATOR_RUN_MS / 1000, 3),
+                  })
+                : formatNumber(slot.actuatorRunMs / 1000, 3)}
+            </dd>
+          </div>
+          <div className="slot-bay-row">
+            <dt>{t('ui.calibratedDosage')}</dt>
+            <dd>
+              {slot.calibratedDosageMl == null
+                ? '—'
+                : `${formatNumber(slot.calibratedDosageMl, 4)} ml`}
+            </dd>
+          </div>
+          <div className="slot-bay-row">
+            <dt>{t('ui.lowStockThreshold')}</dt>
+            <dd>{formatMl(slot.lowStockThresholdMl)}</dd>
+          </div>
+        </dl>
+
+        {(onOpenConfig || onDiagnosticDispense || canOperate) && (
+          <div className="slot-bay-actions">
             {onOpenConfig && (
-              <Button size="small" icon={<SettingOutlined />} onClick={() => onOpenConfig(slot)}>
+              <Button size="small" onClick={() => onOpenConfig(slot)}>
                 {t('ui.configSlot')}
               </Button>
             )}
-
             {onDiagnosticDispense && (
               <Tooltip
                 title={
@@ -187,7 +208,6 @@ export function SlotCard({
               >
                 <Button
                   size="small"
-                  icon={<ThunderboltOutlined />}
                   disabled={diagnosticDisabled}
                   onClick={() => onDiagnosticDispense(slot)}
                 >
@@ -195,411 +215,54 @@ export function SlotCard({
                 </Button>
               </Tooltip>
             )}
-
-            {canOperate &&
-              (isAvailable ? (
-                <Button
-                  size="small"
-                  className="btn-slot-disable"
-                  icon={<PoweroffOutlined />}
-                  onClick={() => setToggleModalOpen(true)}
-                >
-                  {t('ui.disableSlot')}
+            {canOperate && (
+              <Tooltip title={canToggle ? undefined : t('ui.slotDisabledTooltip')}>
+                <Button size="small" disabled={!canToggle} onClick={() => setToggleModalOpen(true)}>
+                  {isUnavailable ? t('ui.enableSlot') : t('ui.disableSlot')}
                 </Button>
-              ) : isUnavailable ? (
-                <Button
-                  size="small"
-                  className="btn-slot-enable"
-                  icon={<PoweroffOutlined />}
-                  onClick={() => setToggleModalOpen(true)}
-                >
-                  {t('ui.enableSlot')}
-                </Button>
-              ) : (
-                <Tooltip title={t('ui.slotDisabledTooltip')}>
-                  <Button size="small" disabled icon={<PoweroffOutlined />}>
-                    {t('ui.disableSlot')}
-                  </Button>
-                </Tooltip>
-              ))}
-          </Space>
-        }
-        style={{ marginBottom: 16 }}
-      >
-        {/* KHỐI THƯƠNG HIỆU THUÊ */}
-        <div>
-          <Typography.Text
-            type="secondary"
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              display: 'block',
-              marginBottom: 6,
-            }}
-          >
-            {t('ui.rentedBrand')}
-          </Typography.Text>
-          {rental && brand ? (
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: '10px 12px',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                }}
-              >
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}
-                >
-                  <Avatar
-                    src={brand.logoUrl}
-                    icon={<ShopOutlined />}
-                    shape="square"
-                    size="large"
-                    style={{
-                      backgroundColor: '#0284c7',
-                      boxShadow: '0 2px 6px rgba(2, 132, 199, 0.25)',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <div style={{ minWidth: 0, overflow: 'hidden' }}>
-                    <Typography.Text
-                      strong
-                      ellipsis
-                      style={{
-                        display: 'block',
-                        fontSize: 14,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {brand.name}
-                    </Typography.Text>
-                    <Typography.Text
-                      type="secondary"
-                      style={{
-                        fontSize: 12,
-                        display: 'block',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {brand.code}
-                    </Typography.Text>
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <Tag color="cyan" style={{ margin: 0, fontWeight: 500, whiteSpace: 'nowrap' }}>
-                    {t(`slotRentalStatus.${rental.status}`)}
-                  </Tag>
-                  <Typography.Text
-                    strong
-                    style={{
-                      fontSize: 12,
-                      display: 'block',
-                      marginTop: 4,
-                      color: '#0369a1',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {formatVnd(rental.pricePerSpray)}
-                  </Typography.Text>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div
-              style={{
-                background: '#fafafa',
-                border: '1px dashed #cbd5e1',
-                borderRadius: 10,
-                padding: '12px 14px',
-                textAlign: 'center',
-              }}
-            >
-              <Tag
-                color="default"
-                style={{ margin: 0, padding: '2px 8px', fontWeight: 600, whiteSpace: 'nowrap' }}
-              >
-                {t('ui.vacantSlot')}
-              </Tag>
-              <Typography.Text
-                type="secondary"
-                style={{ fontSize: 12, display: 'block', marginTop: 4, whiteSpace: 'nowrap' }}
-              >
-                {t('ui.vacantSlotDesc')}
-              </Typography.Text>
-            </div>
-          )}
-        </div>
-
-        {/* THÔNG SỐ VÒI XỊT & LƯỢNG NƯỚC HOA TRONG BUỒNG */}
-        <div className="slot-liquid-chamber">
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 6,
-              gap: 8,
-            }}
-          >
-            <Space size={4} style={{ flexShrink: 0 }}>
-              <ExperimentOutlined style={{ color: '#0284c7' }} />
-              <Typography.Text style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                {t('ui.remainingVolume')}
-              </Typography.Text>
-            </Space>
-            <Typography.Text strong style={{ fontSize: 13, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              {formatMl(remainingMl)} ({remainingSprays} {t('ui.sprays')})
-            </Typography.Text>
-          </div>
-          <Progress
-            percent={progressPercent}
-            showInfo={false}
-            status={isLowStock ? 'exception' : 'active'}
-            strokeColor={
-              isLowStock
-                ? '#ef4444'
-                : {
-                    '0%': '#38bdf8',
-                    '100%': '#0284c7',
-                  }
-            }
-          />
-          {isLowStock && (
-            <Alert
-              message={
-                <Space size={4}>
-                  <AlertOutlined />
-                  <span>{t('ui.lowStockAlert')}</span>
-                </Space>
-              }
-              type="error"
-              showIcon={false}
-              style={{ marginTop: 8, padding: '4px 8px', fontSize: 11 }}
-            />
-          )}
-        </div>
-
-        {/* THÔNG TIN CHI TIẾT CẤU HÌNH VÒI XỊT & CHAI */}
-        <Descriptions column={1} size="small">
-          <Descriptions.Item label={t('ui.pumpRunTimeSeconds')}>
-            {slot.actuatorRunMs == null
-              ? t('ui.pumpRunTimeBoardDefault', {
-                  seconds: SPEC_CONSTRAINTS.ACTUATOR_RUN_MS / 1000,
-                })
-              : (slot.actuatorRunMs / 1000).toString()}
-          </Descriptions.Item>
-          <Descriptions.Item label={t('ui.calibratedDosage')}>
-            <Typography.Text strong style={{ whiteSpace: 'nowrap' }}>
-              {formatNumber(slot.calibratedDosageMl, 4)} ml
-            </Typography.Text>
-          </Descriptions.Item>
-          <Descriptions.Item label={t('ui.lowStockThreshold')}>
-            <Typography.Text style={{ whiteSpace: 'nowrap' }}>
-              {formatMl(slot.lowStockThresholdMl)}
-            </Typography.Text>
-          </Descriptions.Item>
-          <Descriptions.Item label={t('ui.activeBottle')}>
-            {product?.name ? (
-              <div
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
-              >
-                <Typography.Text strong style={{ color: '#0f172a', fontSize: 13 }}>
-                  {product.name}
-                </Typography.Text>
-                {product.sku && (
-                  <Tag
-                    color="purple"
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 600,
-                      margin: 0,
-                      padding: '0 6px',
-                      borderRadius: 4,
-                      lineHeight: '18px',
-                    }}
-                  >
-                    {product.sku}
-                  </Tag>
-                )}
-                {slot.activeBottleId && (
-                  <Tooltip title={t('ui.bottleIdTooltip', { bottleId: slot.activeBottleId })}>
-                    <Tag
-                      style={{
-                        fontSize: 10,
-                        margin: 0,
-                        cursor: 'pointer',
-                        background: '#f1f5f9',
-                        color: '#64748b',
-                        borderRadius: 4,
-                        lineHeight: '18px',
-                        border: '1px solid #e2e8f0',
-                      }}
-                    >
-                      BTL #{slot.slotNumber}
-                    </Tag>
-                  </Tooltip>
-                )}
-              </div>
-            ) : slot.activeBottleId ? (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Typography.Text strong style={{ fontSize: 13 }}>
-                  Chai #{slot.slotNumber}
-                </Typography.Text>
-                <Typography.Text copyable code style={{ fontSize: 11, maxWidth: 140 }} ellipsis>
-                  {slot.activeBottleId}
-                </Typography.Text>
-              </div>
-            ) : (
-              <Typography.Text type="secondary" italic>
-                {t('ui.noBottleInstalled')}
-              </Typography.Text>
+              </Tooltip>
             )}
-          </Descriptions.Item>
-        </Descriptions>
+          </div>
+        )}
       </Card>
 
-      {/* MODAL XÁC NHẬN BẬT / TẮT SLOT THIẾT KẾ CAO CẤP */}
+      {/* XÁC NHẬN BẬT / TẮT SLOT */}
       <Modal
         open={toggleModalOpen}
+        title={
+          isAvailable
+            ? t('ui.confirmDisableSlotTitle', { slotNumber: slot.slotNumber })
+            : t('ui.confirmEnableSlotTitle', { slotNumber: slot.slotNumber })
+        }
+        okText={isAvailable ? t('ui.confirmDisableSlotBtn') : t('ui.confirmEnableSlotBtn')}
+        cancelText={t('ui.cancel')}
+        confirmLoading={setSlotEnabled.isPending}
+        onOk={() => void handleConfirmToggle()}
         onCancel={() => setToggleModalOpen(false)}
-        footer={null}
         centered
         width={440}
-        styles={{
-          body: {
-            padding: '12px 8px',
-          },
-        }}
       >
-        <div style={{ textAlign: 'center' }}>
-          <div className={`slot-modal-icon-badge ${isAvailable ? 'danger' : 'success'}`}>
-            <PoweroffOutlined
-              style={{
-                fontSize: 26,
-                color: isAvailable ? '#ef4444' : '#10b981',
-              }}
-            />
+        <Typography.Paragraph type="secondary">
+          {isAvailable ? t('ui.disableSlotWarning') : t('ui.enableSlotNotice')}
+        </Typography.Paragraph>
+        <dl className="slot-bay-specs slot-bay-summary">
+          <div className="slot-bay-row">
+            <dt>{t('ui.rentedBrand')}</dt>
+            <dd>{brand?.name ?? t('ui.vacantSlot')}</dd>
           </div>
-
-          <Typography.Title level={4} style={{ margin: '0 0 8px 0', fontWeight: 700 }}>
-            {isAvailable
-              ? t('ui.confirmDisableSlotTitle', { slotNumber: slot.slotNumber })
-              : t('ui.confirmEnableSlotTitle', { slotNumber: slot.slotNumber })}
-          </Typography.Title>
-
-          <Typography.Paragraph
-            type="secondary"
-            style={{ fontSize: 13, marginBottom: 18, lineHeight: 1.5 }}
-          >
-            {isAvailable ? t('ui.disableSlotWarning') : t('ui.enableSlotNotice')}
-          </Typography.Paragraph>
-
-          {/* Card preview thông tin buồng chứa */}
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              borderRadius: 12,
-              padding: '12px 16px',
-              textAlign: 'left',
-              marginBottom: 20,
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                marginBottom: 6,
-              }}
-            >
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t('ui.slotChamber')}:
-              </Typography.Text>
-              <Typography.Text strong style={{ fontSize: 13 }}>
-                Slot {slot.slotNumber}
-              </Typography.Text>
+          {product?.name && (
+            <div className="slot-bay-row">
+              <dt>{t('ui.installedFragrance')}</dt>
+              <dd>{product.name}</dd>
             </div>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                marginBottom: 6,
-              }}
-            >
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t('ui.rentedBrand')}:
-              </Typography.Text>
-              <Typography.Text strong style={{ fontSize: 13, color: '#0369a1' }}>
-                {brand?.name ?? t('ui.vacantSlot')}
-              </Typography.Text>
-            </div>
-            {product?.name && (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  marginBottom: 6,
-                }}
-              >
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {t('ui.installedFragrance')}:
-                </Typography.Text>
-                <Typography.Text strong style={{ fontSize: 13, color: '#0f172a' }}>
-                  {product.name} {product.sku ? `(${product.sku})` : ''}
-                </Typography.Text>
-              </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t('ui.remainingVolume')}:
-              </Typography.Text>
-              <Typography.Text strong style={{ fontSize: 13 }}>
-                {formatMl(remainingMl)} ({remainingSprays} {t('ui.sprays')})
-              </Typography.Text>
-            </div>
+          )}
+          <div className="slot-bay-row">
+            <dt>{t('ui.remainingVolume')}</dt>
+            <dd>
+              {formatMl(remainingMl)} ({formatNumber(remainingSprays)} {t('ui.sprays')})
+            </dd>
           </div>
-
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <Button
-              style={{ borderRadius: 8, flex: 1 }}
-              onClick={() => setToggleModalOpen(false)}
-              disabled={setSlotEnabled.isPending}
-            >
-              {t('ui.cancel')}
-            </Button>
-            <Button
-              type="primary"
-              danger={isAvailable}
-              style={{
-                borderRadius: 8,
-                flex: 1.3,
-                fontWeight: 600,
-                background: isAvailable
-                  ? 'linear-gradient(135deg, #ef4444, #dc2626)'
-                  : 'linear-gradient(135deg, #10b981, #059669)',
-                borderColor: isAvailable ? '#dc2626' : '#059669',
-                boxShadow: isAvailable
-                  ? '0 4px 12px rgba(239, 68, 68, 0.35)'
-                  : '0 4px 12px rgba(16, 185, 129, 0.35)',
-              }}
-              loading={setSlotEnabled.isPending}
-              onClick={handleConfirmToggle}
-            >
-              {isAvailable ? t('ui.confirmDisableSlotBtn') : t('ui.confirmEnableSlotBtn')}
-            </Button>
-          </div>
-        </div>
+        </dl>
       </Modal>
     </>
   );

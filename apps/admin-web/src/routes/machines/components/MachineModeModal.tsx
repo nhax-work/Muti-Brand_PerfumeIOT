@@ -233,13 +233,12 @@ export function MachineModeModal({
             width: 44,
             height: 44,
             borderRadius: 12,
-            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+            background: 'var(--ink)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             color: '#fff',
             fontSize: 22,
-            boxShadow: '0 4px 12px rgba(2, 132, 199, 0.25)',
             flexShrink: 0,
           }}
         >
@@ -503,7 +502,7 @@ export function MachineModeModal({
             marginBottom: 16,
           }}
         >
-          <SafetyCertificateOutlined style={{ fontSize: 18, color: '#0284c7', flexShrink: 0 }} />
+          <SafetyCertificateOutlined style={{ fontSize: 18, color: 'var(--ink)', flexShrink: 0 }} />
           <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: 1.45 }}>
             {t('ui.modeReauthNotice')}
           </Typography.Text>
@@ -558,6 +557,8 @@ export function MachineModeModal({
 
           <Button
             type="primary"
+            // Chỉ ép bảo trì mới đỏ: cắt ngang đơn đã trả tiền, không hoàn tác được.
+            danger={isForceEffective}
             size="large"
             onClick={handleOk}
             loading={submitting}
@@ -567,17 +568,6 @@ export function MachineModeModal({
               fontWeight: 700,
               height: 40,
               padding: '0 24px',
-              background: isForceEffective
-                ? 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)'
-                : selectedMode === 'NORMAL'
-                  ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
-                  : selectedMode === 'MAINTENANCE'
-                    ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                    : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-              borderColor: 'transparent',
-              boxShadow: isForceEffective
-                ? '0 4px 14px rgba(239, 68, 68, 0.4)'
-                : `0 4px 14px ${currentOption.themeColor}35`,
             }}
           >
             {selectedMode === 'TEST'

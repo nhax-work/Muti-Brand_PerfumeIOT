@@ -35,6 +35,10 @@ export const ADMIN_THEME: ThemeConfig = {
     fontFamily:
       "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   },
+  components: {
+    // Mặc định antd tô thanh tiến độ xanh dương.
+    Progress: { defaultColor: '#111111' },
+  },
 };
 
 /**

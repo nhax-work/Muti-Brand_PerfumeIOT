@@ -656,6 +656,20 @@ export class AlrQueries {
     return row?.at ?? null;
   }
 
+  /** Lần xảy ra gần nhất của cảnh báo CHƯA xử lý theo khóa; null khi không có cảnh báo nào đang mở. */
+  async unresolvedLastOccurrenceAt(
+    deduplicationKey: string,
+    executor: Executor,
+  ): Promise<Date | null> {
+    const row = await executor
+      .selectFrom('alerts')
+      .select('last_occurred_at')
+      .where('deduplication_key', '=', deduplicationKey)
+      .where('status', 'in', ['OPEN', 'ACKNOWLEDGED'])
+      .executeTakeFirst();
+    return row?.last_occurred_at ?? null;
+  }
+
   /** Kết thúc cảnh báo chưa xử lý theo khóa khi nguyên nhân đã hết. */
   async resolveByDeduplicationKey(
     deduplicationKey: string,
@@ -909,12 +923,14 @@ export class AlrQueries {
    * Quét các máy thỏa điều kiện kiểm tra cửa mở (FR-ALR-03):
    *   1. Không ở MAINTENANCE (AC2)
    *   2. Không có phiếu nạp nào đang mở (status = 'STARTED') trên máy (AC3)
+   *   3. Không mất kết nối — số đo cửa cuối cùng không nói được cửa hiện còn mở hay không (AC5)
    */
   async listDoorOpenCheckCandidates(executor: Executor): Promise<string[]> {
     const rows = await executor
       .selectFrom('machines as m')
       .select('m.id')
       .where('m.operating_mode', '!=', 'MAINTENANCE')
+      .where('m.status', '!=', 'OFFLINE')
       .where((eb) =>
         eb.not(
           eb.exists(

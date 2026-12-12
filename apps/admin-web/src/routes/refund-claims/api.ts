@@ -30,6 +30,15 @@ export function useRefundClaims(params: RefundClaimsParams = {}) {
   });
 }
 
+/** Một phiếu theo id — mở từ thông báo khi phiếu không nằm trong trang danh sách đang xem. */
+export function useRefundClaim(id: string | null) {
+  return useQuery({
+    queryKey: ['refund-claims', id],
+    queryFn: () => unwrap(api.GET('/refund-claims/{id}', { params: { path: { id: id! } } })),
+    enabled: id !== null,
+  });
+}
+
 /** Operations Staff đang hoạt động — Super Admin chọn người nhận phiếu. */
 export function useOperationsStaff(enabled: boolean) {
   return useQuery({

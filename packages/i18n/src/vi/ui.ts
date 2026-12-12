@@ -319,16 +319,31 @@ export const ui = {
   dosageUnit: 'Đơn vị: ml / lượt xịt',
   thresholdUnit: 'Đơn vị: ml',
   quickPresets: 'Gợi ý nhanh',
+  presetMeasured: '{dosage} ml, bơm {seconds} giây (Đo thực tế: {bottle} ml = {total} lượt)',
   presetEconomy: '0.10 ml (Tiết kiệm)',
   presetStandard: '0.12 ml (Khuyên dùng)',
   presetIntense: '0.15 ml (Hương đậm)',
-  calcTitle: 'Ước tính dung tích vận hành (chai tiêu chuẩn 50 ml):',
-  calcTotalSprays: 'Tổng lượt xịt / chai đầy',
-  calcAlertSprays: 'Báo động đỏ khi còn',
+  calcBottleMl: 'Dung tích chai (ml)',
+  calcTotalSprays: 'Tổng số lượt xịt mỗi chai',
+  calcHint:
+    'Nhập số lượt đo được của chai, định lượng mỗi lượt tự tính theo. Đổi định lượng thì tổng số lượt đổi theo.',
+  calcAlertSprays: 'Cảnh báo khi còn',
   calcSpraysUnit: '~{count} lượt',
   configReauthNotice:
     'Thay đổi định lượng ảnh hưởng trực tiếp tới độ chính xác cấp hương. Thao tác yêu cầu xác thực mật khẩu lại.',
   configSavedSuccess: 'Đã lưu cấu hình Slot {slotNumber}',
+  configSlotsTitle: 'Cấu hình nhiều slot',
+  configApplyTo: 'Áp dụng cho',
+  configAllSlots: 'Chọn tất cả',
+  configSlotOption: 'Slot {slotNumber} ({seconds} giây, {dosage} ml)',
+  configSlotOptionEmpty: 'Slot {slotNumber} (chưa cấu hình)',
+  configPickSlot: 'Chọn ít nhất một slot.',
+  configOverwriteNote:
+    'Thời gian bơm, định lượng và ngưỡng cảnh báo của mọi slot đã chọn sẽ được ghi đè.',
+  configSaveFailed: 'Chưa lưu được slot {slotNumber}',
+  configSavedPart: 'Đã lưu slot {slotNumber}.',
+  dosageSuspicious:
+    'Bơm {seconds} giây ước chừng ra {expected} ml/lượt, không phải {dosage} ml (theo số đo {bottle} ml = {total} lượt ở {measuredSeconds} giây). Kiểm tra lại thời gian bơm và dấu thập phân.',
   configSavedDesc: 'Định lượng mới: {dosage} ml/lượt • Ngưỡng cảnh báo: {threshold} ml.',
   // Mua gói thuê slot & quản lý hóa đơn thương hiệu (TV3 tuần 5)
   rentals: 'Gói thuê & Hóa đơn',
@@ -1054,6 +1069,8 @@ export const ui = {
   salesStopSince: 'từ {time}',
   salesStopRefillDetail: 'phiếu nạp slot {slotNumber} mở từ {time} bởi {name}',
   salesStopGoRefill: 'Xem phiếu nạp',
+  salesStopGoMachine: 'Xử lý máy',
+  notificationOpenTarget: 'Đến trang liên quan',
   cancelRefillSession: 'Hủy phiếu',
   cancelRefillTitle: 'Hủy phiếu nạp',
   cancelRefillHint:

@@ -566,6 +566,12 @@ body {
   border-radius: var(--radius-lg);
 }
 
+/* Thông báo dẫn được tới trang xử lý */
+.notification-link:hover,
+.notification-link:focus-visible {
+  background: var(--surface-muted);
+}
+
 .admin-content {
   flex: 1;
   margin: 24px var(--page-pad);
@@ -1112,110 +1118,98 @@ body {
 
 /* Cartridge Slot Card styling */
 .slot-bay-card {
+  display: flex;
+  flex-direction: column;
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
-  transition: all 0.25s ease;
-  overflow: hidden;
 }
 
-.slot-bay-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 24px -4px rgba(0, 0, 0, 0.08);
-  border-color: #93c5fd;
+.slot-bay-card .ant-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
 }
 
 .slot-bay-card .ant-card-head {
+  min-height: 48px;
   padding: 0 16px;
-  min-height: 52px;
 }
 
-.slot-bay-card .ant-card-head-wrapper {
+.slot-bay-card.slot-unavailable .ant-card-body > :not(.slot-bay-actions) {
+  opacity: 0.6;
+}
+
+.slot-bay-bottle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slot-bay-logo {
+  flex-shrink: 0;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.slot-bay-names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.slot-bay-volume {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.slot-bay-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slot-bay-specs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.slot-bay-specs dt {
+  color: var(--text-muted);
+}
+
+.slot-bay-specs dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.slot-bay-summary {
+  margin-bottom: 20px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+/* Nút dính đáy thẻ để các thẻ cùng hàng thẳng nhau dù số dòng thông tin khác nhau. */
+.slot-bay-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  column-gap: 12px;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
-.slot-bay-card .ant-card-head-title {
-  flex: 0 0 auto !important;
-  overflow: visible !important;
-  white-space: nowrap !important;
-  padding: 12px 0 !important;
-}
-
-/* Khi lưới có 3 cột, các nút thao tác không vừa một hàng với tiêu đề: cả cụm xuống dòng (head-wrapper
-   flex-wrap) thay vì bị thẻ cắt mất. */
-.slot-bay-card .ant-card-extra {
-  margin-left: auto !important;
-  flex: 0 1 auto !important;
-  min-width: 0;
-  padding: 12px 0 !important;
-}
-
-.slot-liquid-chamber {
-  background: var(--surface-muted);
-  border-radius: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  margin: 12px 0;
-}
-
-.slot-bay-card.slot-unavailable {
-  background: #fafaf9;
-  border-color: var(--line);
-}
-
-.btn-slot-enable {
-  background-color: #ecfdf5 !important;
-  border-color: #10b981 !important;
-  color: #047857 !important;
-  font-weight: 600 !important;
-  transition: all 0.2s ease !important;
-}
-
-.btn-slot-enable:hover {
-  background-color: #d1fae5 !important;
-  border-color: #059669 !important;
-  color: #065f46 !important;
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35) !important;
-}
-
-.btn-slot-disable {
-  border-color: #fca5a5 !important;
-  color: #dc2626 !important;
-  font-weight: 600 !important;
-  transition: all 0.2s ease !important;
-}
-
-.btn-slot-disable:hover {
-  background-color: #fef2f2 !important;
-  border-color: #ef4444 !important;
-  color: #b91c1c !important;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.25) !important;
-}
-
-.slot-modal-icon-badge {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 16px auto;
-}
-
-.slot-modal-icon-badge.danger {
-  background: #fee2e2;
-  border: 2px solid #fecdd3;
-  box-shadow: 0 0 20px rgba(239, 68, 68, 0.25);
-}
-
-.slot-modal-icon-badge.success {
-  background: #d1fae5;
-  border: 2px solid #a7f3d0;
-  box-shadow: 0 0 20px rgba(16, 185, 129, 0.25);
+.slot-bay-actions .ant-btn {
+  flex: 1 1 auto;
 }
 
 /* Slots Grid Container: mỗi thẻ rộng tối thiểu 440px để hiển thị thông thoáng 100%, không bị ép chữ */
@@ -1240,10 +1234,15 @@ body {
 }
 
 .slot-bay-card .ant-tag {
-  flex-shrink: 0 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  white-space: nowrap !important;
+  display: inline-block;
+  flex-shrink: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* Nhãn trạng thái trong i18n viết thường để ghép giữa câu; đứng riêng thì viết hoa chữ đầu. */
+.slot-bay-card .ant-tag::first-letter {
+  text-transform: uppercase;
 }
 
 /* Header Giờ, Phút, Giây CỐ ĐỊNH cho các cột chọn thời gian trong Ant Design DatePicker / TimePicker */

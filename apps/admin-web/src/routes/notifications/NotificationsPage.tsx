@@ -21,7 +21,9 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { notificationTarget } from '@/app/notification-target';
 import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
@@ -71,6 +73,7 @@ function StatusTag({ status }: { readonly status: NotificationStatus }) {
 export default function NotificationsPage() {
   const { t } = useI18n();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const isAuditor = user?.permissions.includes('notification.manage') ?? false;
 
   const [page, setPage] = useState(1);
@@ -168,6 +171,7 @@ export default function NotificationsPage() {
   ];
 
   const item = detail.data;
+  const target = item ? notificationTarget(item, user?.roles ?? []) : null;
 
   return (
     <RequireRole
@@ -308,6 +312,11 @@ export default function NotificationsPage() {
                 <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
                   {item.content}
                 </Typography.Paragraph>
+                {target && (
+                  <Button onClick={() => void navigate(target)}>
+                    {t('ui.notificationOpenTarget')}
+                  </Button>
+                )}
               </div>
             </Space>
           )}

@@ -27,6 +27,15 @@ export function useOrders(search: OrderSearch) {
   });
 }
 
+/** Một đơn theo id — mở từ thông báo khi đơn không nằm trong trang danh sách đang xem. */
+export function useOrder(id: string | null) {
+  return useQuery({
+    queryKey: ['orders', id],
+    queryFn: () => unwrap(api.GET('/orders/{id}', { params: { path: { id: id! } } })),
+    enabled: id !== null,
+  });
+}
+
 /** Đơn đã trả tiền mà lượt xịt thất bại hoặc không xác định, cũ nhất trước (FR-ORD-19). */
 export function useManualReviewOrders(page: number, enabled: boolean) {
   return useQuery({

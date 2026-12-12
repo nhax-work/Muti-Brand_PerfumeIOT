@@ -20,6 +20,17 @@ export function SalesStopBanner() {
   if (items.length === 0) return null;
 
   const canHandleRefill = user?.permissions.includes('inventory.manage') ?? false;
+  const canOpenMachine =
+    user?.roles.some((r) => r === 'PLATFORM_SUPER_ADMIN' || r === 'OPERATIONS_STAFF') ?? false;
+
+  /** Nơi người này gỡ được lý do dừng bán; null khi họ không có quyền xử lý (thương hiệu). */
+  const handleAt = (s: MachineSalesStop): { path: string; label: MessageKey } | null => {
+    if (s.reason === 'REFILL_SESSION' && canHandleRefill)
+      return { path: '/shipments?tab=refill', label: 'ui.salesStopGoRefill' };
+    return canOpenMachine
+      ? { path: `/machines/${s.machineId}`, label: 'ui.salesStopGoMachine' }
+      : null;
+  };
 
   const describe = (s: MachineSalesStop) => {
     if (s.refillSession) {
@@ -44,22 +55,21 @@ export function SalesStopBanner() {
       title={t('ui.salesStopTitle', { count: items.length })}
       description={
         <Space orientation="vertical" size={2} style={{ width: '100%' }}>
-          {items.map((s) => (
-            <Space key={s.machineId} size={8} wrap>
-              <Typography.Text strong>{s.machineName}</Typography.Text>
-              <Typography.Text type="secondary">{s.locationName}</Typography.Text>
-              <Typography.Text>— {describe(s)}</Typography.Text>
-              {s.reason === 'REFILL_SESSION' && canHandleRefill && (
-                <Button
-                  size="small"
-                  type="link"
-                  onClick={() => void navigate('/shipments?tab=refill')}
-                >
-                  {t('ui.salesStopGoRefill')}
-                </Button>
-              )}
-            </Space>
-          ))}
+          {items.map((s) => {
+            const handle = handleAt(s);
+            return (
+              <Space key={s.machineId} size={8} wrap>
+                <Typography.Text strong>{s.machineName}</Typography.Text>
+                <Typography.Text type="secondary">{s.locationName}</Typography.Text>
+                <Typography.Text>— {describe(s)}</Typography.Text>
+                {handle && (
+                  <Button size="small" onClick={() => void navigate(handle.path)}>
+                    {t(handle.label)}
+                  </Button>
+                )}
+              </Space>
+            );
+          })}
         </Space>
       }
     />
