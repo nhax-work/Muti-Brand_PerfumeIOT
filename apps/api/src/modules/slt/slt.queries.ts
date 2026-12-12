@@ -8,6 +8,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
+import { AppError, invalidField } from '../../shared/errors/index.js';
 import type { MessageKey } from '@scentstation/i18n';
 import {
   sql,
@@ -984,6 +985,24 @@ export class SltQueries {
     return rows.map(toRecord);
   }
 
+  /** Khóa công tắc slot khi tạo yêu cầu thanh toán, kể cả checkout đã mở từ trước. */
+  async assertCheckoutSlotsEnabled(checkoutId: string, executor: Executor): Promise<void> {
+    const slots = await executor
+      .selectFrom('machine_slots')
+      .select(['admin_enabled', 'status'])
+      .where('id', 'in', (eb) =>
+        eb.selectFrom('slot_rentals').select('slot_id').where('checkout_id', '=', checkoutId),
+      )
+      .orderBy('id')
+      .forShare()
+      .execute();
+    if (
+      !slots.length ||
+      slots.some((s) => !s.admin_enabled || s.status === 'DISABLED' || s.status === 'MAINTENANCE')
+    )
+      throw invalidField('slotId', 'slt.slotNotForRent');
+  }
+
   /** Cập nhật paid_at cho phiên thanh toán. */
   async markCheckoutPaid(
     checkoutId: string,
@@ -1361,7 +1380,11 @@ export class SltQueries {
 
   private async swapSlotInTx(params: SwapSlotParams): Promise<SwapSlotResult> {
     return this.db.transaction().execute(async (tx) => {
-      await assertSlotsInService([params.targetSlotId], tx);
+      await assertSlotsInService(
+        [params.targetSlotId],
+        tx,
+        () => new AppError('SLOT_SWAP_NOT_ALLOWED', 'slt.slotSwapNotAllowed'),
+      );
       const rental = await tx
         .selectFrom('slot_rentals as sr')
         .innerJoin('machine_slots as ms', 'ms.id', 'sr.slot_id')
@@ -1432,7 +1455,11 @@ export class SltQueries {
       // Slot đích còn chào thuê theo cùng tiêu chí với listAvailableSlots (FR-SLT-19): chỉ loại slot
       // DISABLED (đã xóa). KHÔNG đòi status = 'AVAILABLE' — đó là trạng thái vận hành, chỉ có khi slot
       // đã có hóa đơn hiệu lực và chai đang lắp (FR-MCH-16).
-      if (targetSlot.status === 'DISABLED') {
+      if (
+        !targetSlot.admin_enabled ||
+        targetSlot.status === 'DISABLED' ||
+        targetSlot.status === 'MAINTENANCE'
+      ) {
         return { notAllowed: 'slt.slotSwapNotAllowed' };
       }
 

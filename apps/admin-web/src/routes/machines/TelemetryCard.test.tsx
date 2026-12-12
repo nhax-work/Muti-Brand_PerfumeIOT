@@ -102,6 +102,21 @@ vi.mock('./api', async () => ({
           occurredAt: '2026-10-26T02:00:00Z',
           receivedAt: '2026-10-26T02:00:01Z',
         },
+        {
+          id: 'e-2',
+          machineId: 'm-1',
+          deviceEventId: 'SERVER-1',
+          eventType: 'CONNECTION_LOST',
+          payload: {
+            source: 'SERVER',
+            cause: 'UNKNOWN',
+            last_heartbeat_at: '2026-10-26T01:50:00Z',
+            heartbeat_gap_sec: 600,
+            evidence: 'HEARTBEAT_TIMEOUT',
+          },
+          occurredAt: '2026-10-26T02:00:00Z',
+          receivedAt: '2026-10-26T02:00:00Z',
+        },
       ],
       meta: { page: 1, pageSize: 20, total: 1 },
     },
@@ -146,5 +161,8 @@ describe('TelemetryCard (FR-IOT-04, 05)', () => {
     fireEvent.click(screen.getByText('Sự kiện thiết bị'));
     expect(screen.getByText('SENSOR_ERROR')).toBeTruthy();
     expect(screen.getByText('{"sensor":"door_switch"}')).toBeTruthy();
+    expect(screen.getByText('Mất liên lạc')).toBeTruthy();
+    expect(screen.getByText('Khoảng cách heartbeat: 600 giây')).toBeTruthy();
+    expect(screen.getByText('Nguyên nhân: chưa xác định')).toBeTruthy();
   });
 });

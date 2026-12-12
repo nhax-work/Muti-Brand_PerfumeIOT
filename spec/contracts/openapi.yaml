@@ -1167,8 +1167,10 @@ components:
 
     MachineSlot:
       type: object
+      description: Công tắc adminEnabled độc lập trạng thái phục vụ; false chặn thuê và bán mới.
       required: [id, machineId, slotNumber, status]
       properties:
+        adminEnabled: { type: boolean, description: Bật/tắt thủ công từ quản lý máy; mặc định true. }
         id: { type: string, format: uuid }
         machineId: { type: string, format: uuid }
         slotNumber: { type: integer, minimum: 1 }
@@ -3142,7 +3144,7 @@ components:
         sealCode phải đúng mã tem của chai (SEAL_CODE_INVALID) — FR-INV-41, ADR-0038 mục 5.4.
       properties:
         newBottleId: { type: string, format: uuid }
-        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0049). }
+        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0051). }
         checklistCompleted: { type: boolean, const: true }
         notes: { type: string }
         sealCode:
@@ -3920,7 +3922,7 @@ components:
       description: >-
         `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`,
         `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ
-        hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi
+        hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi
         `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20).
       properties:
         machineId: { type: string, format: uuid }
@@ -3956,7 +3958,7 @@ components:
       required: [machineTestConfirmed, checklistCompleted, result]
       description: Checklist kiểm tra sau bảo trì (FR-MNT-11, FR-MNT-12).
       properties:
-        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0049). }
+        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0051). }
         checklistCompleted: { type: boolean, const: true }
         result: { type: string, enum: [PASS, FAIL] }
         notes: { type: string }

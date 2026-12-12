@@ -206,7 +206,7 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
     expect(screen.queryByText('CREATED')).toBeNull();
   });
 
-  it('test_FR_MNT_20_send_to_warranty_from_web: chỉ phiếu bảo hành có nút, nhà cung cấp điền sẵn', async () => {
+  it('test_FR_MNT_20_send_to_warranty_from_web: gửi bảo hành không cần hai trường đã bỏ', async () => {
     renderScreen(<MaintenanceTicketsPage />);
     expect(screen.getByText('Bảo hành')).toBeTruthy();
     const openMenu = await openRowMenu('MNT-20261026-0001');
@@ -214,17 +214,13 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
 
     await clickRowAction('MNT-20261205-0003', /Gửi bảo hành/);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByDisplayValue('Công ty Bơm Việt')).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText('Mã phiếu bảo hành'), {
-      target: { value: ' BH-2026-001 ' },
-    });
+    expect(within(dialog).queryByLabelText('Nhà cung cấp bảo hành')).toBeNull();
+    expect(within(dialog).queryByLabelText('Mã phiếu bảo hành')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
     await waitFor(() =>
       expect(mockWarranty).toHaveBeenCalledWith({
         id: 'ticket-3',
         body: {
-          warrantyProvider: 'Công ty Bơm Việt',
-          warrantyReference: 'BH-2026-001',
           notes: undefined,
         },
       }),
@@ -238,5 +234,16 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
     fireEvent.click(createBtn);
 
     expect(screen.getAllByText('Tạo phiếu bảo trì').length).toBeGreaterThanOrEqual(1);
+  });
+  it('chọn Bảo hành khi tạo phiếu không hiện hai trường nhà cung cấp/mã phiếu', async () => {
+    renderScreen(<MaintenanceTicketsPage />);
+    fireEvent.click(screen.getByText('Tạo phiếu bảo trì'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.mouseDown(within(dialog).getByLabelText('Nhóm sự cố'));
+    fireEvent.click(
+      await screen.findByText('Bảo hành', { selector: '.ant-select-item-option-content' }),
+    );
+    expect(within(dialog).queryByLabelText('Nhà cung cấp bảo hành')).toBeNull();
+    expect(within(dialog).queryByLabelText('Mã phiếu bảo hành')).toBeNull();
   });
 });

@@ -53,11 +53,11 @@ Chọn slot trước, sau đó dùng một thao tác tại một thời điểm:
 
 | Nút | Cách dùng và hành vi |
 | --- | --- |
-| **Xịt một lượt** | Chạy ngay bơm + van đúng một lượt, rồi tắt. Dùng thời gian riêng của slot; web để trống/NULL thì bo dùng **0,1 giây**. Vẫn được giữ riêng trong TEST mode. |
+| **Xịt một lượt** | Nhập ô **Thời gian xịt một lượt** 0,1–3,4 giây rồi bấm chạy. Ô mặc định 0, chỉ giữ một chữ số thập phân; 0/để trống chưa được chạy. Bơm + van chạy đúng một lượt theo thời gian vừa nhập, không đổi cấu hình slot. Có trên web và app. |
 | **Thử trọn luồng: nút → van → bơm** | Đèn slot sáng chờ. Nhả rồi nhấn đúng nút trong 60 giây → van mở và bơm chạy theo thời gian slot (NULL: 0,1 giây) → bơm dừng, van đóng, đèn tắt. Chỉ một lượt; nút khác không kích lượt này. Web báo chờ/đang chạy/kết thúc theo phản hồi ESP. DỪNG TẢI hủy cả lượt đang chờ. |
 | **Thử đèn 1 giây** | Chỉ thử đèn slot; bơm và van không chạy. |
-| **Lặp xịt và đếm lượt** | Ô **Thời gian một lượt REPEAT**: nhập 0,001–3,499 giây, hoặc để trống dùng thời gian slot (NULL dùng 0,1 giây). Ô **Tổng thời gian chạy REPEAT**: 0,001–3600 giây hoặc chọn đến khi Dừng; nhận cả dấu chấm và dấu phẩy thập phân. Nghỉ **500 ms** giữa lượt. Bộ đếm tự cập nhật theo ESP, không cần bấm SHOW. Tổng thời gian là giới hạn cả vòng lặp, không phải thời gian bơm ON mỗi lượt; lượt bị ngắt giữa chừng không được tính hoàn tất. |
-| **PRIME liên tục theo thời gian** | Nhập số giây, tối đa **60 giây/lần**. Bơm giữ ON, van mở liên tục suốt thời gian, **không chia thành nhịp có nghỉ**. Ví dụ nhập 10 để mồi 10 giây. |
+| **Lặp xịt và đếm lượt** | Ô **Thời gian một lượt REPEAT**: nhập 0,1–3,4 giây. Ô **Tổng thời gian chạy REPEAT**: 0,1–3600 giây hoặc chọn đến khi Dừng. Các ô bắt đầu bằng **0**, không tự lấy thời gian slot. Nhận dấu chấm/phẩy, chỉ lấy chữ số thập phân đầu tiên: 1,19 → 1,1; 1.000 → 1. Nghỉ **500 ms** giữa lượt. Bộ đếm tự cập nhật theo ESP, không cần bấm SHOW. Tổng thời gian là giới hạn cả vòng lặp, không phải thời gian bơm ON mỗi lượt; lượt bị ngắt giữa chừng không được tính hoàn tất. |
+| **PRIME liên tục theo thời gian** | Ô mặc định **0**; nhập 0,1–**60 giây/lần**, tối đa một chữ số thập phân. Số nguyên hiển thị như 1 hoặc 10, không thêm .0/.000. Chưa nhập số dương thì nút chạy bị khóa. Bơm giữ ON, van mở liên tục suốt thời gian, **không chia thành nhịp có nghỉ**. |
 | **Giữ bơm chạy đến Dừng** | Xác nhận để bơm + van ON liên tục, không nghỉ và không đặt tổng thời gian. Dùng **DỪNG TẢI** để kết thúc. Không phải chế độ lặp xịt. |
 | **DỪNG TẢI** | Ưu tiên dừng bơm, van, đèn và hủy thao tác đang chờ. Giữ phiên TEST mở để chọn thao tác tiếp. |
 | **Dừng và thoát TEST** | Dừng tải, gửi TEST OFF, chờ phản hồi rồi phục hồi chế độ trước đó. Nếu lỗi/cửa mở/chưa xác nhận tắt, giữ máy ở bảo trì. |
@@ -65,6 +65,8 @@ Chọn slot trước, sau đó dùng một thao tác tại một thời điểm:
 Muốn chỉnh một lượt xịt: Super Admin vào **Cấu hình slot → Thời gian bơm mỗi lượt**, nhập giây hoặc để trống để dùng 0,1 giây. Giá trị hợp lệ 0,001–3,499 giây với cấu hình van lead/tail hiện tại bằng 0. Thoát TEST rồi chỉnh; đợi ESP nhận cấu hình trước khi thử lại. Giá trị đã lưu từ trước không bị tự xóa về NULL.
 
 Chỉ lặp xịt có bộ đếm lượt. PRIME và chạy liên tục biểu thị thời gian ON, không quy đổi thành số lượt hoặc số ml đo được. Các lần thử không tạo kết quả thanh toán/xịt khách.
+
+Chọn lặp đến khi Dừng vẫn phải nhập thời gian mỗi lượt; để trống/0 ở tổng thời gian không tự bật vô hạn. Thử nút vẫn dùng thời gian cấu hình slot; xịt thử một lượt dùng ô vừa nhập. Quy tắc một chữ số thập phân chỉ áp dụng ô nhập TEST web/app; không thay thời gian trên bo, cấu hình slot đã lưu hoặc lệnh USB theo ms. Xịt một lượt có thời gian riêng dùng lệnh REPEAT với tổng thời gian ngắn hơn một lượt cộng khoảng nghỉ; lịch sử có thể ghi Lặp xịt và bộ đếm tăng 1. Không cần nạp lại ESP đang hỗ trợ REPEAT.
 
 Ví dụ: đặt mỗi lượt **0,2 giây**, chọn **Lặp xịt đến khi bấm Dừng**, rồi bấm **Lặp xịt và đếm lượt**: bơm/van ON 0,2 giây → OFF nghỉ 0,5 giây → lặp tiếp và tăng bộ đếm. Muốn đổi thời gian khi đang chạy, DỪNG TẢI trước rồi bắt đầu lại. USB tương ứng: `TEST ON`, `REPEAT 1 200`, `STOP` (200 ở đây là ms). Thời gian riêng của REPEAT áp dụng cho phiên đang thử; cấu hình một lượt xịt thanh toán vẫn lấy từ slot.
 
@@ -103,3 +105,9 @@ Firmware hiện mặc định `PCF_DOOR1_ENABLED=1`, `PCF_DOOR2_ENABLED=1`. Nế
 - Mất Wi-Fi/MQTT hoặc hết lease 8 giây trên ESP chỉ dừng tải, giữ chế độ và mã phiên. Lệnh cũ không tự phát lại. Khi liên lạc phục hồi, heartbeat có chữ ký, đúng phiên và sequence mới chỉ khôi phục quyền nhận lệnh; muốn chạy phải ra lệnh mới.
 - Web/app không gia hạn quá 40 giây: backend dừng tải, không đưa máy về NORMAL. Quay lại bảng TEST có thể tiếp tục điều khiển phiên cũ; app yêu cầu bấm **Tiếp tục điều khiển TEST** sau khi bị gián đoạn.
 - Thu hồi quyền, khóa tài khoản hoặc đóng ngữ cảnh công việc vẫn thu hồi phiên. Ngoài TEST, luồng thanh toán giữ nguyên kiểm tra cửa và cutoff.
+
+## Lịch sử sự kiện kết nối máy
+
+Vào **Chi tiết máy → Telemetry và sự kiện thiết bị → Sự kiện thiết bị**. Bảng tự cập nhật mỗi 5 giây và lưu lâu dài trong DB: kết nối chập chờn, mất liên lạc, kết nối trở lại, ESP khởi động lại. Xem heartbeat cuối, khoảng cách heartbeat, thời điểm phát hiện; mở rộng hàng để xem ngưỡng và bằng chứng. Không mất lịch sử khi tiến trình backend khởi động lại.
+
+Mất heartbeat chưa phân biệt được mất mạng hay mất điện. Bản ghi ghi nguyên nhân **chưa xác định**; uptime giảm cho biết bộ đếm ESP đã khởi động lại, không tự khẳng định do mất nguồn. Thời điểm mất liên lạc là lúc backend phát hiện theo ngưỡng, không phải thời điểm cắt điện chính xác. Khác với bảng Giám sát MQTT chỉ giữ bộ đệm bản tin trong RAM.

@@ -77,6 +77,63 @@ async function deliver(suffix: string, extra: Record<string, unknown>, serial = 
 }
 
 describe('IOT — MQTT ingestion and configuration', () => {
+  it('lưu chi tiết mất liên lạc, khôi phục và khởi động lại mà không kết luận mất điện', async () => {
+    await iot.heartbeat({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: now.toISOString(),
+      firmware_version: 'test',
+      configuration_version: 0,
+      operating_mode: 'NORMAL',
+      uptime_sec: 1000,
+    });
+    now = new Date(now.getTime() + config.constraint('MACHINE_OFFLINE_SEC') * 1000 + 1000);
+    await iot.sweepConnections();
+    await iot.sweepConnections();
+    const lost = await client.query(
+      "SELECT payload FROM device_events WHERE machine_id=$1 AND event_type='CONNECTION_LOST'",
+      [fx.machineId],
+    );
+    expect(lost.rowCount).toBe(1);
+    expect(lost.rows[0].payload).toMatchObject({
+      source: 'SERVER',
+      cause: 'UNKNOWN',
+      evidence: 'HEARTBEAT_TIMEOUT',
+    });
+    expect(lost.rows[0].payload.heartbeat_gap_sec).toBeGreaterThanOrEqual(
+      config.constraint('MACHINE_OFFLINE_SEC'),
+    );
+    now = new Date(now.getTime() + 1000);
+    await iot.heartbeat({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: now.toISOString(),
+      firmware_version: 'test',
+      configuration_version: 0,
+      operating_mode: 'NORMAL',
+      uptime_sec: 2,
+    });
+    const events = await client.query(
+      "SELECT event_type,payload FROM device_events WHERE machine_id=$1 AND event_type IN ('CONNECTION_RESTORED','DEVICE_RESTARTED')",
+      [fx.machineId],
+    );
+    expect(events.rows.some((e) => e.event_type === 'CONNECTION_RESTORED')).toBe(true);
+    expect(events.rows.find((e) => e.event_type === 'DEVICE_RESTARTED')?.payload).toMatchObject({
+      cause: 'UNKNOWN',
+      evidence: 'UPTIME_RESET',
+      previous_uptime_sec: 1000,
+      uptime_sec: 2,
+    });
+    await client.query(
+      "DELETE FROM device_events WHERE machine_id=$1 AND payload->>'source'='SERVER'",
+      [fx.machineId],
+    );
+    await client.query('DELETE FROM alerts WHERE machine_id=$1', [fx.machineId]);
+    await client.query(
+      "UPDATE machines SET status='OFFLINE',last_seen_at=NULL,last_uptime_sec=NULL WHERE id=$1",
+      [fx.machineId],
+    );
+  });
   it('test_FR_IOT_01_heartbeat_updates_connection_without_overwriting_operator_mode', async () => {
     await client.query('UPDATE machines SET operating_mode = $2 WHERE id = $1', [
       fx.machineId,
@@ -101,7 +158,7 @@ describe('IOT — MQTT ingestion and configuration', () => {
     expect(row.last_seen_at.getTime()).toBe(now.getTime());
     const histories = await client.query(
       'SELECT to_connection_status FROM machine_status_histories WHERE machine_id = $1 AND source = $2',
-      [fx.machineId, 'DEVICE'],
+      [fx.machineId, 'HEARTBEAT'],
     );
     expect(histories.rows).toContainEqual({ to_connection_status: 'ONLINE' });
   });

@@ -178,7 +178,12 @@ export class SltService {
     const slot = await this.mchQueries.findSlotById(slotId);
     if (!slot) throw notFoundFor(actor);
 
-    if (!slot.monthlyRentPrice) {
+    if (
+      !slot.monthlyRentPrice ||
+      slot.adminEnabled === false ||
+      slot.status === 'DISABLED' ||
+      slot.status === 'MAINTENANCE'
+    ) {
       throw invalidField('slotId', 'slt.slotNotForRent');
     }
 
@@ -277,7 +282,13 @@ export class SltService {
       }
 
       const slot = await this.mchQueries.findSlotById(item.slotId);
-      if (!slot || !slot.monthlyRentPrice) {
+      if (
+        !slot ||
+        !slot.monthlyRentPrice ||
+        slot.adminEnabled === false ||
+        slot.status === 'DISABLED' ||
+        slot.status === 'MAINTENANCE'
+      ) {
         throw invalidField('slotId', 'slt.slotNotForRent');
       }
 
@@ -429,6 +440,9 @@ export class SltService {
         ) {
           throw new AppError('RENTAL_NOT_ACTIVE', 'slt.rentalNotActive');
         }
+
+        // Chặn cả checkout tạo trước khi admin tắt slot; không tạo QR mới từ trang brand cũ.
+        await this.queries.assertCheckoutSlotsEnabled(checkout.id, tx);
 
         // FR-SLT-50 (ADR-0013): Brand Admin phải đồng ý phụ lục trước khi thanh toán
         if (checkout.agreementVersionId) {
@@ -1408,7 +1422,13 @@ export class SltService {
     }
 
     const slot = await this.mchQueries.findSlotById(h1.slotId);
-    if (!slot || !slot.monthlyRentPrice) {
+    if (
+      !slot ||
+      !slot.monthlyRentPrice ||
+      slot.adminEnabled === false ||
+      slot.status === 'DISABLED' ||
+      slot.status === 'MAINTENANCE'
+    ) {
       throw invalidField('slotId', 'slt.slotNotForRent');
     }
 

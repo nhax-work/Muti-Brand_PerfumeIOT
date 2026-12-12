@@ -5,11 +5,15 @@ import '../../core/api/api_exception.dart';
 
 typedef TestJson = Map<String, dynamic>;
 
-/// Giây ở UI → mili giây API; không chấp nhận NaN, số âm hoặc độ chính xác quá ms.
+/// Giây ở UI → ms; chỉ lấy chữ số thập phân đầu tiên, không làm tròn tăng thời gian.
 int? testSeconds(String text, {required int maxMs, int minMs = 1}) {
   final value = text.trim().replaceAll(',', '.');
-  if (!RegExp(r'^\d+(?:\.\d{1,3})?$').hasMatch(value)) return null;
-  final seconds = double.tryParse(value);
+  if (!RegExp(r'^\d+(?:\.\d*)?$').hasMatch(value)) return null;
+  final normalized = value.replaceFirstMapped(
+    RegExp(r'(\.\d)\d+'),
+    (m) => m[1]!,
+  );
+  final seconds = double.tryParse(normalized);
   if (seconds == null || !seconds.isFinite) return null;
   final ms = (seconds * 1000).round();
   return ms >= minMs && ms <= maxMs ? ms : null;

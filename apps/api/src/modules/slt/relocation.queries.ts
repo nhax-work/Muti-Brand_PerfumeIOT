@@ -298,6 +298,7 @@ export class RelocationQueries {
          and m.operating_mode = 'NORMAL'
          and l.status = 'ACTIVE'
          and s.status <> 'DISABLED'
+         and s.status <> 'MAINTENANCE' and s.admin_enabled = true
          and s.active_bottle_id is null
          and s.monthly_rent_price = ${relocation.monthlyRentPrice}::numeric
          and not exists (
@@ -357,7 +358,7 @@ export class RelocationQueries {
              s.active_bottle_id is not null as has_bottle,
              exists (select 1 from slot_rentals r
                       where r.slot_id = s.id and r.status in ${BLOCKING}) as is_rented,
-             (m.decommissioned_at is null and m.operating_mode = 'NORMAL'
+             (s.admin_enabled = true and s.status <> 'MAINTENANCE' and m.decommissioned_at is null and m.operating_mode = 'NORMAL'
               and l.status = 'ACTIVE') as in_service
         from machine_slots s
         join machines m on m.id = s.machine_id

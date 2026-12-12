@@ -1,5 +1,6 @@
 import { DashboardOutlined } from '@ant-design/icons';
-import { Card, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Card, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import type { MessageKey } from '@scentstation/i18n';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { formatDateTime } from '@/shared/format';
@@ -25,7 +26,13 @@ const READING_TYPES = [
 ] as const;
 
 /** Sự kiện cần người vận hành chú ý. */
-const ERROR_EVENTS = new Set(['SENSOR_ERROR', 'DISPENSE_ERROR']);
+const ERROR_EVENTS = new Set(['SENSOR_ERROR', 'DISPENSE_ERROR', 'CONNECTION_LOST']);
+const EVENT_LABELS: Record<string, MessageKey> = {
+  CONNECTION_LOST: 'ui.machineEventLost',
+  CONNECTION_UNSTABLE: 'ui.machineEventUnstable',
+  CONNECTION_RESTORED: 'ui.machineEventRestored',
+  DEVICE_RESTARTED: 'ui.machineEventRestarted',
+};
 
 /**
  * Telemetry và sự kiện thiết bị của máy (FR-IOT-04, 05, FR-MNT-08) — dữ liệu chẩn đoán cho Operations
@@ -209,15 +216,43 @@ function EventsTab({ machineId }: { machineId: string }) {
       title: t('ui.telemetryType'),
       key: 'type',
       render: (_, e) => (
-        <Tag color={ERROR_EVENTS.has(e.eventType) ? 'red' : 'blue'}>{e.eventType}</Tag>
+        <Tag
+          color={
+            ERROR_EVENTS.has(e.eventType)
+              ? 'red'
+              : e.eventType === 'CONNECTION_UNSTABLE'
+                ? 'orange'
+                : e.eventType === 'CONNECTION_RESTORED'
+                  ? 'green'
+                  : 'blue'
+          }
+        >
+          {EVENT_LABELS[e.eventType] ? t(EVENT_LABELS[e.eventType]!) : e.eventType}
+        </Tag>
       ),
     },
     {
       title: t('ui.telemetryPayload'),
       key: 'payload',
       render: (_, e) =>
-        e.payload && Object.keys(e.payload).length > 0 ? (
-          <Typography.Text code style={{ fontSize: 12 }}>
+        e.payload?.source === 'SERVER' ? (
+          <Space orientation="vertical" size={0}>
+            {typeof e.payload.last_heartbeat_at === 'string' && (
+              <Typography.Text>
+                {t('ui.machineEventLastHeartbeat', {
+                  at: formatDateTime(e.payload.last_heartbeat_at),
+                })}
+              </Typography.Text>
+            )}
+            {typeof e.payload.heartbeat_gap_sec === 'number' && (
+              <Typography.Text>
+                {t('ui.machineEventGap', { seconds: e.payload.heartbeat_gap_sec })}
+              </Typography.Text>
+            )}
+            <Typography.Text type="secondary">{t('ui.machineEventCauseUnknown')}</Typography.Text>
+          </Space>
+        ) : e.payload && Object.keys(e.payload).length > 0 ? (
+          <Typography.Text code style={{ fontSize: 12, wordBreak: 'break-word' }}>
             {JSON.stringify(e.payload)}
           </Typography.Text>
         ) : (
@@ -232,14 +267,30 @@ function EventsTab({ machineId }: { machineId: string }) {
   ];
 
   return (
-    <Table
-      rowKey="id"
-      size="small"
-      loading={isLoading}
-      columns={columns}
-      dataSource={data?.items ?? []}
-      locale={{ emptyText: t('ui.telemetryEventsEmpty') }}
-      pagination={{ current: page, pageSize: 20, total: data?.meta.total ?? 0, onChange: setPage }}
-    />
+    <Space orientation="vertical" style={{ width: '100%' }}>
+      <Alert type="info" showIcon message={t('ui.machineEventHelp')} />
+      <Table
+        rowKey="id"
+        size="small"
+        loading={isLoading}
+        columns={columns}
+        dataSource={data?.items ?? []}
+        expandable={{
+          rowExpandable: (e) => !!e.payload && Object.keys(e.payload).length > 0,
+          expandedRowRender: (e) => (
+            <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+              {JSON.stringify(e.payload, null, 2)}
+            </pre>
+          ),
+        }}
+        locale={{ emptyText: t('ui.telemetryEventsEmpty') }}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total: data?.meta.total ?? 0,
+          onChange: setPage,
+        }}
+      />
+    </Space>
   );
 }

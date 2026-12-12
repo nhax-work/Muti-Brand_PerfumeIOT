@@ -31,6 +31,11 @@ export const ui = {
   testStop: 'DỪNG TẢI',
   testSlot: 'Slot cần thử',
   testOneSpray: 'Xịt một lượt',
+  testSpraySeconds: 'Thời gian xịt một lượt (giây)',
+  testSprayHelp:
+    'Nhập 0,1–3,4 giây để thử đúng một lượt. Chỉ dùng cho lượt thử này, không đổi cấu hình slot.',
+  testButtonSlotDuration:
+    'Thử nút nhấn dùng thời gian slot: {seconds} giây; để trống cấu hình trên web dùng 0,1 giây trên bo.',
   testButton: 'Thử trọn luồng: nút → van → bơm',
   testButtonFlowHelp:
     'Chọn slot rồi bật thử trọn luồng: đèn nút sáng chờ → nhả và nhấn nút đó → van mở, bơm chạy theo thời gian của slot → bơm dừng, van đóng, đèn tắt. Mỗi lần bật thử chỉ nhận một lượt nhấn.',
@@ -43,7 +48,7 @@ export const ui = {
   testRepeatPulseSeconds: 'Thời gian một lượt REPEAT (giây)',
   testRepeatPulsePlaceholder: 'Theo slot: {seconds} giây',
   testRepeatPulseHelp:
-    'Để trống để dùng thời gian slot (NULL dùng 0,1 giây). Giá trị nhập chỉ áp dụng cho phiên REPEAT; nghỉ 0,5 giây giữa các lượt.',
+    'Nhập thời gian mỗi lượt từ 0,1 đến 3,4 giây; tổng thời gian từ 0,1 đến 3600 giây hoặc chọn đến khi Dừng. Các ô mặc định 0, chỉ lấy một chữ số thập phân; nghỉ 0,5 giây giữa các lượt.',
   testRepeatForever: 'Lặp xịt đến khi bấm Dừng',
   testPrimeSeconds: 'Thời gian PRIME liên tục (giây, tối đa 60)',
   testRemainingSeconds: 'Thời gian bơm còn lại (giây)',
@@ -1471,6 +1476,15 @@ export const ui = {
   telemetryAllTypes: 'Mọi loại số đo',
   telemetryEmpty: 'Chưa có số đo nào',
   telemetryEventsEmpty: 'Chưa có sự kiện nào',
+  machineEventLost: 'Mất liên lạc',
+  machineEventUnstable: 'Kết nối chập chờn',
+  machineEventRestored: 'Kết nối trở lại',
+  machineEventRestarted: 'ESP khởi động lại',
+  machineEventHelp:
+    'Tự cập nhật mỗi 5 giây, lịch sử được lưu trong cơ sở dữ liệu. Mất heartbeat chưa xác định được mất mạng hay mất điện; uptime giảm cho biết bộ đếm ESP đã khởi động lại.',
+  machineEventLastHeartbeat: 'Heartbeat cuối: {at}',
+  machineEventGap: 'Khoảng cách heartbeat: {seconds} giây',
+  machineEventCauseUnknown: 'Nguyên nhân: chưa xác định',
   pushConfig: 'Đẩy lại cấu hình',
   configPushed: 'Đã đẩy cấu hình phiên bản v{version} xuống thiết bị',
 

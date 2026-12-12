@@ -830,6 +830,7 @@ export interface Machines {
    */
   last_periodic_reminder_for: Timestamp | null;
   last_seen_at: Timestamp | null;
+  last_uptime_sec: Int8 | null;
   location_id: string;
   /**
    * Phiếu đã đưa máy từ NORMAL vào bảo trì (ADR-0037 mục 1.1). NULL khi máy vào bảo trì theo đường khác hoặc đã về NORMAL. Chỉ phiếu này đạt PASS mới tự đưa máy về NORMAL.
@@ -867,6 +868,10 @@ export interface MachineSlots {
    * ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms.
    */
   actuator_run_ms: number | null;
+  /**
+   * Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán.
+   */
+  admin_enabled: Generated<boolean>;
   calibrated_dosage_ml: Numeric | null;
   created_at: Generated<Timestamp>;
   estimated_remaining_ml: Generated<Numeric>;
@@ -945,7 +950,7 @@ export interface MaintenanceTickets {
   ticket_number: string;
   updated_at: Generated<Timestamp>;
   /**
-   * Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20).
+   * Nhà cung cấp bảo hành, tùy chọn khi tạo phiếu WARRANTY.
    */
   warranty_provider: string | null;
   /**

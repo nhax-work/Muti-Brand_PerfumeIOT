@@ -465,6 +465,8 @@ export function useSetSlotEnabled() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['machine-slots'] });
+      void queryClient.invalidateQueries({ queryKey: ['available-slots'] });
+      void queryClient.invalidateQueries({ queryKey: ['machine-map'] });
     },
   });
 }
@@ -633,6 +635,7 @@ export function useDeviceEvents(machineId: string | undefined, page: number) {
         }),
       ),
     enabled: Boolean(machineId),
+    refetchInterval: 5000,
   });
 }
 

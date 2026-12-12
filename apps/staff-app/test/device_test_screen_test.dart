@@ -101,7 +101,15 @@ void main() {
       await reveal(tester, 'Lặp xịt và đếm lượt');
       await tester.tap(find.text('Lặp xịt và đếm lượt'));
       await tester.pumpAndSettle();
-      expect(jsonDecode(b.commands.last.body)['runForMs'], 1);
+      expect(b.commands, hasLength(1));
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Lặp xịt và đếm lượt'),
+            )
+            .onPressed,
+        isNull,
+      );
       await reveal(tester, 'Tổng thời gian REPEAT (giây)');
       await tester.enterText(total, '');
       await reveal(tester, 'Lặp xịt và đếm lượt');
@@ -122,7 +130,7 @@ void main() {
     },
   );
   testWidgets(
-    'xịt một lượt: để trống theo slot, nhập giây thì chạy đúng một lượt, số sai bị chặn',
+    'xịt một lượt: mặc định 0, tự nhập một chữ số thập phân và chỉ chạy một lượt',
     (tester) async {
       final b = TestBackend();
       await mountTest(tester, b);
@@ -139,10 +147,14 @@ void main() {
       }
 
       await reveal(tester, 'Xịt một lượt');
-      await tester.tap(find.text('Xịt một lượt'));
-      await tester.pumpAndSettle();
-      expect(jsonDecode(b.commands.last.body), {'action': 'SPRAY', 'slot': 1});
-      for (final (value, ms) in [('0,3', 300), ('0.001', 1), ('3,499', 3499)]) {
+      expect(button().onPressed, isNull);
+      expect(b.commands, isEmpty);
+      for (final (value, ms) in [
+        ('0,3', 300),
+        ('1.19', 1100),
+        ('1.000', 1000),
+        ('3,499', 3400),
+      ]) {
         await enter(value);
         await tester.tap(find.text('Xịt một lượt'));
         await tester.pumpAndSettle();
@@ -157,13 +169,13 @@ void main() {
         expect(body['runForMs'], greaterThan(ms));
         expect(body['runForMs'], lessThan(ms + 500));
       }
-      for (final value in ['0', '3,5', 'abc']) {
+      for (final value in ['0', '0.001', '3,5', 'abc']) {
         await enter(value);
         expect(button().onPressed, isNull);
       }
       expect(b.commands, hasLength(4));
       await enter('');
-      expect(button().onPressed, isNotNull);
+      expect(button().onPressed, isNull);
       await unmount(tester);
     },
   );
@@ -219,10 +231,15 @@ void main() {
       expect(jsonDecode(b.commands.last.body), {
         'action': 'REPEAT',
         'slot': 1,
-        'durationMs': 250,
+        'durationMs': 200,
         'runForMs': 0,
       });
       expect(find.text('Số lượt REPEAT: 12'), findsOneWidget);
+      await reveal(tester, 'Thời gian PRIME liên tục (giây)');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Thời gian PRIME liên tục (giây)'),
+        '10',
+      );
       await reveal(tester, 'PRIME liên tục theo thời gian');
       await tester.tap(find.text('PRIME liên tục theo thời gian'));
       await tester.pumpAndSettle();
@@ -312,6 +329,45 @@ void main() {
     expect(screen.contextKind, 'MACHINE');
     await unmount(tester);
   });
+  testWidgets(
+    'ô TEST mặc định 0, chỉ giữ chữ số thập phân đầu tiên và bỏ đuôi .0',
+    (tester) async {
+      final b = TestBackend();
+      await mountTest(tester, b);
+      for (final label in [
+        'Thời gian xịt một lượt (giây)',
+        'Thời gian một lượt REPEAT (giây)',
+        'Tổng thời gian REPEAT (giây)',
+        'Thời gian PRIME liên tục (giây)',
+      ]) {
+        await reveal(tester, label);
+        expect(
+          tester
+              .widget<TextField>(find.widgetWithText(TextField, label))
+              .controller!
+              .text,
+          '0',
+        );
+      }
+      final prime = find.widgetWithText(
+        TextField,
+        'Thời gian PRIME liên tục (giây)',
+      );
+      await tester.enterText(prime, '1.000');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(prime).controller!.text, '1');
+      await tester.enterText(prime, '1.19');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(prime).controller!.text, '1.1');
+      await reveal(tester, 'PRIME liên tục theo thời gian');
+      await tester.tap(find.text('PRIME liên tục theo thời gian'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(b.commands.last.body)['durationMs'], 1100);
+      await unmount(tester);
+    },
+  );
   testWidgets('nút TEST trên phiếu bảo trì mới giữ context của phiếu', (
     tester,
   ) async {

@@ -5320,7 +5320,10 @@ export interface components {
             latestTelemetry: components["schemas"]["MqttTraceMessage"] | null;
             messages: components["schemas"]["MqttTraceMessage"][];
         };
+        /** @description Công tắc adminEnabled độc lập trạng thái phục vụ; false chặn thuê và bán mới. */
         MachineSlot: {
+            /** @description Bật/tắt thủ công từ quản lý máy; mặc định true. */
+            adminEnabled?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -6826,7 +6829,7 @@ export interface components {
             /** Format: uuid */
             newBottleId: string;
             /**
-             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0049).
+             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0051).
              * @constant
              */
             machineTestConfirmed: true;
@@ -7494,7 +7497,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
+        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
         MaintenanceTicketCreate: {
             /** Format: uuid */
             machineId: string;
@@ -7523,7 +7526,7 @@ export interface components {
         /** @description Checklist kiểm tra sau bảo trì (FR-MNT-11, FR-MNT-12). */
         PostTestSubmit: {
             /**
-             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0049).
+             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0051).
              * @constant
              */
             machineTestConfirmed: true;
