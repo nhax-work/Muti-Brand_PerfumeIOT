@@ -3346,6 +3346,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/manual-refund-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Khách gửi khiếu nại hoàn tiền khi không có mã QR sự cố
+         * @description FR-ORD-41 (ADR-0052): trang công khai /claim/manual, dùng khi máy mất điện hoặc khách không kịp quét QR sự cố. Phiếu mở khi chưa biết đơn; câu trả lời không cho biết có tìm thấy đơn hay không. Mã máy không tồn tại hoặc thời điểm trả tiền ngoài khoảng cho phép trả VALIDATION_ERROR. Dùng chung giới hạn REFUND_CLAIM_RATE_LIMIT_PER_MIN với POST /public/refund-claims.
+         */
+        post: operations["createManualRefundClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/refund-claims/{code}": {
         parameters: {
             query?: never;
@@ -3455,6 +3475,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/refund-claims/{id}/declaration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Thông tin khách khai và đơn có khả năng khớp
+         * @description FR-ORD-42 (ADR-0052): chỉ có ở phiếu MANUAL_FORM, phiếu khác trả NOT_FOUND. Gợi ý đơn đã trả tiền có mã thanh toán nằm trong nội dung chuyển khoản, hoặc trên đúng máy trong khoảng REFUND_CLAIM_MATCH_WINDOW_HOURS giờ trước và sau giờ khách khai.
+         */
+        get: operations["getRefundClaimDeclaration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/refund-claims/{id}/link-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nối phiếu không cần mã với đơn
+         * @description FR-ORD-42 (ADR-0052): người được phân công chọn đơn sau khi đối chiếu. Số tiền hoàn lấy theo đơn. Đơn không được hoàn trả ORDER_NOT_CLAIMABLE, đơn đã có phiếu khác trả CLAIM_ALREADY_OPEN. Chọn lại được khi phiếu còn mở và chưa có bằng chứng camera (VALIDATION_ERROR).
+         */
+        post: operations["linkRefundClaimOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/refund-claims/{id}/refund-account": {
         parameters: {
             query?: never;
@@ -3502,7 +3566,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi nhận đã hoàn tiền
-         * @description FR-ORD-20: người được phân công nhập mã giao dịch chuyển khoản. Phiếu đóng REFUNDED, tài khoản bị xóa (FR-ORD-31); nếu refundOrder thì đơn chuyển REFUNDED. Ghi AuditLog (FR-AUD-06).
+         * @description FR-ORD-20: người được phân công nhập mã giao dịch chuyển khoản. Phiếu đóng REFUNDED, tài khoản bị xóa (FR-ORD-31); nếu refundOrder thì đơn chuyển REFUNDED. Ghi AuditLog (FR-AUD-06). Phiếu chưa nối đơn trả VALIDATION_ERROR (FR-ORD-42).
          */
         post: operations["recordRefundClaimPayout"];
         delete?: never;
@@ -3524,7 +3588,7 @@ export interface paths {
         put?: never;
         /**
          * Từ chối phiếu khiếu nại
-         * @description Người được phân công từ chối kèm lý do (khách đọc được ở trang tra cứu, ADR-0031). Phiếu đóng REJECTED, tài khoản bị xóa. Phiếu refundOrder = true phải có ít nhất một bằng chứng camera, thiếu thì EVIDENCE_REQUIRED (FR-ORD-38, ADR-0032).
+         * @description Người được phân công từ chối kèm lý do (khách đọc được ở trang tra cứu, ADR-0031). Phiếu đóng REJECTED, tài khoản bị xóa. Phiếu refundOrder = true phải có ít nhất một bằng chứng camera, thiếu thì EVIDENCE_REQUIRED (FR-ORD-38, ADR-0032); phiếu chưa nối đơn thì không cần (ADR-0052).
          */
         post: operations["rejectRefundClaim"];
         delete?: never;
@@ -4763,6 +4827,16 @@ export interface components {
          * @enum {string}
          */
         RefundClaimStatus: "OPEN" | "REFUNDED" | "REJECTED" | "EXPIRED";
+        /**
+         * @description KIOSK_QR = khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM = khách điền form không cần mã, nhân viên nối đơn sau (ADR-0052).
+         * @enum {string}
+         */
+        RefundClaimSource: "KIOSK_QR" | "MANUAL_FORM";
+        /**
+         * @description Sự cố khách chọn trong form không cần mã (ADR-0052).
+         * @enum {string}
+         */
+        RefundClaimIncident: "POWER_LOSS" | "SCREEN_FROZEN" | "NO_SPRAY" | "OTHER";
         /**
          * @description Lần đồng ý hợp đồng khung (một lần cho mỗi phiên bản) hay phụ lục của một phiên thanh toán (ADR-0013).
          * @enum {string}
@@ -7102,6 +7176,35 @@ export interface components {
              */
             consent: true;
         };
+        /** @description Form khiếu nại không cần mã QR sự cố (ADR-0052). Nội dung chuyển khoản, nước hoa và mô tả được mã hóa, xóa cùng lúc với liên hệ. */
+        ManualRefundClaimCreate: {
+            /** @description Mã in trên tem dán máy — số sê-ri, không phân biệt hoa thường. */
+            machineSerial: string;
+            incident: components["schemas"]["RefundClaimIncident"];
+            /**
+             * Format: date-time
+             * @description Thời điểm trả tiền khách nhớ. Không ở tương lai, không quá REFUND_CLAIM_MANUAL_MAX_AGE_DAYS ngày.
+             */
+            paidAt: string;
+            /** @description Số tiền đã chuyển (VND), số nguyên. */
+            amount: string;
+            /** @description Nội dung chuyển khoản trong ứng dụng ngân hàng của khách. */
+            transferContent: string;
+            /** @description Tên nước hoa hoặc số nút khách đã chọn. */
+            product?: string;
+            /** @description Mô tả thêm. Bắt buộc khi incident = OTHER. */
+            description?: string;
+            /** Format: email */
+            contact: string;
+            /**
+             * @default vi
+             * @enum {string}
+             */
+            locale: "vi" | "en";
+            refundAccount: components["schemas"]["RefundAccountInput"];
+            /** @constant */
+            consent: true;
+        };
         /**
          * @description Mã khiếu nại cho khách (ADR-0031): 10 ký tự Crockford Base32 ngẫu nhiên. Khi nhập, không phân biệt hoa thường, bỏ qua dấu gạch và khoảng trắng; I/L đọc thành 1, O đọc thành 0.
          * @example KN-7F3K9-2QDXA
@@ -7123,12 +7226,17 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: components["schemas"]["RefundClaimCode"];
-            /** Format: uuid */
-            orderId: string;
-            paymentReference: string;
+            source: components["schemas"]["RefundClaimSource"];
+            /**
+             * Format: uuid
+             * @description null khi phiếu MANUAL_FORM chưa được nối đơn (ADR-0052).
+             */
+            orderId: string | null;
+            paymentReference: string | null;
             status: components["schemas"]["RefundClaimStatus"];
             /** @description true = hoàn cả tiền đơn; false = chỉ hoàn tiền chuyển khoản thừa. */
             refundOrder: boolean;
+            /** @description Số tiền phải hoàn. Phiếu chưa nối đơn thì là số khách khai (ADR-0052). */
             amount: components["schemas"]["Money"];
             currency: components["schemas"]["Currency"];
             hasRefundAccount: boolean;
@@ -7148,6 +7256,40 @@ export interface components {
              * @description createdAt + REFUND_CLAIM_SLA_HOURS — mục tiêu xử lý của BR-002.
              */
             slaDueAt: string;
+        };
+        /** @description Thông tin khách khai trong form không cần mã và các đơn có khả năng khớp (FR-ORD-42, ADR-0052). Không chứa tài khoản nhận hoàn tiền hay email. */
+        RefundClaimDeclaration: {
+            machineSerial: string;
+            machineName: string;
+            incident: components["schemas"]["RefundClaimIncident"];
+            /** Format: date-time */
+            paidAt: string;
+            amount: components["schemas"]["Money"];
+            /** @description null khi đã xóa theo hạn giữ dữ liệu cá nhân. */
+            transferContent?: string | null;
+            product?: string | null;
+            description?: string | null;
+            /** @description Đơn khớp nội dung chuyển khoản trước, rồi tới đơn gần giờ khách khai nhất. Rỗng khi phiếu đã đóng. */
+            candidates: components["schemas"]["RefundClaimCandidate"][];
+        };
+        RefundClaimCandidate: {
+            /** Format: uuid */
+            orderId: string;
+            paymentReference: string;
+            status: components["schemas"]["OrderStatus"];
+            amount: components["schemas"]["Money"];
+            currency: components["schemas"]["Currency"];
+            /** Format: date-time */
+            paidAt: string;
+            productName: string;
+            slotNumber: number;
+            machineSerial: string;
+            /** @description Mã thanh toán của đơn nằm trong nội dung chuyển khoản khách khai. */
+            referenceMatched: boolean;
+            /** @description Đơn thuộc trường hợp được hoàn tiền (ADR-0012). */
+            claimable: boolean;
+            /** @description Đơn đã có một phiếu khác. */
+            hasClaim: boolean;
         };
         /** @description Tiến độ phiếu cho khách tra cứu bằng mã khiếu nại (FR-ORD-36, ADR-0031). Không bao giờ chứa tài khoản ngân hàng, thông tin liên hệ hay tên nhân viên. */
         RefundClaimTracking: {
@@ -7304,6 +7446,10 @@ export interface components {
              * @description Tài khoản Operations Staff nhận xử lý
              */
             assigneeId: string;
+        };
+        RefundClaimLinkOrder: {
+            /** Format: uuid */
+            orderId: string;
         };
         RefundClaimPayout: {
             /** @description Mã giao dịch chuyển khoản hoàn tiền */
@@ -12832,6 +12978,38 @@ export interface operations {
             };
         };
     };
+    createManualRefundClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRefundClaimCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tiếp nhận khiếu nại */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundClaimReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Vượt REFUND_CLAIM_RATE_LIMIT_PER_MIN cho địa chỉ IP này, hoặc email đã có REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL phiếu loại này đang mở — mã RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     trackRefundClaim: {
         parameters: {
             query?: never;
@@ -12982,6 +13160,60 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getRefundClaimDeclaration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin khách khai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundClaimDeclaration"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    linkRefundClaimOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundClaimLinkOrder"];
+            };
+        };
+        responses: {
+            /** @description Đã nối đơn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundClaim"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getRefundClaimAccount: {

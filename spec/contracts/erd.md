@@ -611,8 +611,9 @@ erDiagram
     }
     REFUND_CLAIMS {
         uuid id PK
-        uuid order_id FK,UK "một phiếu mỗi đơn"
+        uuid order_id FK,UK "một phiếu mỗi đơn; NULL khi form không cần mã chưa nối đơn (ADR-0052)"
         uuid brand_id FK "cùng thương hiệu với đơn"
+        refund_claim_source source
         refund_claim_status status
         boolean refund_order
         numeric amount
@@ -622,6 +623,13 @@ erDiagram
         varchar payout_reference
         char public_code UK "mã khiếu nại cho khách tra cứu (ADR-0031)"
         varchar locale "ngôn ngữ email gửi khách"
+        uuid reported_machine_id FK "máy khách khai"
+        refund_claim_incident reported_incident
+        timestamptz reported_paid_at
+        numeric reported_amount
+        bytea statement_ciphertext "phần khách gõ tự do, mã hóa"
+        bytea contact_digest "HMAC email, đếm phiếu đang mở"
+        uuid linked_by FK
     }
 
     ORDERS ||--o{ ORDER_STATUS_HISTORIES : "ghi lịch sử"
@@ -630,7 +638,7 @@ erDiagram
     PAYMENTS ||--o{ PAYMENT_EVENTS : "nhận webhook"
     ORDERS ||--o{ DISPENSE_COMMANDS : "sinh lệnh"
     DISPENSE_COMMANDS ||--|| DISPENSE_RESULTS : "trả kết quả"
-    ORDERS ||--o| REFUND_CLAIMS : "khiếu nại hoàn tiền"
+    ORDERS |o--o| REFUND_CLAIMS : "khiếu nại hoàn tiền"
 ```
 
 **Bốn ràng buộc duy nhất giữ cho BR-002 đúng:**
@@ -661,6 +669,10 @@ khi phiếu đóng, còn khối liên hệ được job xóa sau `REFUND_CLAIM_C
 `refund_order = false` khi chỉ hoàn tiền chuyển khoản thừa — trạng thái đơn khi đó giữ nguyên.
 `public_code` (ADR-0031) là mã khiếu nại ngẫu nhiên khách dùng để tra cứu tiến độ; không phải dữ liệu
 cá nhân nên không bị xóa cùng hai khối mã hóa.
+
+Phiếu `source = MANUAL_FORM` (ADR-0052) do khách điền form không cần mã, khi máy mất điện: `order_id` và
+`brand_id` là NULL cho tới khi nhân viên nối đơn, `reported_*` giữ thông tin khách khai.
+`chk_refund_claim_refunded_has_order` chặn ghi nhận hoàn tiền khi chưa nối đơn.
 
 `kiosk_interaction_events` tách khỏi `orders` vì ghi cả lượt xem và lượt chọn không dẫn tới đơn hàng
 — đây là nguồn dữ liệu cho xếp hạng sản phẩm (FR-RPT-06, BR-007). `kiosk_session_id` là phiên ẩn

@@ -55,6 +55,11 @@ describe('Trang khiếu nại hoàn tiền (FR-ORD-29)', () => {
     expect(screen.getByText(/Đường dẫn không hợp lệ/)).toBeTruthy();
   });
 
+  it('test_FR_ORD_41_invalid_claim_link_offers_manual_form', () => {
+    renderAt('/claim');
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/claim/manual');
+  });
+
   it('test_FR_ORD_29_claim_page_requires_consent_before_submit', async () => {
     renderAt('/claim?o=order-1&t=tok-1');
     fireEvent.change(screen.getByLabelText('Email nhận thông báo'), {

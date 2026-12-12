@@ -69,6 +69,10 @@
 --                  brand_shipment_declarations.expiry_date; áp bằng migrations/1791801230000_*.
 --                  ADR-0049 (ảnh chai hư hỏng) — cột bottles.damage_photos,
 --                  chk_bottle_damage_photos; áp bằng migrations/1791801240000_*.
+--                  ADR-0052 (khiếu nại không cần mã QR) — enum refund_claim_source,
+--                  refund_claim_incident; refund_claims.order_id, brand_id nới NULL, thêm source,
+--                  reported_*, statement_ciphertext, contact_digest, linked_*; áp bằng
+--                  migrations/1791801250000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -190,6 +194,9 @@ CREATE TYPE shipment_photo_kind AS ENUM ('BEFORE_PACKING', 'PACKED');
 CREATE TYPE storage_compensation_status AS ENUM ('PENDING', 'PAID');
 
 CREATE TYPE refund_claim_status AS ENUM ('OPEN', 'REFUNDED', 'REJECTED', 'EXPIRED');
+-- Phiếu mở từ QR sự cố hay từ form không cần mã, và sự cố khách khai (ADR-0052).
+CREATE TYPE refund_claim_source AS ENUM ('KIOSK_QR', 'MANUAL_FORM');
+CREATE TYPE refund_claim_incident AS ENUM ('POWER_LOSS', 'SCREEN_FROZEN', 'NO_SPRAY', 'OTHER');
 
 -- ADR-0013: lần đồng ý hợp đồng khung hay phụ lục của một phiên thanh toán; kỳ chi trả doanh thu.
 CREATE TYPE agreement_kind AS ENUM ('FRAMEWORK', 'ANNEX');
@@ -2175,8 +2182,9 @@ ALTER TABLE orders
 
 CREATE TABLE refund_claims (
     id                  uuid                PRIMARY KEY DEFAULT gen_random_uuid(),
-    order_id            uuid                NOT NULL,
-    brand_id            uuid                NOT NULL REFERENCES brands (id),
+    -- NULL khi phiếu MANUAL_FORM chưa được nối đơn (ADR-0052).
+    order_id            uuid,
+    brand_id            uuid                REFERENCES brands (id),
     status              refund_claim_status NOT NULL DEFAULT 'OPEN',
     refund_order        boolean             NOT NULL,
     amount              numeric(19,4)       NOT NULL,
@@ -2197,6 +2205,15 @@ CREATE TABLE refund_claims (
     contact_purged_at   timestamptz,
     public_code         char(10)            NOT NULL,
     locale              varchar(5)          NOT NULL DEFAULT 'vi',
+    source              refund_claim_source NOT NULL DEFAULT 'KIOSK_QR',
+    reported_machine_id uuid                REFERENCES machines (id),
+    reported_incident   refund_claim_incident,
+    reported_paid_at    timestamptz,
+    reported_amount     numeric(19,4),
+    statement_ciphertext bytea,
+    contact_digest      bytea,
+    linked_by           uuid                REFERENCES users (id),
+    linked_at           timestamptz,
 
     CONSTRAINT uq_refund_claim_order UNIQUE (order_id),
     CONSTRAINT uq_refund_claim_public_code UNIQUE (public_code),
@@ -2221,13 +2238,29 @@ CREATE TABLE refund_claims (
     CONSTRAINT chk_refund_claim_rejected_has_note
         CHECK (status <> 'REJECTED' OR resolution_note IS NOT NULL),
     CONSTRAINT chk_refund_claim_assignment
-        CHECK ((assigned_to IS NULL) = (assigned_at IS NULL))
+        CHECK ((assigned_to IS NULL) = (assigned_at IS NULL)),
+    CONSTRAINT chk_refund_claim_order_has_brand
+        CHECK ((order_id IS NULL) = (brand_id IS NULL)),
+    CONSTRAINT chk_refund_claim_kiosk_has_order
+        CHECK (source <> 'KIOSK_QR' OR order_id IS NOT NULL),
+    CONSTRAINT chk_refund_claim_refunded_has_order
+        CHECK (status <> 'REFUNDED' OR order_id IS NOT NULL),
+    CONSTRAINT chk_refund_claim_manual_report
+        CHECK (num_nonnulls(reported_machine_id, reported_incident, reported_paid_at, reported_amount)
+               = CASE source WHEN 'MANUAL_FORM' THEN 4 ELSE 0 END),
+    CONSTRAINT chk_refund_claim_manual_link
+        CHECK (num_nonnulls(linked_by, linked_at)
+               = CASE WHEN source = 'MANUAL_FORM' AND order_id IS NOT NULL THEN 2 ELSE 0 END),
+    CONSTRAINT chk_refund_claim_statement_purge
+        CHECK (contact_purged_at IS NULL OR (statement_ciphertext IS NULL AND contact_digest IS NULL))
 );
 
 CREATE INDEX idx_refund_claims_status ON refund_claims (status, created_at);
 CREATE INDEX idx_refund_claims_assigned ON refund_claims (assigned_to, status);
 CREATE INDEX idx_refund_claims_contact_purge ON refund_claims (closed_at)
     WHERE contact_ciphertext IS NOT NULL;
+CREATE INDEX idx_refund_claims_contact_digest ON refund_claims (contact_digest)
+    WHERE status = 'OPEN' AND contact_digest IS NOT NULL;
 
 CREATE TRIGGER trg_refund_claims_set_updated_at
     BEFORE UPDATE ON refund_claims
@@ -2241,7 +2274,8 @@ COMMENT ON COLUMN refund_claims.refund_order IS
     'TRUE: hoàn cả tiền đơn (khách không nhận được lượt xịt) — ghi nhận hoàn thì đơn chuyển REFUNDED. '
     'FALSE: chỉ hoàn tiền chuyển khoản thừa (EXTRA_TRANSFER), trạng thái đơn giữ nguyên.';
 COMMENT ON COLUMN refund_claims.amount IS
-    'Số tiền phải hoàn, tính lúc tạo phiếu: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa.';
+    'Số tiền phải hoàn: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa, tính lúc tạo phiếu hoặc '
+    'lúc nối đơn. Phiếu MANUAL_FORM chưa nối đơn thì là số khách khai (ADR-0052).';
 COMMENT ON COLUMN refund_claims.account_ciphertext IS
     'Tài khoản nhận hoàn tiền (mã ngân hàng, số tài khoản, tên chủ tài khoản), AES-256-GCM tầng ứng '
     'dụng. Chỉ Operations Staff được phân công giải mã, sau khi xác thực lại. NULL ngay khi phiếu đóng.';
@@ -2259,6 +2293,25 @@ COMMENT ON COLUMN refund_claims.public_code IS
     'dạng KN-XXXXX-XXXXX. Không phải dữ liệu cá nhân — không bị xóa khi xóa khối tài khoản hay liên hệ.';
 COMMENT ON COLUMN refund_claims.locale IS
     'Ngôn ngữ trang khiếu nại lúc khách gửi — email gửi khách theo ngôn ngữ này (FR-ORD-37).';
+COMMENT ON COLUMN refund_claims.source IS
+    'KIOSK_QR: khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM: khách điền form không cần '
+    'mã (ADR-0052), order_id và brand_id NULL cho tới khi nhân viên nối đơn.';
+COMMENT ON COLUMN refund_claims.reported_machine_id IS
+    'Máy khách khai trong form không cần mã (ADR-0052).';
+COMMENT ON COLUMN refund_claims.reported_incident IS
+    'Sự cố khách chọn trong form không cần mã (ADR-0052).';
+COMMENT ON COLUMN refund_claims.reported_paid_at IS
+    'Thời điểm trả tiền khách khai — dùng để tìm đơn có khả năng khớp (ADR-0052).';
+COMMENT ON COLUMN refund_claims.reported_amount IS
+    'Số tiền khách khai đã chuyển. Số tiền phải hoàn là amount, lấy theo đơn khi nối (ADR-0052).';
+COMMENT ON COLUMN refund_claims.statement_ciphertext IS
+    'Phần khách gõ tự do (nội dung chuyển khoản, nước hoa, mô tả), AES-256-GCM tầng ứng dụng vì có thể '
+    'chứa họ tên. Xóa cùng lúc với contact_ciphertext (ADR-0052).';
+COMMENT ON COLUMN refund_claims.contact_digest IS
+    'HMAC của email viết thường — đếm phiếu đang mở của một email mà không cần giải mã. Xóa cùng lúc với '
+    'contact_ciphertext (ADR-0052).';
+COMMENT ON COLUMN refund_claims.linked_by IS
+    'Nhân viên đã đối chiếu và nối phiếu với đơn (ADR-0052).';
 
 
 -- =====================================================================================

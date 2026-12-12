@@ -2104,4 +2104,49 @@ export const ui = {
     'Khai báo này chưa có hạn sử dụng. Vẫn tiếp nhận được; thương hiệu sẽ bổ sung hạn khi nộp giấy tờ chính hãng.',
   expirySubmitHint: 'Kiểm tra lại với hạn in trên chai. Sửa ở đây thì mọi chai của lô đổi theo.',
   batchExpiryByBrandHint: 'Thương hiệu sẽ khai hạn sử dụng của lô khi nộp giấy tờ chính hãng.',
+  // Khiếu nại không cần mã QR sự cố (ADR-0052) — trang công khai cho khách
+  manualClaimTitle: 'Khiếu nại khi máy gặp sự cố',
+  manualClaimIntro:
+    'Máy mất điện hoặc tắt màn hình khi bạn đã thanh toán mà chưa nhận lượt xịt? Điền thông tin bên dưới, chúng tôi sẽ đối chiếu giao dịch và hoàn tiền trong vòng {hours} giờ. Nếu màn hình máy đang hiện mã QR hoàn tiền, hãy quét mã đó để gửi nhanh hơn.',
+  manualClaimHaveCode: 'Đã gửi khiếu nại?',
+  manualClaimSectionIncident: 'Sự cố',
+  manualClaimMachine: 'Mã máy',
+  manualClaimMachineHint: 'In trên tem dán ở máy, ví dụ M001.',
+  manualClaimIncident: 'Sự cố gặp phải',
+  claimIncidentPowerLoss: 'Máy mất điện hoặc tắt màn hình',
+  claimIncidentScreenFrozen: 'Màn hình bị đứng',
+  claimIncidentNoSpray: 'Máy vẫn chạy nhưng không xịt',
+  claimIncidentOther: 'Sự cố khác',
+  manualClaimProduct: 'Nước hoa đã chọn',
+  manualClaimOptional: 'Không bắt buộc.',
+  manualClaimDescription: 'Mô tả thêm',
+  manualClaimSectionPayment: 'Giao dịch đã thanh toán',
+  manualClaimPaymentHint:
+    'Mở lịch sử giao dịch trong ứng dụng ngân hàng để điền đúng. Thông tin càng chính xác, hoàn tiền càng nhanh.',
+  manualClaimPaidAt: 'Thời điểm thanh toán',
+  manualClaimAmount: 'Số tiền đã chuyển',
+  manualClaimTransferContent: 'Nội dung chuyển khoản',
+  manualClaimTransferContentHint: 'Sao chép nguyên văn từ ứng dụng ngân hàng, thường có chữ ORD.',
+  manualClaimSectionRefund: 'Nhận tiền hoàn',
+  manualClaimSubmittedDetail:
+    'Chúng tôi sẽ đối chiếu giao dịch và hoàn tiền trong vòng {hours} giờ. Mã khiếu nại và đường dẫn tra cứu được gửi tới email của bạn.',
+  manualClaimFromInvalidLink:
+    'Màn hình máy đã tắt hoặc không còn mã QR? Bạn vẫn gửi khiếu nại được.',
+  manualClaimOpen: 'Gửi khiếu nại không cần mã',
+  // Khiếu nại không cần mã — màn xử lý của Operations Staff
+  claimNoOrder: 'Chưa chọn đơn',
+  claimDeclarationTitle: 'Thông tin khách khai',
+  claimCandidatesTitle: 'Đơn có khả năng khớp',
+  claimCandidatesHint:
+    'Đơn có mã nằm trong nội dung chuyển khoản, hoặc trên cùng máy trong {hours} giờ trước và sau giờ khách khai. Đối chiếu sao kê trước khi chọn.',
+  claimCandidatesEmpty:
+    'Không có đơn nào khớp. Kiểm tra lại với khách qua email trước khi từ chối phiếu.',
+  claimCandidateOrder: 'Đơn hàng',
+  claimReferenceMatched: 'Khớp nội dung chuyển khoản',
+  claimOrderChosen: 'Đang chọn',
+  claimOrderHasClaim: 'Đã có phiếu khác',
+  claimChooseOrder: 'Chọn đơn này',
+  claimChooseOrderConfirm: 'Số tiền hoàn sẽ lấy theo đơn: {amount}. Chọn đơn này?',
+  claimChooseOrderFirst: 'Chọn đơn của khách ở trên trước khi ghi nhận hoàn tiền.',
+  claimOrderLinked: 'Đã chọn đơn cho phiếu',
 } as const;

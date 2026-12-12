@@ -1,24 +1,16 @@
 import { useMutation } from '@tanstack/react-query';
 import type { components } from '@scentstation/contracts';
-import { Alert, Button, Card, Checkbox, Form, Input, Result, Select, Typography } from 'antd';
+import { Alert, Button, Card, Form, Result, Typography } from 'antd';
 import { Link, useSearchParams } from 'react-router';
 import { api, errorMessage, unwrap } from '@/shared/api';
-import { VIETQR_BANKS } from '@/shared/banks';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { formatVnd } from '@/shared/format';
+import { claimantBody, type ClaimantValues } from './claimant';
+import { ClaimantFields } from './ClaimantFields';
+import { ClaimReceipt } from './ClaimReceipt';
 
 type ClaimCreate = components['schemas']['RefundClaimCreate'];
-
-const BANKS = VIETQR_BANKS;
-
-interface ClaimFormValues {
-  contact: string;
-  bankBin: string;
-  accountNumber: string;
-  accountName: string;
-  consent: boolean;
-}
 
 /**
  * Trang khiếu nại hoàn tiền công khai — khách mở bằng điện thoại sau khi quét QR sự cố trên kiosk
@@ -38,48 +30,35 @@ export default function ClaimPage() {
   if (!orderId || !claimToken) {
     return (
       <Card className="login-card">
-        <Result status="warning" title={t('ui.claimLinkInvalid')} />
-      </Card>
-    );
-  }
-
-  if (submit.data) {
-    const amount = formatVnd(submit.data.amount);
-    return (
-      <Card className="login-card">
         <Result
-          status="success"
-          title={t('ui.claimSubmitted')}
-          subTitle={t('ui.claimSubmittedDetail', { amount })}
+          status="warning"
+          title={t('ui.claimLinkInvalid')}
+          subTitle={t('ui.manualClaimFromInvalidLink')}
           extra={
-            <>
-              <Typography.Text type="secondary">{t('ui.claimCodeLabel')}</Typography.Text>
-              <Typography.Title level={2} copyable className="claim-code">
-                {submit.data.code}
-              </Typography.Title>
-              <Typography.Paragraph type="secondary">{t('ui.claimCodeKeep')}</Typography.Paragraph>
-              <Link to={`/claim/status?code=${encodeURIComponent(submit.data.code)}`}>
-                <Button type="primary">{t('ui.claimTrackLink')}</Button>
-              </Link>
-            </>
+            <Link to="/claim/manual">
+              <Button type="primary">{t('ui.manualClaimOpen')}</Button>
+            </Link>
           }
         />
       </Card>
     );
   }
 
-  const onFinish = (values: ClaimFormValues) => {
+  if (submit.data) {
+    return (
+      <ClaimReceipt
+        code={submit.data.code}
+        detail={t('ui.claimSubmittedDetail', { amount: formatVnd(submit.data.amount) })}
+      />
+    );
+  }
+
+  const onFinish = (values: ClaimantValues) => {
     submit.mutate({
       orderId,
       claimToken,
-      contact: values.contact.trim(),
       locale,
-      refundAccount: {
-        bankBin: values.bankBin,
-        accountNumber: values.accountNumber.trim(),
-        accountName: values.accountName.trim().toUpperCase(),
-      },
-      consent: true,
+      ...claimantBody(values),
     });
   };
 
@@ -99,63 +78,8 @@ export default function ClaimPage() {
         />
       )}
 
-      <Form<ClaimFormValues> layout="vertical" onFinish={onFinish} requiredMark={false}>
-        <Form.Item
-          name="contact"
-          label={t('ui.claimContact')}
-          extra={t('ui.claimContactHint')}
-          rules={[
-            { required: true, message: t('ui.claimFieldRequired') },
-            { type: 'email', message: t('validation.invalidEmail') },
-          ]}
-        >
-          <Input type="email" inputMode="email" autoComplete="email" maxLength={200} />
-        </Form.Item>
-        <Form.Item
-          name="bankBin"
-          label={t('ui.claimBank')}
-          rules={[{ required: true, message: t('ui.claimFieldRequired') }]}
-        >
-          <Select
-            showSearch
-            optionFilterProp="label"
-            options={BANKS.map((b) => ({ value: b.bin, label: b.name }))}
-          />
-        </Form.Item>
-        <Form.Item
-          name="accountNumber"
-          label={t('ui.claimAccountNumber')}
-          rules={[
-            { required: true, message: t('ui.claimFieldRequired') },
-            { pattern: /^[0-9]{6,19}$/, message: t('ui.claimAccountNumberInvalid') },
-          ]}
-        >
-          <Input inputMode="numeric" maxLength={19} />
-        </Form.Item>
-        <Form.Item
-          name="accountName"
-          label={t('ui.claimAccountName')}
-          extra={t('ui.claimAccountNameHint')}
-          rules={[{ required: true, message: t('ui.claimFieldRequired') }]}
-        >
-          <Input maxLength={100} style={{ textTransform: 'uppercase' }} />
-        </Form.Item>
-        <Form.Item
-          name="consent"
-          valuePropName="checked"
-          rules={[
-            {
-              validator: (_, checked: boolean) =>
-                checked
-                  ? Promise.resolve()
-                  : Promise.reject(new Error(t('ui.claimConsentRequired'))),
-            },
-          ]}
-        >
-          <Checkbox>
-            {t('ui.claimConsent', { days: SPEC_CONSTRAINTS.REFUND_CLAIM_CONTACT_RETENTION_DAYS })}
-          </Checkbox>
-        </Form.Item>
+      <Form<ClaimantValues> layout="vertical" onFinish={onFinish} requiredMark={false}>
+        <ClaimantFields />
         <Button type="primary" htmlType="submit" block loading={submit.isPending}>
           {t('ui.claimSubmit')}
         </Button>

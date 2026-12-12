@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -29,9 +29,13 @@ vi.mock('@/shared/lookups', () => ({
 }));
 
 let mockAssignedTo: string | null = null;
+/** Phiếu không cần mã, chưa nối đơn (ADR-0052). */
+let mockManual = false;
+const mockLink = vi.fn();
 
 const OVERDUE = {
   id: 'claim-1',
+  source: 'KIOSK_QR',
   orderId: 'order-1',
   paymentReference: 'ORD-20261014-ABC123',
   status: 'OPEN',
@@ -48,13 +52,56 @@ const OVERDUE = {
   slaDueAt: '2026-10-13T03:00:00Z',
 };
 
+const CANDIDATE = {
+  orderId: 'order-7',
+  paymentReference: 'ORD-20261012-KHOP01',
+  status: 'PAID',
+  amount: '42000.0000',
+  currency: 'VND',
+  paidAt: '2026-10-12T02:50:00Z',
+  productName: 'Rose Aurora',
+  slotNumber: 2,
+  machineSerial: 'M001',
+  referenceMatched: true,
+  claimable: true,
+  hasClaim: false,
+};
+
+const DECLARATION = {
+  machineSerial: 'M001',
+  machineName: 'Máy sảnh A',
+  incident: 'POWER_LOSS',
+  paidAt: '2026-10-12T02:50:00Z',
+  amount: '42000.0000',
+  transferContent: 'ORD20261012KHOP01',
+  product: null,
+  description: null,
+  candidates: [
+    CANDIDATE,
+    {
+      ...CANDIDATE,
+      orderId: 'order-8',
+      paymentReference: 'ORD-20261012-DAXIT1',
+      referenceMatched: false,
+      claimable: false,
+      status: 'DISPENSED',
+    },
+  ],
+};
+
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api');
   return {
     ...actual,
     useRefundClaims: () => ({
       data: {
-        items: [{ ...OVERDUE, assignedTo: mockAssignedTo }],
+        items: [
+          {
+            ...OVERDUE,
+            assignedTo: mockAssignedTo,
+            ...(mockManual ? { source: 'MANUAL_FORM', orderId: null, paymentReference: null } : {}),
+          },
+        ],
         meta: { page: 1, pageSize: 20, total: 1 },
       },
       isLoading: false,
@@ -64,6 +111,8 @@ vi.mock('./api', async () => {
       data: id === 'claim-9' ? { ...OVERDUE, id, code: 'KN-NGOAI-TRANG' } : undefined,
     }),
     useOperationsStaff: () => ({ data: { items: [] }, isLoading: false }),
+    useClaimDeclaration: () => ({ data: DECLARATION, isError: false }),
+    useLinkOrder: () => ({ mutate: mockLink, isPending: false }),
     useAssignClaim: () => ({ mutate: mockAssign, isPending: false }),
   };
 });
@@ -111,6 +160,8 @@ afterEach(() => {
   mockAssign.mockReset();
   mockRoles = ['OPERATIONS_STAFF'];
   mockAssignedTo = null;
+  mockManual = false;
+  mockLink.mockReset();
 });
 
 function renderPage(entry = '/refund-claims') {
@@ -176,5 +227,41 @@ describe('Màn xử lý khiếu nại hoàn tiền (FR-ORD-20, FR-ORD-32)', () =
     expect(screen.getByText('(Dữ liệu từ máy)')).toBeTruthy();
     expect(screen.getByText('cmd_2f8921c7')).toBeTruthy();
     expect(screen.getByText('Thất bại: Bơm xịt gặp sự cố')).toBeTruthy();
+  });
+
+  it('test_FR_ORD_42_staff_links_order_before_payout', async () => {
+    mockManual = true;
+    mockAssignedTo = 'ops-1';
+    renderPage();
+    expect(screen.getByText('Chưa chọn đơn')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Chi tiết phiếu' }));
+
+    // Chưa nối đơn thì chưa ghi nhận hoàn tiền được, nhưng thấy điều khách khai.
+    expect(screen.queryByRole('button', { name: 'Ghi nhận đã chuyển khoản' })).toBeNull();
+    expect(
+      screen.getByText('Chọn đơn của khách ở trên trước khi ghi nhận hoàn tiền.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Máy mất điện hoặc tắt màn hình')).toBeTruthy();
+
+    // Đơn đã xịt xong không có nút chọn.
+    const buttons = screen.getAllByRole('button', { name: 'Chọn đơn này' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Chọn đơn này' })).toHaveLength(2),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Chọn đơn này' })[1]!);
+    expect(mockLink).toHaveBeenCalledWith(
+      { id: 'claim-1', orderId: 'order-7' },
+      expect.any(Object),
+    );
+  });
+
+  it('test_FR_ORD_42_only_assignee_can_choose_order', () => {
+    mockManual = true;
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Chi tiết phiếu' }));
+    expect(screen.getByText('ORD-20261012-KHOP01')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Chọn đơn này' })).toBeNull();
   });
 });
