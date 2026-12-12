@@ -213,7 +213,7 @@ class OrderFlowController extends ChangeNotifier {
   // --- Bên trong ---
 
   /// Tạo đơn một lần khi khách đã bấm thanh toán. Lỗi thì DỪNG — không tự gọi lại ngay (lỗi như
-  /// MACHINE_BUSY sẽ lặp, dội 409 vào máy chủ); máy bận thì thử lại theo chu kỳ hỏi danh mục.
+  /// MACHINE_BUSY sẽ lặp, dội 409 vào máy chủ); máy bận thì thử lại sau [KioskConfig.busyRetry].
   void _maybeCreate() {
     final it = _item;
     if (it == null ||
@@ -250,7 +250,7 @@ class OrderFlowController extends ChangeNotifier {
             createError = e;
             if (isMachineBusy(e)) {
               _busyRetryTimer?.cancel();
-              _busyRetryTimer = Timer(KioskConfig.catalogPoll, retryCreate);
+              _busyRetryTimer = Timer(KioskConfig.busyRetry, retryCreate);
             }
             _notify();
           },

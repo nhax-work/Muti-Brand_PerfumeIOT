@@ -90,9 +90,21 @@ class KioskConfig extends ChangeNotifier {
     seconds: SpecConstraints.KIOSK_IDLE_TIMEOUT_SEC,
   );
 
-  /// Chu kỳ hỏi lại danh mục — cũng là cách kiosk phát hiện mất liên lạc (FR-IOT-13). Dùng chu kỳ
-  /// heartbeat của thiết bị (FR-IOT-01), như bản web.
+  /// Chu kỳ hỏi lại danh mục — cũng là cách kiosk phát hiện mất liên lạc (FR-IOT-13) và biết máy vừa
+  /// ngừng bán để hiện màn tạm ngưng trước khi khách chọn hàng (FR-INV-30, FR-MNT-06).
   static const catalogPoll = Duration(
+    seconds: SpecConstraints.KIOSK_CATALOG_POLL_SEC,
+  );
+
+  /// Không chờ một lời gọi API lâu hơn chừng này; quá thì coi như mất mạng. Tách khỏi [catalogPoll]:
+  /// tạo đơn phải đợi cổng thanh toán nên cần lâu hơn một chu kỳ hỏi danh mục.
+  static const requestTimeout = Duration(
+    seconds: SpecConstraints.HEARTBEAT_INTERVAL_SEC,
+  );
+
+  /// Máy bận với khách khác thì tự thử tạo đơn lại sau chừng này (FR-ORD-35) — thưa hơn hẳn
+  /// ORDER_RATE_LIMIT_PER_MIN.
+  static const busyRetry = Duration(
     seconds: SpecConstraints.HEARTBEAT_INTERVAL_SEC,
   );
 

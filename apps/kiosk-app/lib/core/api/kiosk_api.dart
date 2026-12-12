@@ -16,10 +16,8 @@ class KioskApi {
   final KioskConfig _config;
   final http.Client _http;
 
-  /// Không chờ một lời gọi lâu hơn một chu kỳ hỏi lại danh mục (HEARTBEAT_INTERVAL_SEC); quá thì coi
-  /// như mất mạng (status 0). Đặc tả chưa có hằng riêng cho việc này — cần giá trị khác thì thêm hằng
-  /// vào `spec/constraints.md`.
-  static const _timeout = KioskConfig.catalogPoll;
+  /// Quá thời gian này thì coi như mất mạng (status 0).
+  static const _timeout = KioskConfig.requestTimeout;
 
   Uri _uri(String path) {
     final base = _config.apiBaseUrl.endsWith('/')

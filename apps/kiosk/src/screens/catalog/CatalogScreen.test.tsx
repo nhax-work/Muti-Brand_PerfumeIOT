@@ -515,7 +515,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
     expect(mockReset).toHaveBeenCalled();
   });
 
-  it('test_FR_ORD_35_machine_busy_retries_on_poll_interval — máy bận thì tự thử lại theo chu kỳ hỏi máy chủ; "Chọn hương khác" về danh mục', () => {
+  it('test_FR_ORD_35_machine_busy_retries_on_poll_interval — máy bận thì tự thử lại sau một chu kỳ chờ; "Chọn hương khác" về danh mục', () => {
     vi.useFakeTimers();
     try {
       mockCreateError = new ApiRequestError(409, { code: 'MACHINE_BUSY', message: 'busy' });
@@ -525,7 +525,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
       mockReset.mockClear();
 
       act(() => {
-        vi.advanceTimersByTime(config.catalogPollMs - 1);
+        vi.advanceTimersByTime(config.busyRetryMs - 1);
       });
       expect(mockReset).not.toHaveBeenCalled();
       act(() => {
