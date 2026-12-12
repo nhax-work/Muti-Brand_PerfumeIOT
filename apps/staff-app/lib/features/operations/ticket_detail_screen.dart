@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../device_test/device_test_screen.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
@@ -12,11 +13,7 @@ class TicketDetailScreen extends StatefulWidget {
   final String ticketId;
   final String machineName;
 
-  const TicketDetailScreen({
-    super.key,
-    required this.ticketId,
-    required this.machineName,
-  });
+  const TicketDetailScreen({super.key, required this.ticketId, required this.machineName});
 
   @override
   State<TicketDetailScreen> createState() => _TicketDetailScreenState();
@@ -67,10 +64,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final auth = AuthScope.of(context);
     if (auth.user == null) return;
     try {
-      await auth.api.post(
-        '/maintenance-tickets/${widget.ticketId}/assign',
-        body: {'assignedTo': auth.user!.id},
-      );
+      await auth.api.post('/maintenance-tickets/${widget.ticketId}/assign', body: {'assignedTo': auth.user!.id});
       if (!mounted) return;
       showMessage(context, 'Đã nhận xử lý phiếu bảo trì');
       await _load();
@@ -165,9 +159,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Future<void> _openResolveDialog() async {
     final diagCtrl = TextEditingController(text: _ticket?['diagnosis'] as String? ?? '');
     final actionCtrl = TextEditingController(text: _ticket?['correctiveAction'] as String? ?? '');
-    final partsCtrl = TextEditingController(
-      text: (_ticket?['replacementParts'] as List?)?.join(', ') ?? '',
-    );
+    final partsCtrl = TextEditingController(text: (_ticket?['replacementParts'] as List?)?.join(', ') ?? '');
     final pendingPhotos = <PendingPhoto>[];
 
     final ok = await showDialog<bool>(
@@ -182,11 +174,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: NoticeBox.text(error!),
-                    ),
+                  if (error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: NoticeBox.text(error!)),
                   TextField(
                     controller: diagCtrl,
                     maxLines: 2,
@@ -249,10 +237,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               if (parts.isNotEmpty) 'replacementParts': parts,
                             },
                           );
-                          await _uploadPendingPhotos(
-                            pendingPhotos,
-                            'Ảnh bằng chứng xử lý bảo trì',
-                          );
+                          await _uploadPendingPhotos(pendingPhotos, 'Ảnh bằng chứng xử lý bảo trì');
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         } on ApiException catch (e) {
                           setDialogState(() {
@@ -304,10 +289,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Làm đủ các bước này thì máy mới bán lại được.',
-                      style: AppTheme.secondary,
-                    ),
+                    const Text('Làm đủ các bước này thì máy mới bán lại được.', style: AppTheme.secondary),
                     const SizedBox(height: 8),
                     for (int i = 0; i < labels.length; i++)
                       CheckboxListTile(
@@ -341,10 +323,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                       photos: pendingPhotos,
                       onChanged: () => setDialogState(() {}),
                     ),
-                    if (error != null) ...[
-                      const SizedBox(height: 8),
-                      NoticeBox.text(error!),
-                    ],
+                    if (error != null) ...[const SizedBox(height: 8), NoticeBox.text(error!)],
                   ],
                 ),
               ),
@@ -367,10 +346,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                                 if (notesCtrl.text.trim().isNotEmpty) 'notes': notesCtrl.text.trim(),
                               },
                             );
-                            await _uploadPendingPhotos(
-                              pendingPhotos,
-                              'Ảnh bằng chứng kiểm tra sau bảo trì',
-                            );
+                            await _uploadPendingPhotos(pendingPhotos, 'Ảnh bằng chứng kiểm tra sau bảo trì');
                             if (ctx.mounted) Navigator.pop(ctx, true);
                           } on ApiException catch (e) {
                             setDialogState(() {
@@ -458,11 +434,11 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
     final isMine = t['assignedTo'] == AuthScope.of(context).user?.id;
 
     Widget action(String label, VoidCallback onPressed, {bool primary = false}) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: primary
-              ? FilledButton(onPressed: onPressed, child: Text(label))
-              : OutlinedButton(onPressed: onPressed, child: Text(label)),
-        );
+      padding: const EdgeInsets.only(top: 8),
+      child: primary
+          ? FilledButton(onPressed: onPressed, child: Text(label))
+          : OutlinedButton(onPressed: onPressed, child: Text(label)),
+    );
 
     return AppCard(
       align: CrossAxisAlignment.stretch,
@@ -470,6 +446,19 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         const Text('Xử lý', style: AppTheme.cardTitle),
         const SizedBox(height: 4),
         if (canStart) action('Mở phiếu tại máy', _startTicket, primary: true),
+        if ((status == 'IN_PROGRESS' || status == 'POST_TEST') &&
+            t['machineId'] is String &&
+            (AuthScope.of(context).user?.hasPermission('machine.test') ?? false))
+          action('TEST thiết bị', () async {
+            await openDeviceTest(
+              context,
+              machineId: t['machineId'] as String,
+              title: widget.machineName,
+              contextKind: 'MAINTENANCE',
+              contextId: widget.ticketId,
+            );
+            if (mounted) await _load();
+          }),
         if (canPostTest) action('Kiểm tra sau bảo trì', _openPostTestDialog, primary: !canStart),
         action('Ghi kết quả xử lý', _openResolveDialog, primary: !canStart && !canPostTest),
         if (!isMine) action('Nhận xử lý phiếu này', _takeOver),
@@ -477,9 +466,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           padding: const EdgeInsets.only(top: 8),
           child: OutlinedButton(
             onPressed: _uploadingPhoto ? null : _pickAndUploadSingleEvidence,
-            child: _uploadingPhoto
-                ? const ButtonSpinner(color: AppTheme.ink)
-                : const Text('Thêm ảnh bằng chứng'),
+            child: _uploadingPhoto ? const ButtonSpinner(color: AppTheme.ink) : const Text('Thêm ảnh bằng chứng'),
           ),
         ),
       ],
@@ -541,10 +528,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
       children: [
         const Text('Ảnh bằng chứng', style: AppTheme.cardTitle),
         const SizedBox(height: 10),
-        if (urls.isEmpty)
-          const Text('Chưa có ảnh nào', style: AppTheme.secondary)
-        else
-          PhotoStrip(urls),
+        if (urls.isEmpty) const Text('Chưa có ảnh nào', style: AppTheme.secondary) else PhotoStrip(urls),
       ],
     );
   }

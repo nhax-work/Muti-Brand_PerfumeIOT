@@ -430,7 +430,7 @@ giữ nguyên cấu hình cũ.
 | `session_id` | UUID phiên do backend quản lý |
 | `sequence` | Số nguyên dương tăng dần trong phiên, chống replay trong RAM ESP |
 | `expires_at` | Hạn nhận 5 giây; ESP không nhận managed frame có hạn vượt 10 giây. Backend chờ phản hồi cũng 5 giây, riêng TEST ON chờ 15 giây |
-| `action` | SHOW, TEST ON, KEEPALIVE, SPRAY n, CYCLE n ms, LIGHT n ms, REPEAT n, PRIME n ms, CONTINUOUS n, STOP, TEST OFF |
+| `action` | SHOW, TEST ON, KEEPALIVE, SPRAY n, CYCLE n ms, LIGHT n ms, REPEAT n [ms], PRIME n ms, CONTINUOUS n, STOP, TEST OFF. REPEAT có ms thì dùng riêng 1–3499 ms/lượt cho phiên, thiếu thì dùng thời gian slot |
 | `run_for_ms` | REPEAT: 0 đến STOP hoặc 1–3600000 ms tổng thời gian lặp; các action khác dùng 0 |
 | `signature` | Chữ ký thật; managed TEST từ chối `dev-unsigned` kể cả development build |
 
@@ -438,7 +438,9 @@ SPRAY dùng thời gian cấu hình slot/100 ms nếu NULL; CYCLE chờ một n�
 
 `test/result`: QoS 0, retain=false, gồm trường chung + `command_token`, `accepted`, `managed_test_version=1`, echo `session_id/sequence`, `test_mode`, `pump_running`, `continuous_running`, `repeat_active`, `repeat_completed`, `test_slot`, `target_ms`, `remaining_ms`, `cycle_state`, `cycle_slot`, `door_open` và `driver`. KEEPALIVE trả snapshot để web tự cập nhật, không cần SHOW thủ công. Backend chỉ áp dụng phản hồi đúng token/session/sequence, không tự phát lại thao tác khi mất phản hồi. `accepted` là kết quả xử lý phần mềm, không phải tín hiệu đo lưu lượng.
 
-STOP tắt tải/hủy lệnh chờ nhưng giữ phiên; TEST OFF kết thúc phiên. Thoát TEST chờ OFF hoặc timeout fail-safe trước khi đổi mode; chưa xác nhận tắt/lỗi/cửa mở thì giữ MAINTENANCE. Lease hết trên ESP tắt tất cả tải và không tự chạy lại khi mạng phục hồi. Các lệnh USB cũ giữ tương thích riêng, không được web gửi chuỗi tùy ý.
+Trong phiên TEST đã bật, `door_open=true` vẫn cho bắt đầu/tiếp tục thao tác thử, bao gồm REPEAT và ON liên tục. Cảm biến và trường `door_open` vẫn báo thật. Điều kiện cửa của lệnh CUSTOMER/DIAGNOSTIC ở §5 không thay đổi; lỗi driver, timer/watchdog và lease TEST vẫn được kiểm tra.
+
+STOP tắt tải/hủy lệnh chờ nhưng giữ phiên; TEST OFF kết thúc phiên. Thoát TEST chờ OFF hoặc timeout fail-safe trước khi đổi mode; chưa xác nhận tắt/lỗi/cửa mở thì giữ MAINTENANCE. Lease hết trên ESP tắt tất cả tải nhưng giữ TEST và mã phiên, không tự chạy lại khi mạng phục hồi. KEEPALIVE ký hợp lệ với sequence mới khôi phục quyền điều khiển sau khi đã dừng tải; không khởi động lại tải. Backend hết lease 40 giây chỉ STOP, vẫn giữ ACTIVE/TEST cho tới TEST OFF hoặc yêu cầu thoát (ngoại lệ: thu hồi quyền/ngữ cảnh). Các lệnh USB cũ giữ tương thích riêng, không được web gửi chuỗi tùy ý.
 
 ## 8. Bảo mật
 

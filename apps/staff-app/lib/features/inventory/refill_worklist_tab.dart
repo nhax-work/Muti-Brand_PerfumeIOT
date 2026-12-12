@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../device_test/device_test_screen.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
@@ -109,51 +110,50 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
     Future<void> fetchEligibleBottles(StateSetter setDialogState) async {
       try {
         final results = await Future.wait([
-          api.get('/bottles', query: {
-            'page': 1,
-            'pageSize': 200,
-            'status': 'IN_STOCK',
-            'kind': 'PLATFORM',
-            'fragranceProductId': ?productId,
-          }),
-          api.get('/inventory-batches', query: {
-            'page': 1,
-            'pageSize': 200,
-            'authenticityStatus': 'APPROVED',
-          }),
+          api.get(
+            '/bottles',
+            query: {
+              'page': 1,
+              'pageSize': 200,
+              'status': 'IN_STOCK',
+              'kind': 'PLATFORM',
+              'fragranceProductId': ?productId,
+            },
+          ),
+          api.get('/inventory-batches', query: {'page': 1, 'pageSize': 200, 'authenticityStatus': 'APPROVED'}),
         ]);
         final bottleItems = List<Map<String, dynamic>>.from((results[0] as Map)['items'] as List? ?? []);
         final batchItems = List<Map<String, dynamic>>.from((results[1] as Map)['items'] as List? ?? []);
         final approvedBatchIds = batchItems.map((b) => b['id'] as String).toSet();
         final now = DateTime.now();
 
-        final filtered = bottleItems.where((b) {
-          if (b['status'] != 'IN_STOCK') return false;
-          // Chai gốc chỉ để chiết, không lắp lên máy (FR-INV-41).
-          if (b['kind'] != 'PLATFORM') return false;
-          if (!approvedBatchIds.contains(b['batchId'])) return false;
-          // Loại bỏ chai đã qua sử dụng (từng lắp vào máy / tháo ra / đã tiêu hao dung tích)
-          if (b['installedAt'] != null || b['removedAt'] != null) return false;
-          final currentMl = double.tryParse('${b['currentEstimatedMl'] ?? ''}') ?? 0;
-          final initialMl = double.tryParse('${b['initialVolumeMl'] ?? ''}');
-          if (currentMl <= 0) return false;
-          if (initialMl != null && currentMl < initialMl) return false;
-          // Loại bỏ chai đã hết hạn
-          final exp = b['expiresAt'] as String?;
-          if (exp != null) {
-            final dt = DateTime.tryParse(exp);
-            if (dt != null && !dt.isAfter(now)) return false;
-          }
-          return true;
-        }).toList()
-          ..sort((a, b) {
-            final ea = a['expiresAt'] as String?;
-            final eb = b['expiresAt'] as String?;
-            if (ea == null && eb == null) return 0;
-            if (ea == null) return 1;
-            if (eb == null) return -1;
-            return ea.compareTo(eb);
-          });
+        final filtered =
+            bottleItems.where((b) {
+              if (b['status'] != 'IN_STOCK') return false;
+              // Chai gốc chỉ để chiết, không lắp lên máy (FR-INV-41).
+              if (b['kind'] != 'PLATFORM') return false;
+              if (!approvedBatchIds.contains(b['batchId'])) return false;
+              // Loại bỏ chai đã qua sử dụng (từng lắp vào máy / tháo ra / đã tiêu hao dung tích)
+              if (b['installedAt'] != null || b['removedAt'] != null) return false;
+              final currentMl = double.tryParse('${b['currentEstimatedMl'] ?? ''}') ?? 0;
+              final initialMl = double.tryParse('${b['initialVolumeMl'] ?? ''}');
+              if (currentMl <= 0) return false;
+              if (initialMl != null && currentMl < initialMl) return false;
+              // Loại bỏ chai đã hết hạn
+              final exp = b['expiresAt'] as String?;
+              if (exp != null) {
+                final dt = DateTime.tryParse(exp);
+                if (dt != null && !dt.isAfter(now)) return false;
+              }
+              return true;
+            }).toList()..sort((a, b) {
+              final ea = a['expiresAt'] as String?;
+              final eb = b['expiresAt'] as String?;
+              if (ea == null && eb == null) return 0;
+              if (ea == null) return 1;
+              if (eb == null) return -1;
+              return ea.compareTo(eb);
+            });
 
         setDialogState(() {
           eligibleBottles = filtered;
@@ -182,8 +182,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
               initialized = true;
               Future.microtask(() => fetchEligibleBottles(setDialogState));
             }
-            final allChecked =
-                checks.every((c) => c) && sealIntact && sealCtrl.text.trim().isNotEmpty;
+            final allChecked = checks.every((c) => c) && sealIntact && sealCtrl.text.trim().isNotEmpty;
             return AlertDialog(
               title: const Text('Lắp chai mới'),
               content: SingleChildScrollView(
@@ -192,7 +191,9 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (loadingBottles)
-                      const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+                      const Center(
+                        child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()),
+                      )
                     else if (loadError != null)
                       NoticeBox.text(loadError!)
                     else if (eligibleBottles.isEmpty)
@@ -218,10 +219,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                         onChanged: (v) => setDialogState(() => selectedBottleId = v),
                       ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Các bước đã làm',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                    ),
+                    const Text('Các bước đã làm', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     for (int i = 0; i < checklistItems.length; i++)
                       CheckboxListTile(
                         controlAffinity: ListTileControlAffinity.leading,
@@ -241,7 +239,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                       decoration: const InputDecoration(
                         labelText: 'Mã tem trên nắp chai *',
                         hintText: 'XXXXX-XXXXX',
-                                                counterText: '',
+                        counterText: '',
                       ),
                     ),
                     CheckboxListTile(
@@ -249,10 +247,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       value: sealIntact,
-                      title: const Text(
-                        'Tem còn nguyên vẹn, không có chữ VOID',
-                        style: TextStyle(fontSize: 13),
-                      ),
+                      title: const Text('Tem còn nguyên vẹn, không có chữ VOID', style: TextStyle(fontSize: 13)),
                       subtitle: const Text(
                         'Tem rách hoặc hiện VOID thì không lắp, báo hỏng chai đó.',
                         style: AppTheme.secondary,
@@ -265,10 +260,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                       maxLines: 2,
                       decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
                     ),
-                    if (submitError != null) ...[
-                      const SizedBox(height: 8),
-                      NoticeBox.text(submitError!),
-                    ],
+                    if (submitError != null) ...[const SizedBox(height: 8), NoticeBox.text(submitError!)],
                   ],
                 ),
               ),
@@ -283,13 +275,16 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                             submitError = null;
                           });
                           try {
-                            await api.post('/refill-sessions/$sessionId/close', body: {
-                              'newBottleId': selectedBottleId,
-                              'checklistCompleted': true,
-                              'sealCode': sealCtrl.text.trim(),
-                              'sealIntact': true,
-                              if (notesCtrl.text.trim().isNotEmpty) 'notes': notesCtrl.text.trim(),
-                            });
+                            await api.post(
+                              '/refill-sessions/$sessionId/close',
+                              body: {
+                                'newBottleId': selectedBottleId,
+                                'checklistCompleted': true,
+                                'sealCode': sealCtrl.text.trim(),
+                                'sealIntact': true,
+                                if (notesCtrl.text.trim().isNotEmpty) 'notes': notesCtrl.text.trim(),
+                              },
+                            );
                             if (ctx.mounted) Navigator.pop(ctx, true);
                           } on ApiException catch (e) {
                             setDialogState(() {
@@ -324,18 +319,12 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Chai cũ giữ nguyên trên máy và máy nhận đơn trở lại ngay.',
-              style: AppTheme.secondary,
-            ),
+            const Text('Chai cũ giữ nguyên trên máy và máy nhận đơn trở lại ngay.', style: AppTheme.secondary),
             const SizedBox(height: 10),
             TextField(
               controller: ctrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Lý do hủy *',
-                hintText: 'Ví dụ: quên mang chai thay thế',
-              ),
+              decoration: const InputDecoration(labelText: 'Lý do hủy *', hintText: 'Ví dụ: quên mang chai thay thế'),
             ),
           ],
         ),
@@ -354,10 +343,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
     );
     if (reason == null || !mounted) return;
     try {
-      await AuthScope.of(context).api.post(
-            '/refill-sessions/$sessionId/cancel',
-            body: {'reason': reason},
-          );
+      await AuthScope.of(context).api.post('/refill-sessions/$sessionId/cancel', body: {'reason': reason});
       if (!mounted) return;
       showMessage(context, 'Đã hủy phiếu nạp. Máy bán trở lại.');
       await _load();
@@ -397,14 +383,8 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
               ...openSessions.map(_buildOpenSessionCard),
             ],
             const SectionTitle('Việc cần nạp'),
-            if (_worklist.isEmpty)
-              const EmptyBlock('Không có slot nào cần nạp')
-            else
-              ..._worklist.map(_buildWorkCard),
-            if (history.isNotEmpty) ...[
-              const SectionTitle('Phiếu gần đây'),
-              ...history.map(_buildHistoryCard),
-            ],
+            if (_worklist.isEmpty) const EmptyBlock('Không có slot nào cần nạp') else ..._worklist.map(_buildWorkCard),
+            if (history.isNotEmpty) ...[const SectionTitle('Phiếu gần đây'), ...history.map(_buildHistoryCard)],
           ],
         ],
       ),
@@ -429,6 +409,27 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
         if (s['productName'] != null) InfoRow('Sản phẩm', s['productName'] as String),
         InfoRow('Mở lúc', formatDateTime(s['startedAt'] as String?)),
         const SizedBox(height: 14),
+        if (s['machineId'] is String && (AuthScope.of(context).user?.hasPermission('machine.test') ?? false)) ...[
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.science_outlined, size: 18),
+              label: const Text('TEST thiết bị'),
+              onPressed: () async {
+                await openDeviceTest(
+                  context,
+                  machineId: s['machineId'] as String,
+                  title: _sessionTitle(s),
+                  contextKind: 'REFILL',
+                  contextId: s['id'] as String,
+                  initialSlot: (s['slotNumber'] as int?) ?? 1,
+                );
+                if (mounted) await _load();
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         Row(
           children: [
             Expanded(
@@ -440,10 +441,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: FilledButton(
-                onPressed: () => _closeSessionDialog(s),
-                child: const Text('Lắp chai mới'),
-              ),
+              child: FilledButton(onPressed: () => _closeSessionDialog(s), child: const Text('Lắp chai mới')),
             ),
           ],
         ),
@@ -476,18 +474,14 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
           InfoRow(
             'Chai gợi ý',
             '${suggested['identifier']} · ${formatMl(suggested['currentEstimatedMl'])}'
-            '\nKho có ${w['availableBottleCount'] ?? 0} chai lắp được',
+                '\nKho có ${w['availableBottleCount'] ?? 0} chai lắp được',
           ),
         if (blocker != null) ...[
           const SizedBox(height: 12),
           NoticeBox.text(refillBlockerLabel(blocker), tone: Tone.gold, icon: Icons.error_outline),
         ] else if (openSession != null) ...[
           const SizedBox(height: 12),
-          NoticeBox.text(
-            'Đang có phiếu mở. Bấm để lắp chai mới.',
-            tone: Tone.blue,
-            icon: Icons.info_outline,
-          ),
+          NoticeBox.text('Đang có phiếu mở. Bấm để lắp chai mới.', tone: Tone.blue, icon: Icons.info_outline),
         ],
       ],
     );

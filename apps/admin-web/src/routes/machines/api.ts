@@ -8,6 +8,7 @@ import { api, unwrap } from '@/shared/api';
 import { useReauth } from '@/shared/auth';
 
 export type Machine = components['schemas']['Machine'];
+export type MachineUpdate = components['schemas']['MachineUpdate'];
 export type MachineSlot = components['schemas']['MachineSlot'];
 export type Location = components['schemas']['Location'];
 export type SlotRental = components['schemas']['SlotRental'];
@@ -170,13 +171,33 @@ export function useMachines(params: MachineFilterParams = {}) {
 export function useLocations() {
   return useQuery({
     queryKey: ['locations'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/locations', {
-          params: { query: { page: 1, pageSize: 100 } },
-        }),
-      ),
+    queryFn: async () => {
+      const fetchPage = (page: number) =>
+        unwrap(api.GET('/locations', { params: { query: { page, pageSize: 100 } } }));
+      const first = await fetchPage(1);
+      const items = [...first.items];
+      for (let page = 2; items.length < first.meta.total; page++) {
+        const next = await fetchPage(page);
+        if (!next.items.length) break;
+        items.push(...next.items);
+      }
+      return { ...first, items };
+    },
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Đổi địa điểm/tên trên cùng máy; serial và cấu hình ESP giữ nguyên. */
+export function useUpdateMachine() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: MachineUpdate }) =>
+      unwrap(api.PUT('/machines/{id}', { params: { path: { id } }, body })),
+    onSuccess: (_, { id }) => {
+      void client.invalidateQueries({ queryKey: ['machine', id] });
+      void client.invalidateQueries({ queryKey: ['machines'] });
+      void client.invalidateQueries({ queryKey: ['machine-map'] });
+    },
   });
 }
 

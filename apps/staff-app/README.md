@@ -29,3 +29,14 @@ Theo web quản trị (`docs/QUY_TAC_GIAO_DIEN.md` mục 2.1 và 2.4):
 - Thẻ, chip lọc, khung nhắc, trạng thái tải/rỗng/lỗi: `lib/core/widgets/common.dart`.
 - Màu trạng thái: `lib/core/widgets/status_badge.dart`. Nhãn tiếng Việt: `lib/core/utils/formatters.dart`.
 - Không hiện mã FR/ADR, mã trạng thái tiếng Anh, địa chỉ máy chủ hay mã lỗi.
+
+## Thử thiết bị (TEST)
+
+- Vận hành: **Máy & Slot → chọn máy → TEST thiết bị**, hoặc **Đổi chế độ → Thử thiết bị**.
+- Bảo trì: mở phiếu đang xử lý hoặc kiểm tra sau bảo trì → **TEST thiết bị**.
+- Kho: phiếu nạp đang mở → **TEST thiết bị**; chỉ điều khiển slot của phiếu theo quyền backend.
+
+Bảng TEST dùng cùng theme, thẻ và nhãn trạng thái với giao diện mới. Có xịt một lượt, thử từ nút nhấn,
+đèn, REPEAT và bộ đếm, PRIME liên tục, chạy đến Dừng. Thanh Dừng nằm cố định dưới màn hình.
+Rời màn hình ngoài ý muốn hoặc chuyển app chỉ yêu cầu STOP tải, ngừng gia hạn và giữ TEST; không tự chạy lại. Quay lại có nút Tiếp tục điều khiển TEST. Nút Dừng và thoát TEST mới kết thúc phiên.
+Xem [hướng dẫn chi tiết](../../docs/CAP_NHAT_DIA_DIEM_MAY_VA_BAO_TRI_APP.md).

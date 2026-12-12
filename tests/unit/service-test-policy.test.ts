@@ -5,6 +5,24 @@ import {
 } from '../../apps/api/src/shared/device/service-test-policy.js';
 
 describe('Lệnh TEST từ web (ADR-0047)', () => {
+  it('REPEAT có thời gian mỗi lượt riêng, thiếu giá trị giữ giao thức dùng thời gian slot', () => {
+    expect(command({ action: 'REPEAT', slot: 2, durationMs: 250, runForMs: 10000 })).toEqual({
+      wire: 'REPEAT 2 250',
+      runForMs: 10000,
+    });
+    expect(command({ action: 'REPEAT', slot: 2, durationMs: 3499, runForMs: 0 })).toEqual({
+      wire: 'REPEAT 2 3499',
+      runForMs: 0,
+    });
+    expect(command({ action: 'REPEAT', slot: 2 }, 300)?.wire).toBe('REPEAT 2');
+    expect(command({ action: 'SPRAY', slot: 2 }, 300)?.wire).toBe('SPRAY 2');
+  });
+  it.each([0, -1, 1.5, 3500, 60000, Number.NaN])(
+    'từ chối thời gian mỗi lượt REPEAT sai %s',
+    (durationMs) => {
+      expect(command({ action: 'REPEAT', slot: 1, durationMs })).toBeNull();
+    },
+  );
   it('giữ xịt một lượt và nút nhấn theo thời gian từng slot, NULL dùng 100 ms', () => {
     expect(command({ action: 'SPRAY', slot: 3 })).toEqual({ wire: 'SPRAY 3', runForMs: 0 });
     expect(command({ action: 'BUTTON', slot: 3 })).toEqual({ wire: 'CYCLE 3 100', runForMs: 0 });

@@ -9,7 +9,7 @@ class ServiceTestLease {
   static constexpr uint32_t MAX_PRIME_MS = 60000;
   constexpr bool open(uint32_t sequence, uint32_t now) {
     if (active_ || sequence == 0) return false;
-    active_ = true; sequence_ = sequence; renewedAt_ = now;
+    active_ = true; paused_ = false; sequence_ = sequence; renewedAt_ = now;
     return true;
   }
   constexpr bool accept(uint32_t sequence, uint32_t now, bool stop = false) {
@@ -19,13 +19,22 @@ class ServiceTestLease {
     return true;
   }
   constexpr bool expired(uint32_t now) const {
-    return active_ && uint32_t(now - renewedAt_) >= LEASE_MS;
+    return active_ && (paused_ || uint32_t(now - renewedAt_) >= LEASE_MS);
+  }
+  constexpr void pause() { if (active_) paused_ = true; }
+  constexpr bool paused() const { return paused_; }
+  // A fresh signed heartbeat restores control, never a saved/queued pump operation.
+  constexpr bool resume(uint32_t sequence, uint32_t now) {
+    if (!active_ || !paused_ || sequence <= sequence_) return false;
+    paused_ = false; sequence_ = sequence; renewedAt_ = now;
+    return true;
   }
   constexpr bool active() const { return active_; }
   constexpr uint32_t sequence() const { return sequence_; }
-  constexpr void clear() { active_ = false; }
+  constexpr void clear() { active_ = false; paused_ = false; }
  private:
   bool active_ = false;
+  bool paused_ = false;
   uint32_t sequence_ = 0;
   uint32_t renewedAt_ = 0;
 };

@@ -34,6 +34,7 @@ vi.mock('./api', () => ({
 }));
 beforeAll(installDomStubs);
 beforeEach(() => {
+  slot.actuatorRunMs = null;
   session = {
     id: 'test1',
     machineId: 'm1',
@@ -43,7 +44,7 @@ beforeEach(() => {
     contextId: null,
     restrictedSlot: null,
     status: 'ACTIVE',
-    leaseUntil: new Date().toISOString(),
+    leaseUntil: new Date(Date.now() + 40000).toISOString(),
     createdAt: new Date().toISOString(),
     lastDeviceAt: null,
     failureReason: null,
@@ -81,13 +82,14 @@ describe('Bảng TEST web', () => {
       { sessionId: 'test1', action: 'SPRAY', slot: 1 },
       expect.anything(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Thử bằng nút vật lý' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thử trọn luồng: nút → van → bơm' }));
     expect(mocks.command).toHaveBeenLastCalledWith(
       { sessionId: 'test1', action: 'BUTTON', slot: 1 },
       expect.anything(),
     );
   });
   it('đổi giây PRIME thành ms; chạy liên tục là thao tác riêng có xác nhận', async () => {
+    session.device!.doorOpen = true;
     panel();
     const input = screen.getByRole('spinbutton', { name: /Thời gian PRIME liên tục/ });
     fireEvent.change(input, { target: { value: '60' } });
@@ -129,24 +131,127 @@ describe('Bảng TEST web', () => {
       expect.anything(),
     );
   });
-  it.each(['door', 'driver', 'owner'] as const)(
-    'khóa phát lệnh khi %s nhưng vẫn cho STOP',
-    (cause) => {
-      if (cause === 'owner') session.isOwner = false;
-      else if (cause === 'door') session.device!.doorOpen = true;
-      else session.device!.driverHealthy = false;
-      panel();
-      expect(
-        (screen.getByRole('button', { name: 'Xịt một lượt' }) as HTMLButtonElement).disabled,
-      ).toBe(true);
-      expect((screen.getByRole('button', { name: 'DỪNG TẢI' }) as HTMLButtonElement).disabled).toBe(
-        false,
+  it('nhập thời gian một lượt REPEAT theo giây, giữ riêng tổng thời gian và xịt một lượt', () => {
+    panel();
+    const pulse = screen.getByRole('spinbutton', { name: 'Thời gian một lượt REPEAT (giây)' });
+    fireEvent.change(pulse, { target: { value: '0.25' } });
+    fireEvent.blur(pulse);
+    fireEvent.click(screen.getByRole('button', { name: 'Lặp xịt và đếm lượt' }));
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      { sessionId: 'test1', action: 'REPEAT', slot: 1, durationMs: 250, runForMs: 10000 },
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Lặp xịt đến khi bấm Dừng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lặp xịt và đếm lượt' }));
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      { sessionId: 'test1', action: 'REPEAT', slot: 1, durationMs: 250, runForMs: 0 },
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xịt một lượt' }));
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      { sessionId: 'test1', action: 'SPRAY', slot: 1 },
+      expect.anything(),
+    );
+    fireEvent.change(pulse, { target: { value: '' } });
+    fireEvent.blur(pulse);
+    fireEvent.click(screen.getByRole('button', { name: 'Lặp xịt và đếm lượt' }));
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      { sessionId: 'test1', action: 'REPEAT', slot: 1, runForMs: 0 },
+      expect.anything(),
+    );
+  });
+  it('REPEAT để trống hiện đúng thời gian slot và chuẩn hóa số nhập theo giới hạn', () => {
+    slot.actuatorRunMs = 300;
+    panel();
+    const pulse = screen.getByRole('spinbutton', { name: 'Thời gian một lượt REPEAT (giây)' });
+    expect((pulse as HTMLInputElement).placeholder).toBe('Theo slot: 0.3 giây');
+    for (const [value, durationMs] of [
+      ['0', 1],
+      ['3.5', 3499],
+    ] as const) {
+      fireEvent.change(pulse, { target: { value } });
+      fireEvent.blur(pulse);
+      fireEvent.click(screen.getByRole('button', { name: 'Lặp xịt và đếm lượt' }));
+      expect(mocks.command).toHaveBeenLastCalledWith(
+        { sessionId: 'test1', action: 'REPEAT', slot: 1, durationMs, runForMs: 10000 },
+        expect.anything(),
       );
-    },
-  );
-  it('đóng bảng gửi yêu cầu dừng và thoát phiên, không để bơm tự chạy nền', () => {
+    }
+  });
+  it.each([
+    ['Xịt một lượt', { action: 'SPRAY', slot: 1 }],
+    ['Thử trọn luồng: nút → van → bơm', { action: 'BUTTON', slot: 1 }],
+    ['Thử đèn 1 giây', { action: 'LIGHT', slot: 1, durationMs: 1000 }],
+    ['Lặp xịt và đếm lượt', { action: 'REPEAT', slot: 1, runForMs: 10000 }],
+    ['PRIME liên tục theo thời gian', { action: 'PRIME', slot: 1, durationMs: 10000 }],
+  ] as const)('cửa mở vẫn cho %s trong TEST và hiển thị trạng thái cửa thật', (label, command) => {
+    session.device!.doorOpen = true;
+    panel();
+    expect(screen.getByText('Cửa đang mở. Chế độ TEST vẫn cho phép chạy thiết bị.')).toBeTruthy();
+    const button = screen.getByRole('button', { name: label });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      { sessionId: 'test1', ...command },
+      expect.anything(),
+    );
+  });
+  it.each(['driver', 'owner'] as const)('khóa phát lệnh khi %s nhưng vẫn cho STOP', (cause) => {
+    if (cause === 'owner') session.isOwner = false;
+    else session.device!.driverHealthy = false;
+    panel();
+    expect(
+      (screen.getByRole('button', { name: 'Xịt một lượt' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect((screen.getByRole('button', { name: 'DỪNG TẢI' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+  it('luồng nút hiển thị trạng thái từ ESP: chờ nhấn → chạy bơm/van → kết thúc; không tự phát thêm lượt', () => {
+    const result = panel();
+    expect(screen.getByText(/đèn nút sáng chờ → nhả và nhấn/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Thử trọn luồng: nút → van → bơm' }));
+    const update = (cycleState: 'WAITING' | 'RUNNING' | 'FINISHED', pumpRunning: boolean) => {
+      session = {
+        ...session,
+        device: { ...session.device!, cycleState, cycleSlot: 1, pumpRunning },
+      };
+      result.rerender(<DeviceTestDrawer machineId="m1" onClose={vi.fn()} />);
+    };
+    update('WAITING', false);
+    expect(screen.getByText('Nhả rồi nhấn đúng nút 1 trong 60 giây để thử một lượt.')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Xịt một lượt' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    update('RUNNING', true);
+    expect(screen.getByText('ESP đang chạy lượt thử nút → van → bơm ở slot 1.')).toBeTruthy();
+    update('FINISHED', false);
+    expect(screen.getByText(/Lượt thử chờ nút đã kết thúc/)).toBeTruthy();
+    expect(mocks.command).toHaveBeenCalledTimes(1);
+    expect(
+      (screen.getByRole('button', { name: 'Thử trọn luồng: nút → van → bơm' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+  it('rời trang chỉ dừng tải, không tự thoát phiên TEST', () => {
     const result = panel();
     result.unmount();
-    expect(mocks.end).toHaveBeenCalledWith('test1');
+    expect(mocks.command).toHaveBeenCalledWith({ sessionId: 'test1', action: 'STOP' });
+    expect(mocks.end).not.toHaveBeenCalled();
+  });
+  it('hết lease hiển thị TEST còn mở và cho gia hạn lại, chặn tải mới', () => {
+    session.leaseUntil = new Date(Date.now() - 1000).toISOString();
+    panel();
+    expect(
+      (screen.getByRole('button', { name: 'Xịt một lượt' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục điều khiển TEST' }));
+    expect(mocks.renew).toHaveBeenCalledWith('test1', expect.anything());
+    expect(mocks.end).not.toHaveBeenCalled();
+  });
+  it('nút thoát TEST vẫn kết thúc phiên rõ ràng', () => {
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: 'Dừng và thoát TEST' }));
+    expect(mocks.end).toHaveBeenCalledWith('test1', expect.anything());
   });
 });
