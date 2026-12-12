@@ -64,6 +64,7 @@ tài khoản để nhận lại tiền. Khách rời máy trước khi kịp qu�
 | Nơi | Thay đổi |
 |---|---|
 | `schema.sql` | Enum `refund_claim_source`, `refund_claim_incident`. `refund_claims.order_id`, `brand_id` cho phép NULL khi phiếu `MANUAL_FORM` chưa nối đơn; thêm `source`, `reported_*`, `statement_ciphertext`, `contact_digest`, `linked_by`, `linked_at` và các CHECK đi kèm |
+| Migration | `1797066010000_adr-0052-khieu-nai-khong-can-ma.sql`. Ban đầu mang số `1791801250000`; đổi số, giữ nguyên nội dung, vì staging đã chạy `1797066000000` trước và `node-pg-migrate` không nhận số đứng trước |
 | `openapi.yaml` | `POST /public/manual-refund-claims`, `GET /refund-claims/{id}/declaration`, `POST /refund-claims/{id}/link-order`; `RefundClaim` thêm `source`, `orderId` và `paymentReference` có thể null |
 | `constraints.md` | `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS` = 30, `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL` = 3, `REFUND_CLAIM_MATCH_WINDOW_HOURS` = 3 |
 | `errors.md` | Không thêm mã |
