@@ -72,7 +72,7 @@
 --                  ADR-0052 (khiếu nại không cần mã QR) — enum refund_claim_source,
 --                  refund_claim_incident; refund_claims.order_id, brand_id nới NULL, thêm source,
 --                  reported_*, statement_ciphertext, contact_digest, linked_*; áp bằng
---                  migrations/1791801250000_*.
+--                  migrations/1797066010000_*.
 --
 -- Bố cục file:
 --   §1  Extension
