@@ -414,14 +414,6 @@ export function BatchesTab({
           <Form.Item name="documentType" label={t('ui.documentTypeLabel')}>
             <Select options={DOCUMENT_TYPES.map((d) => ({ value: d.value, label: t(d.label) }))} />
           </Form.Item>
-          <Form.Item
-            name="expiryDate"
-            label={t('ui.batchExpiresAtLabel')}
-            extra={t('ui.expirySubmitHint')}
-            rules={[{ required: true, message: t('validation.required') }]}
-          >
-            <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
-          </Form.Item>
         </Form>
       </Modal>
 
