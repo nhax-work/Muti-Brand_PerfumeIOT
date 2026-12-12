@@ -899,4 +899,4 @@ Không đổi contract, mã lỗi hay ngưỡng.
 điện), nhân viên đối chiếu rồi nối đơn. Thêm FR-ORD-41, 42 và viết AC. Thống kê: M +2; dòng ORD trong bảng phân bố
 sửa thành 42 (bảng chưa cộng FR-ORD-36 ÷ 40 ở các ghi chú trước). Thêm ngưỡng `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS`,
 `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL`, `REFUND_CLAIM_MATCH_WINDOW_HOURS`; không thêm mã lỗi. Contract áp cùng
-migration `1791801250000_adr-0052-khieu-nai-khong-can-ma.sql`.
+migration `1797066010000_adr-0052-khieu-nai-khong-can-ma.sql`.
