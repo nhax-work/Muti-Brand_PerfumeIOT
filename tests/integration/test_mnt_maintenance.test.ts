@@ -1,6 +1,7 @@
 /**
  * Bảo trì trên PostgreSQL thật (ADR-0036, ADR-0037 mục 1):
- *   - mở phiếu đưa máy qua DRAINING; chỉ phiếu đã đưa máy vào bảo trì mới tự mở bán khi PASS;
+ *   - mở phiếu đưa máy qua DRAINING; máy vào bảo trì nhờ phiếu thì tự mở bán khi phiếu đó và mọi phiếu
+ *     khác đã PASS (ADR-0042);
  *   - về NORMAL cần PASS sau lần vào MAINTENANCE gần nhất (FR-MNT-12);
  *   - kiểm tra định kỳ cho mọi máy (FR-MNT-18, 19);
  *   - phiếu quá hạn và nâng mức cảnh báo (FR-ALR-14).
@@ -263,7 +264,7 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
   });
 });
 
-describe('PASS chỉ tự mở bán khi chính phiếu đó đưa máy vào bảo trì (ADR-0037 mục 1.1)', () => {
+describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 mục 1.1, ADR-0042)', () => {
   it('test_FR_MNT_12_forced_maintenance_not_auto_restored — ép bảo trì rồi phiếu cũ PASS thì máy vẫn dừng', async () => {
     const id = await createTicket();
     await start(id);
@@ -300,8 +301,38 @@ describe('PASS chỉ tự mở bán khi chính phiếu đó đưa máy vào bả
       code: 'MACHINE_IN_MAINTENANCE',
     });
 
+    // ADR-0042: phiếu đưa máy vào bảo trì đã PASS, phiếu chưa xong cuối cùng PASS thì tự mở bán.
     await finish(second);
-    expect((await setMode({ operatingMode: 'NORMAL' })).statusCode).toBe(200);
+    expect(await machine()).toMatchObject({
+      operating_mode: 'NORMAL',
+      maintenance_ticket_id: null,
+    });
+  });
+
+  it('test_FR_MNT_12_last_pass_restores — phiếu mới chưa bắt đầu chặn mở bán, PASS nó xong thì máy tự về NORMAL', async () => {
+    const owner = await createTicket();
+    await start(owner);
+    // Như phiếu tự tạo từ cảnh báo trong lúc bảo trì: chưa ai bắt đầu.
+    const later = await createTicket();
+    await finish(owner);
+    expect(await machine()).toMatchObject({
+      operating_mode: 'MAINTENANCE',
+      maintenance_ticket_id: owner,
+    });
+
+    await finish(later);
+    expect((await machine()).operating_mode).toBe('NORMAL');
+  });
+
+  it('test_FR_MNT_12_owner_not_passed_keeps_maintenance — phiếu khác PASS trước phiếu đưa máy vào bảo trì thì máy vẫn dừng', async () => {
+    const owner = await createTicket();
+    await start(owner);
+    const other = await createTicket();
+    await finish(other);
+    expect((await machine()).operating_mode).toBe('MAINTENANCE');
+
+    await finish(owner);
+    expect((await machine()).operating_mode).toBe('NORMAL');
   });
 
   it('test_FR_MNT_11_fail_keeps_maintenance — FAIL giữ máy trong bảo trì, phiếu quay lại xử lý', async () => {

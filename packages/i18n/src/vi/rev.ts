@@ -3,7 +3,7 @@
  * ADR-0013). Người đọc là Brand Admin và Super Admin trên web quản trị.
  */
 export const rev = {
-  payoutNotConfirmed: 'Chỉ ghi nhận chuyển khoản được cho kỳ đã chốt số liệu (CONFIRMED)',
+  payoutNotConfirmed: 'Chỉ ghi nhận chuyển khoản được cho kỳ đã chốt số liệu',
   payoutDisputeOpen:
     'Kỳ này còn khiếu nại chưa được trả lời. Hãy trả lời khiếu nại trước khi chuyển khoản.',
   brandNotVerified:

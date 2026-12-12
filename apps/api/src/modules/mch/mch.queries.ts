@@ -1250,6 +1250,17 @@ export class MchQueries {
     return row !== undefined;
   }
 
+  /** Phiếu đã đạt checklist PASS (ADR-0042). */
+  async isTicketPassed(ticketId: string, executor: Executor): Promise<boolean> {
+    const row = await executor
+      .selectFrom('maintenance_tickets')
+      .select('id')
+      .where('id', '=', ticketId)
+      .where('post_test_result', '=', 'PASS')
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /**
    * FR-MNT-12 (ADR-0037 mục 1.3): từ lần về NORMAL gần nhất, máy đã vào MAINTENANCE mà chưa có phiếu nào
    * đạt PASS sau lần vào MAINTENANCE gần nhất. Xét theo lịch sử chế độ nên đi vòng qua DISABLED vẫn bị

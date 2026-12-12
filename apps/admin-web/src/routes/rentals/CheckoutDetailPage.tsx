@@ -42,6 +42,7 @@ import {
   useRentalInvoice,
   type RentalPaymentIntent,
 } from './api';
+import { formatDateTime, formatVnd } from '@/shared/format';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -52,11 +53,9 @@ const { Title, Text, Paragraph } = Typography;
 function CheckoutInvoiceLine({
   rentalId,
   totalAmount,
-  currency,
 }: {
   rentalId: string;
   totalAmount: string | null | undefined;
-  currency: string;
 }) {
   const { t } = useI18n();
   const { data: invoice } = useRentalInvoice(rentalId);
@@ -67,7 +66,7 @@ function CheckoutInvoiceLine({
     <>
       {t('ui.checkoutInvoiceLine', {
         slot,
-        amount: `${Number(totalAmount || 0).toLocaleString('vi-VN')} ${currency}`,
+        amount: formatVnd(totalAmount || 0),
       })}
     </>
   );
@@ -206,7 +205,7 @@ export default function CheckoutDetailPage() {
 
   if (error || !checkout) {
     return (
-      <div style={{ padding: 24, maxWidth: 800, margin: '0 auto' }}>
+      <div style={{ maxWidth: 800, margin: '0 auto' }}>
         <Alert
           type="error"
           message={error ? errorMessage(error, t) : t('common.notFound')}
@@ -279,17 +278,9 @@ export default function CheckoutDetailPage() {
                       ]}
                     >
                       <List.Item.Meta
-                        title={
-                          <Text strong style={{ color: '#52c41a' }}>
-                            {item.invoiceNumber || t('ui.unpaid')}
-                          </Text>
-                        }
+                        title={<Text strong>{item.invoiceNumber || t('ui.unpaid')}</Text>}
                         description={
-                          <CheckoutInvoiceLine
-                            rentalId={item.id}
-                            totalAmount={item.totalAmount}
-                            currency={item.currency}
-                          />
+                          <CheckoutInvoiceLine rentalId={item.id} totalAmount={item.totalAmount} />
                         }
                       />
                     </List.Item>
@@ -328,25 +319,29 @@ export default function CheckoutDetailPage() {
                       <List.Item.Meta
                         title={
                           <Text strong>
-                            Mục #{index + 1} — {item.durationMonths} tháng
+                            {t('ui.checkoutItemTitle', {
+                              index: index + 1,
+                              months: item.durationMonths ?? '—',
+                            })}
                           </Text>
                         }
                         description={
                           <div>
                             <div>
-                              Phí thuê: {Number(item.rentAmount || 0).toLocaleString('vi-VN')}{' '}
-                              {item.currency}
+                              {t('ui.checkoutItemRent', {
+                                amount: formatVnd(item.rentAmount || 0),
+                              })}
                             </div>
                             <div>
-                              Phí bảo quản:{' '}
-                              {Number(item.storageAmount || 0).toLocaleString('vi-VN')}{' '}
-                              {item.currency}
+                              {t('ui.checkoutItemStorage', {
+                                amount: formatVnd(item.storageAmount || 0),
+                              })}
                             </div>
                           </div>
                         }
                       />
                       <Tag color="blue" style={{ fontSize: 14, padding: '4px 8px' }}>
-                        {Number(item.totalAmount || 0).toLocaleString('vi-VN')} {item.currency}
+                        {formatVnd(item.totalAmount || 0)}
                       </Tag>
                     </List.Item>
                   )}
@@ -357,7 +352,7 @@ export default function CheckoutDetailPage() {
               <Card
                 title={
                   <span>
-                    <FileProtectOutlined style={{ marginRight: 8, color: '#1677ff' }} />
+                    <FileProtectOutlined style={{ marginRight: 8 }} />
                     {t('ui.checkoutAnnexTitle')}
                   </span>
                 }
@@ -390,7 +385,7 @@ export default function CheckoutDetailPage() {
                         type="success"
                         message={t('ui.checkoutAnnexAccepted')}
                         description={t('ui.annexAcceptedAt', {
-                          time: new Date(annex.acceptance.acceptedAt).toLocaleString('vi-VN'),
+                          time: formatDateTime(annex.acceptance.acceptedAt),
                         })}
                         showIcon
                       />
@@ -424,16 +419,11 @@ export default function CheckoutDetailPage() {
                 title={
                   <span>
                     <CreditCardOutlined style={{ marginRight: 8 }} />
-                    {t('ui.checkoutDetailTitle', { id: checkout.id.slice(0, 8) })}
+                    {t('ui.checkoutDetailTitle', { date: formatDateTime(checkout.createdAt) })}
                   </span>
                 }
               >
-                <Statistic
-                  title={t('ui.totalFee')}
-                  value={Number(checkout.totalAmount).toLocaleString('vi-VN')}
-                  suffix={checkout.currency}
-                  valueStyle={{ color: '#1677ff', fontWeight: 600 }}
-                />
+                <Statistic title={t('ui.totalFee')} value={formatVnd(checkout.totalAmount)} />
 
                 <Divider style={{ margin: '16px 0' }} />
 
@@ -483,7 +473,7 @@ export default function CheckoutDetailPage() {
         <Modal
           title={
             <span>
-              <QrcodeOutlined style={{ marginRight: 8, color: '#1677ff' }} />
+              <QrcodeOutlined style={{ marginRight: 8 }} />
               {t('ui.paymentQr')}
             </span>
           }

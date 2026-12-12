@@ -1,23 +1,22 @@
 import {
   AlertOutlined,
   CheckCircleOutlined,
+  CheckOutlined,
   ClockCircleOutlined,
   CloseCircleOutlined,
   ExclamationCircleOutlined,
-  EyeOutlined,
   InfoCircleOutlined,
+  ToolOutlined,
   UserAddOutlined,
 } from '@ant-design/icons';
 import type { MessageKey } from '@scentstation/i18n';
 import {
-  Button,
   Descriptions,
   Drawer,
   Empty,
   Form,
   Input,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Table,
@@ -32,6 +31,7 @@ import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips } from '@/shared/table';
 import { useAssignableStaff, useNameLookups } from '@/shared/lookups';
 import {
   type Alert,
@@ -44,6 +44,7 @@ import {
   useCloseAlert,
   useResolveAlert,
 } from './api';
+import { codeLabel } from '@/shared/codes';
 
 const SEVERITY_COLORS: Record<AlertSeverity, { color: string; icon: React.ReactNode }> = {
   INFO: { color: 'blue', icon: <InfoCircleOutlined /> },
@@ -86,6 +87,8 @@ function StatusTag({ status }: { readonly status: AlertStatus }) {
  * - Platform Super Admin & Operations Staff: xem toàn bộ cảnh báo hệ thống, tiếp nhận, phân công, giải quyết, đóng.
  * - Brand Admin: chỉ xem cảnh báo ảnh hưởng tới slot của thương hiệu mình, không nhận affectedBrandIds (BR-012).
  */
+const ALERT_STATUSES: readonly AlertStatus[] = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED', 'CLOSED'];
+
 export default function AlertsPage() {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -163,8 +166,8 @@ export default function AlertsPage() {
       render: (val: string, record) => (
         <Space direction="vertical" size={2}>
           <Typography.Text strong>{val}</Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.type} · ID: {record.id.slice(0, 8)}
+          <Typography.Text type="secondary" className="table-subline">
+            {codeLabel(t, 'alertType', record.type)}
           </Typography.Text>
         </Space>
       ),
@@ -200,64 +203,52 @@ export default function AlertsPage() {
     {
       title: t('ui.actions'),
       key: 'actions',
-      width: 220,
       render: (_, record) => (
-        <Space wrap size="small">
-          <Button size="small" icon={<EyeOutlined />} onClick={() => setSelectedId(record.id)}>
-            {t('ui.viewDetail')}
-          </Button>
-
-          {canHandle && record.status === 'OPEN' && (
-            <Button
-              size="small"
-              type="primary"
-              loading={ackMutation.isPending}
-              onClick={() => handleAcknowledge(record.id)}
-            >
-              {t('ui.alertAcknowledge')}
-            </Button>
-          )}
-
-          {canHandle && record.status !== 'CLOSED' && (
-            <Button
-              size="small"
-              icon={<UserAddOutlined />}
-              onClick={() => {
-                setAssignAlertId(record.id);
-                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
-              }}
-            >
-              {t('ui.alertAssign')}
-            </Button>
-          )}
-
-          {canHandle && (record.status === 'OPEN' || record.status === 'ACKNOWLEDGED') && (
-            <Button
-              size="small"
-              type="primary"
-              ghost
-              onClick={() => {
+        <RowActions
+          primary={{
+            key: 'view',
+            label: t('ui.viewDetail'),
+            onClick: () => setSelectedId(record.id),
+          }}
+          actions={[
+            {
+              key: 'ack',
+              label: t('ui.alertAcknowledge'),
+              icon: <CheckOutlined />,
+              visible: canHandle && record.status === 'OPEN',
+              disabled: ackMutation.isPending,
+              onClick: () => handleAcknowledge(record.id),
+            },
+            {
+              key: 'resolve',
+              label: t('ui.alertResolve'),
+              icon: <ToolOutlined />,
+              visible: canHandle && (record.status === 'OPEN' || record.status === 'ACKNOWLEDGED'),
+              onClick: () => {
                 setResolveAlertId(record.id);
                 resolveForm.setFieldsValue({ resolution: record.resolution ?? '' });
-              }}
-            >
-              {t('ui.alertResolve')}
-            </Button>
-          )}
-
-          {canHandle && record.status === 'RESOLVED' && (
-            <Popconfirm
-              title={t('ui.alertCloseConfirm')}
-              onConfirm={() => handleClose(record.id)}
-              okText={t('ui.confirm')}
-              cancelText={t('ui.cancel')}
-            >
-              <Button size="small" danger>
-                {t('ui.alertClose')}
-              </Button>
-            </Popconfirm>
-          )}
-        </Space>
+              },
+            },
+            {
+              key: 'assign',
+              label: t('ui.alertAssign'),
+              icon: <UserAddOutlined />,
+              visible: canHandle && record.status !== 'CLOSED',
+              onClick: () => {
+                setAssignAlertId(record.id);
+                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
+              },
+            },
+            {
+              key: 'close',
+              label: t('ui.alertClose'),
+              danger: true,
+              visible: canHandle && record.status === 'RESOLVED',
+              confirm: { title: t('ui.alertCloseConfirm'), okText: t('ui.confirm') },
+              onClick: () => handleClose(record.id),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -266,7 +257,7 @@ export default function AlertsPage() {
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN']}>
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-          <Typography.Title level={2} style={{ margin: 0 }}>
+          <Typography.Title level={3} style={{ margin: 0 }}>
             {t('ui.alerts')}
           </Typography.Title>
 
@@ -286,24 +277,17 @@ export default function AlertsPage() {
                 { value: 'CRITICAL', label: t('alertSeverity.CRITICAL') },
               ]}
             />
-
-            <Select<AlertStatus | 'ALL'>
-              value={status ?? 'ALL'}
-              style={{ width: 160 }}
-              onChange={(val) => {
-                setStatus(val === 'ALL' ? undefined : val);
-                setPage(1);
-              }}
-              options={[
-                { value: 'ALL', label: t('ui.filterAllStatuses') },
-                { value: 'OPEN', label: t('alertStatus.OPEN') },
-                { value: 'ACKNOWLEDGED', label: t('alertStatus.ACKNOWLEDGED') },
-                { value: 'RESOLVED', label: t('alertStatus.RESOLVED') },
-                { value: 'CLOSED', label: t('alertStatus.CLOSED') },
-              ]}
-            />
           </Space>
         </Space>
+
+        <StatusChips
+          value={status}
+          onChange={(val) => {
+            setStatus(val);
+            setPage(1);
+          }}
+          options={ALERT_STATUSES.map((value) => ({ value, label: t(`alertStatus.${value}`) }))}
+        />
 
         <Table<Alert>
           rowKey="id"
@@ -385,7 +369,7 @@ export default function AlertsPage() {
                 {detail.data.title}
               </Descriptions.Item>
               <Descriptions.Item label={t('ui.alertTypeLabel')}>
-                <Tag>{detail.data.type}</Tag>
+                <Tag>{codeLabel(t, 'alertType', detail.data.type)}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t('ui.alertSeverityLabel')}>
                 <SeverityTag severity={detail.data.severity} />

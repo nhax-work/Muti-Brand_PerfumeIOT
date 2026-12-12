@@ -20,7 +20,7 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
-import { formatVnd } from '@/shared/format';
+import { formatDate, formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import {
   type MachineUptimeItem,
@@ -314,8 +314,8 @@ function RentalSalesTab() {
         <>
           <Typography.Paragraph type="secondary">
             {t('ui.revenuePeriod', {
-              from: new Date(report.from).toLocaleDateString('vi-VN'),
-              to: new Date(new Date(report.to).getTime() - 1).toLocaleDateString('vi-VN'),
+              from: formatDate(report.from),
+              to: formatDate(new Date(report.to).getTime() - 1),
             })}
           </Typography.Paragraph>
           <Row gutter={16} style={{ marginBottom: 16 }}>
@@ -479,8 +479,8 @@ function MachineUptimeTab() {
       {report && (
         <Typography.Paragraph type="secondary">
           {t('ui.revenuePeriod', {
-            from: new Date(report.from).toLocaleString('vi-VN'),
-            to: new Date(report.to).toLocaleString('vi-VN'),
+            from: formatDateTime(report.from),
+            to: formatDateTime(report.to),
           })}
         </Typography.Paragraph>
       )}

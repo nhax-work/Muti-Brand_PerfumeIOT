@@ -20,7 +20,7 @@ export const mch = {
   slotOccupied: 'Slot đang có hóa đơn thuê, không xóa được',
   slotChangedConcurrently: 'Slot vừa được thay đổi bởi thao tác khác, vui lòng tải lại và thử lại',
   drainingDirectSetForbidden:
-    'Không được đặt trực tiếp chế độ DRAINING. Hãy chọn chế độ Bảo trì để hệ thống tự chuyển',
+    'Không đặt thẳng chế độ "đang dừng bán chờ bảo trì" được. Hãy chọn Bảo trì để hệ thống tự chuyển',
   reasonRequired: 'Lý do là bắt buộc khi ép bảo trì khẩn cấp',
   forcedMaintenanceAlertTitle: 'Máy {machine} bị ép bảo trì khẩn cấp',
 } as const;

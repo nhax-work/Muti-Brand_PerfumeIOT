@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/shared/i18n';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, renderScreen } from '@/test-utils';
 import ShipmentsPage from './ShipmentsPage';
 import type { InventoryBatch, RefillSession, RefillWorkItem, ShipmentDeclaration } from './api';
 
@@ -412,8 +412,7 @@ describe('ShipmentsPage', () => {
   it('test_FR_INV_37_cancel_requires_reason — hủy phiếu phải nhập lý do, rồi gửi đúng phiếu', async () => {
     mockCancelRefill.mockClear();
     renderScreen(<ShipmentsPage />);
-    const row = screen.getByText('SEN-1-004').closest('tr')!;
-    fireEvent.click(within(row).getByText('Hủy phiếu'));
+    await clickRowAction('SEN-1-004', 'Hủy phiếu');
     const dialog = await screen.findByRole('dialog');
     const submit = within(dialog)
       .getAllByText('Hủy phiếu')

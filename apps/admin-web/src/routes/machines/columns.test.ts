@@ -57,7 +57,8 @@ describe('getMachineColumns', () => {
     if (locationCol && 'render' in locationCol && typeof locationCol.render === 'function') {
       const rendered = locationCol.render('loc-1', mockMachine, 0);
       expect(String(rendered)).toContain('Vincom Đồng Khởi');
-      expect(String(rendered)).toContain('HCM_Q1');
+      // Mã địa điểm là mã nội bộ: danh sách máy chỉ hiện tên.
+      expect(String(rendered)).not.toContain('HCM_Q1');
     }
   });
 

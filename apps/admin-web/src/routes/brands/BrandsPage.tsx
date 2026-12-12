@@ -8,8 +8,6 @@ import {
   Form,
   Input,
   Modal,
-  Popconfirm,
-  Select,
   Space,
   Table,
   Tag,
@@ -22,6 +20,7 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips } from '@/shared/table';
 import {
   type Brand,
   type BrandStatus,
@@ -156,54 +155,52 @@ export default function BrandsPage() {
       title: t('ui.actions'),
       key: 'actions',
       render: (_, b) => (
-        <Space>
-          <Button type="link" size="small" onClick={() => open(b)}>
-            {t('ui.pricingEdit')}
-          </Button>
-          <Button type="link" size="small" onClick={() => setVerifyingBrand(b)}>
-            {t('ui.brandVerifyLegal')}
-          </Button>
-          {b.status !== 'DISABLED' && (
-            <Popconfirm
-              title={
-                b.status === 'ACTIVE' ? t('ui.brandSuspendConfirm') : t('ui.brandActivateConfirm')
-              }
-              okText={t('ui.confirm')}
-              cancelText={t('ui.cancel')}
-              onConfirm={() => toggle(b)}
-            >
-              <Button type="link" size="small" danger={b.status === 'ACTIVE'}>
-                {b.status === 'ACTIVE' ? t('ui.brandSuspend') : t('ui.brandActivate')}
-              </Button>
-            </Popconfirm>
-          )}
-        </Space>
+        <RowActions
+          primary={{ key: 'edit', label: t('ui.pricingEdit'), onClick: () => open(b) }}
+          actions={[
+            {
+              key: 'verify',
+              label: t('ui.brandVerifyLegal'),
+              onClick: () => setVerifyingBrand(b),
+            },
+            {
+              key: 'toggle',
+              label: b.status === 'ACTIVE' ? t('ui.brandSuspend') : t('ui.brandActivate'),
+              danger: b.status === 'ACTIVE',
+              visible: b.status !== 'DISABLED',
+              confirm: {
+                title:
+                  b.status === 'ACTIVE'
+                    ? t('ui.brandSuspendConfirm')
+                    : t('ui.brandActivateConfirm'),
+                okText: t('ui.confirm'),
+              },
+              onClick: () => toggle(b),
+            },
+          ]}
+        />
       ),
     },
   ];
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.brands')}</Typography.Title>
         <Space style={{ marginBottom: 16 }}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
             {t('ui.brandAdd')}
           </Button>
-          <Select<BrandStatus | 'ALL'>
-            style={{ width: 200 }}
-            value={status ?? 'ALL'}
+          <StatusChips
+            value={status}
             onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
+              setStatus(v);
               setPage(1);
             }}
-            options={[
-              { value: 'ALL', label: t('ui.allStatuses') },
-              ...(Object.keys(STATUS_TAGS) as BrandStatus[]).map((s) => ({
-                value: s,
-                label: t(STATUS_TAGS[s].label),
-              })),
-            ]}
+            options={(Object.keys(STATUS_TAGS) as BrandStatus[]).map((s) => ({
+              value: s,
+              label: t(STATUS_TAGS[s].label),
+            }))}
           />
         </Space>
         <Table

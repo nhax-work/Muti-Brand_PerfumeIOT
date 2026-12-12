@@ -6,6 +6,7 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { useNameLookups } from '@/shared/lookups';
 import {
   type CommandStatus,
   type DispenseCommand,
@@ -16,10 +17,10 @@ import {
 const STATUS_COLOR: Record<CommandStatus, string> = {
   CREATED: 'default',
   SENT: 'blue',
-  ACKNOWLEDGED: 'geekblue',
+  ACKNOWLEDGED: 'blue',
   SUCCEEDED: 'green',
   FAILED: 'red',
-  REJECTED: 'volcano',
+  REJECTED: 'red',
   EXPIRED: 'default',
   UNKNOWN: 'orange',
 };
@@ -39,6 +40,7 @@ export default function DispenseCommandsPage() {
   const [status, setStatus] = useState<CommandStatus | undefined>();
   const [range, setRange] = useState<[string, string] | undefined>();
 
+  const names = useNameLookups();
   const commands = useDispenseCommands({
     page,
     pageSize: 20,
@@ -52,14 +54,15 @@ export default function DispenseCommandsPage() {
   const columns: ColumnsType<DispenseCommand> = [
     { title: t('ui.createdAt'), key: 'createdAt', render: (_, c) => formatDateTime(c.createdAt) },
     {
+      title: t('ui.refillRequestSlot'),
+      key: 'slot',
+      render: (_, c) => names.slotLabel(c.slotId),
+    },
+    {
       title: t('ui.commandType'),
       dataIndex: 'commandType',
       key: 'commandType',
-      render: (type: DispenseType) => (
-        <Tag color={type === 'DIAGNOSTIC' ? 'purple' : 'cyan'}>
-          {codeLabel(t, 'dispenseType', type)}
-        </Tag>
-      ),
+      render: (type: DispenseType) => <Tag>{codeLabel(t, 'dispenseType', type)}</Tag>,
     },
     {
       title: t('ui.pricingStatus'),
@@ -82,16 +85,6 @@ export default function DispenseCommandsPage() {
               }),
     },
     {
-      title: t('ui.commandToken'),
-      dataIndex: 'commandToken',
-      key: 'commandToken',
-      render: (token: string) => (
-        <Typography.Text copyable style={{ fontSize: 12 }}>
-          {token}
-        </Typography.Text>
-      ),
-    },
-    {
       title: t('ui.commandCompletedAt'),
       key: 'completedAt',
       render: (_, c) => formatDateTime(c.completedAt),
@@ -100,7 +93,7 @@ export default function DispenseCommandsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
-      <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
+      <div>
         <Typography.Title level={3}>{t('ui.dispenseCommands')}</Typography.Title>
         <Alert
           type="info"
@@ -170,7 +163,7 @@ export default function DispenseCommandsPage() {
           loading={commands.isLoading}
           columns={columns}
           dataSource={commands.data?.items ?? []}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 900 }}
           pagination={{
             current: page,
             pageSize: 20,

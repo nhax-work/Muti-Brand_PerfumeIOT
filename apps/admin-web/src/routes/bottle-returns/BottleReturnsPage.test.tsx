@@ -5,6 +5,10 @@ import { installDomStubs, renderScreen } from '@/test-utils';
 import BottleReturnsPage from './BottleReturnsPage';
 import type { BottleReturn } from './api';
 
+vi.mock('@/shared/auth', () => ({
+  useAuth: () => ({ user: { id: 'u-sa', roles: ['PLATFORM_SUPER_ADMIN'] } }),
+}));
+
 vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
@@ -119,8 +123,8 @@ describe('BottleReturnsPage', () => {
     renderScreen(<BottleReturnsPage />);
 
     expect(screen.getByText('Quản lý phiếu trả hàng')).toBeDefined();
-    expect(screen.getByText('ret-1')).toBeDefined();
-    expect(screen.getByText('ret-2')).toBeDefined();
+    expect(screen.getByText('RET-1')).toBeDefined();
+    expect(screen.getByText('RET-2')).toBeDefined();
     expect(screen.getByText('Giao tận nơi')).toBeDefined();
     expect(screen.getByText('Nhận tại kho')).toBeDefined();
     expect(screen.getByText('Đã bàn giao')).toBeDefined();
@@ -135,10 +139,10 @@ describe('BottleReturnsPage', () => {
     vi.setSystemTime(new Date(now));
     renderScreen(<BottleReturnsPage />);
 
-    const pendingRow = screen.getByText('ret-1').closest('tr')!;
+    const pendingRow = screen.getByText('RET-1').closest('tr')!;
     expect(within(pendingRow).getByText(status)).toBeDefined();
 
-    const handedOverRow = screen.getByText('ret-2').closest('tr')!;
+    const handedOverRow = screen.getByText('RET-2').closest('tr')!;
     expect(within(handedOverRow).getByText('Đã bàn giao')).toBeDefined();
     expect(within(handedOverRow).queryByText(/Chờ nhận hàng/)).toBeNull();
   });

@@ -13,7 +13,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Select,
   Space,
   Table,
@@ -25,6 +24,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips, type RowAction } from '@/shared/table';
 import {
   type AuthenticityStatus,
   type InventoryBatch,
@@ -36,9 +36,10 @@ import {
   useRejectAuthenticity,
   useSubmitAuthenticity,
 } from './api';
+import { formatNumber } from '@/shared/format';
 
 /** Số ml dạng 1.234,5 theo tiếng Việt. */
-const ml = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+const ml = (value: number) => formatNumber(value, 2);
 
 const STATUS_TAGS: Record<AuthenticityStatus, { color: string; icon: React.ReactNode }> = {
   NOT_SUBMITTED: { color: 'default', icon: <FileUnknownOutlined /> },
@@ -229,53 +230,49 @@ export function BatchesTab({
     {
       title: t('ui.actions'),
       key: 'actions',
-      render: (_, record) => (
-        <Space>
-          {canSubmit && record.authenticityStatus !== 'APPROVED' && (
-            <Button
-              size="small"
-              onClick={() => {
-                setSubmitting(record);
-                submitForm.setFieldsValue({
-                  documentUrl: record.authenticityDocumentUrl ?? '',
-                  documentType: record.authenticityDocumentType ?? 'PURCHASE_INVOICE',
-                });
-              }}
-            >
-              {t('ui.submitAuthenticity')}
-            </Button>
-          )}
-          {canReview && record.authenticityStatus === 'PENDING' && (
-            <>
-              <Popconfirm
-                title={t('ui.approveAuthenticityConfirm', { batch: record.batchNumber })}
-                onConfirm={() =>
-                  void run(() => approve.mutateAsync(record.id), 'inv.batchApproved')
-                }
-              >
-                <Button size="small" type="primary">
-                  {t('ui.approveAuthenticity')}
-                </Button>
-              </Popconfirm>
-              <Button size="small" danger onClick={() => setRejecting(record)}>
-                {t('ui.rejectAuthenticity')}
-              </Button>
-            </>
-          )}
-        </Space>
-      ),
+      render: (_, record) => {
+        const reviewing = canReview && record.authenticityStatus === 'PENDING';
+        const submit: RowAction = {
+          key: 'submit',
+          label: t('ui.submitAuthenticity'),
+          visible: canSubmit && record.authenticityStatus !== 'APPROVED',
+          onClick: () => {
+            setSubmitting(record);
+            submitForm.setFieldsValue({
+              documentUrl: record.authenticityDocumentUrl ?? '',
+              documentType: record.authenticityDocumentType ?? 'PURCHASE_INVOICE',
+            });
+          },
+        };
+        const approveAction: RowAction = {
+          key: 'approve',
+          label: t('ui.approveAuthenticity'),
+          visible: reviewing,
+          confirm: { title: t('ui.approveAuthenticityConfirm', { batch: record.batchNumber }) },
+          onClick: () => run(() => approve.mutateAsync(record.id), 'inv.batchApproved'),
+        };
+        const reject: RowAction = {
+          key: 'reject',
+          label: t('ui.rejectAuthenticity'),
+          danger: true,
+          visible: reviewing,
+          onClick: () => setRejecting(record),
+        };
+        return reviewing ? (
+          <RowActions primary={approveAction} actions={[reject, submit]} />
+        ) : (
+          <RowActions primary={submit} />
+        );
+      },
     },
   ];
 
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <Select
-          allowClear
-          style={{ width: 240 }}
-          placeholder={t('ui.filterAllStatuses')}
+        <StatusChips
           value={statusFilter}
-          onChange={(value: AuthenticityStatus | undefined) => setStatusFilter(value)}
+          onChange={setStatusFilter}
           options={(Object.keys(STATUS_TAGS) as AuthenticityStatus[]).map((status) => ({
             value: status,
             label: t(`authenticityStatus.${status}` as MessageKey),

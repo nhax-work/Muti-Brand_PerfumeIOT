@@ -25,7 +25,6 @@ import {
   CalendarOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
-  FileTextOutlined,
   ReloadOutlined,
   SettingOutlined,
   StopOutlined,
@@ -37,7 +36,7 @@ import { useMyBrand } from '@/routes/brand-profile/api';
 import { useRentalPackages, useStoragePlans } from '@/routes/pricing/api';
 import { errorMessage } from '@/shared/api';
 import { RelocationBanner } from '@/routes/rental-relocations/RelocationBanner';
-import { formatDateTime, formatVnd } from '@/shared/format';
+import { formatDate, formatDateTime, formatVnd } from '@/shared/format';
 import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
 import { useAuth } from '@/shared/auth';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
@@ -62,14 +61,14 @@ import { SlotSetupModal } from './SlotSetupModal';
 const { Title, Text, Paragraph } = Typography;
 
 const STAGE_TAGS: Record<RentalInvoiceStage, { color: string; labelKey: string }> = {
-  AWAITING_PAYMENT: { color: 'orange', labelKey: 'ui.stageAwaitingPayment' },
-  AWAITING_STOCK: { color: 'cyan', labelKey: 'ui.stageAwaitingStock' },
+  AWAITING_PAYMENT: { color: 'gold', labelKey: 'ui.stageAwaitingPayment' },
+  AWAITING_STOCK: { color: 'blue', labelKey: 'ui.stageAwaitingStock' },
   ACTIVE: { color: 'green', labelKey: 'ui.stageActive' },
   EXPIRING: { color: 'gold', labelKey: 'ui.stageExpiring' },
-  GRACE: { color: 'magenta', labelKey: 'ui.stageGrace' },
+  GRACE: { color: 'orange', labelKey: 'ui.stageGrace' },
   LIQUIDATED: { color: 'purple', labelKey: 'ui.stageLiquidated' },
   ENDED: { color: 'default', labelKey: 'ui.stageEnded' },
-  CANCELLED: { color: 'red', labelKey: 'ui.stageCancelled' },
+  CANCELLED: { color: 'default', labelKey: 'ui.stageCancelled' },
 };
 
 export default function RentalDetailPage() {
@@ -140,7 +139,7 @@ export default function RentalDetailPage() {
 
   if (error || !invoice) {
     return (
-      <div style={{ padding: 24, maxWidth: 800, margin: '0 auto' }}>
+      <div style={{ maxWidth: 800, margin: '0 auto' }}>
         <Alert
           type="error"
           message={error ? errorMessage(error, t) : t('common.notFound')}
@@ -331,7 +330,7 @@ export default function RentalDetailPage() {
           <Alert
             type="info"
             message={t('ui.swappedFromNotice', {
-              time: rental.swappedAt ? new Date(rental.swappedAt).toLocaleString('vi-VN') : '',
+              time: rental.swappedAt ? formatDateTime(rental.swappedAt) : '',
             })}
             showIcon
             style={{ marginBottom: 16 }}
@@ -348,7 +347,7 @@ export default function RentalDetailPage() {
               <div>
                 <div>
                   {t('ui.nonRenewalActiveDesc', {
-                    date: new Date(rental.nonRenewalRequestedAt).toLocaleString('vi-VN'),
+                    date: formatDateTime(rental.nonRenewalRequestedAt),
                     method:
                       rental.returnMethod === 'WAREHOUSE_PICKUP'
                         ? t('ui.warehousePickup')
@@ -384,7 +383,6 @@ export default function RentalDetailPage() {
           >
             <div>
               <Title level={3} style={{ marginBottom: 4 }}>
-                <FileTextOutlined style={{ marginRight: 8, color: '#1677ff' }} />
                 {t('ui.invoiceDetailTitle', {
                   number: invoice.invoiceNumber || t('ui.unpaid'),
                 })}
@@ -393,11 +391,6 @@ export default function RentalDetailPage() {
                 <Tag color={stageConfig.color}>{t(stageConfig.labelKey as never)}</Tag>
                 {rental?.nonRenewalRequestedAt && (
                   <Tag color="orange">{t('ui.nonRenewingTag')}</Tag>
-                )}
-                {invoice.checkoutId && (
-                  <Text type="secondary">
-                    {t('ui.checkoutSessionLabel', { id: invoice.checkoutId })}
-                  </Text>
                 )}
               </Space>
             </div>
@@ -517,9 +510,7 @@ export default function RentalDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.validUntil')}>
               {invoice.startsAt && invoice.endsAt ? (
-                `${new Date(invoice.startsAt).toLocaleDateString('vi-VN')} - ${new Date(
-                  invoice.endsAt,
-                ).toLocaleDateString('vi-VN')}`
+                `${formatDate(invoice.startsAt)} - ${formatDate(invoice.endsAt)}`
               ) : (
                 <Text italic type="secondary">
                   {t('ui.validStartsOnStocking')}
@@ -538,13 +529,7 @@ export default function RentalDetailPage() {
             )}
             {rental?.graceEndsAt && (
               <Descriptions.Item label={t('ui.graceEndsAt')}>
-                <Text type="danger">
-                  {new Date(rental.graceEndsAt).toLocaleDateString('vi-VN')}{' '}
-                  {new Date(rental.graceEndsAt).toLocaleTimeString('vi-VN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </Text>
+                <Text type="danger">{formatDateTime(rental.graceEndsAt)}</Text>
               </Descriptions.Item>
             )}
           </Descriptions>
@@ -554,20 +539,18 @@ export default function RentalDetailPage() {
           <Title level={4}>{t('ui.financialBreakdown')}</Title>
           <Descriptions bordered column={1}>
             <Descriptions.Item label={t('ui.rentFee')}>
-              {Number(invoice.rentAmount).toLocaleString('vi-VN')} {invoice.currency}
+              {formatVnd(invoice.rentAmount)}
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.storageFee')}>
-              {Number(invoice.storageAmount).toLocaleString('vi-VN')} {invoice.currency}
+              {formatVnd(invoice.storageAmount)}
             </Descriptions.Item>
             {Number(invoice.graceFeeAmount) > 0 && (
               <Descriptions.Item label={t('ui.graceFee')}>
-                {Number(invoice.graceFeeAmount).toLocaleString('vi-VN')} {invoice.currency}
+                {formatVnd(invoice.graceFeeAmount)}
               </Descriptions.Item>
             )}
             <Descriptions.Item label={t('ui.totalFee')}>
-              <Text strong style={{ fontSize: 16, color: '#1677ff' }}>
-                {Number(invoice.totalAmount).toLocaleString('vi-VN')} {invoice.currency}
-              </Text>
+              <Text strong>{formatVnd(invoice.totalAmount)}</Text>
             </Descriptions.Item>
           </Descriptions>
 
@@ -595,21 +578,20 @@ export default function RentalDetailPage() {
           {invoice.graceFeePerDay !== null && invoice.graceFeePerDay !== undefined && (
             <Descriptions bordered column={1} style={{ marginTop: 16 }}>
               <Descriptions.Item label={t('ui.graceFeePerDay')}>
-                {Number(invoice.graceFeePerDay).toLocaleString('vi-VN')} {invoice.currency}
+                {formatVnd(invoice.graceFeePerDay)}
               </Descriptions.Item>
               {invoice.graceFees.days > 0 && (
                 <>
                   <Descriptions.Item
                     label={t('ui.graceFeeAccrued', { days: invoice.graceFees.days })}
                   >
-                    {Number(invoice.graceFees.accrued).toLocaleString('vi-VN')} {invoice.currency}
+                    {formatVnd(invoice.graceFees.accrued)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t('ui.graceFeeDeducted')}>
-                    {Number(invoice.graceFees.deducted).toLocaleString('vi-VN')} {invoice.currency}
+                    {formatVnd(invoice.graceFees.deducted)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t('ui.graceFeeOutstanding')}>
-                    {Number(invoice.graceFees.outstanding).toLocaleString('vi-VN')}{' '}
-                    {invoice.currency}
+                    {formatVnd(invoice.graceFees.outstanding)}
                   </Descriptions.Item>
                 </>
               )}
@@ -655,7 +637,7 @@ export default function RentalDetailPage() {
             <Text>
               Slot #{invoice.slotNumber} •{' '}
               {t('ui.listedPricePerMonth', {
-                price: `${Number(invoice.monthlyRentPrice).toLocaleString('vi-VN')} ${invoice.currency}`,
+                price: formatVnd(invoice.monthlyRentPrice),
               })}
             </Text>
           </div>
@@ -686,7 +668,7 @@ export default function RentalDetailPage() {
                 >
                   <Text strong>Slot #{slot.slotNumber}</Text> • {slot.locationName} (
                   {t('ui.pricePerMonth', {
-                    price: `${Number(slot.monthlyRentPrice).toLocaleString('vi-VN')} ${invoice.currency}`,
+                    price: formatVnd(slot.monthlyRentPrice),
                   })}
                   )
                 </Radio>
@@ -812,7 +794,7 @@ export default function RentalDetailPage() {
               showIcon
               style={{ marginBottom: 16 }}
               message={t('ui.graceFeeEstimate', {
-                amount: `${Number(invoice.graceFees.outstanding).toLocaleString('vi-VN')} ${invoice.currency}`,
+                amount: formatVnd(invoice.graceFees.outstanding),
               })}
               description={t('ui.graceFeeEstimateDesc')}
             />
@@ -848,7 +830,7 @@ export default function RentalDetailPage() {
                   .map((p) => ({
                     label: t('ui.storagePlanOption', {
                       name: p.name,
-                      price: `${Number(p.monthlyPrice).toLocaleString('vi-VN')} ${p.currency}`,
+                      price: formatVnd(p.monthlyPrice),
                       percent: p.coveragePercent,
                     }),
                     value: p.id,
@@ -869,13 +851,12 @@ export default function RentalDetailPage() {
           okText={t('ui.save')}
         >
           <Paragraph type="secondary">
-            Cập nhật ngày kết thúc giai đoạn ân hạn cho slot #{invoice.slotNumber}. Ngày được chọn
-            phải ở tương lai.
+            {t('ui.editGracePeriodHint', { slotNumber: invoice.slotNumber })}
           </Paragraph>
           {rental?.graceEndsAt && (
             <div style={{ marginBottom: 16 }}>
-              <Text strong>{t('ui.graceEndsAt')} hiện tại: </Text>
-              <Text>{new Date(rental.graceEndsAt).toLocaleString('vi-VN')}</Text>
+              <Text strong>{t('ui.graceEndsAtCurrent')}: </Text>
+              <Text>{formatDateTime(rental.graceEndsAt)}</Text>
             </div>
           )}
           <Form layout="vertical">

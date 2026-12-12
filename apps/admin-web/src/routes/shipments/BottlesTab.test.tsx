@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { message } from 'antd';
 import { ReauthCancelled } from '@/shared/auth';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, openRowMenu, renderScreen } from '@/test-utils';
 import ShipmentsPage from './ShipmentsPage';
 import type { AuditLogEntry, Bottle, BottlesFilter, Brand, InventoryBatch, Product } from './api';
 
@@ -369,8 +369,8 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     switchTab('Quản lý chai');
     expect(await screen.findByText('BTL-001')).toBeTruthy();
     expect(buttonsNamed('Đăng ký chai')).toHaveLength(0);
-    expect(buttonsNamed('Điều chỉnh tồn kho')).toHaveLength(0);
-    expect(buttonsNamed('Tháo về kho')).toHaveLength(0);
+    // Không có quyền điều chỉnh hay tháo: dòng chỉ còn nút Lịch sử, không có ⋮.
+    expect(document.querySelector('button[aria-label="Thao tác khác"]')).toBeNull();
     expect(buttonsNamed('Lịch sử').length).toBeGreaterThan(0);
   });
 
@@ -386,7 +386,7 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     );
     expect(buttonAt('Trong kho').textContent).toBe('Trong kho1');
     expect(buttonAt('Đang lắp').textContent).toBe('Đang lắp1');
-    expect(buttonAt('Tất cả trạng thái').textContent).toBe('Tất cả trạng thái2');
+    expect(buttonAt('Tất cả').textContent).toBe('Tất cả2');
     expect(buttonsNamed('Đã thanh lý')).toHaveLength(0);
 
     fireEvent.click(buttonAt('Đang lắp'));
@@ -402,7 +402,7 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     expect(document.body.textContent).not.toContain(BRAND_1_ID);
     expect(document.body.textContent).not.toContain(SLOT_2_ID);
 
-    fireEvent.click(buttonAt('Tất cả trạng thái'));
+    fireEvent.click(buttonAt('Tất cả'));
     await waitFor(() =>
       expect(mockUseBottlesSpy).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: undefined }),
@@ -475,8 +475,9 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     fireEvent.click(await waitFor(() => buttonAt('Đang lắp')));
     expect(await screen.findByText('BTL-002')).toBeTruthy();
 
-    expect(buttonsNamed('Tháo về kho')).toHaveLength(1);
-    fireEvent.click(buttonAt('Tháo về kho'));
+    const menu = await openRowMenu('BTL-002');
+    expect(within(menu).getAllByRole('menuitem', { name: /Tháo về kho/ })).toHaveLength(1);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Tháo về kho/ }));
 
     const dialog = await findDialog();
     expect(within(dialog).getByText(/Lượng nước hoa còn lại \(45 ml\)/)).toBeTruthy();
@@ -501,7 +502,7 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     switchTab('Quản lý chai');
     expect(await screen.findByText('BTL-001')).toBeTruthy();
 
-    fireEvent.click(buttonAt('Điều chỉnh tồn kho'));
+    await clickRowAction('BTL-001', 'Điều chỉnh tồn kho');
 
     const dialog = await findDialog();
     expect(within(dialog).getByText(/yêu cầu nhập lại mật khẩu/)).toBeTruthy();

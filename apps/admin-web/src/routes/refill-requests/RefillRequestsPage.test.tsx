@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { clickRowAction, installDomStubs, renderScreen } from '@/test-utils';
 import RefillRequestsPage from './RefillRequestsPage';
 
 const STAFF = {
@@ -85,7 +85,7 @@ describe('RefillRequestsPage (FR-RFQ-01 ÷ 10)', () => {
 
   it('từ chối cần lý do', async () => {
     renderScreen(<RefillRequestsPage />);
-    fireEvent.click(screen.getByText('Từ chối'));
+    await clickRowAction('M001 · Slot #1', 'Từ chối');
     const reason = await screen.findByPlaceholderText('Lý do từ chối (bắt buộc)');
     fireEvent.change(reason, { target: { value: ' Hết chai dự phòng ' } });
     fireEvent.click(screen.getAllByText('Từ chối').at(-1)!.closest('button')!);

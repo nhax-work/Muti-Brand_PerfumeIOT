@@ -11,6 +11,7 @@ import AvailableSlotsPage from './AvailableSlotsPage';
 import CheckoutDetailPage from './CheckoutDetailPage';
 import RentalDetailPage from './RentalDetailPage';
 import RentalsPage from './RentalsPage';
+import { formatDate } from '@/shared/format';
 
 beforeAll(() => {
   global.ResizeObserver = class ResizeObserver {
@@ -1585,8 +1586,8 @@ describe('RentalDetailPage - Trạng thái ACTIVE và Thời hạn thuê (FR-SLT
     expect(screen.getByText('Đang hiệu lực')).toBeDefined();
 
     // Kiểm tra hiển thị khoảng thời hạn thuê startsAt - endsAt
-    const startsFormatted = new Date('2026-10-05T08:00:00.000Z').toLocaleDateString('vi-VN');
-    const endsFormatted = new Date('2027-01-05T08:00:00.000Z').toLocaleDateString('vi-VN');
+    const startsFormatted = formatDate('2026-10-05T08:00:00.000Z');
+    const endsFormatted = formatDate('2027-01-05T08:00:00.000Z');
     expect(screen.getByText(`${startsFormatted} - ${endsFormatted}`)).toBeDefined();
   });
 

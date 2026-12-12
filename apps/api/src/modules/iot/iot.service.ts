@@ -76,6 +76,15 @@ export class IotService {
       if (machine.status !== 'ONLINE') {
         await this.history(tx, machine.id, machine.status, 'ONLINE', now);
       }
+      // Thiết bị lưu version vào flash và bỏ qua bản tin có version ≤ version đang giữ (mqtt.md §7).
+      // CSDL tụt version (khôi phục, reset) thì nâng lên bằng thiết bị, để lần đẩy kế tiếp được áp.
+      if (message.configuration_version > machine.configuration_version) {
+        await tx
+          .updateTable('machines')
+          .set({ configuration_version: message.configuration_version })
+          .where('id', '=', machine.id)
+          .execute();
+      }
       if (
         message.configuration_version !== machine.configuration_version ||
         message.operating_mode !== deviceOperatingMode(machine.operating_mode)

@@ -27,8 +27,9 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useBrandProducts } from '@/routes/rentals/api';
 import { SlotSetupModal } from '@/routes/rentals/SlotSetupModal';
-import { formatVnd } from '@/shared/format';
+import { formatDate, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, type RowAction } from '@/shared/table';
 import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
 import {
   HELD_STAGES,
@@ -157,6 +158,7 @@ export default function MySlotsPage() {
     {
       title: t('ui.mySlotsSlot'),
       key: 'slot',
+      width: 180,
       render: (_, { invoice, rental }) => (
         <Space direction="vertical" size={0}>
           <Typography.Text strong>
@@ -174,17 +176,25 @@ export default function MySlotsPage() {
       ),
     },
     {
-      title: t('ui.mySlotsProduct'),
+      title: `${t('ui.mySlotsProduct')} · ${t('ui.mySlotsSelling')}`,
       key: 'product',
-      render: (_, { map, report: r, rental }) =>
-        map?.productName ?? r?.productName ?? productName(rental.fragranceProductId) ?? '—',
+      width: 180,
+      // Trạng thái bán và giá mỗi lượt nằm cùng ô sản phẩm, để bảng vừa khung 1280px.
+      render: (_, row) => {
+        const { map, report: r, rental } = row;
+        return (
+          <Space direction="vertical" size={2}>
+            {map?.productName ?? r?.productName ?? productName(rental.fragranceProductId) ?? '—'}
+            {sellingTag(row)}
+            {rental.pricePerSpray != null && (
+              <Typography.Text type="secondary">
+                {formatVnd(rental.pricePerSpray)} / {t('ui.mySlotsPerSpray')}
+              </Typography.Text>
+            )}
+          </Space>
+        );
+      },
     },
-    {
-      title: t('ui.pricePerSpray'),
-      key: 'price',
-      render: (_, { rental }) => formatVnd(rental.pricePerSpray),
-    },
-    { title: t('ui.mySlotsSelling'), key: 'selling', render: (_, row) => sellingTag(row) },
     {
       title: t('ui.mySlotsRemainingSprays'),
       key: 'remaining',
@@ -203,57 +213,57 @@ export default function MySlotsPage() {
     {
       title: t('ui.mySlotsRevenue'),
       key: 'revenue',
-      render: (_, { report: r }) => formatVnd(r?.revenue ?? '0'),
+      align: 'right',
+      render: (_, { report: r }) => (
+        <span className="text-nowrap">{formatVnd(r?.revenue ?? '0')}</span>
+      ),
     },
     {
       title: t('ui.mySlotsRentalEnds'),
       key: 'ends',
+      className: 'text-nowrap',
       render: (_, { rental }) =>
-        rental.stage === 'AWAITING_STOCK'
-          ? '—'
-          : new Date(rental.endsAt).toLocaleDateString('vi-VN'),
+        rental.stage === 'AWAITING_STOCK' ? '—' : formatDate(rental.endsAt),
     },
     {
       title: t('ui.actions'),
       key: 'actions',
-      render: (_, row) => (
-        <Space size={0} wrap>
-          <Button
-            type="link"
-            size="small"
-            icon={<SettingOutlined />}
-            onClick={() => setConfiguringId(row.rental.id)}
-          >
-            {t('ui.mySlotsConfigure')}
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<FileTextOutlined />}
-            onClick={() => void navigate(`/rentals/${row.rental.id}`)}
-          >
-            {t('ui.mySlotsInvoice')}
-          </Button>
-          {/* FR-RFQ-03: máy chủ gắn cờ sắp hết, màn hình gợi ý tạo yêu cầu điền sẵn slot. */}
-          {row.map?.lowStock && (
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<InteractionOutlined />}
-              onClick={() => void navigate(`/refill-requests?rentalId=${row.rental.id}`)}
-            >
-              {t('ui.mySlotsRequestRefill')}
-            </Button>
-          )}
-        </Space>
-      ),
+      fixed: 'right' as const,
+      width: 130,
+      render: (_, row) => {
+        const configure: RowAction = {
+          key: 'configure',
+          label: t('ui.mySlotsConfigure'),
+          icon: <SettingOutlined />,
+          onClick: () => setConfiguringId(row.rental.id),
+        };
+        // FR-RFQ-03: máy chủ gắn cờ sắp hết thì việc cần làm trước là tạo yêu cầu nạp (điền sẵn slot).
+        const refill: RowAction = {
+          key: 'refill',
+          label: t('ui.mySlotsRequestRefill'),
+          icon: <InteractionOutlined />,
+          danger: true,
+          visible: Boolean(row.map?.lowStock),
+          onClick: () => void navigate(`/refill-requests?rentalId=${row.rental.id}`),
+        };
+        const invoice: RowAction = {
+          key: 'invoice',
+          label: t('ui.mySlotsInvoice'),
+          icon: <FileTextOutlined />,
+          onClick: () => void navigate(`/rentals/${row.rental.id}`),
+        };
+        return refill.visible ? (
+          <RowActions primary={refill} actions={[configure, invoice]} />
+        ) : (
+          <RowActions primary={configure} actions={[invoice]} />
+        );
+      },
     },
   ];
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <div style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
+      <div>
         <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
           <Typography.Title level={3} style={{ margin: 0 }}>
             {t('ui.mySlots')}
@@ -277,7 +287,7 @@ export default function MySlotsPage() {
         </Row>
         <Typography.Paragraph type="secondary">{t('ui.mySlotsIntro')}</Typography.Paragraph>
 
-        <Space style={{ marginBottom: 16 }}>
+        <Space wrap style={{ marginBottom: 16 }}>
           <Typography.Text>{t('ui.mySlotsPeriod')}:</Typography.Text>
           <Segmented<PeriodKey>
             value={period}
@@ -320,7 +330,7 @@ export default function MySlotsPage() {
             columns={columns}
             dataSource={rows}
             pagination={false}
-            scroll={{ x: 1100 }}
+            scroll={{ x: 880 }}
             locale={{ emptyText: <Empty description={t('ui.mySlotsEmpty')} /> }}
           />
           <Alert

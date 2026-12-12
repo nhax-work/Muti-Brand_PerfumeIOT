@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderScreen } from '@/test-utils';
+import { installDomStubs, openRowMenu, renderScreen } from '@/test-utils';
 import UsersPage from './UsersPage';
 
 vi.mock('@/shared/auth', async (importOriginal) => ({
@@ -78,11 +78,11 @@ describe('UsersPage (FR-USR-01 ÷ 05)', () => {
     expect(await screen.findByText('Tmp-Secret-123456')).toBeTruthy();
   });
 
-  it('không có thao tác trên chính tài khoản đang đăng nhập', () => {
+  it('không có thao tác trên chính tài khoản đang đăng nhập', async () => {
     renderScreen(<UsersPage />);
     const myRow = screen.getByText('Tôi').closest('tr')!;
-    expect(within(myRow).queryByText('Vô hiệu hóa')).toBeNull();
-    const otherRow = screen.getByText('Nhân viên A').closest('tr')!;
-    expect(within(otherRow).getByText('Vô hiệu hóa')).toBeTruthy();
+    expect(myRow.querySelector('button[aria-label="Thao tác khác"]')).toBeNull();
+    const menu = await openRowMenu('Nhân viên A');
+    expect(within(menu).getByText('Vô hiệu hóa')).toBeTruthy();
   });
 });

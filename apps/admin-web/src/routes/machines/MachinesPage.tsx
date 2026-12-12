@@ -20,19 +20,10 @@ import { useLocations, useMachines, type Location, type Machine } from './api';
 import { getMachineColumns } from './columns';
 import { MachineFilterBar } from './components/MachineFilterBar';
 import { RegisterMachineModal } from './components/RegisterMachineModal';
-
-const STATUS_COLOR_MAP: Record<MachineConnectionStatus, string> = {
-  ONLINE: 'success',
-  UNSTABLE: 'warning',
-  OFFLINE: 'default',
-};
-
-const MODE_COLOR_MAP: Record<MachineOperatingMode, string> = {
-  NORMAL: 'blue',
-  DRAINING: 'gold',
-  MAINTENANCE: 'orange',
-  DISABLED: 'red',
-};
+import {
+  MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
+  MACHINE_MODE_COLOR as MODE_COLOR_MAP,
+} from '@/shared/status-colors';
 
 export default function MachinesPage() {
   const { t } = useI18n();
@@ -181,7 +172,7 @@ export default function MachinesPage() {
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                     {t('ui.totalMachines')}
                   </Typography.Text>
-                  <CloudServerOutlined style={{ fontSize: 18, color: '#0ea5e9' }} />
+                  <CloudServerOutlined style={{ fontSize: 18 }} />
                 </div>
                 <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.total}
@@ -204,10 +195,7 @@ export default function MachinesPage() {
                   </Typography.Text>
                   <span className="iot-status-dot online" />
                 </div>
-                <Typography.Title
-                  level={2}
-                  style={{ margin: '4px 0', fontWeight: 800, color: '#059669' }}
-                >
+                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.online}
                 </Typography.Title>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -230,12 +218,9 @@ export default function MachinesPage() {
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                     {t('ui.normalOperatingMode')}
                   </Typography.Text>
-                  <CheckCircleOutlined style={{ fontSize: 18, color: '#d97706' }} />
+                  <CheckCircleOutlined style={{ fontSize: 18 }} />
                 </div>
-                <Typography.Title
-                  level={2}
-                  style={{ margin: '4px 0', fontWeight: 800, color: '#d97706' }}
-                >
+                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.normal}
                 </Typography.Title>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -254,12 +239,9 @@ export default function MachinesPage() {
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
                     {t('ui.totalSlots')}
                   </Typography.Text>
-                  <ControlOutlined style={{ fontSize: 18, color: '#8b5cf6' }} />
+                  <ControlOutlined style={{ fontSize: 18 }} />
                 </div>
-                <Typography.Title
-                  level={2}
-                  style={{ margin: '4px 0', fontWeight: 800, color: '#6d28d9' }}
-                >
+                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
                   {stats.totalSlots}
                 </Typography.Title>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -366,7 +348,7 @@ export default function MachinesPage() {
 
                     <Space size={6} style={{ color: '#64748b', fontSize: 13, marginBottom: 16 }}>
                       <EnvironmentOutlined />
-                      <span>{loc ? `${loc.name} (${loc.code})` : m.locationId}</span>
+                      <span>{loc ? loc.name : '—'}</span>
                     </Space>
 
                     <div

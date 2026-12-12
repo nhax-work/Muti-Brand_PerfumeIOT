@@ -3,10 +3,10 @@ export const alr = {
   notificationEmailEyebrow: 'Thông báo hệ thống',
   notificationEmailAction: 'Mở trang quản trị',
   notificationNotFound: 'Không tìm thấy thông báo hoặc bằng chứng gửi này.',
-  retryOnlyFailed: 'Chỉ gửi lại được email ở trạng thái gửi thất bại (FAILED).',
+  retryOnlyFailed: 'Chỉ gửi lại được email đã gửi thất bại.',
   alertNotFound: 'Không tìm thấy cảnh báo này.',
   alreadyAcknowledged: 'Cảnh báo đã được tiếp nhận trước đó.',
-  alreadyClosed: 'Cảnh báo đã ở trạng thái đóng (CLOSED).',
+  alreadyClosed: 'Cảnh báo đã đóng.',
   cannotCloseUnresolved: 'Cảnh báo chưa được xử lý, không thể đóng.',
   resolutionRequired: 'Cần nhập nội dung xử lý trước khi hoàn thành.',
   cannotAssignClosed: 'Không thể phân công cảnh báo đã đóng.',
@@ -21,7 +21,7 @@ export const alr = {
     'Thiết bị báo cửa mở trong khi máy không có phiếu nạp đang mở, không có phiếu bảo trì đang xử lý và không ở chế độ bảo trì. Kiểm tra camera và hàng trong máy.',
   // FR-ALR-05 (ADR-0038 mục 1.2): thiết bị báo lỗi cơ cấu
   actuatorFaultTitle: 'Lỗi cơ cấu xịt tại slot {slot}',
-  actuatorFaultContent: 'Thiết bị báo cơ cấu xịt của slot {slot} ở trạng thái lỗi (FAULT).',
+  actuatorFaultContent: 'Thiết bị báo cơ cấu xịt của slot {slot} đang lỗi.',
   // ADR-0029: phân công cảnh báo
   alertAssignedSubject: 'Bạn được giao xử lý cảnh báo: {title}',
   alertAssignedContent: 'Bạn được giao cảnh báo mức {severity} tại máy {machine}: {title}.',
@@ -49,6 +49,20 @@ export const alertStatus = {
   IN_PROGRESS: 'Đang xử lý',
   RESOLVED: 'Đã xử lý',
   CLOSED: 'Đã đóng',
+} as const;
+
+/** Loại cảnh báo máy chủ phát ra (`alerts.type`). Loại chưa có ở đây hiện nguyên mã. */
+export const alertType = {
+  MACHINE_OFFLINE: 'Máy mất kết nối',
+  ACTUATOR_FAULT: 'Lỗi cơ cấu xịt',
+  CONSECUTIVE_DISPENSE_FAILURES: 'Xịt lỗi nhiều lần liên tiếp',
+  FORCED_MAINTENANCE: 'Bảo trì khẩn cấp',
+  MAINTENANCE_OVERDUE: 'Phiếu bảo trì quá hạn',
+  REFUND_CLAIM_SLA_BREACHED: 'Khiếu nại hoàn tiền quá hạn xử lý',
+  LOW_STOCK: 'Slot sắp hết hàng',
+  SLOT_EMPTY: 'Slot hết hàng',
+  DOOR_OPEN_UNAUTHORIZED: 'Cửa máy mở trái phép',
+  DOOR_OPEN_TOO_LONG: 'Cửa máy mở quá lâu',
 } as const;
 
 export const notificationStatus = {

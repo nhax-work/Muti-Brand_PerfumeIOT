@@ -23,6 +23,7 @@ import { useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions, StatusChips, type RowAction } from '@/shared/table';
 import {
   type RefillRequest,
   type RefillRequestReason,
@@ -157,69 +158,63 @@ export default function RefillRequestsPage() {
           {
             title: t('ui.actions'),
             key: 'actions',
-            render: (_: unknown, r: RefillRequest) => (
-              <Space wrap>
-                {canReview && r.status === 'SUBMITTED' && (
-                  <>
-                    <Button
-                      size="small"
-                      type="primary"
-                      loading={review.isPending}
-                      onClick={() => void run(r, { kind: 'accept' }, t('ui.refillRequestAccepted'))}
-                    >
-                      {t('ui.refillRequestAccept')}
-                    </Button>
-                    <Button size="small" danger onClick={() => setRejecting(r)}>
-                      {t('ui.refillRequestReject')}
-                    </Button>
-                  </>
-                )}
-                {canReview && (r.status === 'ACCEPTED' || r.status === 'SCHEDULED') && (
-                  <Button size="small" onClick={() => setScheduling(r)}>
-                    {t('ui.refillRequestSchedule')}
-                  </Button>
-                )}
-                {canOperate &&
-                  (r.status === 'ACCEPTED' || r.status === 'SCHEDULED') &&
-                  !r.refillSessionId && (
-                    <Button
-                      size="small"
-                      loading={openRefill.isPending}
-                      onClick={() =>
-                        openRefill
-                          .mutateAsync(r)
-                          .then(() => message.success(t('ui.refillRequestSessionOpened')))
-                          .catch((error: unknown) => message.error(errorMessage(error, t)))
-                      }
-                    >
-                      {t('ui.refillRequestOpenSession')}
-                    </Button>
+            fixed: 'right' as const,
+            render: (_: unknown, r: RefillRequest) => {
+              const planned = r.status === 'ACCEPTED' || r.status === 'SCHEDULED';
+              const accept: RowAction = {
+                key: 'accept',
+                label: t('ui.refillRequestAccept'),
+                visible: canReview && r.status === 'SUBMITTED',
+                disabled: review.isPending,
+                onClick: () => run(r, { kind: 'accept' }, t('ui.refillRequestAccepted')),
+              };
+              const openSession: RowAction = {
+                key: 'openSession',
+                label: t('ui.refillRequestOpenSession'),
+                visible: canOperate && planned && !r.refillSessionId,
+                disabled: openRefill.isPending,
+                onClick: () =>
+                  openRefill
+                    .mutateAsync(r)
+                    .then(() => message.success(t('ui.refillRequestSessionOpened')))
+                    .catch((error: unknown) => message.error(errorMessage(error, t))),
+              };
+              // Nút hiện sẵn là bước kế tiếp của yêu cầu; các thao tác còn lại nằm trong ⋮.
+              const primary = accept.visible ? accept : openSession;
+              return (
+                <Space size={4}>
+                  {r.refillSessionId && r.status !== 'COMPLETED' && (
+                    <Tag color="processing">{t('ui.refillRequestInSession')}</Tag>
                   )}
-                {canReview &&
-                  (r.status === 'ACCEPTED' || r.status === 'SCHEDULED') &&
-                  !r.refillSessionId && (
-                    <Button
-                      size="small"
-                      type="link"
-                      danger
-                      onClick={() =>
-                        Modal.confirm({
-                          title: t('ui.refillRequestCancelConfirm'),
-                          okButtonProps: { danger: true },
-                          okText: t('ui.refillRequestCancel'),
-                          cancelText: t('ui.cancel'),
-                          onOk: () => run(r, { kind: 'cancel' }, t('ui.refillRequestCancelled')),
-                        })
-                      }
-                    >
-                      {t('ui.refillRequestCancel')}
-                    </Button>
-                  )}
-                {r.refillSessionId && r.status !== 'COMPLETED' && (
-                  <Tag color="processing">{t('ui.refillRequestInSession')}</Tag>
-                )}
-              </Space>
-            ),
+                  <RowActions
+                    primary={primary}
+                    actions={[
+                      {
+                        key: 'reject',
+                        label: t('ui.refillRequestReject'),
+                        danger: true,
+                        visible: canReview && r.status === 'SUBMITTED',
+                        onClick: () => setRejecting(r),
+                      },
+                      {
+                        key: 'schedule',
+                        label: t('ui.refillRequestSchedule'),
+                        visible: canReview && planned,
+                        onClick: () => setScheduling(r),
+                      },
+                      {
+                        key: 'cancel',
+                        label: t('ui.refillRequestCancel'),
+                        danger: true,
+                        visible: canReview && planned && !r.refillSessionId,
+                        confirm: { title: t('ui.refillRequestCancelConfirm') },
+                        onClick: () => run(r, { kind: 'cancel' }, t('ui.refillRequestCancelled')),
+                      },
+                    ]}
+                  />
+                </Space>
+              );
+            },
           },
         ]
       : []),
@@ -242,24 +237,25 @@ export default function RefillRequestsPage() {
           )}
         </Space>
         <Card>
-          <Select<RefillRequestStatus | 'ALL'>
-            style={{ width: 220, marginBottom: 16 }}
-            value={status ?? 'ALL'}
-            onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
-              setPage(1);
-            }}
-            options={[
-              { value: 'ALL', label: t('ui.allStatuses') },
-              ...STATUSES.map((s) => ({ value: s, label: codeLabel(t, 'refillRequestStatus', s) })),
-            ]}
-          />
+          <div style={{ marginBottom: 16 }}>
+            <StatusChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+              options={STATUSES.map((s) => ({
+                value: s,
+                label: codeLabel(t, 'refillRequestStatus', s),
+              }))}
+            />
+          </div>
           <Table
             rowKey="id"
             loading={requests.isLoading}
             columns={columns}
             dataSource={requests.data?.items ?? []}
-            scroll={{ x: 1000 }}
+            scroll={{ x: 880 }}
             locale={{ emptyText: t('ui.noRefillRequests') }}
             pagination={{
               current: page,

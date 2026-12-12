@@ -25,6 +25,7 @@ import { errorMessage } from '@/shared/api';
 import { RefillEvidenceDrawer } from '@/shared/evidence';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { RowActions } from '@/shared/table';
 import {
   type RefillSession,
   type RefillStatus,
@@ -235,27 +236,26 @@ export function RefillTab({
   };
 
   const sessionActions = (session: RefillSession) => (
-    <Space size={4} wrap>
-      <Button
-        type="primary"
-        size="small"
-        icon={<CheckCircleOutlined />}
-        onClick={() => startClose(session)}
-      >
-        {t('ui.closeRefillSession')}
-      </Button>
-      <Button
-        size="small"
-        danger
-        icon={<CloseCircleOutlined />}
-        onClick={() => {
-          cancelForm.resetFields();
-          setCancelling(session);
-        }}
-      >
-        {t('ui.cancelRefillSession')}
-      </Button>
-    </Space>
+    <RowActions
+      primary={{
+        key: 'close',
+        label: t('ui.closeRefillSession'),
+        icon: <CheckCircleOutlined />,
+        onClick: () => startClose(session),
+      }}
+      actions={[
+        {
+          key: 'cancel',
+          label: t('ui.cancelRefillSession'),
+          icon: <CloseCircleOutlined />,
+          danger: true,
+          onClick: () => {
+            cancelForm.resetFields();
+            setCancelling(session);
+          },
+        },
+      ]}
+    />
   );
 
   const workColumns: ColumnsType<RefillWorkItem> = [

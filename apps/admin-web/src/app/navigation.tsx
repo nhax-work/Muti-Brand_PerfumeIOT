@@ -36,6 +36,7 @@ import {
 import type { RoleCode } from '@scentstation/contracts';
 import type { MessageKey } from '@scentstation/i18n';
 import type { ReactNode } from 'react';
+import { portalOf, type Portal } from './portal';
 
 export interface NavItem {
   path: string;
@@ -53,20 +54,35 @@ export interface NavGroup {
   children: readonly NavItem[];
 }
 
-export type NavEntry = NavItem | NavGroup;
-
-export function isNavGroup(entry: NavEntry): entry is NavGroup {
-  return 'children' in entry;
-}
-
 const PLATFORM_OPS: readonly RoleCode[] = ['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF'];
 
 /**
- * Menu bên trái. Thêm màn hình mới: tạo `routes/<màn-hình>/`, khai báo route trong `router.tsx`,
- * rồi thêm một dòng vào nhóm cùng chức năng ở đây với `roles` khớp `RequireRole` của màn hình đó.
+ * Menu bên trái, chia theo việc người dùng làm (theo dõi, vận hành, thuê slot…) chứ không theo
+ * module kỹ thuật. Mỗi nhóm hiện thành một tiêu đề mục, mở sẵn. Thêm màn hình mới: tạo
+ * `routes/<màn-hình>/`, khai báo route trong `router.tsx`, rồi thêm một dòng vào nhóm cùng việc ở
+ * đây với `roles` khớp `RequireRole` của màn hình đó.
  */
-export const NAV_ENTRIES: readonly NavEntry[] = [
-  { path: '/', label: 'ui.dashboard', icon: <DashboardOutlined /> },
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    key: 'monitor',
+    label: 'ui.navGroupMonitor',
+    icon: <DashboardOutlined />,
+    children: [
+      { path: '/', label: 'ui.dashboard', icon: <DashboardOutlined /> },
+      {
+        path: '/alerts',
+        label: 'ui.alerts',
+        icon: <AlertOutlined />,
+        roles: ['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN'],
+      },
+      {
+        path: '/notifications',
+        label: 'ui.notifications',
+        icon: <MailOutlined />,
+        roles: ['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN', 'INVENTORY_STAFF'],
+      },
+    ],
+  },
   {
     key: 'operations',
     label: 'ui.navGroupOperations',
@@ -74,10 +90,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     children: [
       { path: '/machines', label: 'ui.machines', icon: <AppstoreOutlined />, roles: PLATFORM_OPS },
       {
-        path: '/locations',
-        label: 'ui.locations',
-        icon: <EnvironmentOutlined />,
-        roles: ['PLATFORM_SUPER_ADMIN'],
+        path: '/maintenance-tickets',
+        label: 'ui.maintenanceTickets',
+        icon: <ToolOutlined />,
+        roles: PLATFORM_OPS,
       },
       {
         path: '/dispense-commands',
@@ -86,16 +102,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         roles: PLATFORM_OPS,
       },
       {
-        path: '/alerts',
-        label: 'ui.alerts',
-        icon: <AlertOutlined />,
-        roles: ['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN'],
-      },
-      {
-        path: '/maintenance-tickets',
-        label: 'ui.maintenanceTickets',
-        icon: <ToolOutlined />,
-        roles: PLATFORM_OPS,
+        path: '/locations',
+        label: 'ui.locations',
+        icon: <EnvironmentOutlined />,
+        roles: ['PLATFORM_SUPER_ADMIN'],
       },
     ],
   },
@@ -226,7 +236,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     key: 'administration',
-    label: 'ui.navGroupAdministration',
+    label: 'ui.navGroupManagement',
     icon: <TeamOutlined />,
     children: [
       {
@@ -248,6 +258,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         roles: ['PLATFORM_SUPER_ADMIN'],
       },
       {
+        path: '/brand-complaints',
+        label: 'ui.brandComplaints',
+        icon: <CommentOutlined />,
+        roles: ['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN'],
+      },
+      {
         path: '/audit-logs',
         label: 'ui.auditLogs',
         icon: <AuditOutlined />,
@@ -255,59 +271,59 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       },
     ],
   },
-  {
-    path: '/brand-complaints',
-    label: 'ui.brandComplaints',
-    icon: <CommentOutlined />,
-    roles: ['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN'],
-  },
-  {
-    path: '/notifications',
-    label: 'ui.notifications',
-    icon: <MailOutlined />,
-    roles: ['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN', 'INVENTORY_STAFF'],
-  },
 ];
+
+/**
+ * Thứ tự nhóm theo cổng: việc chính của vai trò đứng ngay sau Theo dõi. Thương hiệu sống bằng thuê
+ * slot nên Thuê slot lên trước Bán hàng; kho đặt Kho & bổ sung lên đầu.
+ */
+const GROUP_ORDER: Record<Portal, readonly string[]> = {
+  platform: ['monitor', 'operations', 'sales', 'rental', 'inventory', 'finance', 'administration'],
+  operations: [
+    'monitor',
+    'operations',
+    'sales',
+    'inventory',
+    'rental',
+    'finance',
+    'administration',
+  ],
+  inventory: ['monitor', 'inventory', 'finance', 'operations', 'sales', 'rental', 'administration'],
+  brand: ['monitor', 'rental', 'sales', 'inventory', 'finance', 'administration', 'operations'],
+};
 
 function canSee(item: NavItem, roles: readonly RoleCode[]): boolean {
   return !item.roles || roles.some((role) => item.roles?.includes(role));
 }
 
-/**
- * Menu mà các vai trò này được thấy: bỏ mục không có quyền, bỏ nhóm rỗng, và nhóm chỉ còn một mục
- * thì hiện thẳng mục đó cho đỡ một lần bấm.
- */
-export function visibleNav(roles: readonly RoleCode[]): NavEntry[] {
-  const result: NavEntry[] = [];
-  for (const entry of NAV_ENTRIES) {
-    if (!isNavGroup(entry)) {
-      if (canSee(entry, roles)) result.push(entry);
-      continue;
-    }
-    const children = entry.children.filter((item) => canSee(item, roles));
-    const [only] = children;
-    if (children.length === 1 && only) result.push(only);
-    else if (children.length > 1) result.push({ ...entry, children });
-  }
-  return result;
+/** Menu mà các vai trò này được thấy: bỏ mục không có quyền, bỏ nhóm rỗng, xếp nhóm theo cổng. */
+export function visibleNav(roles: readonly RoleCode[]): NavGroup[] {
+  const order = GROUP_ORDER[portalOf(roles)];
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    children: group.children.filter((item) => canSee(item, roles)),
+  }))
+    .filter((group) => group.children.length > 0)
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 }
 
 /** Mục menu ứng với trang đang mở, kể cả trang con như `/machines/:id`. */
-export function activeNavPath(entries: readonly NavEntry[], pathname: string): string | undefined {
-  return entries
-    .flatMap((entry) => (isNavGroup(entry) ? entry.children : [entry]))
+export function activeNavPath(groups: readonly NavGroup[], pathname: string): string | undefined {
+  return groups
+    .flatMap((group) => group.children)
     .map((item) => item.path)
     .filter((path) => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`)))
     .sort((a, b) => b.length - a.length)[0];
 }
 
-/** Nhóm chứa mục đang mở, để nhóm đó tự mở ra khi tải trang. */
-export function groupOfPath(
-  entries: readonly NavEntry[],
+/** Nhóm và mục đang mở, để header hiện "Nhóm › Màn hình". */
+export function locateNav(
+  groups: readonly NavGroup[],
   path: string | undefined,
-): string | undefined {
-  const group = entries.find(
-    (entry) => isNavGroup(entry) && entry.children.some((item) => item.path === path),
-  );
-  return group && isNavGroup(group) ? group.key : undefined;
+): { group: NavGroup; item: NavItem } | undefined {
+  for (const group of groups) {
+    const item = group.children.find((child) => child.path === path);
+    if (item) return { group, item };
+  }
+  return undefined;
 }

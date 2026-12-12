@@ -9,6 +9,16 @@ vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+vi.mock('@/shared/lookups', () => ({
+  useNameLookups: () => ({
+    machineName: () => 'Kiosk Vincom',
+    slotLabel: (id: string | null | undefined) =>
+      id === 's-1' ? 'Kiosk Vincom · Slot #1' : 'Kiosk Vincom · Slot #2',
+    brandName: () => '—',
+    userName: () => '—',
+  }),
+}));
+
 const searches: CommandSearch[] = [];
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
@@ -73,7 +83,8 @@ describe('DispenseCommandsPage (FR-DSP-20)', () => {
   it('lệnh chẩn đoán và lệnh khách hiện tách loại, kèm trạng thái và kết quả', () => {
     renderScreen(<DispenseCommandsPage />);
     expect(screen.getByText('Lệnh xịt')).toBeTruthy();
-    expect(screen.getByText('cmd_diag')).toBeTruthy();
+    expect(screen.getByText('Kiosk Vincom · Slot #1')).toBeTruthy();
+    expect(screen.queryByText('cmd_diag')).toBeNull();
     expect(screen.getAllByText('Chẩn đoán').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Khách hàng').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Thành công').length).toBeGreaterThan(0);

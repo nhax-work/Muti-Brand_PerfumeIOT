@@ -23,11 +23,21 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { auditActionLabel, codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { type AuditLogEntry, useAuditLogs } from './api';
 
 const { RangePicker } = DatePicker;
+
+/** `MachineSlot` / `machine_slot` cùng một loại đối tượng — đưa về dạng khóa nhãn `machine_slot`. */
+const targetKey = (type: string) => type.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+
+const SEVERITY_COLOR: Record<string, string> = {
+  CRITICAL: 'red',
+  WARNING: 'gold',
+  INFO: 'default',
+};
 
 export default function AuditLogsPage() {
   const { t } = useI18n();
@@ -62,85 +72,65 @@ export default function AuditLogsPage() {
 
   const columns: ColumnsType<AuditLogEntry> = [
     {
-      title: t('ui.occurredAt') ?? 'Thời điểm',
+      title: t('ui.occurredAt'),
       dataIndex: 'occurredAt',
       key: 'occurredAt',
       width: 170,
       render: (date: string) => (
         <span>
-          <ClockCircleOutlined style={{ marginRight: 6, color: '#888' }} />
+          <ClockCircleOutlined style={{ marginRight: 6 }} />
           {formatDateTime(date)}
         </span>
       ),
     },
     {
-      title: t('ui.auditActor') ?? 'Người thực hiện',
+      title: t('ui.auditActor'),
       key: 'actor',
       render: (_, record) => (
         <div>
-          <Tag color="geekblue">{record.actorType}</Tag>
-          {record.actorId && (
-            <div style={{ fontSize: 12, color: '#888' }}>
-              <code>{record.actorId.slice(0, 8)}...</code>
-            </div>
-          )}
+          <Tag>{codeLabel(t, 'actorType', record.actorType)}</Tag>
         </div>
       ),
     },
     {
-      title: t('ui.auditAction') ?? 'Hành động',
+      title: t('ui.auditAction'),
       dataIndex: 'action',
       key: 'action',
-      render: (act: string) => {
-        const color =
-          act.includes('DELETE') || act.includes('SUSPEND') || act.includes('REJECT')
-            ? 'red'
-            : act.includes('CREATE') || act.includes('APPROVE')
-              ? 'green'
-              : 'blue';
-        return <Tag color={color}>{act}</Tag>;
-      },
+      render: (act: string) => auditActionLabel(t, act),
     },
     {
-      title: t('ui.auditTarget') ?? 'Đối tượng tác động',
+      title: t('ui.auditTarget'),
       key: 'target',
       render: (_, record) => (
         <div>
-          <strong>{record.targetType}</strong>
-          {record.targetId && (
-            <div style={{ fontSize: 12, color: '#888' }}>
-              <code>{record.targetId.slice(0, 8)}...</code>
-            </div>
-          )}
+          {record.targetType ? codeLabel(t, 'auditTarget', targetKey(record.targetType)) : '—'}
         </div>
       ),
     },
     {
-      title: t('ui.auditSeverity') ?? 'Mức độ',
+      title: t('ui.auditSeverity'),
       dataIndex: 'severity',
       key: 'severity',
       width: 100,
       render: (sev?: string) => {
         const s = sev?.toUpperCase() ?? 'INFO';
-        const color = s === 'CRITICAL' ? 'red' : s === 'WARNING' ? 'gold' : 'blue';
-        return <Tag color={color}>{s}</Tag>;
+        return <Tag color={SEVERITY_COLOR[s]}>{codeLabel(t, 'auditSeverity', s)}</Tag>;
       },
     },
     {
-      title: t('ui.auditIp') ?? 'Địa chỉ IP',
+      title: t('ui.auditIp'),
       dataIndex: 'sourceIp',
       key: 'sourceIp',
       width: 130,
-      render: (ip?: string | null) =>
-        ip ? <code>{ip}</code> : <span style={{ color: '#aaa' }}>-</span>,
+      render: (ip?: string | null) => (ip ? <Typography.Text code>{ip}</Typography.Text> : '—'),
     },
     {
-      title: t('ui.actions') ?? 'Thao tác',
+      title: t('ui.actions'),
       key: 'actions',
       width: 100,
       render: (_, record) => (
         <Button size="small" icon={<EyeOutlined />} onClick={() => setViewingLog(record)}>
-          {t('ui.auditDetails') ?? 'Chi tiết'}
+          {t('ui.auditDetails')}
         </Button>
       ),
     },
@@ -152,12 +142,9 @@ export default function AuditLogsPage() {
         <div>
           <Typography.Title level={3} style={{ margin: 0 }}>
             <FileSearchOutlined style={{ marginRight: 8 }} />
-            {t('ui.auditLogTitle') ?? 'Nhật ký kiểm toán'}
+            {t('ui.auditLogTitle')}
           </Typography.Title>
-          <Typography.Text type="secondary">
-            {t('ui.auditLogSubtitle') ??
-              'Tra cứu toàn bộ lịch sử thao tác, xác thực và biến động trạng thái trên nền tảng (chỉ ghi, không sửa xóa).'}
-          </Typography.Text>
+          <Typography.Text type="secondary">{t('ui.auditLogSubtitle')}</Typography.Text>
         </div>
 
         <Card size="small">
@@ -177,21 +164,21 @@ export default function AuditLogsPage() {
                   }}
                 />
                 <Input
-                  placeholder={t('ui.auditAction') ?? 'Hành động (ví dụ: brand.create)'}
+                  placeholder={t('ui.auditAction')}
                   allowClear
                   value={action}
                   onChange={(e) => setAction(e.target.value || undefined)}
                   style={{ width: 180 }}
                 />
                 <Input
-                  placeholder={t('ui.auditTarget') ?? 'Loại đối tượng (ví dụ: Brand)'}
+                  placeholder={t('ui.auditTarget')}
                   allowClear
                   value={targetType}
                   onChange={(e) => setTargetType(e.target.value || undefined)}
                   style={{ width: 160 }}
                 />
                 <Input
-                  placeholder={t('ui.auditActor') ?? 'Actor ID'}
+                  placeholder={t('ui.auditActor')}
                   allowClear
                   value={actorId}
                   onChange={(e) => setActorId(e.target.value || undefined)}
@@ -201,7 +188,7 @@ export default function AuditLogsPage() {
             </Col>
             <Col>
               <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
-                {t('ui.refresh') ?? 'Làm mới'}
+                {t('ui.refresh')}
               </Button>
             </Col>
           </Row>
@@ -222,7 +209,7 @@ export default function AuditLogsPage() {
 
         {/* Drawer xem Payload Before / After */}
         <Drawer
-          title={viewingLog ? `${viewingLog.action} - ${viewingLog.targetType}` : ''}
+          title={viewingLog ? t('ui.auditDetailTitle') : ''}
           open={Boolean(viewingLog)}
           onClose={() => setViewingLog(null)}
           width={650}
@@ -230,49 +217,66 @@ export default function AuditLogsPage() {
           {viewingLog && (
             <Space direction="vertical" size="large" style={{ width: '100%' }}>
               <Descriptions column={2} bordered size="small">
-                <Descriptions.Item label={t('ui.occurredAt') ?? 'Thời điểm'} span={2}>
+                <Descriptions.Item label={t('ui.occurredAt')} span={2}>
                   {formatDateTime(viewingLog.occurredAt)}
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.auditActor') ?? 'Chủ thể'}>
-                  <Tag>{viewingLog.actorType}</Tag>{' '}
-                  {viewingLog.actorId ? <code>{viewingLog.actorId}</code> : ''}
+                <Descriptions.Item label={t('ui.auditActor')}>
+                  <Tag>{codeLabel(t, 'actorType', viewingLog.actorType)}</Tag>
+                  {viewingLog.actorId && (
+                    <Typography.Text type="secondary" copyable className="table-subline">
+                      {viewingLog.actorId}
+                    </Typography.Text>
+                  )}
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.auditIp') ?? 'Địa chỉ IP'}>
-                  {viewingLog.sourceIp ?? '-'}
+                <Descriptions.Item label={t('ui.auditIp')}>
+                  {viewingLog.sourceIp ?? '—'}
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.auditAction') ?? 'Hành động'}>
-                  <Tag color="blue">{viewingLog.action}</Tag>
+                <Descriptions.Item label={t('ui.auditAction')}>
+                  {auditActionLabel(t, viewingLog.action)}{' '}
+                  <Typography.Text type="secondary" code>
+                    {viewingLog.action}
+                  </Typography.Text>
                 </Descriptions.Item>
-                <Descriptions.Item label={t('ui.auditTarget') ?? 'Đối tượng'}>
-                  <strong>{viewingLog.targetType}</strong>{' '}
-                  {viewingLog.targetId ? <code>{viewingLog.targetId}</code> : ''}
+                <Descriptions.Item label={t('ui.auditTarget')}>
+                  {viewingLog.targetType
+                    ? codeLabel(t, 'auditTarget', targetKey(viewingLog.targetType))
+                    : '—'}
+                  {viewingLog.targetId && (
+                    <Typography.Text type="secondary" copyable className="table-subline">
+                      {viewingLog.targetId}
+                    </Typography.Text>
+                  )}
                 </Descriptions.Item>
               </Descriptions>
 
               <div>
-                <Typography.Title level={5}>
-                  {t('ui.auditPayload') ?? 'Dữ liệu trước / sau thao tác'}
-                </Typography.Title>
+                <Typography.Title level={5}>{t('ui.auditPayload')}</Typography.Title>
                 <Row gutter={16}>
                   <Col span={12}>
-                    <Card size="small" title="Before Data">
+                    <Card size="small" title={t('ui.auditBefore')}>
                       {viewingLog.beforeData ? (
                         <pre style={{ margin: 0, fontSize: 12, maxHeight: 300, overflow: 'auto' }}>
                           {JSON.stringify(viewingLog.beforeData, null, 2)}
                         </pre>
                       ) : (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No before data" />
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description={t('ui.auditNoData')}
+                        />
                       )}
                     </Card>
                   </Col>
                   <Col span={12}>
-                    <Card size="small" title="After Data">
+                    <Card size="small" title={t('ui.auditAfter')}>
                       {viewingLog.afterData ? (
                         <pre style={{ margin: 0, fontSize: 12, maxHeight: 300, overflow: 'auto' }}>
                           {JSON.stringify(viewingLog.afterData, null, 2)}
                         </pre>
                       ) : (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No after data" />
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description={t('ui.auditNoData')}
+                        />
                       )}
                     </Card>
                   </Col>

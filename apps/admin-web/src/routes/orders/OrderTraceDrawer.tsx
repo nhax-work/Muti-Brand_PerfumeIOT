@@ -57,7 +57,7 @@ export function OrderTraceDrawer({
                 {
                   title: t('ui.pricingStatus'),
                   key: 'status',
-                  render: (_, p) => <Tag>{p.status}</Tag>,
+                  render: (_, p) => <Tag>{codeLabel(t, 'paymentStatus', p.status)}</Tag>,
                 },
                 {
                   title: t('ui.orderPaidAt'),
