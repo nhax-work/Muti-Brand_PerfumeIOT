@@ -525,12 +525,7 @@ export function ShipmentsTab({
           >
             <Input maxLength={100} />
           </Form.Item>
-          <Form.Item name="expiresAt" label={t('ui.batchExpiresAtLabel')}>
-            <DatePicker
-              style={{ width: '100%' }}
-              disabled={Boolean((receiving as { expiresAt?: string | null } | null)?.expiresAt)}
-            />
-          </Form.Item>
+
           <Form.Item
             name="discrepancyNotes"
             label={t('ui.discrepancyNotes')}
