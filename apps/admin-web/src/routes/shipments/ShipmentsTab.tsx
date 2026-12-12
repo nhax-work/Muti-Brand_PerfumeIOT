@@ -276,7 +276,6 @@ export function ShipmentsTab({
     {
       title: t('ui.actions'),
       key: 'actions',
-      fixed: 'right' as const,
       width: 280,
       render: (_: unknown, record: ShipmentDeclaration) => {
         const missing = record.status === 'DECLARED' && !hasAllPhotoKinds(record);
@@ -302,6 +301,7 @@ export function ShipmentsTab({
                 receiveForm.setFieldsValue({
                   receivedQuantity: record.declaredQuantity,
                   receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                  batchNumber: `LOT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
                   ...(declExpiresAt
                     ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
                     : {}),
