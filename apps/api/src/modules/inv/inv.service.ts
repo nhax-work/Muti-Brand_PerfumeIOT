@@ -837,7 +837,11 @@ export class InvService {
         targetId: bottle.id,
         severity: 'WARNING',
         before: { status: bottle.status, installedSlotId: damage.installedSlotId },
-        after: { status: 'DAMAGED', reason: damage.reason, photoCount: damage.photoUrls?.length ?? 0 },
+        after: {
+          status: 'DAMAGED',
+          reason: damage.reason,
+          photoCount: damage.photoUrls?.length ?? 0,
+        },
         metadata: { compensationId: created?.id ?? null, amount: created?.amount ?? null },
       },
       tx,
