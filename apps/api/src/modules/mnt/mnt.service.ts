@@ -173,12 +173,9 @@ export class MntService {
     if (!category || SYSTEM_TICKET_CATEGORIES.has(category)) {
       throw new AppError('VALIDATION_ERROR', 'mnt.systemCategory');
     }
-    // FR-MNT-20: phiếu bảo hành bắt buộc có nhà cung cấp; phiếu khác không có trường bảo hành.
+    // Nhà cung cấp/mã bảo hành là thông tin bổ sung khi gửi đi, không bắt buộc lúc tạo phiếu.
     const warrantyProvider = trimmed(input.warrantyProvider);
     const warrantyReference = trimmed(input.warrantyReference);
-    if (category === WARRANTY && !warrantyProvider) {
-      throw new AppError('VALIDATION_ERROR', 'mnt.warrantyProviderRequired');
-    }
     if (
       category !== WARRANTY &&
       (input.warrantyProvider !== undefined || input.warrantyReference !== undefined)

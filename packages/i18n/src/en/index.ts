@@ -969,7 +969,7 @@ export const en: SameKeysAs<typeof vi> = {
     testRepeatPulseSeconds: 'Duration of each REPEAT spray (seconds)',
     testRepeatPulsePlaceholder: 'Slot duration: {seconds} seconds',
     testRepeatPulseHelp:
-      'Leave blank to use the slot duration (NULL uses 0.1 seconds). The override applies to this REPEAT run; each spray is followed by a 0.5-second rest.',
+      'Enter 0.1–3.4 seconds per spray and a total of 0.1–3600 seconds, or choose until Stop. Fields start at 0 and keep only the first decimal digit. Each spray is followed by a 0.5-second rest.',
     testRepeatForever: 'Repeat sprays until Stop',
     testPrimeSeconds: 'Continuous PRIME duration (seconds, maximum 60)',
     testRemainingSeconds: 'Remaining pump time (seconds)',
@@ -2396,6 +2396,15 @@ export const en: SameKeysAs<typeof vi> = {
     telemetryAllTypes: 'All reading types',
     telemetryEmpty: 'No readings yet',
     telemetryEventsEmpty: 'No events yet',
+    machineEventLost: 'Connection lost',
+    machineEventUnstable: 'Unstable connection',
+    machineEventRestored: 'Connection restored',
+    machineEventRestarted: 'ESP restarted',
+    machineEventHelp:
+      'Refreshes every 5 seconds; history persists in the database. Missing heartbeats cannot distinguish a network outage from power loss. A lower uptime indicates the ESP counter restarted.',
+    machineEventLastHeartbeat: 'Last heartbeat: {at}',
+    machineEventGap: 'Heartbeat gap: {seconds} seconds',
+    machineEventCauseUnknown: 'Cause: unknown',
     pushConfig: 'Push configuration',
     configPushed: 'Configuration v{version} pushed to the device',
 

@@ -1,6 +1,6 @@
 /**
  * Phiếu bảo hành trên PostgreSQL thật (FR-MNT-20, ADR-0038 mục 2):
- *   - phiếu WARRANTY bắt buộc có nhà cung cấp, phiếu khác không có trường bảo hành (API và CHECK ở CSDL);
+ *   - phiếu WARRANTY có thể tạo không cần nhà cung cấp; phiếu khác không có trường bảo hành (ADR-0050);
  *   - nhóm phiếu của hệ thống không tạo tay được;
  *   - gửi bảo hành chuyển phiếu sang WAITING_PART, không đổi chế độ máy;
  *   - vòng đời, checklist và chặn về NORMAL như phiếu thường.
@@ -135,11 +135,11 @@ describe('Tạo phiếu bảo hành (FR-MNT-20)', () => {
     expect(withRef.json<TicketBody>().warrantyReference).toBe('BH-2026-001');
   });
 
-  it('test_FR_MNT_20_warranty_requires_provider — thiếu hoặc để trống nhà cung cấp bị từ chối', async () => {
+  it('test_FR_MNT_20_warranty_optional_provider — tạo phiếu không cần hai trường bảo hành', async () => {
     for (const extra of [{}, { warrantyProvider: '   ' }, { warrantyReference: 'BH-1' }]) {
       const res = await create({ category: 'WARRANTY', ...extra });
-      expect(res.statusCode, res.body).toBe(400);
-      expect(res.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(res.statusCode, res.body).toBe(201);
+      expect(res.json<TicketBody>().warrantyProvider ?? null).toBeNull();
     }
   });
 
@@ -175,7 +175,7 @@ describe('Tạo phiếu bảo hành (FR-MNT-20)', () => {
          VALUES ($1, $2, $3, 'HIGH', 'HIGH', $4, $5)`,
         [fx.machineId, `TEST-${randomUUID()}`, category, provider, reference],
       );
-    await expect(insert('WARRANTY', null, null)).rejects.toThrow(/chk_ticket_warranty_provider/);
+    await expect(insert('WARRANTY', null, null)).resolves.toBeDefined();
     await expect(insert('REPAIR', PROVIDER, null)).rejects.toThrow(/chk_ticket_warranty_provider/);
     await expect(insert('REPAIR', null, 'BH-1')).rejects.toThrow(/chk_ticket_warranty_reference/);
   });

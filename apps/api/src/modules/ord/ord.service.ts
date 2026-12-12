@@ -990,6 +990,7 @@ const DEFAULT_CURRENCY = 'VND';
  */
 export function isSellable(offer: SlotOfferRecord): boolean {
   return (
+    offer.adminEnabled !== false &&
     offer.slotStatus === 'AVAILABLE' &&
     // Cùng điều kiện với config gửi ESP: chưa gắn chai thì thiết bị khóa slot.
     offer.activeBottleId !== null &&

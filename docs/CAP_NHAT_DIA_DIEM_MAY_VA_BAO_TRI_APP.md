@@ -32,6 +32,8 @@ Khi đã nạp xong, chọn **Đã nạp xong — Test máy**. Test và quan sá
 
 Chọn **Bắt đầu phiên TEST**, nhập lại mật khẩu, chờ ESP xác nhận phiên ACTIVE/driver khỏe. Có đủ xịt một lượt, thử trọn luồng nút → van → bơm, thử đèn, REPEAT (thời gian mỗi lượt/tổng thời gian hoặc đến Dừng và bộ đếm tự cập nhật), PRIME tối đa 60 giây ON không nghỉ, và giữ bơm/van ON đến Dừng có xác nhận. Thời gian mặc định theo slot, NULL là 0,1 giây. REPEAT có nghỉ giữa lượt; PRIME/chạy liên tục không có khoảng nghỉ.
 
+Các ô nhập thời gian REPEAT/PRIME hiện mặc định **0**, người dùng tự nhập số dương rồi chạy. Chỉ giữ một chữ số thập phân, không làm tròn tăng: 1,19 → 1,1; số nguyên 1 hiển thị 1. Mỗi lượt REPEAT 0,1–3,4 giây; tổng 0,1–3600 giây hoặc chọn đến khi Dừng; PRIME 0,1–60 giây. Xịt một lượt/thử nút vẫn dùng cấu hình slot. Chọn lặp đến Dừng vẫn cần nhập thời gian mỗi lượt.
+
 **DỪNG TẢI** hủy thao tác đang chạy/chờ nhưng giữ phiên; **Dừng và thoát TEST** kết thúc phiên. Chuyển app/khóa màn hình yêu cầu STOP tải và ngừng gia hạn, vẫn giữ TEST. Mất mạng không tự phát lại lệnh tải; lease ESP/backend vẫn tự dừng tải nhưng không thoát TEST. Quay lại chọn **Tiếp tục điều khiển TEST**, sau đó ra lệnh chạy mới. Trạng thái được đọc lại mỗi 2 giây, gia hạn mỗi 10 giây khi đang xem phiên của mình. Cửa mở vẫn TEST được; firmware `scentstation-fp2-service-test-5` tạm tắt còi trong TEST và chỉ khôi phục sau TEST OFF nếu còn cửa mở chưa được phép. Reset ESP khởi động với tải tắt và không tự tiếp tục.
 
 Các nhận định trên dựa vào code và kiểm thử phần mềm hiện có, không xác nhận bản APK đang cài trên điện thoại đã được cập nhật hay phiên bảo trì đã chạy trên ESP thực tế.

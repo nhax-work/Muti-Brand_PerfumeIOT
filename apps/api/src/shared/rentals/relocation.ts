@@ -63,4 +63,17 @@ export async function assertSlotsInService(
   if (machines.some((m) => m.decommissioned_at !== null)) {
     throw new AppError('MACHINE_DECOMMISSIONED', 'common.machineDecommissioned');
   }
+  const slots = await tx
+    .selectFrom('machine_slots')
+    .select(['admin_enabled', 'status'])
+    .where('id', 'in', [...slotIds])
+    .orderBy('id')
+    .forShare()
+    .execute();
+  if (
+    slots.length !== new Set(slotIds).size ||
+    slots.some((s) => !s.admin_enabled || s.status === 'DISABLED' || s.status === 'MAINTENANCE')
+  ) {
+    throw new AppError('VALIDATION_ERROR', 'slt.slotNotForRent');
+  }
 }

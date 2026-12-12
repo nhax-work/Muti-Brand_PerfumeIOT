@@ -58,9 +58,10 @@ export function SlotCard({
     slot.lowStockThresholdMl !== undefined &&
     remainingMl <= slot.lowStockThresholdMl;
 
-  const isAvailable = slot.status === 'AVAILABLE';
-  const isUnavailable = slot.status === 'UNAVAILABLE';
-  const canToggle = isAvailable || isUnavailable;
+  const isAvailable =
+    (slot.adminEnabled ?? slot.status === 'AVAILABLE') && slot.status !== 'MAINTENANCE';
+  const isUnavailable = !isAvailable;
+  const canToggle = slot.status !== 'DISABLED';
   const diagnosticDisabled =
     slot.status === 'DISABLED' || slot.calibratedDosageMl == null || slot.calibratedDosageMl <= 0;
 

@@ -86,6 +86,7 @@ export interface MachineFilter {
 }
 
 export interface MachineSlotRecord {
+  readonly adminEnabled?: boolean;
   readonly id: string;
   readonly machineId: string;
   readonly slotNumber: number;
@@ -910,6 +911,8 @@ export class MchQueries {
       .innerJoin('machines as m', 'm.id', 's.machine_id')
       .innerJoin('locations as l', 'l.id', 'm.location_id')
       .where('s.status', '<>', 'DISABLED')
+      .where('s.admin_enabled', '=', true)
+      .where('s.status', '<>', 'MAINTENANCE')
       .where('s.monthly_rent_price', 'is not', null)
       .where('m.operating_mode', '<>', 'DISABLED')
       .where('m.decommissioned_at', 'is', null)
@@ -1062,11 +1065,13 @@ export class MchQueries {
     id: string,
     status: SlotStatus,
     expectedVersion: number,
+    adminEnabled?: boolean,
   ): Promise<MachineSlotRecord | null> {
     const row = await this.db
       .updateTable('machine_slots')
       .set((eb) => ({
         status,
+        ...(adminEnabled === undefined ? {} : { admin_enabled: adminEnabled }),
         version: eb('version', '+', 1),
         updated_at: new Date(),
       }))
@@ -1210,6 +1215,7 @@ export class MchQueries {
   }
 
   private mapSlotRecord(r: {
+    admin_enabled?: boolean;
     id: string;
     machine_id: string;
     slot_number: number;
@@ -1231,6 +1237,7 @@ export class MchQueries {
       id: r.id,
       machineId: r.machine_id,
       slotNumber: r.slot_number,
+      adminEnabled: r.admin_enabled ?? true,
       activeBottleId: r.active_bottle_id,
       calibratedDosageMl: r.calibrated_dosage_ml !== null ? Number(r.calibrated_dosage_ml) : null,
       actuatorRunMs: r.actuator_run_ms,

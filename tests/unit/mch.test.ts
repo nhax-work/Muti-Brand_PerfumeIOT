@@ -217,7 +217,12 @@ class FakeMchQueries {
     const items = [...this.slots.values()]
       // Khớp MchQueries.listAvailableSlots (FR-SLT-19): có giá niêm yết, chưa xóa, không bị thuê.
       .filter(
-        (s) => s.status !== 'DISABLED' && s.monthlyRentPrice !== null && s.currentRentalId === null,
+        (s) =>
+          s.adminEnabled !== false &&
+          s.status !== 'DISABLED' &&
+          s.status !== 'MAINTENANCE' &&
+          s.monthlyRentPrice !== null &&
+          s.currentRentalId === null,
       )
       .map((s) => ({ slot: s, machine: this.machines.get(s.machineId)! }))
       .filter(({ machine }) => machine.operatingMode !== 'DISABLED')
@@ -261,12 +266,18 @@ class FakeMchQueries {
     return updated;
   }
 
-  async updateSlotStatus(id: string, status: SlotStatus, expectedVersion: number) {
+  async updateSlotStatus(
+    id: string,
+    status: SlotStatus,
+    expectedVersion: number,
+    adminEnabled?: boolean,
+  ) {
     const slot = this.slots.get(id);
     if (!slot || slot.version !== expectedVersion) return null;
     const updated: MachineSlotRecord = {
       ...slot,
       status,
+      ...(adminEnabled === undefined ? {} : { adminEnabled }),
       version: slot.version + 1,
       updatedAt: new Date(),
     };

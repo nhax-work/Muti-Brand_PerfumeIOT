@@ -1167,8 +1167,10 @@ components:
 
     MachineSlot:
       type: object
+      description: Công tắc adminEnabled độc lập trạng thái phục vụ; false chặn thuê và bán mới.
       required: [id, machineId, slotNumber, status]
       properties:
+        adminEnabled: { type: boolean, description: Bật/tắt thủ công từ quản lý máy; mặc định true. }
         id: { type: string, format: uuid }
         machineId: { type: string, format: uuid }
         slotNumber: { type: integer, minimum: 1 }
@@ -3906,7 +3908,7 @@ components:
       description: >-
         `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`,
         `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì
-        trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi
+        trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi
         `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20).
       properties:
         machineId: { type: string, format: uuid }

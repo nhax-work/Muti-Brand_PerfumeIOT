@@ -5319,7 +5319,10 @@ export interface components {
             latestTelemetry: components["schemas"]["MqttTraceMessage"] | null;
             messages: components["schemas"]["MqttTraceMessage"][];
         };
+        /** @description Công tắc adminEnabled độc lập trạng thái phục vụ; false chặn thuê và bán mới. */
         MachineSlot: {
+            /** @description Bật/tắt thủ công từ quản lý máy; mặc định true. */
+            adminEnabled?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -7487,7 +7490,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
+        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
         MaintenanceTicketCreate: {
             /** Format: uuid */
             machineId: string;

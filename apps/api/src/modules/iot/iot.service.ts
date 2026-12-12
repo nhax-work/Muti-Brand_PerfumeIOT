@@ -1,5 +1,6 @@
 /** Nhận dữ liệu thiết bị vào các bảng IOT đã có; thời gian kết nối dùng đồng hồ server. */
 import { Inject, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { diagnosticSlotAllowed } from '../../shared/device/diagnostic-policy.js';
@@ -59,7 +60,14 @@ export class IotService {
     return this.db.transaction().execute(async (tx) => {
       const machine = await tx
         .selectFrom('machines')
-        .select(['id', 'status', 'configuration_version', 'operating_mode'])
+        .select([
+          'id',
+          'status',
+          'configuration_version',
+          'operating_mode',
+          'last_seen_at',
+          'last_uptime_sec',
+        ])
         .where('serial_number', '=', message.machine_serial)
         .forUpdate()
         .executeTakeFirst();
@@ -70,6 +78,9 @@ export class IotService {
         .set({
           status: 'ONLINE',
           last_seen_at: now,
+          ...(message.uptime_sec === undefined
+            ? {}
+            : { last_uptime_sec: String(message.uptime_sec) }),
           firmware_version: message.firmware_version,
           updated_at: now,
         })
@@ -77,6 +88,30 @@ export class IotService {
         .execute();
       if (machine.status !== 'ONLINE') {
         await this.history(tx, machine.id, machine.status, 'ONLINE', now);
+        if (machine.last_seen_at)
+          await this.connectionEvent(tx, machine.id, 'CONNECTION_RESTORED', now, {
+            previous_status: machine.status,
+            status: 'ONLINE',
+            last_heartbeat_at: machine.last_seen_at.toISOString(),
+            heartbeat_gap_sec: Math.max(
+              0,
+              Math.floor((now.getTime() - machine.last_seen_at.getTime()) / 1000),
+            ),
+            cause: 'UNKNOWN',
+            evidence: 'HEARTBEAT_RECEIVED',
+          });
+      }
+      if (
+        message.uptime_sec !== undefined &&
+        machine.last_uptime_sec !== null &&
+        message.uptime_sec < Number(machine.last_uptime_sec)
+      ) {
+        await this.connectionEvent(tx, machine.id, 'DEVICE_RESTARTED', now, {
+          previous_uptime_sec: Number(machine.last_uptime_sec),
+          uptime_sec: message.uptime_sec,
+          cause: 'UNKNOWN',
+          evidence: 'UPTIME_RESET',
+        });
       }
       // Thiết bị lưu version vào flash và bỏ qua bản tin có version ≤ version đang giữ (mqtt.md §7).
       // CSDL tụt version (khôi phục, reset) thì nâng lên bằng thiết bị, để lần đẩy kế tiếp được áp.
@@ -265,7 +300,23 @@ export class IotService {
           .set({ status: next, updated_at: now })
           .where('id', '=', machine.id)
           .execute();
-        await this.history(tx, machine.id, machine.status, next, now);
+        await this.history(tx, machine.id, machine.status, next, now, 'SYSTEM');
+        if (next !== 'ONLINE' && machine.last_seen_at)
+          await this.connectionEvent(
+            tx,
+            machine.id,
+            next === 'OFFLINE' ? 'CONNECTION_LOST' : 'CONNECTION_UNSTABLE',
+            now,
+            {
+              previous_status: machine.status,
+              status: next,
+              last_heartbeat_at: machine.last_seen_at.toISOString(),
+              heartbeat_gap_sec: Math.max(0, Math.floor(elapsed / 1000)),
+              threshold_sec: (next === 'OFFLINE' ? offlineMs : unstableMs) / 1000,
+              cause: 'UNKNOWN',
+              evidence: 'HEARTBEAT_TIMEOUT',
+            },
+          );
         if (next === 'OFFLINE') {
           await this.alr.raiseAlert(
             {
@@ -341,6 +392,7 @@ export class IotService {
         'active_bottle_id',
         'calibrated_dosage_ml',
         'actuator_run_ms',
+        'admin_enabled',
       ])
       .where('machine_id', '=', machine.id)
       .orderBy('slot_number')
@@ -369,6 +421,7 @@ export class IotService {
       slots: slots.map((s) => ({
         slot_number: s.slot_number,
         enabled:
+          s.admin_enabled &&
           s.status === 'AVAILABLE' &&
           s.active_bottle_id !== null &&
           s.calibrated_dosage_ml !== null,
@@ -487,12 +540,33 @@ export class IotService {
     });
   }
 
+  private async connectionEvent(
+    tx: Transaction<DB>,
+    machineId: string,
+    type: string,
+    at: Date,
+    payload: Record<string, unknown>,
+  ) {
+    await tx
+      .insertInto('device_events')
+      .values({
+        machine_id: machineId,
+        device_event_id: `server:${randomUUID()}`,
+        event_type: type,
+        occurred_at: at,
+        received_at: at,
+        payload: JSON.stringify({ source: 'SERVER', ...payload }),
+      })
+      .execute();
+  }
+
   private async history(
     tx: Transaction<DB>,
     id: string,
     from: MachineConnectionStatus,
     to: MachineConnectionStatus,
     at: Date,
+    source: 'HEARTBEAT' | 'SYSTEM' = 'HEARTBEAT',
   ): Promise<void> {
     await tx
       .insertInto('machine_status_histories')
@@ -500,7 +574,7 @@ export class IotService {
         machine_id: id,
         from_connection_status: from,
         to_connection_status: to,
-        source: 'DEVICE',
+        source,
         occurred_at: at,
       })
       .execute();

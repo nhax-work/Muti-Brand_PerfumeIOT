@@ -21,7 +21,6 @@ import { ReauthCancelled } from '@/shared/auth';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
-import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import {
   useDeviceTestAction,
   useDeviceTestSession,
@@ -35,7 +34,14 @@ import {
 } from '../api';
 
 const LIVE = new Set(['PREPARING', 'STARTING', 'ACTIVE', 'STOPPING']);
-const parseSeconds = (value: string | undefined) => value?.replace(',', '.') ?? '';
+const parseSeconds = (value: string | undefined) => {
+  const text = value?.replace(',', '.') ?? '';
+  return /^\d*(?:\.\d*)?$/.test(text) ? text.replace(/(\.\d)\d+$/, '$1') : '';
+};
+const formatSeconds = (
+  value: number | string | undefined,
+  info: { userTyping: boolean; input: string },
+) => (info.userTyping ? parseSeconds(info.input) : String(Number(value ?? 0)));
 const STAGE = {
   PREPARING: 'ui.testPreparing',
   STARTING: 'ui.testStarting',
@@ -75,9 +81,9 @@ export function DeviceTestDrawer({
   const renew = useRenewDeviceTest(machineId);
   const finish = useStopDeviceTest(machineId);
   const [slot, setSlot] = useState(initialSlot);
-  const [primeSeconds, setPrimeSeconds] = useState(10);
-  const [repeatSeconds, setRepeatSeconds] = useState<number | null>(10);
-  const [repeatPulseSeconds, setRepeatPulseSeconds] = useState<number | null>(null);
+  const [primeSeconds, setPrimeSeconds] = useState(0);
+  const [repeatSeconds, setRepeatSeconds] = useState<number | null>(0);
+  const [repeatPulseSeconds, setRepeatPulseSeconds] = useState<number | null>(0);
   const [repeatForever, setRepeatForever] = useState(false);
   const [reason, setReason] = useState('');
   const [closeRequested, setClosing] = useState(false);
@@ -154,15 +160,16 @@ export function DeviceTestDrawer({
     query.isLoading ||
     command.isPending;
   const repeatPulseInvalid =
-    repeatPulseSeconds !== null &&
-    (!Number.isFinite(repeatPulseSeconds) ||
-      repeatPulseSeconds < 0.001 ||
-      repeatPulseSeconds > (SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000);
+    repeatPulseSeconds === null ||
+    !Number.isFinite(repeatPulseSeconds) ||
+    repeatPulseSeconds < 0.1 ||
+    repeatPulseSeconds > 3.4;
+  const primeInvalid = !Number.isFinite(primeSeconds) || primeSeconds < 0.1 || primeSeconds > 60;
   const repeatTotalInvalid =
     !repeatForever &&
     (repeatSeconds === null ||
       !Number.isFinite(repeatSeconds) ||
-      repeatSeconds < 0.001 ||
+      repeatSeconds < 0.1 ||
       repeatSeconds > 3600);
   const run = (body: DeviceTestAction) => {
     if (session) command.mutate({ sessionId: session.id, ...body }, { onError: report });
@@ -324,15 +331,13 @@ export function DeviceTestDrawer({
         <Space wrap>
           <InputNumber<number | string>
             aria-label={t('ui.testRepeatPulseSeconds')}
-            min={0.001}
-            max={(SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000}
-            precision={3}
-            step={0.001}
+            min={0}
+            max={3.4}
+            precision={1}
+            step={0.1}
             parser={parseSeconds}
+            formatter={formatSeconds}
             value={repeatPulseSeconds}
-            placeholder={t('ui.testRepeatPulsePlaceholder', {
-              seconds: (selected?.actuatorRunMs ?? 100) / 1000,
-            })}
             disabled={!!disabled}
             onChange={(value) => setRepeatPulseSeconds(value === null ? null : Number(value))}
             style={{ minWidth: 180 }}
@@ -343,11 +348,12 @@ export function DeviceTestDrawer({
         <Space wrap>
           <InputNumber<number | string>
             aria-label={t('ui.testRepeatSeconds')}
-            min={0.001}
+            min={0}
             max={3600}
-            precision={3}
-            step={0.001}
+            precision={1}
+            step={0.1}
             parser={parseSeconds}
+            formatter={formatSeconds}
             value={repeatSeconds}
             disabled={repeatForever || !!disabled}
             onChange={(value) => setRepeatSeconds(value === null ? null : Number(value))}
@@ -366,9 +372,7 @@ export function DeviceTestDrawer({
               run({
                 action: 'REPEAT',
                 slot: selectedSlot,
-                ...(repeatPulseSeconds === null
-                  ? {}
-                  : { durationMs: Math.round(repeatPulseSeconds * 1000) }),
+                durationMs: Math.round(repeatPulseSeconds! * 1000),
                 runForMs: repeatForever ? 0 : Math.round(repeatSeconds! * 1000),
               })
             }
@@ -379,18 +383,19 @@ export function DeviceTestDrawer({
         <Space wrap>
           <InputNumber<number | string>
             aria-label={t('ui.testPrimeSeconds')}
-            min={0.1}
+            min={0}
             max={60}
             precision={1}
             step={0.1}
             parser={parseSeconds}
+            formatter={formatSeconds}
             value={primeSeconds}
-            onChange={(value) => setPrimeSeconds(value === null ? 10 : Number(value))}
+            onChange={(value) => setPrimeSeconds(value === null ? 0 : Number(value))}
             disabled={!!disabled}
           />
           <Typography.Text>{t('ui.testPrimeSeconds')}</Typography.Text>
           <Button
-            disabled={!!disabled}
+            disabled={!!disabled || primeInvalid}
             onClick={() =>
               run({
                 action: 'PRIME',

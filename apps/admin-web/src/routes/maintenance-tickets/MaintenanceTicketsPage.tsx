@@ -194,7 +194,6 @@ export default function MaintenanceTicketsPage() {
   const [resolveForm] = Form.useForm<MaintenanceTicketResolve & { costAmount?: string }>();
   const [postTestForm] = Form.useForm<PostTestSubmit>();
   const [warrantyForm] = Form.useForm<MaintenanceTicketWarranty>();
-  const createCategory = Form.useWatch('category', createForm);
 
   const tickets = useMemo(() => ticketsRes?.items ?? [], [ticketsRes]);
 
@@ -212,12 +211,6 @@ export default function MaintenanceTicketsPage() {
         priority: values.priority,
         description: values.description,
         dueAt: values.dueAtDate ? values.dueAtDate.toISOString() : undefined,
-        ...(values.category === WARRANTY
-          ? {
-              warrantyProvider: values.warrantyProvider?.trim(),
-              warrantyReference: values.warrantyReference?.trim() || undefined,
-            }
-          : {}),
       });
       message.success(t('ui.success'));
       setIsCreateOpen(false);
@@ -234,8 +227,6 @@ export default function MaintenanceTicketsPage() {
       await warrantyMutation.mutateAsync({
         id: warrantyTicketId,
         body: {
-          warrantyProvider: values.warrantyProvider?.trim() || undefined,
-          warrantyReference: values.warrantyReference?.trim() || undefined,
           notes: values.notes?.trim() || undefined,
         },
       });
@@ -553,8 +544,6 @@ export default function MaintenanceTicketsPage() {
               onClick: () => {
                 setWarrantyTicketId(record.id);
                 warrantyForm.setFieldsValue({
-                  warrantyProvider: record.warrantyProvider ?? undefined,
-                  warrantyReference: record.warrantyReference ?? undefined,
                   notes: undefined,
                 });
               },
@@ -680,36 +669,6 @@ export default function MaintenanceTicketsPage() {
                 options={USER_CATEGORIES.map((c) => ({ label: categoryLabel(c), value: c }))}
               />
             </Form.Item>
-            {createCategory === WARRANTY && (
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Form.Item
-                    name="warrantyProvider"
-                    label={t('ui.ticketWarrantyProvider')}
-                    rules={[
-                      {
-                        required: true,
-                        whitespace: true,
-                        message: t('ui.ticketWarrantyProviderRequired'),
-                      },
-                      { max: 200 },
-                    ]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="warrantyReference"
-                    label={t('ui.ticketWarrantyReference')}
-                    extra={t('ui.ticketWarrantyReferenceHint')}
-                    rules={[{ max: 100 }]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-              </Row>
-            )}
             <Row gutter={16}>
               <Col span={12}>
                 <Form.Item
@@ -770,28 +729,6 @@ export default function MaintenanceTicketsPage() {
             style={{ marginBottom: 16 }}
           />
           <Form form={warrantyForm} layout="vertical">
-            <Form.Item
-              name="warrantyProvider"
-              label={t('ui.ticketWarrantyProvider')}
-              rules={[
-                {
-                  required: true,
-                  whitespace: true,
-                  message: t('ui.ticketWarrantyProviderRequired'),
-                },
-                { max: 200 },
-              ]}
-            >
-              <Input />
-            </Form.Item>
-            <Form.Item
-              name="warrantyReference"
-              label={t('ui.ticketWarrantyReference')}
-              extra={t('ui.ticketWarrantyReferenceHint')}
-              rules={[{ max: 100 }]}
-            >
-              <Input />
-            </Form.Item>
             <Form.Item name="notes" label={t('ui.notes')} rules={[{ max: 1000 }]}>
               <Input.TextArea rows={2} />
             </Form.Item>
