@@ -31,6 +31,7 @@ import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { useRecordParam } from '@/shared/record-param';
 import { RowActions, StatusChips } from '@/shared/table';
 import { useAssignableStaff, useNameLookups } from '@/shared/lookups';
 import {
@@ -98,7 +99,7 @@ export default function AlertsPage() {
   const [pageSize, setPageSize] = useState(20);
   const [severity, setSeverity] = useState<AlertSeverity | undefined>();
   const [status, setStatus] = useState<AlertStatus | undefined>();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useRecordParam();
 
   // Modals state
   const [assignAlertId, setAssignAlertId] = useState<string | null>(null);

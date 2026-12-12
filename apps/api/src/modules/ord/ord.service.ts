@@ -547,7 +547,7 @@ export class OrdService {
    */
   private async notifyManualReview(tx: Executor, order: OrderRecord): Promise<void> {
     const params = {
-      orderId: order.id,
+      order: order.paymentReference,
       amount: formatAmount(order.amount),
       currency: order.currency,
     };

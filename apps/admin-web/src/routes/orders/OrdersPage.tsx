@@ -23,11 +23,13 @@ import { useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { useRecordParam } from '@/shared/record-param';
 import { ORDER_STATUS_LABEL } from '@/shared/order-status';
 import {
   type Order,
   type OrderStatus,
   useManualReviewOrders,
+  useOrder,
   useOrderHistory,
   useOrders,
 } from './api';
@@ -69,7 +71,7 @@ export default function OrdersPage() {
   const [reference, setReference] = useState<string | undefined>();
   const [range, setRange] = useState<[string, string] | undefined>();
   const [reviewPage, setReviewPage] = useState(1);
-  const [selected, setSelected] = useState<Order | null>(null);
+  const [selectedId, setSelectedId] = useRecordParam();
 
   const orders = useOrders({
     page,
@@ -80,6 +82,11 @@ export default function OrdersPage() {
     to: range?.[1],
   });
   const review = useManualReviewOrders(reviewPage, canReview);
+  const listed = [...(orders.data?.items ?? []), ...(review.data?.items ?? [])].find(
+    (o) => o.id === selectedId,
+  );
+  const fetched = useOrder(listed ? null : selectedId);
+  const selected = listed ?? fetched.data ?? null;
 
   const columns: ColumnsType<Order> = [
     {
@@ -139,7 +146,7 @@ export default function OrdersPage() {
       fixed: 'right',
       width: 100,
       render: (_, o) => (
-        <Button type="link" size="small" onClick={() => setSelected(o)}>
+        <Button type="link" size="small" onClick={() => setSelectedId(o.id)}>
           {t('ui.orderDetail')}
         </Button>
       ),
@@ -246,7 +253,7 @@ export default function OrdersPage() {
         )}
         <OrderDrawer
           order={selected}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
           onOpenClaims={canReview ? () => void navigate('/refund-claims') : undefined}
           onTrace={canTrace ? setTracing : undefined}
         />

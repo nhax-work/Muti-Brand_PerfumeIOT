@@ -22,6 +22,8 @@ import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { formatBankName } from '@/shared/banks';
 import { EvidencePanel } from '@/shared/evidence';
 import { useI18n } from '@/shared/i18n';
+import { useNameLookups } from '@/shared/lookups';
+import { useRecordParam } from '@/shared/record-param';
 import { StatusChips } from '@/shared/table';
 import {
   type RefundAccountView,
@@ -30,6 +32,7 @@ import {
   useAssignClaim,
   useOperationsStaff,
   useRecordPayout,
+  useRefundClaim,
   useRefundClaims,
   useRejectClaim,
   useRevealAccount,
@@ -55,6 +58,7 @@ function money(amount: string, _currency: string): string {
 export default function RefundClaimsPage() {
   const { t } = useI18n();
   const { user } = useAuth();
+  const { userName } = useNameLookups();
   const isOps = user?.roles.includes('OPERATIONS_STAFF') ?? false;
   const isAdmin = user?.roles.includes('PLATFORM_SUPER_ADMIN') ?? false;
 
@@ -62,7 +66,7 @@ export default function RefundClaimsPage() {
   const [status, setStatus] = useState<RefundClaimStatus | undefined>('OPEN');
   const [onlyMine, setOnlyMine] = useState(false);
   const [code, setCode] = useState('');
-  const [selected, setSelected] = useState<RefundClaim | null>(null);
+  const [selectedId, setSelectedId] = useRecordParam();
 
   // Tìm theo mã thì bỏ lọc trạng thái — khách gọi hỏi phiếu nào cũng phải ra.
   const { data, isLoading } = useRefundClaims({
@@ -72,12 +76,16 @@ export default function RefundClaimsPage() {
     code: code || undefined,
   });
 
+  const listed = data?.items.find((c) => c.id === selectedId);
+  const fetched = useRefundClaim(listed ? null : selectedId);
+  const selected = listed ?? fetched.data ?? null;
+
   const assigneeLabel = (claim: RefundClaim) =>
     !claim.assignedTo
       ? t('ui.claimUnassigned')
       : claim.assignedTo === user?.id
         ? t('ui.claimAssignedToMe')
-        : claim.assignedTo.slice(0, 8);
+        : userName(claim.assignedTo);
 
   const columns: ColumnsType<RefundClaim> = [
     {
@@ -132,7 +140,7 @@ export default function RefundClaimsPage() {
       title: t('ui.actions'),
       key: 'actions',
       render: (_, c) => (
-        <Button type="link" size="small" onClick={() => setSelected(c)}>
+        <Button type="link" size="small" onClick={() => setSelectedId(c.id)}>
           {t('ui.claimDetail')}
         </Button>
       ),
@@ -191,12 +199,14 @@ export default function RefundClaimsPage() {
           }}
         />
 
+        {/* `key`: đổi phiếu là bỏ hết dữ liệu đang giữ, không để tài khoản khách này hiện dưới phiếu khác. */}
         <ClaimDrawer
+          key={selectedId ?? 'closed'}
           claim={selected}
           isOps={isOps}
           isAdmin={isAdmin}
           currentUserId={user?.id ?? null}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
         />
       </div>
     </RequireRole>

@@ -288,7 +288,7 @@ describe('Phiếu khiếu nại — kiosk và khách (FR-ORD-28, FR-ORD-29)', ()
     );
     expect(brandRecipients.rowCount).toBe(0);
     for (const n of notices.rows) {
-      expect(n.content).toContain(order.id);
+      expect(n.content).toContain(order.paymentReference);
       expect(n.content).not.toContain(ACCOUNT_NUMBER);
       expect(n.content).not.toContain(CONTACT);
     }

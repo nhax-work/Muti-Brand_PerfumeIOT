@@ -823,15 +823,15 @@ export const en: SameKeysAs<typeof vi> = {
     orderRateLimited: 'This machine is receiving too many requests. Please try again shortly.',
     claimSubmittedSubject: 'New refund claim: {amount} {currency}',
     claimSubmittedContent:
-      'A customer has filed a refund claim of {amount} {currency} for order {orderId}. ' +
+      'A customer has filed a refund claim of {amount} {currency} for order {order}. ' +
       'Deadline: {deadline}.',
     claimAssignedSubject: 'A refund claim has been assigned to you',
     claimAssignedContent:
-      'You have been assigned the refund claim of {amount} {currency} for order {orderId}. ' +
+      'You have been assigned the refund claim of {amount} {currency} for order {order}. ' +
       'Deadline: {deadline}.',
     manualReviewSubject: 'Order needs manual review: {amount} {currency}',
     manualReviewContent:
-      'Order {orderId} was paid but its spray was not delivered normally. ' +
+      'Order {order} was paid but its spray was not delivered normally. ' +
       'Check it under Orders needing review and refund if needed.',
     claimLookupRateLimited: 'Too many lookups. Please try again in a minute.',
     claimReceiptEmailSubject: 'ScentStation received your claim {code}',
@@ -1866,6 +1866,8 @@ export const en: SameKeysAs<typeof vi> = {
     salesStopSince: 'since {time}',
     salesStopRefillDetail: 'refill session on slot {slotNumber} open since {time} by {name}',
     salesStopGoRefill: 'View refill sessions',
+    salesStopGoMachine: 'Handle machine',
+    notificationOpenTarget: 'Go to related page',
     cancelRefillSession: 'Cancel',
     cancelRefillTitle: 'Cancel refill session',
     cancelRefillHint:

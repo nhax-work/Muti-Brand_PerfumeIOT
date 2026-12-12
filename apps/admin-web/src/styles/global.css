@@ -566,6 +566,12 @@ body {
   border-radius: var(--radius-lg);
 }
 
+/* Thông báo dẫn được tới trang xử lý */
+.notification-link:hover,
+.notification-link:focus-visible {
+  background: var(--surface-muted);
+}
+
 .admin-content {
   flex: 1;
   margin: 24px var(--page-pad);

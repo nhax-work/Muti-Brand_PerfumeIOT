@@ -31,15 +31,15 @@ export const ord = {
   // Thông báo trong ứng dụng cho nhân sự nền tảng
   claimSubmittedSubject: 'Phiếu khiếu nại hoàn tiền mới: {amount} {currency}',
   claimSubmittedContent:
-    'Khách vừa gửi phiếu khiếu nại hoàn tiền {amount} {currency} cho đơn {orderId}. ' +
+    'Khách vừa gửi phiếu khiếu nại hoàn tiền {amount} {currency} cho đơn {order}. ' +
     'Hạn xử lý: {deadline}.',
   claimAssignedSubject: 'Bạn được giao phiếu khiếu nại hoàn tiền',
   claimAssignedContent:
-    'Bạn được giao xử lý phiếu khiếu nại hoàn tiền {amount} {currency} của đơn {orderId}. ' +
+    'Bạn được giao xử lý phiếu khiếu nại hoàn tiền {amount} {currency} của đơn {order}. ' +
     'Hạn xử lý: {deadline}.',
   manualReviewSubject: 'Đơn cần kiểm tra thủ công: {amount} {currency}',
   manualReviewContent:
-    'Đơn {orderId} đã nhận tiền nhưng chưa giao được lượt xịt bình thường. ' +
+    'Đơn {order} đã nhận tiền nhưng chưa giao được lượt xịt bình thường. ' +
     'Kiểm tra trong mục Đơn cần kiểm tra và hoàn tiền nếu cần.',
   // Email gửi khách và tra cứu phiếu (ADR-0031) — không bao giờ chèn tài khoản ngân hàng vào đây.
   claimLookupRateLimited: 'Bạn tra cứu quá nhiều lần. Vui lòng thử lại sau một phút.',

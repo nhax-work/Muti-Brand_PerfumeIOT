@@ -951,6 +951,8 @@ export const ui = {
   salesStopSince: 'từ {time}',
   salesStopRefillDetail: 'phiếu nạp slot {slotNumber} mở từ {time} bởi {name}',
   salesStopGoRefill: 'Xem phiếu nạp',
+  salesStopGoMachine: 'Xử lý máy',
+  notificationOpenTarget: 'Đến trang liên quan',
   cancelRefillSession: 'Hủy phiếu',
   cancelRefillTitle: 'Hủy phiếu nạp',
   cancelRefillHint:

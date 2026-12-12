@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import { NotificationBell } from './NotificationBell';
@@ -67,6 +68,12 @@ const REFILL_STOP: MachineSalesStop = {
   },
 };
 
+function CurrentUrl() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="url">{pathname + search}</output>;
+}
+const currentUrl = () => screen.getByTestId('url').textContent;
+
 describe('Banner máy dừng bán (FR-MCH-19, ADR-0028)', () => {
   beforeAll(installDomStubs);
   afterEach(() => {
@@ -94,8 +101,38 @@ describe('Banner máy dừng bán (FR-MCH-19, ADR-0028)', () => {
     mockStops = [brandView];
     renderScreen(<SalesStopBanner />);
     expect(screen.getByText(/đang nạp hàng/)).toBeTruthy();
-    expect(screen.queryByText('Xem phiếu nạp')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
     mockUser = { id: 'u-staff', roles: ['INVENTORY_STAFF'], permissions: ['inventory.manage'] };
+  });
+});
+
+describe('Nút xử lý trên banner máy dừng bán', () => {
+  beforeAll(installDomStubs);
+  afterEach(() => {
+    cleanup();
+    mockStops = [];
+    mockUser = { id: 'u-staff', roles: ['INVENTORY_STAFF'], permissions: ['inventory.manage'] };
+  });
+
+  it('test_FR_MCH_19_banner_links_to_machine — người vận hành bấm sang đúng máy đang dừng', () => {
+    mockUser = { id: 'u-admin', roles: ['PLATFORM_SUPER_ADMIN'], permissions: [] };
+    const { refillSession: _none, ...stop } = REFILL_STOP;
+    mockStops = [{ ...stop, reason: 'OFFLINE' }];
+    renderScreen(
+      <>
+        <SalesStopBanner />
+        <CurrentUrl />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xử lý máy' }));
+    expect(currentUrl()).toBe('/machines/m-2');
+  });
+
+  it('test_FR_MCH_19_banner_no_link_without_access — Thủ Kho không mở được trang máy thì không có nút', () => {
+    const { refillSession: _none, ...stop } = REFILL_STOP;
+    mockStops = [{ ...stop, reason: 'OFFLINE' }];
+    renderScreen(<SalesStopBanner />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
 
@@ -123,6 +160,20 @@ describe('Chuông thông báo (FR-ALR-17, ADR-0028)', () => {
 
     fireEvent.click(screen.getByText('Đánh dấu đã đọc tất cả'));
     expect(mockMarkAll).toHaveBeenCalled();
+  });
+
+  it('test_FR_ALR_17_bell_opens_related_page — bấm thông báo sang trang xử lý, nội dung hiện đủ', async () => {
+    renderScreen(
+      <>
+        <NotificationBell />
+        <CurrentUrl />
+      </>,
+    );
+    fireEvent.click(screen.getByLabelText('Thông báo'));
+    const body = await screen.findByText('test brand gửi 20 chai test2');
+    expect(body.className).not.toContain('ellipsis');
+    fireEvent.click(body);
+    expect(currentUrl()).toBe('/shipments?tab=shipments');
   });
 
   it('test_FR_ALR_17_bell_without_unread — không có thông báo mới thì không hiện số', () => {
