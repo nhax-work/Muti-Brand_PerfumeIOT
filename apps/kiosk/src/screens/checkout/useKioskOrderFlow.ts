@@ -199,6 +199,13 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
   const settled =
     created !== undefined && ['DISPENSED', 'FORFEITED', 'EXPIRED', 'PROBLEM'].includes(phase);
 
+  // Không hỏi được trạng thái đơn (FR-IOT-13, FR-ORD-21): khách đang chờ phải biết vì sao màn đứng yên.
+  // Trượt một lần là chuyện thường, từ lần thứ hai mới báo. `paused`: trình duyệt biết đã mất mạng.
+  const connectionLost =
+    created !== undefined &&
+    !settled &&
+    (statusQuery.failureCount >= 2 || statusQuery.fetchStatus === 'paused');
+
   // Luôn trỏ tới bản mới nhất để hẹn giờ không gọi closure cũ.
   const exitRef = useRef(exit);
   useEffect(() => {
@@ -220,6 +227,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
     now,
     paymentOpen,
     isPostPayment,
+    connectionLost,
     qrSecondsLeft,
     qrExpired,
     confirmingCancel,

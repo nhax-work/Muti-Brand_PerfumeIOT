@@ -15,6 +15,9 @@ export const config = {
     import.meta.env.VITE_MACHINE_SERIAL ??
     'M001',
 
+  /** Quá hạn bấm nút, máy chủ chờ kết quả của máy thêm tối đa chừng này rồi báo sự cố (FR-DSP-18). */
+  resultTimeoutSec: SPEC_CONSTRAINTS.DISPENSE_RESULT_TIMEOUT_SEC,
+
   /** NFR-USA-02: không thao tác quá chừng này thì về màn hình chính. */
   idleTimeoutMs: SPEC_CONSTRAINTS.KIOSK_IDLE_TIMEOUT_SEC * 1000,
 
@@ -27,6 +30,9 @@ export const config = {
 
   /** Máy bận với khách khác thì tự thử tạo đơn lại sau chừng này (FR-ORD-35). */
   busyRetryMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
+
+  /** Một lời hỏi trạng thái đơn quá thời gian này thì coi như mất mạng và hỏi lại. */
+  requestTimeoutMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
 
   /**
    * FR-ORD-11: trạng thái đơn phải hiện trên kiosk trong ORDER_STATUS_POLL_MAX_SEC. Poll dày gấp ba

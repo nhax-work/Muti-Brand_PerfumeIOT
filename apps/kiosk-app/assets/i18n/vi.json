@@ -2540,6 +2540,7 @@
   "kiosk.latePaymentTitle": "Tiền về sau khi mã đã hết hạn",
   "kiosk.latePaymentHint": "Máy không xịt cho giao dịch này. Bạn sẽ được hoàn lại tiền — hãy quét mã bên dưới để gửi thông tin nhận hoàn tiền.",
   "kiosk.checkingResult": "Đang xác nhận kết quả với máy…",
+  "kiosk.checkingResultHint": "Nếu máy không phản hồi, mã QR yêu cầu hoàn tiền sẽ hiện trong khoảng {seconds} giây. Mã đơn của bạn: {reference}",
   "kiosk.supportHint": "Vui lòng lưu lại mã {reference} và liên hệ {contact} để được hỗ trợ.",
   "kiosk.claimQrTitle": "Quét mã để yêu cầu hoàn tiền",
   "kiosk.claimQrHint": "Dùng điện thoại quét mã, điền tài khoản nhận tiền. Nhân viên sẽ chuyển khoản hoàn cho bạn trong vòng {hours} giờ.",

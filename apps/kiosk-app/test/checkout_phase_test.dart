@@ -41,7 +41,7 @@ void main() {
       );
       expect(
         phaseOf(view('DISPENSE_REQUESTED', dispenseStatus: 'UNKNOWN')),
-        CheckoutPhase.checking,
+        CheckoutPhase.problem,
       );
     },
   );

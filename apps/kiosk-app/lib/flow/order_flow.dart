@@ -60,6 +60,9 @@ class OrderFlowController extends ChangeNotifier {
 
   OrderStatusView? view;
   String? _prevStatus;
+
+  /// Lần gần nhất máy chủ trả lời về đơn đang hiện.
+  DateTime? _lastContact;
   DateTime? _paidSince;
   late DateTime _now;
   bool _timeoutCancelled = false;
@@ -102,6 +105,16 @@ class OrderFlowController extends ChangeNotifier {
     final left = qrSecondsLeft;
     return p == CheckoutPhase.expired ||
         (p == CheckoutPhase.paying && left != null && left <= 0);
+  }
+
+  /// Không hỏi được trạng thái đơn (FR-IOT-13, FR-ORD-21): khách đang chờ phải biết vì sao màn đứng
+  /// yên. Kiosk vẫn tự hỏi lại mỗi [KioskConfig.orderStatusPoll].
+  bool get connectionLost {
+    final at = _lastContact;
+    return created != null &&
+        !_settled &&
+        at != null &&
+        _now.difference(at) >= KioskConfig.connectionLostAfter;
   }
 
   bool get createFailed => createError != null;
@@ -147,6 +160,7 @@ class OrderFlowController extends ChangeNotifier {
     createError = null;
     view = null;
     _prevStatus = null;
+    _lastContact = null;
     _paidSince = null;
     _timeoutCancelled = false;
     _settledPhase = null;
@@ -236,6 +250,7 @@ class OrderFlowController extends ChangeNotifier {
             if (_disposed || gen != _generation) return;
             _createPending = false;
             created = result;
+            _lastContact = _clock();
             _session.activeOrder = ActiveOrder(
               id: result.order.id,
               paymentReference: result.order.paymentReference,
@@ -295,6 +310,7 @@ class OrderFlowController extends ChangeNotifier {
 
   void _applyView(OrderStatusView v) {
     view = v;
+    _lastContact = _clock();
     if (v.status != _prevStatus) {
       _prevStatus = v.status;
       _paidSince = v.status == 'PAID' ? _now : null;

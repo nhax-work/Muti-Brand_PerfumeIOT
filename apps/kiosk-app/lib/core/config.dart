@@ -113,6 +113,15 @@ class KioskConfig extends ChangeNotifier {
     milliseconds: SpecConstraints.ORDER_STATUS_POLL_MAX_SEC * 1000 ~/ 3,
   );
 
+  /// Không hỏi được trạng thái đơn lâu hơn chừng này thì báo khách mất kết nối (FR-IOT-13): hai lần
+  /// hạn FR-ORD-11, để một lần hỏi trượt không làm màn nhấp nháy.
+  static const connectionLostAfter = Duration(
+    seconds: SpecConstraints.ORDER_STATUS_POLL_MAX_SEC * 2,
+  );
+
+  /// Quá hạn bấm nút, máy chủ chờ kết quả của máy thêm tối đa chừng này rồi báo sự cố (FR-DSP-18).
+  static const resultTimeoutSec = SpecConstraints.DISPENSE_RESULT_TIMEOUT_SEC;
+
   /// FR-ORD-25: thời gian khách có để bấm nút.
   static const pressWindowSec = SpecConstraints.DISPENSE_PRESS_WINDOW_SEC;
 

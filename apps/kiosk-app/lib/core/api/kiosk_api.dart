@@ -42,9 +42,12 @@ class KioskApi {
 
     http.Response response;
     try {
-      response = await http.Response.fromStream(
-        await _http.send(request).timeout(_timeout),
-      );
+      // Hạn tính cho cả phần thân: mạng rớt giữa chừng thì phần thân không bao giờ tới, và lời gọi
+      // treo sẽ chặn luôn vòng hỏi danh mục (CatalogController chỉ cho một lời gọi mỗi lúc).
+      response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_timeout);
     } on Exception {
       throw const ApiRequestError(0);
     }
