@@ -2848,6 +2848,24 @@ export const en: SameKeysAs<typeof vi> = {
     agreementPublishedOn: 'Published {time}',
     agreementContentHint:
       'Start each article with a line "ĐIỀU 1: Article name"; write numbered items as "1. …"; "Label: value" lines at the top show as general information.',
+    agreementImportDocx: 'Import from Word',
+    agreementImportHint:
+      '.docx file. The text fills the box below so you can review and edit it before saving.',
+    agreementImportReplaceTitle: 'Replace the current text?',
+    agreementImportReplaceText: 'The text you are editing will be replaced with "{file}".',
+    agreementImportReplaceOk: 'Replace text',
+    agreementImportSuccess: 'Imported "{file}". Review the text before saving.',
+    agreementImportInvalid:
+      'This file could not be read. Use a .docx file without a password; open an old .doc file in Word and save it as .docx.',
+    agreementImportEmpty: 'The file has no text to import.',
+    agreementImportWarningTitle: 'Review the imported text',
+    agreementImportWarnTable: 'Tables were turned into lines with cells separated by "|".',
+    agreementImportWarnImage: 'Images and text boxes in the file were not imported.',
+    agreementImportWarnNote: 'Footnotes and endnotes were not imported.',
+    agreementImportWarnTracked:
+      'The file has unresolved tracked changes. The text was imported as if all were accepted.',
+    agreementImportWarnNumbering:
+      'Some automatic numbers could not be read. Compare with the original file.',
     agreementPreview: 'Preview as displayed',
     agreementPreviewEmpty: 'Enter the terms to see a preview.',
     rentFreeOfTotal: '{free}/{total} bays free',
