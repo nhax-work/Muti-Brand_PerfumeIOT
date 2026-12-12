@@ -10,7 +10,6 @@ import {
   Modal,
   Select,
   Space,
-  Spin,
   Table,
   Tabs,
   Tag,
@@ -21,7 +20,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
-import { useBrand } from '@/routes/brands/api';
+import { BrandBankAccountInfo } from '@/routes/brands/BrandBankAccountInfo';
 import { PhotoPicker } from '@/routes/shipments/ShipmentPhotos';
 import { errorMessage } from '@/shared/api';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
@@ -267,12 +266,8 @@ function CompensationDrawer({
 }) {
   const { t } = useI18n();
   const payout = usePayoutCompensation();
-  const brandDetail = useBrand(canPayout ? compensation?.brandId : undefined);
   const [reference, setReference] = useState('');
   if (!compensation) return null;
-
-  const payoutAccount = brandDetail.data?.payoutAccount;
-  const brandDisplayName = brandDetail.data?.name ?? compensation.brandName;
 
   const submit = async () => {
     try {
@@ -361,31 +356,10 @@ function CompensationDrawer({
       </Descriptions>
 
       {canPayout && (
-        <div style={{ marginTop: 24 }}>
-          <Typography.Title level={5}>{t('ui.compensationRecipientInfo')}</Typography.Title>
-          {brandDetail.isLoading ? (
-            <Spin size="small" />
-          ) : payoutAccount ? (
-            <Descriptions column={1} size="small" bordered>
-              <Descriptions.Item label={t('ui.payoutBrand')}>
-                {brandDisplayName ?? compensation.brandId}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ui.brandBankCode')}>
-                {payoutAccount.bankCode}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ui.brandAccountNumber')}>
-                <Typography.Text copyable strong>
-                  {payoutAccount.accountNumber}
-                </Typography.Text>
-              </Descriptions.Item>
-              <Descriptions.Item label={t('ui.brandAccountHolder')}>
-                {payoutAccount.accountHolder}
-              </Descriptions.Item>
-            </Descriptions>
-          ) : (
-            <Alert type="warning" showIcon message={t('ui.compensationNoBankAccount')} />
-          )}
-        </div>
+        <BrandBankAccountInfo
+          brandId={compensation.brandId}
+          fallbackBrandName={compensation.brandName}
+        />
       )}
 
       {canPayout && compensation.status === 'PENDING' && (
