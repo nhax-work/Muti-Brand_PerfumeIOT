@@ -14,6 +14,14 @@ export const SERVICE_TEST_CLIENT_LEASE_MS = 40000;
 export const SERVICE_TEST_DEVICE_LEASE_MS = 8000;
 export const SERVICE_TEST_PRIME_MAX_MS = 60000;
 export const SERVICE_TEST_PING_MS = 2000;
+/** Hạn ESP được nhận một khung lệnh; cũng là thời gian chờ phản hồi của mọi lệnh trừ ENTER. */
+export const SERVICE_TEST_FRAME_TTL_MS = 5000;
+/**
+ * Thời gian chờ ESP xác nhận TEST ON. Dài hơn khung lệnh vì firmware `service-test-1` quét lịch sử
+ * chống phát lại trên flash trước khi trả lời. An toàn khi chờ lâu: TEST ON không bật tải nào và ESP
+ * tự thoát TEST sau `SERVICE_TEST_DEVICE_LEASE_MS` nếu không nhận được keepalive.
+ */
+export const SERVICE_TEST_ENTER_WAIT_MS = 15000;
 export function serviceTestAction(
   input: {
     action: ServiceTestAction;

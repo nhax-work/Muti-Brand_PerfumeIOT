@@ -429,7 +429,7 @@ giữ nguyên cấu hình cũ.
 | `command_token` | Mã đối chiếu duy nhất; không dùng lại để retry thao tác bơm |
 | `session_id` | UUID phiên do backend quản lý |
 | `sequence` | Số nguyên dương tăng dần trong phiên, chống replay trong RAM ESP |
-| `expires_at` | Hạn nhận 5 giây; ESP không nhận managed frame có hạn vượt 10 giây |
+| `expires_at` | Hạn nhận 5 giây; ESP không nhận managed frame có hạn vượt 10 giây. Backend chờ phản hồi cũng 5 giây, riêng TEST ON chờ 15 giây |
 | `action` | SHOW, TEST ON, KEEPALIVE, SPRAY n, CYCLE n ms, LIGHT n ms, REPEAT n, PRIME n ms, CONTINUOUS n, STOP, TEST OFF |
 | `run_for_ms` | REPEAT: 0 đến STOP hoặc 1–3600000 ms tổng thời gian lặp; các action khác dùng 0 |
 | `signature` | Chữ ký thật; managed TEST từ chối `dev-unsigned` kể cả development build |

@@ -11,6 +11,7 @@
 #include "PumpTiming.h"
 #include "RepeatCycle.h"
 #include "ServiceTestPolicy.h"
+#include "TokenHistory.h"
 #include <ArduinoJson.h>
 #include <ArduinoMqttClient.h>
 #include <Ed25519.h>
@@ -167,6 +168,7 @@ struct LoadGate {
 ValveBus valveBus;
 LoadGate loadGate;
 ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate, DOOR_INPUT_MASK, BUZZER_OUTPUT_MASK);
+TokenHistory<HISTORY_SIZE> tokenHistory;
 bool storageReady = false;
 bool configReady = false;
 bool customerArmed = false;
@@ -396,21 +398,33 @@ bool rememberToken(const String& token) {
   const size_t written = file.print(token);
   file.close();
   if (written != token.length()) return false;
+  tokenHistory.set(historyNext, token.c_str());
   historyNext = (historyNext + 1) % HISTORY_SIZE;
   return preferences.putUShort("histNext", historyNext) == sizeof(uint16_t);
 }
 
-bool tokenSeen(const String& token) {
-  for (uint16_t i = 0; i < HISTORY_SIZE; ++i) {
-    const String path = "/history/" + String(i) + ".txt";
-    if (!LittleFS.exists(path)) continue;
+// Runs while the backend waits for a reply: RAM only, never scan flash here.
+bool tokenSeen(const String& token) { return tokenHistory.contains(token.c_str()); }
+
+// Boot only, before the network starts and with all loads OFF.
+bool loadTokenHistory() {
+  const unsigned long started = millis();
+  File directory = LittleFS.open("/history", "r");
+  if (!directory || !directory.isDirectory()) return false;
+  uint16_t loaded = 0;
+  // List names instead of openNextFile(): that cannot tell a read failure from the end.
+  for (String path = directory.getNextFileName(); !path.isEmpty(); path = directory.getNextFileName()) {
+    const int index = TokenHistory<HISTORY_SIZE>::indexFromName(path.c_str() + path.lastIndexOf('/') + 1);
+    if (index < 0) continue;
     File file = LittleFS.open(path, "r");
-    if (!file) continue;
-    const String remembered = file.readString();
+    if (!file) return false; // A partial history must not authorize pumps.
+    // An empty file is a write cut by power loss; that token was never accepted.
+    if (tokenHistory.set(static_cast<uint16_t>(index), file.readString().c_str())) ++loaded;
     file.close();
-    if (remembered == token) return true;
   }
-  return false;
+  directory.close();
+  Serial.printf("Replay history: %u tokens loaded in %lu ms\n", unsigned(loaded), millis() - started);
+  return true;
 }
 
 // Sort every object recursively to match backend canonicalJson().
@@ -1448,7 +1462,7 @@ void publishHealth() {
   if (millis() - lastHeartbeat >= heartbeatMs) {
     JsonDocument doc;
     commonFields(doc);
-    doc["firmware_version"] = "scentstation-fp2-service-test-1";
+    doc["firmware_version"] = "scentstation-fp2-service-test-2";
     doc["configuration_version"] = configurationVersion;
     doc["operating_mode"] = operatingMode;
     doc["uptime_sec"] = millis() / 1000;
@@ -1522,6 +1536,7 @@ void setup() {
   storageReady = nvsReady && LittleFS.begin(INITIALIZE_DEVICE_STORAGE);
   if (storageReady) storageReady = LittleFS.exists("/outbox") || LittleFS.mkdir("/outbox");
   if (storageReady) storageReady = LittleFS.exists("/history") || LittleFS.mkdir("/history");
+  if (storageReady) storageReady = loadTokenHistory();
   for (uint8_t i = 0; i < SLOT_COUNT; ++i) {
     const String key = "testMs" + String(i + 1);
     const unsigned long saved = preferences.getULong(key.c_str(), PUMP_RUN_MS);

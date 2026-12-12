@@ -6,7 +6,7 @@
 
 1. Triển khai cả API/tiến trình MQTT + scheduler và admin web cùng phiên bản. Chạy migration bằng quy trình deploy hiện tại (`npm run db:migrate`), gồm các migration thời gian slot ADR-0045 và `1791801220000_adr-0047-device-test-sessions.sql`. Không chạy seed/reset DB cloud. Migration tự cấp quyền `machine.test` cho các role hệ thống Operations, Inventory và Super Admin đã có.
 2. Backend cần `DISPENSE_SIGNING_KEY` Ed25519 thật. Khóa công khai trên ESP phải khớp khóa này. Giữ cấu hình cloud/M001 và thông tin đăng nhập hiện tại; không thay bằng cấu hình mẫu. Backend phải kết nối broker và chạy scheduler; chỉ chạy HTTP chưa đủ.
-3. Nạp một lần sketch chuẩn `arduino/ScentStationValveDevice/ScentStationValveDevice.ino`, cùng các header trong thư mục đó. Giữ `config.h` riêng của máy; bản mẫu chỉ dùng tham khảo. Bản mới báo firmware `scentstation-fp2-service-test-1`. Khi cắm/tháo ESP phải ngắt nguồn; khi dùng USB với nguồn chính, tháo JP5 theo hướng dẫn nguồn của bo.
+3. Nạp một lần sketch chuẩn `arduino/ScentStationValveDevice/ScentStationValveDevice.ino`, cùng các header trong thư mục đó. Giữ `config.h` riêng của máy; bản mẫu chỉ dùng tham khảo. Bản mới báo firmware `scentstation-fp2-service-test-2`; bản `service-test-1` vẫn dùng được nhưng có thể bật TEST chậm. Khi cắm/tháo ESP phải ngắt nguồn; khi dùng USB với nguồn chính, tháo JP5 theo hướng dẫn nguồn của bo.
 4. Kiểm tra ACL cho thiết bị M001: được đọc `scentstation/M001/test/command`, ghi `scentstation/M001/test/result`; backend được gửi/nhận hai topic đó. Không bật anonymous hoặc chia sẻ khóa thiết bị cho trình duyệt.
 5. Đăng xuất/đăng nhập web sau khi cấp quyền mới. Vào chi tiết máy và đợi heartbeat ESP online. Driver phải khỏe, các cửa đã bật cảm biến phải đóng, máy không phục vụ đơn khách. Cảm biến P10 đang dùng được giữ; P06 chưa lắp vẫn tắt theo cấu hình bo hiện tại.
 
@@ -60,6 +60,7 @@ Chỉ lặp xịt có bộ đếm lượt. PRIME và chạy liên tục biểu t
 - Giữ bảng TEST mở và tab hiện trên màn hình. Web gia hạn mỗi 10 giây; sau khoảng 40 giây không gia hạn, backend yêu cầu dừng. ESP bắt buộc nhận keepalive ký đúng trong 8 giây; mất backend/broker có thể làm tải dừng sớm hơn.
 - Đóng bảng/chuyển trang gửi yêu cầu dừng. Tắt trình duyệt đột ngột hoặc mất mạng không bảo đảm request cuối gửi được, nên lease tại backend/ESP vẫn bắt buộc. Không dùng tab ẩn để giữ bơm chạy.
 - Cửa mở hoặc driver lỗi vẫn chặn/cắt bơm dù được cấp quyền mở cửa bảo trì; quyền mở cửa chỉ cho phép tắt còi báo mở trái phép. Không bỏ khóa lỗi để chạy thử.
+- Nếu phiên tự tắt ngay sau khi mở và lịch sử ghi `ENTER` là **Lệnh hết hiệu lực**: ESP trả lời quá 15 giây hoặc phản hồi bị mất. Xem bảng Giám sát MQTT: có dòng `test/result` **Bỏ qua / đã xử lý trước** là trả lời muộn, không có là mất phản hồi. Nạp bản `service-test-2` rồi thử lại.
 - Lệnh quá hạn hoặc publish không rõ kết quả không được tự phát lại thao tác bơm. Nếu lỗi dừng, đợi tải tắt, kiểm tra nguồn/Serial/driver, giữ máy bảo trì và mở phiên mới sau khi xử lý.
 - USB vẫn giữ các lệnh chẩn đoán cũ. `FLOW` và PRIME USB kiểu cũ có chu kỳ cắt/nghỉ; **không dùng chúng để kiểm chứng PRIME ON liên tục của web**. Không đồng thời điều khiển USB và phiên TEST web. STOP USB trong phiên web kết thúc quyền điều khiển của phiên đó.
 
