@@ -349,6 +349,28 @@ export function isSlotHoldConflict(error: unknown): boolean {
 }
 
 /**
+ * Khóa các slot sắp giữ chỗ theo thứ tự id tăng dần (cùng thứ tự với đổi slot), trước khi kiểm tra và chèn
+ * hóa đơn (FR-SLT-35, defect D-10).
+ *
+ * Không thể chỉ dựa vào `excl_slot_rental_overlap`: ràng buộc loại trừ ghi mục chỉ mục trước rồi mới kiểm
+ * tra, nên hai phiên cùng chèn hóa đơn cho một slot có thể chờ lẫn nhau và PostgreSQL hủy một bên với
+ * `40P01 deadlock detected` — kể cả khi hai giỏ chỉ có đúng một slot. Khóa dòng slot trước làm phiên tới sau
+ * xếp hàng, rồi thấy hóa đơn của phiên trước ở bước kiểm tra và trả "đã bị giữ".
+ *
+ * `FOR NO KEY UPDATE` chứ không `FOR UPDATE`: vẫn loại trừ nhau giữa các phiên giữ chỗ và với đổi slot,
+ * nhưng không chặn các bảng khác chỉ cần khóa khóa ngoại tới slot.
+ */
+async function lockSlotsForHold(slotIds: readonly string[], tx: Executor): Promise<void> {
+  await tx
+    .selectFrom('machine_slots')
+    .select('id')
+    .where('id', 'in', [...new Set(slotIds)].sort())
+    .orderBy('id', 'asc')
+    .forNoKeyUpdate()
+    .execute();
+}
+
+/**
  * Slot lúc ký phiên của hóa đơn `r`: slot trước lần đổi (FR-SLT-55) hoặc trước lần chuyển đầu tiên khi gỡ
  * máy (FR-SLT-60), tùy việc nào xảy ra trước.
  */
@@ -670,14 +692,16 @@ export class SltQueries {
 
       const slotIds = params.items.map((i) => i.slotId);
       await assertSlotsInService(slotIds, tx);
+      await lockSlotsForHold(slotIds, tx);
 
-      // Chống chồng lấn: Kiểm tra bất kỳ slot nào đã có rental blocking status
+      // Chống chồng lấn: Kiểm tra bất kỳ slot nào đã có rental blocking status. Khóa slot ở trên đã
+      // xếp hàng các phiên cùng slot, nên chỉ cần đọc — không khóa thêm dòng hóa đơn (khóa đó có thể
+      // chéo với đổi slot, vốn khóa hóa đơn trước rồi mới khóa slot).
       const existing = await tx
         .selectFrom('slot_rentals')
         .select('slot_id')
         .where('slot_id', 'in', slotIds)
         .where('status', 'in', BLOCKING_STATUSES)
-        .forUpdate()
         .execute();
 
       if (existing.length > 0) {
@@ -697,8 +721,7 @@ export class SltQueries {
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      // Chèn theo thứ tự slot cố định: hai giỏ chung slot nhưng khác thứ tự ([X, Y] và [Y, X]) không
-      // chờ chéo nhau trên ràng buộc chồng lấn (deadlock).
+      // Chèn theo thứ tự slot cố định, cùng thứ tự với lockSlotsForHold.
       const ordered = [...params.items].sort((a, b) => a.slotId.localeCompare(b.slotId));
       for (const item of ordered) {
         await tx
@@ -1954,6 +1977,8 @@ export class SltQueries {
       }
 
       await assertSlotsInService([params.item.slotId], tx);
+      // Xếp hàng với phiên giữ chỗ khác trên cùng slot (D-10, xem lockSlotsForHold).
+      await lockSlotsForHold([params.item.slotId], tx);
 
       // Kiểm tra xem slot đã có phiên thanh toán DRAFT khác đang mở không
       const draftHold = await tx
