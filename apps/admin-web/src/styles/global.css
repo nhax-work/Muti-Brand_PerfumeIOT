@@ -573,9 +573,8 @@ body {
 }
 
 .admin-content {
-  flex: 1;
+  flex: 1 0 auto;
   margin: 24px var(--page-pad);
-  min-height: 0;
   min-width: 0;
 }
 
@@ -1860,7 +1859,9 @@ button.rent-bay.is-selected:hover {
 
 .rent-cart {
   position: sticky;
-  top: 88px;
+  top: 76px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
 }
 
 .rent-cart-list {

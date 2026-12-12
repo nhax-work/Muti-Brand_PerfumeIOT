@@ -15,6 +15,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useMemo, useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { BrandBankAccountInfo } from '@/routes/brands/BrandBankAccountInfo';
 import { errorMessage } from '@/shared/api';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
@@ -296,6 +297,10 @@ function PayoutDrawer({
           </Descriptions.Item>
         )}
       </Descriptions>
+
+      {isSuperAdmin && (
+        <BrandBankAccountInfo brandId={payout.brandId} fallbackBrandName={brandName} />
+      )}
 
       {canDispute && (
         <ActionBox
