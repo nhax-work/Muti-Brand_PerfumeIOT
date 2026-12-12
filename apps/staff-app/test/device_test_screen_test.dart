@@ -121,6 +121,52 @@ void main() {
       await unmount(tester);
     },
   );
+  testWidgets(
+    'xịt một lượt: để trống theo slot, nhập giây thì chạy đúng một lượt, số sai bị chặn',
+    (tester) async {
+      final b = TestBackend();
+      await mountTest(tester, b);
+      FilledButton button() => tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Xịt một lượt'),
+      );
+      Future<void> enter(String value) async {
+        await reveal(tester, 'Thời gian xịt một lượt (giây)');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Thời gian xịt một lượt (giây)'),
+          value,
+        );
+        await reveal(tester, 'Xịt một lượt');
+      }
+
+      await reveal(tester, 'Xịt một lượt');
+      await tester.tap(find.text('Xịt một lượt'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(b.commands.last.body), {'action': 'SPRAY', 'slot': 1});
+      for (final (value, ms) in [('0,3', 300), ('0.001', 1), ('3,499', 3499)]) {
+        await enter(value);
+        await tester.tap(find.text('Xịt một lượt'));
+        await tester.pumpAndSettle();
+        final body = jsonDecode(b.commands.last.body) as Map;
+        expect(body, {
+          'action': 'REPEAT',
+          'slot': 1,
+          'durationMs': ms,
+          'runForMs': ms + 250,
+        });
+        // Hết lượt đầu, trước khi qua khoảng nghỉ 500 ms của firmware: không có lượt thứ hai.
+        expect(body['runForMs'], greaterThan(ms));
+        expect(body['runForMs'], lessThan(ms + 500));
+      }
+      for (final value in ['0', '3,5', 'abc']) {
+        await enter(value);
+        expect(button().onPressed, isNull);
+      }
+      expect(b.commands, hasLength(4));
+      await enter('');
+      expect(button().onPressed, isNotNull);
+      await unmount(tester);
+    },
+  );
   testWidgets('TEST còn mở sau hết lease, nút tiếp tục không tự chạy bơm', (
     tester,
   ) async {
