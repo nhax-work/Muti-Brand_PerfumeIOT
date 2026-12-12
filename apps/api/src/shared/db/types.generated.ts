@@ -79,6 +79,10 @@ export type RefillRequestStatus = "ACCEPTED" | "CANCELLED" | "COMPLETED" | "REJE
 
 export type RefillStatus = "CANCELLED" | "COMPLETED" | "STARTED";
 
+export type RefundClaimIncident = "NO_SPRAY" | "OTHER" | "POWER_LOSS" | "SCREEN_FROZEN";
+
+export type RefundClaimSource = "KIOSK_QR" | "MANUAL_FORM";
+
 export type RefundClaimStatus = "EXPIRED" | "OPEN" | "REFUNDED" | "REJECTED";
 
 export type RentalRelocationStatus = "PENDING" | "REFUND_PENDING" | "REFUNDED" | "RELOCATED";
@@ -1174,12 +1178,12 @@ export interface RefundClaims {
   account_ciphertext: Buffer | null;
   account_purged_at: Timestamp | null;
   /**
-   * Số tiền phải hoàn, tính lúc tạo phiếu: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa.
+   * Số tiền phải hoàn: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa, tính lúc tạo phiếu hoặc lúc nối đơn. Phiếu MANUAL_FORM chưa nối đơn thì là số khách khai (ADR-0052).
    */
   amount: Numeric;
   assigned_at: Timestamp | null;
   assigned_to: string | null;
-  brand_id: string;
+  brand_id: string | null;
   closed_at: Timestamp | null;
   /**
    * Thời điểm khách tick đồng ý xử lý dữ liệu cá nhân trên trang khiếu nại.
@@ -1189,15 +1193,24 @@ export interface RefundClaims {
    * Email liên hệ (phiếu trước ADR-0031 có thể là số điện thoại), mã hóa riêng. Giữ thêm REFUND_CLAIM_CONTACT_RETENTION_DAYS ngày sau khi đóng phiếu rồi job xóa.
    */
   contact_ciphertext: Buffer | null;
+  /**
+   * HMAC của email viết thường — đếm phiếu đang mở của một email mà không cần giải mã. Xóa cùng lúc với contact_ciphertext (ADR-0052).
+   */
+  contact_digest: Buffer | null;
   contact_purged_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   currency: string;
   id: Generated<string>;
+  linked_at: Timestamp | null;
+  /**
+   * Nhân viên đã đối chiếu và nối phiếu với đơn (ADR-0052).
+   */
+  linked_by: string | null;
   /**
    * Ngôn ngữ trang khiếu nại lúc khách gửi — email gửi khách theo ngôn ngữ này (FR-ORD-37).
    */
   locale: Generated<string>;
-  order_id: string;
+  order_id: string | null;
   /**
    * Mã giao dịch chuyển khoản hoàn tiền nhân viên nhập khi ghi nhận đã hoàn. Bắt buộc khi REFUNDED.
    */
@@ -1214,8 +1227,32 @@ export interface RefundClaims {
    * TRUE: hoàn cả tiền đơn (khách không nhận được lượt xịt) — ghi nhận hoàn thì đơn chuyển REFUNDED. FALSE: chỉ hoàn tiền chuyển khoản thừa (EXTRA_TRANSFER), trạng thái đơn giữ nguyên.
    */
   refund_order: boolean;
+  /**
+   * Số tiền khách khai đã chuyển. Số tiền phải hoàn là amount, lấy theo đơn khi nối (ADR-0052).
+   */
+  reported_amount: Numeric | null;
+  /**
+   * Sự cố khách chọn trong form không cần mã (ADR-0052).
+   */
+  reported_incident: RefundClaimIncident | null;
+  /**
+   * Máy khách khai trong form không cần mã (ADR-0052).
+   */
+  reported_machine_id: string | null;
+  /**
+   * Thời điểm trả tiền khách khai — dùng để tìm đơn có khả năng khớp (ADR-0052).
+   */
+  reported_paid_at: Timestamp | null;
   resolution_note: string | null;
   resolved_by: string | null;
+  /**
+   * KIOSK_QR: khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM: khách điền form không cần mã (ADR-0052), order_id và brand_id NULL cho tới khi nhân viên nối đơn.
+   */
+  source: Generated<RefundClaimSource>;
+  /**
+   * Phần khách gõ tự do (nội dung chuyển khoản, nước hoa, mô tả), AES-256-GCM tầng ứng dụng vì có thể chứa họ tên. Xóa cùng lúc với contact_ciphertext (ADR-0052).
+   */
+  statement_ciphertext: Buffer | null;
   status: Generated<RefundClaimStatus>;
   updated_at: Generated<Timestamp>;
 }

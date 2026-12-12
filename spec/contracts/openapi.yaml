@@ -433,6 +433,16 @@ components:
       description: >-
         Trạng thái phiếu khiếu nại hoàn tiền (ADR-0012). REFUNDED, REJECTED, EXPIRED đều là đã đóng —
         tài khoản nhận hoàn tiền bị xóa ngay khi phiếu đóng.
+    RefundClaimSource:
+      type: string
+      enum: [KIOSK_QR, MANUAL_FORM]
+      description: >-
+        KIOSK_QR = khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM = khách điền form không
+        cần mã, nhân viên nối đơn sau (ADR-0052).
+    RefundClaimIncident:
+      type: string
+      enum: [POWER_LOSS, SCREEN_FROZEN, NO_SPRAY, OTHER]
+      description: Sự cố khách chọn trong form không cần mã (ADR-0052).
     AgreementKind:
       type: string
       enum: [FRAMEWORK, ANNEX]
@@ -3467,6 +3477,62 @@ components:
           type: boolean
           const: true
           description: Khách đồng ý cho nền tảng xử lý dữ liệu cá nhân để hoàn tiền. Bắt buộc là true.
+    ManualRefundClaimCreate:
+      type: object
+      required:
+        - machineSerial
+        - incident
+        - paidAt
+        - amount
+        - transferContent
+        - contact
+        - refundAccount
+        - consent
+      description: >-
+        Form khiếu nại không cần mã QR sự cố (ADR-0052). Nội dung chuyển khoản, nước hoa và mô tả được
+        mã hóa, xóa cùng lúc với liên hệ.
+      properties:
+        machineSerial:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Mã in trên tem dán máy — số sê-ri, không phân biệt hoa thường.
+        incident: { $ref: '#/components/schemas/RefundClaimIncident' }
+        paidAt:
+          type: string
+          format: date-time
+          description: >-
+            Thời điểm trả tiền khách nhớ. Không ở tương lai, không quá REFUND_CLAIM_MANUAL_MAX_AGE_DAYS ngày.
+        amount:
+          type: string
+          pattern: '^[1-9][0-9]{0,8}$'
+          description: Số tiền đã chuyển (VND), số nguyên.
+        transferContent:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Nội dung chuyển khoản trong ứng dụng ngân hàng của khách.
+        product:
+          type: string
+          maxLength: 150
+          description: Tên nước hoa hoặc số nút khách đã chọn.
+        description:
+          type: string
+          maxLength: 1000
+          description: Mô tả thêm. Bắt buộc khi incident = OTHER.
+        contact:
+          type: string
+          format: email
+          minLength: 5
+          maxLength: 200
+        locale:
+          type: string
+          enum: [vi, en]
+          default: vi
+        refundAccount: { $ref: '#/components/schemas/RefundAccountInput' }
+        consent:
+          type: boolean
+          const: true
     RefundClaimCode:
       type: string
       pattern: '^KN-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$'
@@ -3490,6 +3556,7 @@ components:
       required:
         - id
         - code
+        - source
         - orderId
         - paymentReference
         - status
@@ -3505,13 +3572,19 @@ components:
       properties:
         id: { type: string, format: uuid }
         code: { $ref: '#/components/schemas/RefundClaimCode' }
-        orderId: { type: string, format: uuid }
-        paymentReference: { type: string }
+        source: { $ref: '#/components/schemas/RefundClaimSource' }
+        orderId:
+          type: [string, 'null']
+          format: uuid
+          description: null khi phiếu MANUAL_FORM chưa được nối đơn (ADR-0052).
+        paymentReference: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/RefundClaimStatus' }
         refundOrder:
           type: boolean
           description: true = hoàn cả tiền đơn; false = chỉ hoàn tiền chuyển khoản thừa.
-        amount: { $ref: '#/components/schemas/Money' }
+        amount:
+          allOf: [{ $ref: '#/components/schemas/Money' }]
+          description: Số tiền phải hoàn. Phiếu chưa nối đơn thì là số khách khai (ADR-0052).
         currency: { $ref: '#/components/schemas/Currency' }
         hasRefundAccount: { type: boolean }
         assignedTo: { type: [string, 'null'], format: uuid }
@@ -3526,6 +3599,61 @@ components:
           type: string
           format: date-time
           description: createdAt + REFUND_CLAIM_SLA_HOURS — mục tiêu xử lý của BR-002.
+    RefundClaimDeclaration:
+      type: object
+      required: [machineSerial, machineName, incident, paidAt, amount, candidates]
+      description: >-
+        Thông tin khách khai trong form không cần mã và các đơn có khả năng khớp (FR-ORD-42, ADR-0052).
+        Không chứa tài khoản nhận hoàn tiền hay email.
+      properties:
+        machineSerial: { type: string }
+        machineName: { type: string }
+        incident: { $ref: '#/components/schemas/RefundClaimIncident' }
+        paidAt: { type: string, format: date-time }
+        amount: { $ref: '#/components/schemas/Money' }
+        transferContent:
+          type: [string, 'null']
+          description: null khi đã xóa theo hạn giữ dữ liệu cá nhân.
+        product: { type: [string, 'null'] }
+        description: { type: [string, 'null'] }
+        candidates:
+          type: array
+          description: Đơn khớp nội dung chuyển khoản trước, rồi tới đơn gần giờ khách khai nhất. Rỗng khi phiếu đã đóng.
+          items: { $ref: '#/components/schemas/RefundClaimCandidate' }
+    RefundClaimCandidate:
+      type: object
+      required:
+        - orderId
+        - paymentReference
+        - status
+        - amount
+        - currency
+        - paidAt
+        - productName
+        - slotNumber
+        - machineSerial
+        - referenceMatched
+        - claimable
+        - hasClaim
+      properties:
+        orderId: { type: string, format: uuid }
+        paymentReference: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        amount: { $ref: '#/components/schemas/Money' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        paidAt: { type: string, format: date-time }
+        productName: { type: string }
+        slotNumber: { type: integer }
+        machineSerial: { type: string }
+        referenceMatched:
+          type: boolean
+          description: Mã thanh toán của đơn nằm trong nội dung chuyển khoản khách khai.
+        claimable:
+          type: boolean
+          description: Đơn thuộc trường hợp được hoàn tiền (ADR-0012).
+        hasClaim:
+          type: boolean
+          description: Đơn đã có một phiếu khác.
     RefundClaimTracking:
       type: object
       required: [code, status, stage, amount, currency, createdAt]
@@ -3711,6 +3839,11 @@ components:
           type: string
           format: uuid
           description: Tài khoản Operations Staff nhận xử lý
+    RefundClaimLinkOrder:
+      type: object
+      required: [orderId]
+      properties:
+        orderId: { type: string, format: uuid }
     RefundClaimPayout:
       type: object
       required: [payoutReference]
@@ -8642,6 +8775,34 @@ paths:
         '429':
           description: Vượt REFUND_CLAIM_RATE_LIMIT_PER_MIN cho địa chỉ IP này — mã RATE_LIMITED
 
+  /public/manual-refund-claims:
+    post:
+      tags: [ORD]
+      summary: Khách gửi khiếu nại hoàn tiền khi không có mã QR sự cố
+      operationId: createManualRefundClaim
+      security: []
+      description: >-
+        FR-ORD-41 (ADR-0052): trang công khai /claim/manual, dùng khi máy mất điện hoặc khách không kịp
+        quét QR sự cố. Phiếu mở khi chưa biết đơn; câu trả lời không cho biết có tìm thấy đơn hay không.
+        Mã máy không tồn tại hoặc thời điểm trả tiền ngoài khoảng cho phép trả VALIDATION_ERROR. Dùng
+        chung giới hạn REFUND_CLAIM_RATE_LIMIT_PER_MIN với POST /public/refund-claims.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManualRefundClaimCreate' }
+      responses:
+        '201':
+          description: Đã tiếp nhận khiếu nại
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundClaimReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: >-
+            Vượt REFUND_CLAIM_RATE_LIMIT_PER_MIN cho địa chỉ IP này, hoặc email đã có
+            REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL phiếu loại này đang mở — mã RATE_LIMITED
+
   /public/refund-claims/{code}:
     parameters:
       - name: code
@@ -8778,6 +8939,53 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /refund-claims/{id}/declaration:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [ORD]
+      summary: Thông tin khách khai và đơn có khả năng khớp
+      operationId: getRefundClaimDeclaration
+      description: >-
+        FR-ORD-42 (ADR-0052): chỉ có ở phiếu MANUAL_FORM, phiếu khác trả NOT_FOUND. Gợi ý đơn đã trả tiền
+        có mã thanh toán nằm trong nội dung chuyển khoản, hoặc trên đúng máy trong khoảng
+        REFUND_CLAIM_MATCH_WINDOW_HOURS giờ trước và sau giờ khách khai.
+      responses:
+        '200':
+          description: Thông tin khách khai
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundClaimDeclaration' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /refund-claims/{id}/link-order:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [ORD]
+      summary: Nối phiếu không cần mã với đơn
+      operationId: linkRefundClaimOrder
+      description: >-
+        FR-ORD-42 (ADR-0052): người được phân công chọn đơn sau khi đối chiếu. Số tiền hoàn lấy theo đơn.
+        Đơn không được hoàn trả ORDER_NOT_CLAIMABLE, đơn đã có phiếu khác trả CLAIM_ALREADY_OPEN. Chọn lại
+        được khi phiếu còn mở và chưa có bằng chứng camera (VALIDATION_ERROR).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefundClaimLinkOrder' }
+      responses:
+        '200':
+          description: Đã nối đơn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefundClaim' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /refund-claims/{id}/refund-account:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -8811,6 +9019,7 @@ paths:
       description: >-
         FR-ORD-20: người được phân công nhập mã giao dịch chuyển khoản. Phiếu đóng REFUNDED, tài
         khoản bị xóa (FR-ORD-31); nếu refundOrder thì đơn chuyển REFUNDED. Ghi AuditLog (FR-AUD-06).
+        Phiếu chưa nối đơn trả VALIDATION_ERROR (FR-ORD-42).
       requestBody:
         required: true
         content:
@@ -8836,7 +9045,7 @@ paths:
       description: >-
         Người được phân công từ chối kèm lý do (khách đọc được ở trang tra cứu, ADR-0031). Phiếu đóng
         REJECTED, tài khoản bị xóa. Phiếu refundOrder = true phải có ít nhất một bằng chứng camera,
-        thiếu thì EVIDENCE_REQUIRED (FR-ORD-38, ADR-0032).
+        thiếu thì EVIDENCE_REQUIRED (FR-ORD-38, ADR-0032); phiếu chưa nối đơn thì không cần (ADR-0052).
       requestBody:
         required: true
         content:

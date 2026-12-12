@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **61 bảng**, **40 kiểu enum**.
+Tổng: **61 bảng**, **42 kiểu enum**.
 
 ---
 
@@ -51,6 +51,8 @@ Tổng: **61 bảng**, **40 kiểu enum**.
 | `refill_request_reason` | `LOW_STOCK` · `EXPIRING` · `PRODUCT_CHANGE` |
 | `refill_request_status` | `SUBMITTED` · `ACCEPTED` · `REJECTED` · `SCHEDULED` · `COMPLETED` · `CANCELLED` |
 | `refill_status` | `STARTED` · `COMPLETED` · `CANCELLED` |
+| `refund_claim_incident` | `POWER_LOSS` · `SCREEN_FROZEN` · `NO_SPRAY` · `OTHER` |
+| `refund_claim_source` | `KIOSK_QR` · `MANUAL_FORM` |
 | `refund_claim_status` | `OPEN` · `REFUNDED` · `REJECTED` · `EXPIRED` |
 | `rental_relocation_status` | `PENDING` · `RELOCATED` · `REFUND_PENDING` · `REFUNDED` |
 | `return_damage_report_status` | `PENDING` · `APPROVED` · `REJECTED` |
@@ -1499,11 +1501,11 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 | Cột | Kiểu | Null | Mặc định | Mô tả |
 |---|---|---|---|---|
 | `id` | `uuid` | — | `gen_random_uuid()` |  |
-| `order_id` | `uuid` | — |  |  |
-| `brand_id` | `uuid` | — |  |  |
+| `order_id` | `uuid` | có |  |  |
+| `brand_id` | `uuid` | có |  |  |
 | `status` | `refund_claim_status` | — | `'OPEN'::refund_claim_status` |  |
 | `refund_order` | `boolean` | — |  | TRUE: hoàn cả tiền đơn (khách không nhận được lượt xịt) — ghi nhận hoàn thì đơn chuyển REFUNDED. FALSE: chỉ hoàn tiền chuyển khoản thừa (EXTRA_TRANSFER), trạng thái đơn giữ nguyên. |
-| `amount` | `numeric(19,4)` | — |  | Số tiền phải hoàn, tính lúc tạo phiếu: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa. |
+| `amount` | `numeric(19,4)` | — |  | Số tiền phải hoàn: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa, tính lúc tạo phiếu hoặc lúc nối đơn. Phiếu MANUAL_FORM chưa nối đơn thì là số khách khai (ADR-0052). |
 | `currency` | `character(3)` | — |  |  |
 | `account_ciphertext` | `bytea` | có |  | Tài khoản nhận hoàn tiền (mã ngân hàng, số tài khoản, tên chủ tài khoản), AES-256-GCM tầng ứng dụng. Chỉ Operations Staff được phân công giải mã, sau khi xác thực lại. NULL ngay khi phiếu đóng. |
 | `contact_ciphertext` | `bytea` | có |  | Email liên hệ (phiếu trước ADR-0031 có thể là số điện thoại), mã hóa riêng. Giữ thêm REFUND_CLAIM_CONTACT_RETENTION_DAYS ngày sau khi đóng phiếu rồi job xóa. |
@@ -1521,6 +1523,15 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 | `contact_purged_at` | `timestamp with time zone` | có |  |  |
 | `public_code` | `character(10)` | — |  | Mã khiếu nại khách dùng để tra cứu (ADR-0031): 10 ký tự Crockford Base32 ngẫu nhiên, hiển thị dạng KN-XXXXX-XXXXX. Không phải dữ liệu cá nhân — không bị xóa khi xóa khối tài khoản hay liên hệ. |
 | `locale` | `character varying(5)` | — | `'vi'::character varying` | Ngôn ngữ trang khiếu nại lúc khách gửi — email gửi khách theo ngôn ngữ này (FR-ORD-37). |
+| `source` | `refund_claim_source` | — | `'KIOSK_QR'::refund_claim_source` | KIOSK_QR: khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM: khách điền form không cần mã (ADR-0052), order_id và brand_id NULL cho tới khi nhân viên nối đơn. |
+| `reported_machine_id` | `uuid` | có |  | Máy khách khai trong form không cần mã (ADR-0052). |
+| `reported_incident` | `refund_claim_incident` | có |  | Sự cố khách chọn trong form không cần mã (ADR-0052). |
+| `reported_paid_at` | `timestamp with time zone` | có |  | Thời điểm trả tiền khách khai — dùng để tìm đơn có khả năng khớp (ADR-0052). |
+| `reported_amount` | `numeric(19,4)` | có |  | Số tiền khách khai đã chuyển. Số tiền phải hoàn là amount, lấy theo đơn khi nối (ADR-0052). |
+| `statement_ciphertext` | `bytea` | có |  | Phần khách gõ tự do (nội dung chuyển khoản, nước hoa, mô tả), AES-256-GCM tầng ứng dụng vì có thể chứa họ tên. Xóa cùng lúc với contact_ciphertext (ADR-0052). |
+| `contact_digest` | `bytea` | có |  | HMAC của email viết thường — đếm phiếu đang mở của một email mà không cần giải mã. Xóa cùng lúc với contact_ciphertext (ADR-0052). |
+| `linked_by` | `uuid` | có |  | Nhân viên đã đối chiếu và nối phiếu với đơn (ADR-0052). |
+| `linked_at` | `timestamp with time zone` | có |  |  |
 
 **Ràng buộc kiểm tra**
 
@@ -1529,22 +1540,31 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 - `chk_refund_claim_assignment` — `CHECK (((assigned_to IS NULL) = (assigned_at IS NULL)))`
 - `chk_refund_claim_closed_at` — `CHECK (((status = 'OPEN'::refund_claim_status) = (closed_at IS NULL)))`
 - `chk_refund_claim_contact_purge` — `CHECK (((contact_purged_at IS NULL) OR (contact_ciphertext IS NULL)))`
+- `chk_refund_claim_kiosk_has_order` — `CHECK (((source <> 'KIOSK_QR'::refund_claim_source) OR (order_id IS NOT NULL)))`
 - `chk_refund_claim_locale` — `CHECK (((locale)::text = ANY ((ARRAY['vi'::character varying, 'en'::character varying])::text[])))`
+- `chk_refund_claim_manual_link` — `CHECK ((num_nonnulls(linked_by, linked_at) = CASE WHEN ((source = 'MANUAL_FORM'::refund_claim_source) AND (order_id IS NOT NULL)) THEN 2 ELSE 0 END))`
+- `chk_refund_claim_manual_report` — `CHECK ((num_nonnulls(reported_machine_id, reported_incident, reported_paid_at, reported_amount) = CASE source WHEN 'MANUAL_FORM'::refund_claim_source THEN 4 ELSE 0 END))`
 - `chk_refund_claim_open_has_account` — `CHECK (((status <> 'OPEN'::refund_claim_status) OR (account_ciphertext IS NOT NULL)))`
+- `chk_refund_claim_order_has_brand` — `CHECK (((order_id IS NULL) = (brand_id IS NULL)))`
 - `chk_refund_claim_public_code` — `CHECK ((public_code ~ '^[0-9A-HJKMNP-TV-Z]{10}$'::text))`
+- `chk_refund_claim_refunded_has_order` — `CHECK (((status <> 'REFUNDED'::refund_claim_status) OR (order_id IS NOT NULL)))`
 - `chk_refund_claim_refunded_has_payout` — `CHECK (((status <> 'REFUNDED'::refund_claim_status) OR (payout_reference IS NOT NULL)))`
 - `chk_refund_claim_rejected_has_note` — `CHECK (((status <> 'REJECTED'::refund_claim_status) OR (resolution_note IS NOT NULL)))`
+- `chk_refund_claim_statement_purge` — `CHECK (((contact_purged_at IS NULL) OR ((statement_ciphertext IS NULL) AND (contact_digest IS NULL))))`
 
 **Khóa ngoại**
 
 - `fk_refund_claim_order_same_brand` — `FOREIGN KEY (order_id, brand_id) REFERENCES orders(id, brand_id)` — *ràng buộc cùng thương hiệu*
 - `refund_claims_assigned_to_fkey` — `FOREIGN KEY (assigned_to) REFERENCES users(id)`
 - `refund_claims_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `refund_claims_linked_by_fkey` — `FOREIGN KEY (linked_by) REFERENCES users(id)`
+- `refund_claims_reported_machine_id_fkey` — `FOREIGN KEY (reported_machine_id) REFERENCES machines(id)`
 - `refund_claims_resolved_by_fkey` — `FOREIGN KEY (resolved_by) REFERENCES users(id)`
 
 **Index**
 
 - `idx_refund_claims_assigned` — `USING btree (assigned_to, status)`
+- `idx_refund_claims_contact_digest` — `USING btree (contact_digest) WHERE ((status = 'OPEN'::refund_claim_status) AND (contact_digest IS NOT NULL))`
 - `idx_refund_claims_contact_purge` — `USING btree (closed_at) WHERE (contact_ciphertext IS NOT NULL)`
 - `idx_refund_claims_status` — `USING btree (status, created_at)`
 - `refund_claims_pkey` (UNIQUE) — `USING btree (id)`

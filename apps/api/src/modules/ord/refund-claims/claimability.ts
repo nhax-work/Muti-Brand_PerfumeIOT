@@ -115,6 +115,35 @@ export function isValidClaimViewKey(secret: string, claimId: string, key: string
   return safeEqual(claimViewKeyFor(secret, claimId), key);
 }
 
+// -------------------------------------------------------------------------------------
+// Khiếu nại không cần mã (ADR-0052)
+// -------------------------------------------------------------------------------------
+
+/** Nội dung chuyển khoản khách khai → chỉ còn chữ in hoa và số, như cổng thanh toán gửi cho ngân hàng. */
+export function normalizeTransferContent(content: string): string {
+  return content.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Các dạng mã thanh toán có thể nằm trong nội dung chuyển khoản: mã đủ bỏ dấu gạch, hoặc tiền tố + 6
+ * ký tự cuối khi cổng rút gọn (`shortDescription` của PayOS).
+ */
+export function referenceInTransferContent(reference: string, content: string): boolean {
+  const compact = normalizeTransferContent(reference);
+  const normalized = normalizeTransferContent(content);
+  return (
+    normalized.includes(compact) ||
+    normalized.includes(`${compact.slice(0, 3)}${compact.slice(-6)}`)
+  );
+}
+
+/** HMAC của email — đếm phiếu đang mở của một email mà không phải giải mã liên hệ. */
+export function contactDigestFor(secret: string, email: string): Buffer {
+  return createHmac('sha256', secret)
+    .update(`refund-claim-contact:${email.trim().toLowerCase()}`)
+    .digest();
+}
+
 function safeEqual(expectedText: string, givenText: string): boolean {
   const expected = Buffer.from(expectedText);
   const given = Buffer.from(givenText);

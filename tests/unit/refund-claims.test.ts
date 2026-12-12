@@ -7,17 +7,42 @@ import { describe, expect, it } from 'vitest';
 import {
   claimTokenFor,
   claimViewKeyFor,
+  contactDigestFor,
   formatClaimCode,
   generateClaimCode,
   isValidClaimToken,
   isValidClaimViewKey,
   normalizeClaimCode,
+  referenceInTransferContent,
   refundablePartsOf,
 } from '../../apps/api/src/modules/ord/refund-claims/claimability.js';
 import { decryptJson, encryptJson } from '../../apps/api/src/shared/crypto/pii-cipher.js';
 
 const PAID = new Date('2026-10-13T03:00:00Z');
 const base = { paidAt: PAID, needsManualReview: false, amount: '42000.0000' };
+
+describe('Khiếu nại không cần mã (ADR-0052)', () => {
+  it('test_FR_ORD_42_reference_found_in_bank_transfer_content', () => {
+    const reference = 'ORD-20261212-7KM3QX';
+    // Mã đủ, mã bỏ gạch lẫn trong nội dung ngân hàng, và dạng rút gạch của PayOS (tiền tố + 6 ký tự).
+    for (const content of [
+      'ord-20261212-7km3qx',
+      'CT DEN:99881 ORD202612127KM3QX GD 123',
+      'CS7788 ORD7KM3QX',
+    ]) {
+      expect(referenceInTransferContent(reference, content), content).toBe(true);
+    }
+    for (const content of ['', 'NGUYEN VAN A CHUYEN TIEN', 'ORD20261212', '7KM3QX']) {
+      expect(referenceInTransferContent(reference, content), content).toBe(false);
+    }
+  });
+
+  it('test_FR_ORD_41_contact_digest_ignores_case_and_depends_on_secret', () => {
+    const digest = contactDigestFor('bi-mat', 'Khach@Test.local ');
+    expect(digest.equals(contactDigestFor('bi-mat', 'khach@test.local'))).toBe(true);
+    expect(digest.equals(contactDigestFor('khac', 'khach@test.local'))).toBe(false);
+  });
+});
 
 describe('refundablePartsOf', () => {
   it('test_FR_ORD_28_unserved_paid_orders_are_claimable', () => {

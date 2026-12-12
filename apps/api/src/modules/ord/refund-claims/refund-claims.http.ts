@@ -4,6 +4,7 @@
  *
  *   /public/refund-claims — @Public: khách mở từ QR sự cố, không đăng nhập; tra cứu bằng mã
  *                            khiếu nại (ADR-0031).
+ *   /public/manual-refund-claims — @Public: form không cần mã, khi máy mất điện (ADR-0052).
  *   /refund-claims/*       — quyền `order.refund` (Operations Staff, Super Admin). Xem tài khoản và
  *                            ghi nhận hoàn tiền cần xác thực lại (FR-AUTH-09).
  */
@@ -23,10 +24,8 @@ import { RefundClaimsService } from './refund-claims.service.js';
 
 type HttpRequest = Parameters<typeof originOf>[0];
 
-/** openapi `RefundClaimCreate`. */
-const ClaimCreateBody = z.object({
-  orderId: z.string().uuid(),
-  claimToken: z.string().min(1).max(200),
+/** Phần chung của hai cách gửi phiếu: khách là ai, nhận tiền vào đâu. */
+const ClaimantFields = {
   // ADR-0031: email bắt buộc — mã khiếu nại và kết quả gửi về đây (FR-ORD-37).
   contact: z.string().trim().min(5).max(200).email(),
   locale: z.enum(['vi', 'en']).optional(),
@@ -36,6 +35,25 @@ const ClaimCreateBody = z.object({
     accountName: z.string().trim().min(1).max(100),
   }),
   consent: z.literal(true),
+};
+
+/** openapi `RefundClaimCreate`. */
+const ClaimCreateBody = z.object({
+  orderId: z.string().uuid(),
+  claimToken: z.string().min(1).max(200),
+  ...ClaimantFields,
+});
+
+/** openapi `ManualRefundClaimCreate` (ADR-0052). */
+const ManualClaimBody = z.object({
+  machineSerial: z.string().trim().min(1).max(100),
+  incident: z.enum(['POWER_LOSS', 'SCREEN_FROZEN', 'NO_SPRAY', 'OTHER']),
+  paidAt: z.string().datetime({ offset: true }),
+  amount: z.string().regex(/^[1-9][0-9]{0,8}$/),
+  transferContent: z.string().trim().min(1).max(200),
+  product: z.string().trim().max(150).optional(),
+  description: z.string().trim().max(1000).optional(),
+  ...ClaimantFields,
 });
 
 const ListQuery = z.object({
@@ -51,6 +69,7 @@ const ListQuery = z.object({
 
 const IdParam = z.object({ id: z.string().uuid() });
 const CodeParam = z.object({ code: z.string().min(1).max(20) });
+const LinkOrderBody = z.object({ orderId: z.string().uuid() });
 const AssignBody = z.object({ assigneeId: z.string().uuid() });
 const PayoutBody = z.object({
   payoutReference: z.string().trim().min(1).max(100),
@@ -77,6 +96,19 @@ export class PublicRefundClaimsController {
   }
 }
 
+@Controller('public/manual-refund-claims')
+@Public()
+export class PublicManualRefundClaimsController {
+  constructor(@Inject(RefundClaimsService) private readonly claims: RefundClaimsService) {}
+
+  /** FR-ORD-41. */
+  @Post()
+  submit(@Body() body: unknown, @Req() request: HttpRequest) {
+    const { consent: _consent, paidAt, ...input } = parseBody(ManualClaimBody, body);
+    return this.claims.submitManual({ ...input, paidAt: new Date(paidAt) }, originOf(request));
+  }
+}
+
 @Controller('refund-claims')
 @RequirePermissions('order.refund')
 export class RefundClaimsController {
@@ -99,6 +131,24 @@ export class RefundClaimsController {
   assign(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
     const { id } = parseBody(IdParam, params);
     return this.claims.assign(actor, id, parseBody(AssignBody, body).assigneeId);
+  }
+
+  /** FR-ORD-42. */
+  @Get(':id/declaration')
+  declaration(@Param() params: unknown) {
+    return this.claims.declaration(parseBody(IdParam, params).id);
+  }
+
+  /** FR-ORD-42. */
+  @Post(':id/link-order')
+  @HttpCode(200)
+  linkOrder(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    return this.claims.linkOrder(actor, id, parseBody(LinkOrderBody, body).orderId);
   }
 
   /** FR-ORD-30. */
