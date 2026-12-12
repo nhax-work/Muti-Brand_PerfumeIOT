@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../device_test/device_test_screen.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
@@ -11,11 +12,7 @@ class MachineDetailScreen extends StatefulWidget {
   final String machineId;
   final String initialTitle;
 
-  const MachineDetailScreen({
-    super.key,
-    required this.machineId,
-    required this.initialTitle,
-  });
+  const MachineDetailScreen({super.key, required this.machineId, required this.initialTitle});
 
   @override
   State<MachineDetailScreen> createState() => _MachineDetailScreenState();
@@ -68,11 +65,12 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
   }
 
   Future<void> _changeMode({bool initialForce = false}) async {
+    final canTest = AuthScope.of(context).user?.hasPermission('machine.test') ?? false;
     final currentMode = _machine?['operatingMode'] as String? ?? 'NORMAL';
-    // DRAINING và TEST không phải chế độ chọn được ở đây.
+    // DRAINING không được gửi trực tiếp; TEST mở bảng phiên riêng thay vì PUT mode.
     String selectedMode = initialForce || currentMode == 'DRAINING'
         ? 'MAINTENANCE'
-        : (currentMode == 'TEST' ? 'NORMAL' : currentMode);
+        : (currentMode == 'TEST' && !canTest ? 'NORMAL' : currentMode);
     bool force = initialForce;
     final reasonCtrl = TextEditingController();
 
@@ -92,10 +90,11 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                     initialValue: selectedMode,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Chế độ mới'),
-                    items: const [
-                      DropdownMenuItem(value: 'NORMAL', child: Text('Bình thường')),
-                      DropdownMenuItem(value: 'MAINTENANCE', child: Text('Bảo trì')),
-                      DropdownMenuItem(value: 'DISABLED', child: Text('Vô hiệu hóa')),
+                    items: [
+                      const DropdownMenuItem(value: 'NORMAL', child: Text('Bình thường')),
+                      const DropdownMenuItem(value: 'MAINTENANCE', child: Text('Bảo trì')),
+                      const DropdownMenuItem(value: 'DISABLED', child: Text('Vô hiệu hóa')),
+                      if (canTest) const DropdownMenuItem(value: 'TEST', child: Text('Thử thiết bị')),
                     ],
                     onChanged: (v) => setDialogState(() => selectedMode = v ?? selectedMode),
                   ),
@@ -122,9 +121,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                   TextField(
                     controller: reasonCtrl,
                     maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: isForceMaint ? 'Lý do *' : 'Lý do (không bắt buộc)',
-                    ),
+                    decoration: InputDecoration(labelText: isForceMaint ? 'Lý do *' : 'Lý do (không bắt buộc)'),
                   ),
                 ],
               ),
@@ -152,18 +149,15 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     );
 
     if (payload == null || !mounted) return;
-    final reauth = await promptReauthToken(
-      context,
-      actionDescription: 'Nhập mật khẩu để đổi chế độ máy.',
-    );
+    if (payload['operatingMode'] == 'TEST') {
+      await _openTest();
+      return;
+    }
+    final reauth = await promptReauthToken(context, actionDescription: 'Nhập mật khẩu để đổi chế độ máy.');
     if (reauth == null || !mounted) return;
 
     try {
-      await AuthScope.of(context).api.put(
-            '/machines/${widget.machineId}/mode',
-            body: payload,
-            reauthToken: reauth,
-          );
+      await AuthScope.of(context).api.put('/machines/${widget.machineId}/mode', body: payload, reauthToken: reauth);
       if (!mounted) return;
       showMessage(context, 'Đã cập nhật chế độ máy');
       await _load();
@@ -173,17 +167,16 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     }
   }
 
+  Future<void> _openTest() async {
+    await openDeviceTest(context, machineId: widget.machineId, title: widget.initialTitle);
+    if (mounted) await _load();
+  }
+
   Future<void> _pushConfig() async {
-    final reauth = await promptReauthToken(
-      context,
-      actionDescription: 'Nhập mật khẩu để gửi lại cấu hình xuống máy.',
-    );
+    final reauth = await promptReauthToken(context, actionDescription: 'Nhập mật khẩu để gửi lại cấu hình xuống máy.');
     if (reauth == null || !mounted) return;
     try {
-      await AuthScope.of(context).api.post(
-            '/machines/${widget.machineId}/config/push',
-            reauthToken: reauth,
-          );
+      await AuthScope.of(context).api.post('/machines/${widget.machineId}/config/push', reauthToken: reauth);
       if (!mounted) return;
       showMessage(context, 'Đã gửi lại cấu hình xuống máy');
       await _load();
@@ -210,10 +203,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(nextEnabled ? 'Bật slot' : 'Tắt slot'),
-          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(nextEnabled ? 'Bật slot' : 'Tắt slot')),
         ],
       ),
     );
@@ -222,10 +212,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     try {
       await AuthScope.of(context).api.put(
         '/slots/$slotId/enabled',
-        body: {
-          'enabled': nextEnabled,
-          if (reasonCtrl.text.trim().isNotEmpty) 'reason': reasonCtrl.text.trim(),
-        },
+        body: {'enabled': nextEnabled, if (reasonCtrl.text.trim().isNotEmpty) 'reason': reasonCtrl.text.trim()},
       );
       if (!mounted) return;
       showMessage(context, nextEnabled ? 'Đã bật slot $slotNo' : 'Đã tắt slot $slotNo');
@@ -255,38 +242,27 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: noteCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú (không bắt buộc)',
-              ),
+              decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
             ),
           ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Xịt thử'),
-          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Xịt thử')),
         ],
       ),
     );
 
     if (ok != true || !mounted) return;
-    final reauth = await promptReauthToken(
-      context,
-      actionDescription: 'Nhập mật khẩu để gửi lệnh xịt chẩn đoán.',
-    );
+    final reauth = await promptReauthToken(context, actionDescription: 'Nhập mật khẩu để gửi lệnh xịt chẩn đoán.');
     if (reauth == null || !mounted) return;
 
     try {
       await AuthScope.of(context).api.post(
-            '/machines/${widget.machineId}/diagnostic-dispense',
-            body: {
-              'slotId': slotId,
-              if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim(),
-            },
-            reauthToken: reauth,
-          );
+        '/machines/${widget.machineId}/diagnostic-dispense',
+        body: {'slotId': slotId, if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim()},
+        reauthToken: reauth,
+      );
       if (!mounted) return;
       showMessage(context, 'Đã gửi lệnh xịt tới slot $slotNo. Quan sát vòi xịt để kiểm tra.');
     } on ApiException catch (e) {
@@ -330,10 +306,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [
-            StatusBadge.machineStatus(m['status'] as String?),
-            StatusBadge.machineMode(mode),
-          ],
+          children: [StatusBadge.machineStatus(m['status'] as String?), StatusBadge.machineMode(mode)],
         ),
         const SizedBox(height: 8),
         InfoRow('Số serial', '${m['serialNumber'] ?? '—'}'),
@@ -344,6 +317,12 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
           children: [
             FilledButton(onPressed: () => _changeMode(), child: const Text('Đổi chế độ')),
             OutlinedButton(onPressed: _pushConfig, child: const Text('Đẩy lại cấu hình')),
+            if (AuthScope.of(context).user?.hasPermission('machine.test') ?? false)
+              OutlinedButton.icon(
+                onPressed: _openTest,
+                icon: const Icon(Icons.science_outlined, size: 18),
+                label: const Text('TEST thiết bị'),
+              ),
             if (mode == 'DRAINING' || mode == 'NORMAL')
               OutlinedButton(
                 onPressed: () => _changeMode(initialForce: true),
@@ -408,11 +387,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
       empty: 'Chưa có sự kiện nào',
       rows: [
         for (final e in _events)
-          (
-            deviceEventLabel(e['eventType'] as String?),
-            '',
-            formatDateTime(e['occurredAt'] as String?),
-          ),
+          (deviceEventLabel(e['eventType'] as String?), '', formatDateTime(e['occurredAt'] as String?)),
       ],
     );
   }

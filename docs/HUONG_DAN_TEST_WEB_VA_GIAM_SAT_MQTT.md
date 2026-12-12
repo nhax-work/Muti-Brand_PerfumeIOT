@@ -6,9 +6,9 @@
 
 1. Triển khai cả API/tiến trình MQTT + scheduler và admin web cùng phiên bản. Chạy migration bằng quy trình deploy hiện tại (`npm run db:migrate`), gồm các migration thời gian slot ADR-0045 và `1791801220000_adr-0047-device-test-sessions.sql`. Không chạy seed/reset DB cloud. Migration tự cấp quyền `machine.test` cho các role hệ thống Operations, Inventory và Super Admin đã có.
 2. Backend cần `DISPENSE_SIGNING_KEY` Ed25519 thật. Khóa công khai trên ESP phải khớp khóa này. Giữ cấu hình cloud/M001 và thông tin đăng nhập hiện tại; không thay bằng cấu hình mẫu. Backend phải kết nối broker và chạy scheduler; chỉ chạy HTTP chưa đủ.
-3. Nạp một lần sketch chuẩn `arduino/ScentStationValveDevice/ScentStationValveDevice.ino`, cùng các header trong thư mục đó. Giữ `config.h` riêng của máy; bản mẫu chỉ dùng tham khảo. Bản mới báo firmware `scentstation-fp2-service-test-2`; bản `service-test-1` vẫn dùng được nhưng có thể bật TEST chậm. Khi cắm/tháo ESP phải ngắt nguồn; khi dùng USB với nguồn chính, tháo JP5 theo hướng dẫn nguồn của bo.
+3. Nạp sketch chuẩn `arduino/ScentStationValveDevice/ScentStationValveDevice.ino`, cùng các header trong thư mục đó. Giữ `config.h` riêng của máy; bản mẫu chỉ dùng tham khảo. Bản có thời gian mỗi lượt REPEAT riêng và TEST được khi cửa mở báo firmware `scentstation-fp2-service-test-5`; đã nạp bản cũ thì cần nạp bản này để dùng hành vi mới. Khi cắm/tháo ESP phải ngắt nguồn; khi dùng USB với nguồn chính, tháo JP5 theo hướng dẫn nguồn của bo.
 4. Kiểm tra ACL cho thiết bị M001: được đọc `scentstation/M001/test/command`, ghi `scentstation/M001/test/result`; backend được gửi/nhận hai topic đó. Không bật anonymous hoặc chia sẻ khóa thiết bị cho trình duyệt.
-5. Đăng xuất/đăng nhập web sau khi cấp quyền mới. Vào chi tiết máy và đợi heartbeat ESP online. Driver phải khỏe, các cửa đã bật cảm biến phải đóng, máy không phục vụ đơn khách. Cảm biến P10 đang dùng được giữ; P06 chưa lắp vẫn tắt theo cấu hình bo hiện tại.
+5. Đăng xuất/đăng nhập web sau khi cấp quyền mới. Vào chi tiết máy và đợi heartbeat ESP online. Driver phải khỏe, máy không phục vụ đơn khách. Trong TEST được mở cửa để kiểm tra, bảng vẫn hiển thị OPEN/CLOSED thật. Cả hai cảm biến P06/P10 hiện được bật trong firmware.
 
 Sau lần nâng cấp firmware này, thay đổi thời gian slot và điều khiển TEST đều qua web, không cần nạp lại mỗi lần. Firmware cũ sẽ được kiểm tra bằng SHOW; nếu không hỗ trợ giao thức mới, bảng báo cần nâng cấp và không gửi TEST ON hay lệnh bơm mới.
 
@@ -38,14 +38,16 @@ Operations/Super Admin có thể mở phiên độc lập khi máy rảnh. Inven
 
 ## Các thao tác
 
+App Staff cũng có bảng TEST với cùng API và các thao tác dưới đây. Vào chi tiết máy (Operations), phiếu bảo trì đang xử lý hoặc phiếu nạp STARTED (Inventory) → **TEST thiết bị**. Xem [hướng dẫn app](CAP_NHAT_DIA_DIEM_MAY_VA_BAO_TRI_APP.md). Chuyển app/khóa màn hình yêu cầu STOP tải và ngừng gia hạn, vẫn giữ TEST. Nút Dừng và thoát TEST mới kết thúc phiên.
+
 Chọn slot trước, sau đó dùng một thao tác tại một thời điểm:
 
 | Nút | Cách dùng và hành vi |
 | --- | --- |
 | **Xịt một lượt** | Chạy ngay bơm + van đúng một lượt, rồi tắt. Dùng thời gian riêng của slot; web để trống/NULL thì bo dùng **0,1 giây**. Vẫn được giữ riêng trong TEST mode. |
-| **Thử bằng nút vật lý** | Đèn slot sáng chờ. Nhả rồi nhấn đúng nút trong 60 giây để bơm + van chạy một lượt. Nút khác không kích lượt này. |
+| **Thử trọn luồng: nút → van → bơm** | Đèn slot sáng chờ. Nhả rồi nhấn đúng nút trong 60 giây → van mở và bơm chạy theo thời gian slot (NULL: 0,1 giây) → bơm dừng, van đóng, đèn tắt. Chỉ một lượt; nút khác không kích lượt này. Web báo chờ/đang chạy/kết thúc theo phản hồi ESP. DỪNG TẢI hủy cả lượt đang chờ. |
 | **Thử đèn 1 giây** | Chỉ thử đèn slot; bơm và van không chạy. |
-| **Lặp xịt và đếm lượt** | Nhập thời gian lặp 1–3600 giây hoặc chọn lặp đến khi Dừng. Mỗi lượt dùng thời gian slot, nghỉ **500 ms** giữa lượt. Bộ đếm tự cập nhật theo ESP, không cần bấm SHOW. Lượt bị ngắt giữa chừng không được tính hoàn tất. |
+| **Lặp xịt và đếm lượt** | Ô **Thời gian một lượt REPEAT**: nhập 0,001–3,499 giây, hoặc để trống dùng thời gian slot (NULL dùng 0,1 giây). Ô **Tổng thời gian chạy REPEAT**: 1–3600 giây hoặc chọn đến khi Dừng. Nghỉ **500 ms** giữa lượt. Bộ đếm tự cập nhật theo ESP, không cần bấm SHOW. Lượt bị ngắt giữa chừng không được tính hoàn tất. |
 | **PRIME liên tục theo thời gian** | Nhập số giây, tối đa **60 giây/lần**. Bơm giữ ON, van mở liên tục suốt thời gian, **không chia thành nhịp có nghỉ**. Ví dụ nhập 10 để mồi 10 giây. |
 | **Giữ bơm chạy đến Dừng** | Xác nhận để bơm + van ON liên tục, không nghỉ và không đặt tổng thời gian. Dùng **DỪNG TẢI** để kết thúc. Không phải chế độ lặp xịt. |
 | **DỪNG TẢI** | Ưu tiên dừng bơm, van, đèn và hủy thao tác đang chờ. Giữ phiên TEST mở để chọn thao tác tiếp. |
@@ -55,15 +57,40 @@ Muốn chỉnh một lượt xịt: Super Admin vào **Cấu hình slot → Th�
 
 Chỉ lặp xịt có bộ đếm lượt. PRIME và chạy liên tục biểu thị thời gian ON, không quy đổi thành số lượt hoặc số ml đo được. Các lần thử không tạo kết quả thanh toán/xịt khách.
 
+Ví dụ: đặt mỗi lượt **0,2 giây**, chọn **Lặp xịt đến khi bấm Dừng**, rồi bấm **Lặp xịt và đếm lượt**: bơm/van ON 0,2 giây → OFF nghỉ 0,5 giây → lặp tiếp và tăng bộ đếm. Muốn đổi thời gian khi đang chạy, DỪNG TẢI trước rồi bắt đầu lại. USB tương ứng: `TEST ON`, `REPEAT 1 200`, `STOP` (200 ở đây là ms). Thời gian riêng của REPEAT áp dụng cho phiên đang thử; cấu hình một lượt xịt thanh toán vẫn lấy từ slot.
+
+Luồng thử từ nút dùng lệnh `BUTTON` của API, chuyển thành `CYCLE <slot> <ms>` trên ESP. Khi đang chờ/đang chạy, web và backend chặn thao tác thử khác; vẫn cho DỪNG TẢI và đọc trạng thái. Trạng thái kết thúc chỉ là phản hồi điều khiển, cần quan sát bơm/van/tia xịt thực tế để xác nhận cơ khí. Không tạo đơn hoặc chạy luồng thanh toán trong TEST.
+
 ## Mất kết nối, lỗi và thao tác tại bo
 
-- Giữ bảng TEST mở và tab hiện trên màn hình. Web gia hạn mỗi 10 giây; sau khoảng 40 giây không gia hạn, backend yêu cầu dừng. ESP bắt buộc nhận keepalive ký đúng trong 8 giây; mất backend/broker có thể làm tải dừng sớm hơn.
-- Đóng bảng/chuyển trang gửi yêu cầu dừng. Tắt trình duyệt đột ngột hoặc mất mạng không bảo đảm request cuối gửi được, nên lease tại backend/ESP vẫn bắt buộc. Không dùng tab ẩn để giữ bơm chạy.
-- Cửa mở hoặc driver lỗi vẫn chặn/cắt bơm dù được cấp quyền mở cửa bảo trì; quyền mở cửa chỉ cho phép tắt còi báo mở trái phép. Không bỏ khóa lỗi để chạy thử.
-- Nếu phiên tự tắt ngay sau khi mở và lịch sử ghi `ENTER` là **Lệnh hết hiệu lực**: ESP trả lời quá 15 giây hoặc phản hồi bị mất. Xem bảng Giám sát MQTT: có dòng `test/result` **Bỏ qua / đã xử lý trước** là trả lời muộn, không có là mất phản hồi. Nạp bản `service-test-2` rồi thử lại.
-- Lệnh quá hạn hoặc publish không rõ kết quả không được tự phát lại thao tác bơm. Nếu lỗi dừng, đợi tải tắt, kiểm tra nguồn/Serial/driver, giữ máy bảo trì và mở phiên mới sau khi xử lý.
-- USB vẫn giữ các lệnh chẩn đoán cũ. `FLOW` và PRIME USB kiểu cũ có chu kỳ cắt/nghỉ; **không dùng chúng để kiểm chứng PRIME ON liên tục của web**. Không đồng thời điều khiển USB và phiên TEST web. STOP USB trong phiên web kết thúc quyền điều khiển của phiên đó.
+- Giữ bảng TEST mở và tab hiện trên màn hình. Web gia hạn mỗi 10 giây; sau khoảng 40 giây không gia hạn, backend yêu cầu STOP nhưng vẫn giữ phiên TEST. ESP bắt buộc nhận keepalive ký đúng trong 8 giây; mất backend/broker có thể làm tải dừng sớm hơn.
+- Nút **Dừng và thoát TEST** (kể cả nút đóng bảng) gửi STOP/TEST OFF để kết thúc. Chuyển trang hoặc app vào nền chỉ yêu cầu dừng tải, giữ TEST. Tắt trình duyệt đột ngột hoặc mất mạng không bảo đảm request cuối gửi được, nên lease tại backend/ESP vẫn bắt buộc. Không dùng tab ẩn để giữ bơm chạy.
+- Trong TEST USB/web, cửa mở không chặn hoặc ngắt thao tác thử; REPEAT/CYCLE/PRIME/FLOW/CONTINUOUS và đèn đều áp dụng quy tắc này. Ngoài TEST, luồng khách và DIAGNOSTIC vẫn yêu cầu cửa đóng. Lỗi driver/cutoff/watchdog và lease TEST vẫn dừng tải. Trong TEST USB/web, còi tạm tắt dù cửa mở; trạng thái cửa và authorized vẫn báo thật. Thoát TEST thì còi hoạt động lại nếu còn cửa mở và không có quyền web.
+- Nếu phiên tự tắt ngay sau khi mở và lịch sử ghi `ENTER` là **Lệnh hết hiệu lực**: ESP trả lời quá 15 giây hoặc phản hồi bị mất. Xem bảng Giám sát MQTT: có dòng `test/result` **Bỏ qua / đã xử lý trước** là trả lời muộn, không có là mất phản hồi. Nạp bản `service-test-5` rồi thử lại.
+- Lệnh quá hạn hoặc publish không rõ kết quả không được tự phát lại thao tác bơm. Nếu lỗi dừng, đợi tải tắt, kiểm tra nguồn/Serial/driver, giữ TEST và kiểm tra phản hồi tải đã tắt; chọn **Tiếp tục điều khiển TEST** sau khi xử lý, không tự chạy lại lệnh cũ.
+- USB vẫn giữ các lệnh chẩn đoán cũ. `FLOW` và PRIME USB kiểu cũ có chu kỳ cắt/nghỉ; **không dùng chúng để kiểm chứng PRIME ON liên tục của web**. Không đồng thời điều khiển USB và phiên TEST web. STOP USB trong phiên web chỉ dừng tải; TEST OFF mới kết thúc phiên.
 
 ## Kiểm thử sau triển khai tại máy
 
-Thực hiện slot 1 trước với bình hứng và quan sát van/bơm: một lượt 0,1 giây → thử nút → thử đèn → lặp và quan sát bộ đếm → PRIME 2 giây không nghỉ → chạy liên tục rồi DỪNG TẢI. Sau đó thử mất Wi-Fi/backend và mở cửa để xác nhận tải tắt. Cuối cùng thoát TEST, kiểm tra NORMAL/heartbeat và chạy lại luồng thanh toán kiosk. Kiểm thử phần mềm/biên dịch không thay thế các bước đo tải thực này.
+Thực hiện slot 1 trước với bình hứng và quan sát van/bơm: một lượt 0,1 giây → thử nút → thử đèn → lặp và quan sát bộ đếm → PRIME 2 giây không nghỉ → chạy liên tục rồi DỪNG TẢI. Mở/đóng cửa trong TEST: tải tiếp tục, trạng thái cửa phải cập nhật đúng. Thử mất Wi-Fi/backend đối với TEST web để xác nhận lease dừng tải. Thoát TEST khi cửa đang mở: máy giữ MAINTENANCE. Đóng cửa, kiểm tra NORMAL/heartbeat và chạy lại luồng thanh toán kiosk; luồng thường vẫn phải chặn khi cửa mở. Kiểm thử phần mềm/biên dịch không thay thế các bước đo tải thực này.
+
+## Nối thêm bộ cảm biến từ
+
+Ngắt nguồn 12 V và USB trước khi nối. Với bộ tiếp điểm COM/NO/NC bạn đã đo (NC thông với COM khi nam châm đặt sát):
+
+| Bộ cảm biến | COM | NC | NO |
+| --- | --- | --- | --- |
+| Cửa 1, bộ bổ sung | GND module PCF8575 | P06 module PCF8575 | Để trống |
+| Cửa 2, bộ đang dùng | GND module PCF8575 | P10 module PCF8575 | Để trống |
+
+Mỗi bộ có dây tín hiệu riêng. Nam châm gắn trên cửa, phần có tiếp điểm gắn vào khung sao cho sát nhau khi cửa đóng. Cảm biến tiếp điểm khô không cần cấp nguồn riêng; không đưa 12 V vào P06/P10. Các nhãn này ở module PCF8575, không phải số chân socket PCB.
+
+Firmware hiện mặc định `PCF_DOOR1_ENABLED=1`, `PCF_DOOR2_ENABLED=1`. Nếu config.h riêng có khai báo hai cờ này thì giá trị trong config.h được ưu tiên. Kiểm tra bằng SHOW: nam châm sát phải CLOSED, tách ra phải OPEN. Một còi chung vẫn dùng P07 qua mạch đệm hiện có; chưa có quyền mở cửa thì chỉ cần một cửa hở sẽ kêu. Quyền bảo trì có thể tắt còi. Trong TEST vẫn chạy được khi cửa mở; ngoài TEST, cửa mở ngăn chạy bơm. Nếu tháo hẳn một cảm biến, tắt cờ tương ứng rồi nạp lại và để chân đó trống.
+
+## Giữ TEST đến khi người dùng thoát (12/12/2026)
+
+- Áp dụng USB, web quản trị và app nhân viên từ firmware `scentstation-fp2-service-test-5`. `TEST ON` không có thời gian tự thoát.
+- `STOP` / **DỪNG TẢI** chỉ tắt bơm, đóng van, tắt đèn và hủy lượt chờ/lặp; TEST và việc tạm tắt còi vẫn giữ. `TEST OFF` / **Dừng và thoát TEST** mới kết thúc. Reset ESP vẫn khởi động an toàn với tải OFF.
+- Mất Wi-Fi/MQTT hoặc hết lease 8 giây trên ESP chỉ dừng tải, giữ chế độ và mã phiên. Lệnh cũ không tự phát lại. Khi liên lạc phục hồi, heartbeat có chữ ký, đúng phiên và sequence mới chỉ khôi phục quyền nhận lệnh; muốn chạy phải ra lệnh mới.
+- Web/app không gia hạn quá 40 giây: backend dừng tải, không đưa máy về NORMAL. Quay lại bảng TEST có thể tiếp tục điều khiển phiên cũ; app yêu cầu bấm **Tiếp tục điều khiển TEST** sau khi bị gián đoạn.
+- Thu hồi quyền, khóa tài khoản hoặc đóng ngữ cảnh công việc vẫn thu hồi phiên. Ngoài TEST, luồng thanh toán giữ nguyên kiểm tra cửa và cutoff.

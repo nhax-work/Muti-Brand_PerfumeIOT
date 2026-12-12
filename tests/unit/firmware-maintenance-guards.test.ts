@@ -15,6 +15,52 @@ function body(name: string) {
 }
 
 describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
+  it('TEST giữ mở đến TEST OFF; mất mạng hoặc hết lease chỉ dừng tải và cần heartbeat mới', () => {
+    const pause = body('pauseTestControl');
+    expect(pause).toContain('stopTestPump()');
+    expect(pause).toContain('serviceTestLease.pause()');
+    expect(pause).toContain('testControlPaused = true');
+    expect(pause).not.toMatch(/testMode = false|wifiTestSession = false|managedTestSession = ""/);
+    expect(body('loop')).not.toContain('exitTestMode()');
+    expect(body('handleManagedTestFrame')).toContain('serviceTestLease.resume(sequence, millis())');
+    expect(body('processTestCommand')).not.toContain('exitTestMode()');
+    expect(body('startTestPump')).toContain('testControlPaused');
+    expect(body('processTestCommand')).toContain('line != "TEST OFF"');
+  });
+  it('TEST USB/web chạy được khi cửa mở nhưng vẫn báo trạng thái thật và khóa cửa cho giao dịch', () => {
+    expect(body('doorBlocksActuation')).toContain(
+      'DevicePolicy::doorBlocksActuation(testMode, doorOpen())',
+    );
+    for (const name of [
+      'waitValveDelay',
+      'startTestPump',
+      'armSlotCycle',
+      'startContinuousService',
+      'armRepeatCycle',
+      'serviceRepeatCycle',
+      'serviceSlotCycle',
+      'runTestLight',
+    ]) {
+      expect(body(name)).toContain('doorBlocksActuation()');
+      expect(body(name)).not.toContain('doorOpen()');
+    }
+    expect(body('safetyCheck')).toContain('doorOpen(), configReady');
+    expect(body('safetyCheck')).not.toContain('doorBlocksActuation()');
+    const loop = body('loop');
+    const customer = loop.slice(
+      loop.indexOf('if (state == DeviceState::DISPENSING)'),
+      loop.indexOf('if (serviceContinuousRunning)'),
+    );
+    expect(customer).toContain('if (doorOpen()) valves.trip()');
+    const test = loop.slice(
+      loop.indexOf('if (serviceContinuousRunning)'),
+      loop.indexOf('// Original payment/button flow'),
+    );
+    expect(test).toContain('doorBlocksActuation()');
+    expect(test).not.toContain('doorOpen()');
+    for (const name of ['writeTestReply', 'publishTelemetry', 'printDriverStatus'])
+      expect(body(name)).toContain('doorOpen()');
+  });
   it('TEST web dùng chữ ký thật, sequence và lease; không ghi flash khi bơm đang ON', () => {
     const managed = body('handleManagedTestFrame');
     expect(managed).toContain('verifyCommand(doc, false)');
@@ -26,7 +72,7 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     const continuous = body('startContinuousService');
     expect(continuous).toContain('ServiceTestLease::LEASE_MS * 1000');
     expect(continuous).toContain('ServiceTestLease::MAX_PRIME_MS');
-    expect(continuous).toContain('doorOpen()');
+    expect(continuous).toContain('doorBlocksActuation()');
     expect(continuous).not.toMatch(/preferences\.|LittleFS|flowBurst|RESTART_GAP_MS/);
     expect(body('prepareValve')).toContain('timerAlarm(cutoffTimer, ACTUATOR_MAX_MS * 1000');
     expect(body('runTestLight')).toContain('timerAlarm(cutoffTimer, ACTUATOR_MAX_MS * 1000');
@@ -58,14 +104,18 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     const load = body('loadTokenHistory');
     expect(load).toContain('if (!file) return false;');
   });
-  it('REPEAT chỉ chạy tại USB, dùng thời gian slot và không lấy SET hoặc PRIME', () => {
+  it('REPEAT USB kiểm tra thời gian riêng, thiếu giá trị dùng slot và không lấy SET hoặc PRIME', () => {
     const action = body('processTestCommand');
     const repeat = action.slice(
       action.indexOf('line.startsWith("REPEAT ")'),
       action.indexOf('} else if (line.startsWith("CYCLE "))'),
     );
     expect(repeat).toContain('!fromSerial || wifiTestSession');
-    expect(repeat).toContain('line.length() != 8');
+    expect(repeat).toContain('parseRepeatCommand(line.c_str(), repeat)');
+    expect(repeat).toContain('armRepeatCycle(repeat.slot, repeat.durationMs)');
+    expect(body('handleManagedTestFrame')).toContain(
+      'armRepeatCycle(repeat.slot, repeat.durationMs)',
+    );
     expect(action).toContain('repeatCycle.active() && line != "STOP"');
     const arm = body('armRepeatCycle');
     for (const guard of [
@@ -81,10 +131,11 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
       '!cutoffTimer',
       'hardTimeout',
       '!valves.healthy()',
-      'doorOpen()',
+      'doorBlocksActuation()',
     ])
       expect(arm).toContain(guard);
     expect(arm).toContain('configReady ? slots[slot].runMs : PUMP_RUN_MS');
+    expect(arm).toContain('durationOverride ? durationOverride');
     expect(arm).toContain('ACTUATOR_MAX_MS - VALVE_LEAD_MS - VALVE_TAIL_MS');
     expect(arm).not.toMatch(/testRunMs\[|preferences\.|queueMessage/);
     expect(body('startTestPump')).toContain('repeatCycle.active() ? repeatCycle.duration()');
@@ -96,7 +147,7 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     expect(stop).toContain('repeatCycle.stop()');
     expect(stop).toContain('digitalRead(BUTTON_PINS[i])), LOW, millis(), false');
     const service = body('serviceRepeatCycle');
-    expect(service).toContain('hardTimeout || !valves.healthy() || doorOpen()');
+    expect(service).toContain('hardTimeout || !valves.healthy() || doorBlocksActuation()');
     expect(service).toContain('!resting && repeatCycle.ready(millis())');
     const loop = body('loop');
     expect(loop.indexOf('if (!tailCompleted || hardTimeout')).toBeLessThan(
@@ -137,7 +188,7 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
       '!valves.healthy()',
     ])
       expect(arm).toContain(guard);
-    expect(arm).toContain('doorOpen()');
+    expect(arm).toContain('doorBlocksActuation()');
     expect(arm.indexOf('stopOutputs()')).toBeLessThan(arm.indexOf('valves.enable()'));
     expect(arm).not.toMatch(/valves\.select|PUMP_ON_LEVEL|startTestPump\(/);
     expect(arm).toContain('LOW, millis(), false');
@@ -147,14 +198,14 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     expect(body('startTestPump')).toContain('slotCycle.duration()');
   });
 
-  it('CYCLE hết lượt/STOP không trả về chế độ nút tự do; timeout/lỗi/cửa mở tắt tải', () => {
+  it('CYCLE hết lượt/STOP không trả về chế độ nút tự do; timeout/lỗi vẫn tắt tải', () => {
     const stop = body('stopTestPump');
     expect(stop.indexOf('stopOutputs()')).toBeLessThan(stop.indexOf('slotCycle.finish()'));
     expect(stop).not.toContain('slotCycle.clear()');
     const safety = body('serviceSlotCycle');
     expect(safety).toContain('slotCycle.expired(millis())');
     expect(safety).toContain('hardTimeout || !valves.healthy()');
-    expect(safety).toContain('doorOpen()');
+    expect(safety).toContain('doorBlocksActuation()');
     expect(safety).toContain('stopTestPump()');
     const commands = body('processTestCommand');
     expect(commands).toContain('slotCycle.enabled() && line != "STOP"');
@@ -303,7 +354,7 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     expect(light).toContain('primeActive || resting || state != DeviceState::IDLE');
     expect(light).toContain('duration == 0 || duration > 3000');
     expect(light).toContain('hardTimeout || !valves.healthy()');
-    expect(light).toContain('doorOpen()');
+    expect(light).toContain('doorBlocksActuation()');
     expect(light.indexOf('stopOutputs()')).toBeLessThan(light.indexOf('valves.enable()'));
     expect(light.indexOf('timerStart(cutoffTimer)')).toBeLessThan(light.indexOf('valves.enable()'));
     expect(light).toContain('digitalWrite(LIGHT_PINS[slot], LIGHT_ON_LEVEL)');

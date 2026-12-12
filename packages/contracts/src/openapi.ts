@@ -796,7 +796,11 @@ export interface paths {
          * @description FR-MCH-08, FR-MCH-09, FR-MCH-10.
          */
         get: operations["getMachine"];
-        put?: never;
+        /**
+         * Cập nhật tên hoặc địa điểm của máy
+         * @description Cần quyền machine.manage. Chọn địa điểm ACTIVE đã có hoặc tạo qua POST /locations trước. Giữ nguyên mã máy, thông tin kết nối ESP, slot và lịch sử; không sửa địa chỉ dùng chung của địa điểm cũ.
+         */
+        put: operations["updateMachine"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3789,7 +3793,7 @@ export interface paths {
         put?: never;
         /**
          * Gia hạn phiên TEST đang mở trên web
-         * @description FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. Hết lease không tự phục hồi tải.
+         * @description FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. TEST giữ đến khi thoát; lease hết chỉ dừng tải. Gia hạn phiên ACTIVE sau gián đoạn gửi STOP trước, không tự phục hồi tải.
          */
         post: operations["renewDeviceTestSession"];
         delete?: never;
@@ -5169,6 +5173,14 @@ export interface components {
             /** @description Số slot cần tạo (FR-MCH-05, NFR-SCA-04). */
             slotCount: number;
         };
+        MachineUpdate: {
+            displayName?: string;
+            /**
+             * Format: uuid
+             * @description Địa điểm ACTIVE mới của cùng máy; giữ nguyên id, serial, slot và lịch sử.
+             */
+            locationId?: string;
+        };
         DeviceTestSession: {
             /** Format: uuid */
             id: string;
@@ -5238,6 +5250,7 @@ export interface components {
             /** @enum {string} */
             action: "SPRAY" | "BUTTON" | "LIGHT" | "REPEAT" | "PRIME" | "CONTINUOUS" | "STOP" | "STATUS";
             slot?: number;
+            /** @description PRIME: tối đa 60000 ms; LIGHT: tối đa 3000 ms; REPEAT: tùy chọn 1–3499 ms cho mỗi lượt, thiếu thì dùng thời gian slot. */
             durationMs?: number;
             runForMs?: number;
         };
@@ -9024,6 +9037,35 @@ export interface operations {
                     "application/json": components["schemas"]["Machine"];
                 };
             };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateMachine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã cập nhật máy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Machine"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };

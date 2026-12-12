@@ -36,3 +36,19 @@ constexpr bool stopsAndRollover() {
 }
 static_assert(repeatedPulses(), "Each slot repeats its duration, counts exactly once per completed pulse, and rests 500 ms");
 static_assert(stopsAndRollover(), "STOP never counts an unfinished pulse or resumes; validation and millis rollover remain safe");
+
+constexpr bool repeatCommands() {
+  RepeatCommand command;
+  if (!parseRepeatCommand("REPEAT 1", command) || command.slot != 0 || command.durationMs) return false;
+  if (!parseRepeatCommand("REPEAT 5 250", command) || command.slot != 4 || command.durationMs != 250) return false;
+  if (!parseRepeatCommand("REPEAT 2 1", command) || command.durationMs != 1) return false;
+  if (!parseRepeatCommand("REPEAT 3 3499", command) || command.durationMs != 3499) return false;
+  const char* bad[] = {nullptr, "", "REPEAT", "REPEAT 0", "REPEAT 6", "REPEAT 11",
+    "REPEAT 1 ", "REPEAT 1 0", "REPEAT 1 -1", "REPEAT 1 3500", "REPEAT 1 60000",
+    "REPEAT 1 429496729600", "REPEAT 1 0.2", "REPEAT 1 250 STOP", "REPEAT 1 250x"};
+  for (const char* text : bad) if (parseRepeatCommand(text, command)) return false;
+  RepeatCycle cycle;
+  return parseRepeatCommand("REPEAT 4 200", command) &&
+    cycle.arm(command.slot, command.durationMs, 0) && cycle.duration() == 200;
+}
+static_assert(repeatCommands(), "USB/MQTT accept an optional 1..3499 ms pulse, reject malformed or overflowing values, and preserve slot defaults");

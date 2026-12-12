@@ -23,7 +23,10 @@ class DoorAlarm {
   constexpr bool isOpen(uint8_t door) const { return enabled(door) && open_[door]; }
   constexpr uint8_t openMask() const { return ((open_[0] ? 1 : 0) | (count_ == 2 && open_[1] ? 2 : 0)) & enabledMask_; }
   constexpr bool open() const { return openMask() != 0; }
-  constexpr bool alarm(uint32_t now) const { return open() && !authorized(now); }
+  // TEST silences only the sound; contact states and web authorization stay real.
+  constexpr bool alarm(uint32_t now, bool testMode = false) const {
+    return !testMode && open() && !authorized(now);
+  }
  private:
   uint8_t count_;
   uint8_t enabledMask_;

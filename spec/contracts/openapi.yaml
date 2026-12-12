@@ -1013,6 +1013,14 @@ components:
           type: integer
           minimum: 1
           description: Số slot cần tạo (FR-MCH-05, NFR-SCA-04).
+    MachineUpdate:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        locationId:
+          type: string
+          format: uuid
+          description: Địa điểm ACTIVE mới của cùng máy; giữ nguyên id, serial, slot và lịch sử.
     DeviceTestSession:
       type: object
       required: [id, machineId, ownerId, isOwner, contextKind, contextId, restrictedSlot, status, leaseUntil, createdAt, lastDeviceAt, device, failureReason, commands]
@@ -1082,7 +1090,11 @@ components:
       properties:
         action: { type: string, enum: [SPRAY, BUTTON, LIGHT, REPEAT, PRIME, CONTINUOUS, STOP, STATUS] }
         slot: { type: integer, minimum: 1, maximum: 5 }
-        durationMs: { type: integer, minimum: 1, maximum: 60000 }
+        durationMs:
+          type: integer
+          minimum: 1
+          maximum: 60000
+          description: 'PRIME: tối đa 60000 ms; LIGHT: tối đa 3000 ms; REPEAT: tùy chọn 1–3499 ms cho mỗi lượt, thiếu thì dùng thời gian slot.'
         runForMs: { type: integer, minimum: 0, maximum: 3600000 }
 
     MqttTraceMessage:
@@ -5205,6 +5217,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+    put:
+      tags: [MCH]
+      summary: Cập nhật tên hoặc địa điểm của máy
+      operationId: updateMachine
+      description: >-
+        Cần quyền machine.manage. Chọn địa điểm ACTIVE đã có hoặc tạo qua POST /locations trước.
+        Giữ nguyên mã máy, thông tin kết nối ESP, slot và lịch sử; không sửa địa chỉ dùng chung của địa điểm cũ.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineUpdate' }
+      responses:
+        '200':
+          description: Đã cập nhật máy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Machine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /machines/{id}/camera-label:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -9102,7 +9136,7 @@ paths:
       tags: [IOT]
       operationId: renewDeviceTestSession
       summary: Gia hạn phiên TEST đang mở trên web
-      description: FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. Hết lease không tự phục hồi tải.
+      description: FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. TEST giữ đến khi thoát; lease hết chỉ dừng tải. Gia hạn phiên ACTIVE sau gián đoạn gửi STOP trước, không tự phục hồi tải.
       responses:
         '200':
           description: Phiên sau gia hạn

@@ -71,9 +71,19 @@ describe('Lệnh lặp tại terminal USB', () => {
     expect(pattern).toBeDefined();
     for (let slot = 1; slot <= 5; ++slot)
       expect(new RegExp(pattern!).test(`REPEAT ${slot}`)).toBe(true);
+    for (const duration of [1, 100, 250, 999, 1000, 2999, 3000, 3499])
+      expect(new RegExp(pattern!).test(`REPEAT 1 ${duration}`)).toBe(true);
   });
-  it.each(['REPEAT', 'REPEAT 0', 'REPEAT 6', 'REPEAT -1', 'REPEAT 1.5', 'REPEAT 1 100'])(
-    'từ chối lệnh sai %s',
-    (command) => expect(new RegExp(pattern!).test(command)).toBe(false),
-  );
+  it.each([
+    'REPEAT',
+    'REPEAT 0',
+    'REPEAT 6',
+    'REPEAT -1',
+    'REPEAT 1.5',
+    'REPEAT 1 0',
+    'REPEAT 1 3500',
+    'REPEAT 1 -1',
+    'REPEAT 1 1.5',
+    'REPEAT 1 250 extra',
+  ])('từ chối lệnh sai %s', (command) => expect(new RegExp(pattern!).test(command)).toBe(false));
 });

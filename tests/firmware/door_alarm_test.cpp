@@ -41,6 +41,28 @@ constexpr bool checkTwoDoors() {
   return doors.isOpen(0) && !doors.isOpen(1) && doors.alarm(1200);
 }
 static_assert(checkTwoDoors(), "Independent door debounce, shared buzzer OR and common permission expiry");
+constexpr bool checkTestSilencesBothDoors() {
+  DoorAlarm doors(2);
+  doors.sampleDoor(0, true, true, 0); doors.sampleDoor(1, true, true, 0);
+  doors.sampleDoor(0, true, true, 30); doors.sampleDoor(1, true, true, 30);
+  if (!doors.alarm(30) || doors.authorized(30)) return false;
+  if (doors.alarm(30, true) || !doors.isOpen(0) || !doors.isOpen(1)) return false;
+  if (doors.authorized(30) || !doors.alarm(31, false)) return false;
+  // TEST may start with closed contacts; opening either contact stays quiet.
+  for (uint8_t opened = 0; opened < 2; ++opened) {
+    DoorAlarm pair(2);
+    for (uint8_t i = 0; i < 2; ++i) {
+      pair.sampleDoor(i, false, true, 0); pair.sampleDoor(i, false, true, 30);
+    }
+    if (pair.alarm(30, true)) return false;
+    pair.sampleDoor(opened, true, true, 40); pair.sampleDoor(opened, true, true, 70);
+    if (pair.alarm(70, true) || !pair.isOpen(opened) || !pair.alarm(70, false)) return false;
+    pair.allow(70, 1000);
+    if (pair.alarm(71, false) || pair.alarm(1070, true) || !pair.alarm(1070, false)) return false;
+  }
+  return true;
+}
+static_assert(checkTestSilencesBothDoors(), "TEST mutes the shared buzzer without faking doors or web permission; exit restores the alarm");
 constexpr bool checkOnlyP10Installed() {
   DoorAlarm doors(2, 2);
   if (doors.enabled(0) || !doors.enabled(1) || doors.openMask() != 2) return false;

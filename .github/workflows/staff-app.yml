@@ -1,0 +1,32 @@
+name: Staff app (Flutter)
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'apps/staff-app/**'
+      - '.github/workflows/staff-app.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'apps/staff-app/**'
+      - '.github/workflows/staff-app.yml'
+
+jobs:
+  analyze-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/staff-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.9
+          cache: true
+      - run: flutter pub get
+      - name: Kiểm tra định dạng bảng TEST và kiểm thử
+        run: dart format --output=none --set-exit-if-changed lib/features/device_test test/device_test_controller_test.dart test/device_test_screen_test.dart test/support/device_test_backend.dart
+      - run: flutter analyze
+      - run: flutter test

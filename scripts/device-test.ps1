@@ -32,6 +32,7 @@ try {
   Write-Host 'CYCLE 1 2000: den cho, nha roi nhan dung nut 1 de chay bom/van 2 giay, mot lan.'
   Write-Host 'FLOW 1 30: tong 30 giay bom ON theo nhip 2s, nghi 0.5s. FLOW 1 FOREVER: lap den STOP.'
   Write-Host 'REPEAT 1: bom/van slot 1 lap theo thoi gian slot (mac dinh 0.1s), nghi 0.5s, dem luot den STOP.'
+  Write-Host 'REPEAT 1 250: moi luot bom 250 ms, nghi 0.5s, lap va dem den STOP; khong doi cau hinh slot.'
   Write-Host 'LIGHT chi thu den (1-3000 ms). RUN/PRIME chay bom va van cung kenh. EXIT hoac Esc de thoat.'
   Write-Host 'Mot so board reset khi mo COM: cho thong bao khoi dong roi gui TEST ON.'
   while ($true) {
@@ -45,7 +46,7 @@ try {
         $command = $line.Trim().ToUpperInvariant()
         $line = ''
         if ($command -eq 'EXIT') { break }
-        if ($command -match '^(TEST (ON|OFF)|I2CSCAN|WIFI|WIFISCAN|SHOW|STOP|RUN [1-5]|REPEAT [1-5]|FLOW [1-5] ([0-9]{1,7}|FOREVER)|CYCLE [1-5] [0-9]{1,4}|LIGHT [1-5] [0-9]{1,4}|SET [1-5] [0-9]{1,4}|PRIME [1-5] [0-9]{1,5})$') {
+        if ($command -match '^(TEST (ON|OFF)|I2CSCAN|WIFI|WIFISCAN|SHOW|STOP|RUN [1-5]|REPEAT [1-5]( ([1-9][0-9]{0,2}|[12][0-9]{3}|3[0-4][0-9]{2}))?|FLOW [1-5] ([0-9]{1,7}|FOREVER)|CYCLE [1-5] [0-9]{1,4}|LIGHT [1-5] [0-9]{1,4}|SET [1-5] [0-9]{1,4}|PRIME [1-5] [0-9]{1,5})$') {
           $serial.WriteLine($command)
         } elseif ($command) {
           Write-Host 'Lenh khong hop le. Vi du: TEST ON, CYCLE 1 2000, LIGHT 1 1000, RUN 1, STOP, EXIT.'

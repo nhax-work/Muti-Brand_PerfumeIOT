@@ -5,6 +5,12 @@ namespace DevicePolicy {
 enum class Mode { Normal, Maintenance, Disabled };
 enum class Refusal { None, ActuatorFault, DoorOpen, MachineUnavailable, SlotUnavailable };
 
+// An explicit TEST session permits servicing with the enclosure open. Sensor
+// readings remain real; ordinary customer/diagnostic eligibility stays separate.
+constexpr bool doorBlocksActuation(bool testMode, bool doorOpen) {
+  return doorOpen && !testMode;
+}
+
 struct Eligibility {
   bool driverHealthy;
   bool hardTimeout;

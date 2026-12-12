@@ -931,7 +931,13 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    machineLocationEdit: 'Change location',
+    machineLocationSaved: 'Machine location updated',
+    machineLocationHint:
+      'Select a new location for machine {serial}. Its serial, slots and ESP configuration are preserved.',
+    machineLocationsFailed: 'Could not load locations.',
     testTitle: 'Device TEST',
+    testDoorOpenHint: 'Door open. TEST mode still allows device operation.',
     testModeTitle: 'Device test',
     testModeBadge: 'TEST',
     testModeDesc:
@@ -942,10 +948,19 @@ export const en: SameKeysAs<typeof vi> = {
     testStop: 'STOP LOADS',
     testSlot: 'Slot to test',
     testOneSpray: 'One spray',
-    testButton: 'Test physical button',
+    testButton: 'Full test: button → valve → pump',
+    testButtonFlowHelp:
+      'Select a slot and arm the full test: the button lamp lights → release and press that button → valve opens and pump runs for the slot duration → pump stops, valve closes and lamp turns off. Each armed test accepts one press only.',
+    testButtonRunning: 'ESP is running the button → valve → pump test on slot {slot}.',
+    testButtonFinished:
+      'The button-triggered test has ended. Check the physical pump, valve and spray; arm the full test again for another run.',
     testLight: 'Test lamp for 1 second',
     testRepeat: 'Repeat sprays and count',
-    testRepeatSeconds: 'Repeat duration (seconds)',
+    testRepeatSeconds: 'Total REPEAT duration (seconds)',
+    testRepeatPulseSeconds: 'Duration of each REPEAT spray (seconds)',
+    testRepeatPulsePlaceholder: 'Slot duration: {seconds} seconds',
+    testRepeatPulseHelp:
+      'Leave blank to use the slot duration (NULL uses 0.1 seconds). The override applies to this REPEAT run; each spray is followed by a 0.5-second rest.',
     testRepeatForever: 'Repeat sprays until Stop',
     testPrimeSeconds: 'Continuous PRIME duration (seconds, maximum 60)',
     testRemainingSeconds: 'Remaining pump time (seconds)',
@@ -958,7 +973,7 @@ export const en: SameKeysAs<typeof vi> = {
     testSingleDuration:
       'One spray uses the slot setting of {seconds} seconds; an empty web setting uses the board default of 0.1 seconds.',
     testHint:
-      'A machine in TEST does not sell. Keep this panel open; closing it, an expired session, lost communication, an open door or driver fault stops loads. PRIME has no rests; repeated sprays rest 0.5 seconds between cycles.',
+      'TEST stays open until Stop and exit TEST is selected. STOP only stops loads. Lost communication or a driver fault stops loads without restarting. Doors may open and the buzzer is muted during TEST. PRIME has no rests; repeated sprays rest 0.5 seconds between cycles.',
     testOwnerOnly:
       'Another staff member owns this session. You may stop it, but cannot control or renew it.',
     testNoStart:
@@ -970,6 +985,8 @@ export const en: SameKeysAs<typeof vi> = {
     testPreparing: 'Checking firmware',
     testStarting: 'Enabling TEST on ESP',
     testActive: 'TEST session open',
+    testControlPaused: 'TEST remains open; control is paused. Previous loads will not restart.',
+    testResume: 'Resume TEST control',
     testStopping: 'Stopping loads and exiting TEST',
     testEnded: 'TEST session ended',
     testFailed: 'TEST session ended with an error',
