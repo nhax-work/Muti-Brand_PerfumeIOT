@@ -280,6 +280,61 @@ describe('ALR Alerts Integration Tests', () => {
     expect(items.some((a) => a.type === 'DOOR_OPEN_TOO_LONG')).toBe(true);
   });
 
+  describe('cửa mở quá hạn: số lần lặp', () => {
+    const minutesAgo = (m: number) => new Date(Date.now() - m * 60 * 1000);
+    const doorReading = (open: boolean, at: Date) =>
+      client.query(
+        `INSERT INTO sensor_readings (id, machine_id, reading_type, numeric_value, measured_at)
+         VALUES (gen_random_uuid(), $1, 'DOOR_OPEN', $2, $3)`,
+        [fx.machineId, open ? '1' : '0', at],
+      );
+    const setStatus = (status: 'ONLINE' | 'OFFLINE') =>
+      client.query(`UPDATE machines SET status = $1 WHERE id = $2`, [status, fx.machineId]);
+    const doorAlerts = async () =>
+      (
+        await client.query<{ occurrence_count: number }>(
+          `SELECT occurrence_count FROM alerts
+            WHERE machine_id = $1 AND type = 'DOOR_OPEN_TOO_LONG'`,
+          [fx.machineId],
+        )
+      ).rows;
+
+    afterEach(() => setStatus('ONLINE'));
+
+    it('test_FR_ALR_03_offline_machine_skipped: máy mất kết nối thì không sinh, không cộng dồn (AC5)', async () => {
+      await doorReading(true, minutesAgo(30));
+      await setStatus('OFFLINE');
+      await alr.sweepDoorOpenAlerts();
+      expect(await doorAlerts()).toEqual([]);
+
+      await setStatus('ONLINE');
+      await alr.sweepDoorOpenAlerts();
+      await setStatus('OFFLINE');
+      await alr.sweepDoorOpenAlerts();
+      await alr.sweepDoorOpenAlerts();
+      expect(await doorAlerts()).toEqual([{ occurrence_count: 1 }]);
+    });
+
+    it('test_FR_ALR_03_one_opening_counts_once: quét nhiều lần vẫn một lần, mở lại mới tăng (AC6)', async () => {
+      await doorReading(true, minutesAgo(30));
+      await alr.sweepDoorOpenAlerts();
+      await alr.sweepDoorOpenAlerts();
+      await alr.sweepDoorOpenAlerts();
+      expect(await doorAlerts()).toEqual([{ occurrence_count: 1 }]);
+
+      // Lần mở trên được ghi nhận 20 phút trước; sau đó cửa đóng rồi mở lại.
+      await client.query(`UPDATE alerts SET last_occurred_at = $1 WHERE machine_id = $2`, [
+        minutesAgo(20),
+        fx.machineId,
+      ]);
+      await doorReading(false, minutesAgo(15));
+      await doorReading(true, minutesAgo(10));
+      await alr.sweepDoorOpenAlerts();
+      await alr.sweepDoorOpenAlerts();
+      expect(await doorAlerts()).toEqual([{ occurrence_count: 2 }]);
+    });
+  });
+
   // FR-ALR-05 kiểm qua telemetry thật ở test_adr_0038_auto_ticket_door.test.ts (ADR-0038 mục 1.2).
 
   it('test_FR_ALR_06_alert_classification: Phân loại mức độ nghiêm trọng cảnh báo', async () => {

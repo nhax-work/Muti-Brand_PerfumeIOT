@@ -621,7 +621,12 @@ export class AlrService implements BrandSignupListener {
 
   /**
    * Quét và sinh cảnh báo cửa mở quá hạn (FR-ALR-03).
-   * Loại trừ máy ở MAINTENANCE và máy có phiếu nạp đang mở (STARTED).
+   * Loại trừ máy ở MAINTENANCE, máy có phiếu nạp đang mở (STARTED) và máy mất kết nối.
+   *
+   * Một lần mở cửa liên tục chỉ tính một lần xảy ra: cảnh báo chưa xử lý đã ghi nhận lần mở này thì bỏ
+   * qua, để số lần không tăng theo mỗi nhịp quét. Đóng rồi mở lại quá hạn mới tính thêm một lần.
+   *
+   * @returns số lần cửa mở quá hạn vừa ghi nhận
    */
   async sweepDoorOpenAlerts(): Promise<number> {
     const alertMin = this.config.constraint('DOOR_OPEN_ALERT_MIN');
@@ -636,12 +641,18 @@ export class AlrService implements BrandSignupListener {
       if (!effectiveOpenSince) continue;
       const elapsedMinutes = (now.getTime() - effectiveOpenSince.getTime()) / (60 * 1000);
       if (elapsedMinutes >= alertMin) {
+        const deduplicationKey = `door-open:${machineId}`;
+        const recordedAt = await this.queries.unresolvedLastOccurrenceAt(
+          deduplicationKey,
+          this.queries.database,
+        );
+        if (recordedAt && recordedAt >= effectiveOpenSince) continue;
         await this.queries.insertOrUpdateAlert(
           {
             machineId,
             type: 'DOOR_OPEN_TOO_LONG',
             severity: 'HIGH',
-            deduplicationKey: `door-open:${machineId}`,
+            deduplicationKey,
             title: translate(DEFAULT_LOCALE, 'alr.doorOpenAlertTitle', { minutes: alertMin }),
             description: translate(DEFAULT_LOCALE, 'alr.doorOpenAlertContent', {
               minutes: alertMin,
