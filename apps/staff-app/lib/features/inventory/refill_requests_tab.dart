@@ -3,6 +3,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/status_badge.dart';
 
 class RefillRequestsTab extends StatefulWidget {
@@ -56,15 +57,11 @@ class _RefillRequestsTabState extends State<RefillRequestsTab> {
     try {
       await AuthScope.of(context).api.post('/refill-requests/$id/$action', body: body);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(okMsg ?? 'Thao tác thành công')),
-      );
+      showMessage(context, okMsg ?? 'Thao tác thành công');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -82,7 +79,7 @@ class _RefillRequestsTabState extends State<RefillRequestsTab> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB91C1C)),
+            style: AppTheme.dangerFilled,
             onPressed: () {
               if (ctrl.text.trim().isEmpty) return;
               Navigator.pop(ctx, ctrl.text.trim());
@@ -130,15 +127,11 @@ class _RefillRequestsTabState extends State<RefillRequestsTab> {
         'refillRequestId': reqId,
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã mở phiếu nạp cho yêu cầu này. Chuyển sang tab "Việc nạp" để đóng phiếu.')),
-      );
+      showMessage(context, 'Đã mở phiếu nạp. Vào mục Việc nạp để hoàn tất.');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -147,153 +140,81 @@ class _RefillRequestsTabState extends State<RefillRequestsTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppTheme.pagePad),
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final entry in const [
-                  ('ALL', 'Tất cả'),
-                  ('SUBMITTED', 'Chờ duyệt'),
-                  ('ACCEPTED', 'Đã duyệt'),
-                  ('SCHEDULED', 'Đã lên lịch'),
-                  ('COMPLETED', 'Hoàn thành'),
-                  ('REJECTED', 'Từ chối'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _statusFilter == entry.$1,
-                      onSelected: (_) {
-                        setState(() => _statusFilter = entry.$1);
-                        _load();
-                      },
-                    ),
-                  ),
-              ],
-            ),
+          FilterChips(
+            options: const [
+              ('ALL', 'Tất cả'),
+              ('SUBMITTED', 'Chờ duyệt'),
+              ('ACCEPTED', 'Đã chấp nhận'),
+              ('SCHEDULED', 'Đã lên lịch'),
+              ('COMPLETED', 'Hoàn tất'),
+              ('REJECTED', 'Bị từ chối'),
+            ],
+            value: _statusFilter,
+            onChanged: (v) {
+              setState(() => _statusFilter = v);
+              _load();
+            },
           ),
-          const SizedBox(height: 12),
           if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(36),
-              child: Center(child: CircularProgressIndicator()),
-            )
+            const LoadingBlock()
           else if (_error != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
-                    const SizedBox(height: 10),
-                    FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                  ],
-                ),
-              ),
-            )
+            ErrorBlock(message: _error!, onRetry: _load)
           else if (_requests.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(
-                  child: Text('Không có yêu cầu bổ sung nào', style: TextStyle(color: AppTheme.textSecondary)),
-                ),
-              ),
-            )
+            const EmptyBlock('Không có yêu cầu bổ sung nào')
           else
-            ..._requests.map((r) {
-              final id = r['id'] as String;
-              final status = r['status'] as String?;
-              final reason = r['reason'] as String?;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${r['machineSerial'] ?? '—'} · Slot #${r['slotNumber'] ?? '?'}',
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                              ),
-                            ),
-                            StatusBadge.fromCode(status, refillRequestStatusLabel(status)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${r['brandName'] ?? ''} · ${r['productName'] ?? ''}',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Lý do: ${refillRequestReasonLabel(reason)}',
-                          style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                        ),
-                        if (r['note'] != null && (r['note'] as String).isNotEmpty)
-                          Text(
-                            'Ghi chú: ${r['note']}',
-                            style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                          ),
-                        if (r['scheduledAt'] != null)
-                          Text(
-                            'Lịch hẹn: ${formatDateTime(r['scheduledAt'] as String?)}',
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF6D28D9)),
-                          ),
-                        if (status == 'SUBMITTED' || status == 'ACCEPTED' || status == 'SCHEDULED') ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (status == 'SUBMITTED') ...[
-                                FilledButton(
-                                  onPressed: () => _runAction(id, 'accept', okMsg: 'Đã chấp nhận yêu cầu'),
-                                  child: const Text('Chấp nhận'),
-                                ),
-                                OutlinedButton(
-                                  onPressed: () => _rejectDialog(id),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFFB91C1C),
-                                    side: const BorderSide(color: Color(0xFFFCA5A5)),
-                                  ),
-                                  child: const Text('Từ chối'),
-                                ),
-                              ],
-                              if (status == 'ACCEPTED')
-                                OutlinedButton(
-                                  onPressed: () => _scheduleDialog(id),
-                                  child: const Text('Lên lịch nạp'),
-                                ),
-                              if (status == 'ACCEPTED' || status == 'SCHEDULED')
-                                FilledButton.icon(
-                                  onPressed: () => _openRefill(r),
-                                  icon: const Icon(Icons.play_arrow),
-                                  label: const Text('Mở phiếu nạp'),
-                                ),
-                              if (status == 'ACCEPTED' || status == 'SCHEDULED')
-                                OutlinedButton(
-                                  onPressed: () => _runAction(id, 'cancel', okMsg: 'Đã hủy yêu cầu'),
-                                  child: const Text('Hủy'),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
+            ..._requests.map(_buildRequestCard),
         ],
       ),
+    );
+  }
+
+  Widget _buildRequestCard(Map<String, dynamic> r) {
+    final id = r['id'] as String;
+    final status = r['status'] as String?;
+    final note = r['note'] as String? ?? '';
+    final planned = status == 'ACCEPTED' || status == 'SCHEDULED';
+    return AppCard(
+      children: [
+        CardHeader(
+          '${r['machineSerial'] ?? '—'} · Slot ${r['slotNumber'] ?? '—'}',
+          trailing: StatusBadge.refillRequest(status),
+        ),
+        const SizedBox(height: 4),
+        InfoRow('Thương hiệu', r['brandName'] as String? ?? '—'),
+        InfoRow('Sản phẩm', r['productName'] as String? ?? '—'),
+        InfoRow('Lý do', refillRequestReasonLabel(r['reason'] as String?)),
+        if (note.isNotEmpty) InfoRow('Ghi chú', note),
+        if (r['scheduledAt'] != null) InfoRow('Lịch hẹn', formatDateTime(r['scheduledAt'] as String?)),
+        if (status == 'SUBMITTED' || planned) ...[
+          const SizedBox(height: 14),
+          ButtonGroup(
+            children: [
+              if (status == 'SUBMITTED') ...[
+                FilledButton(
+                  onPressed: () => _runAction(id, 'accept', okMsg: 'Đã chấp nhận yêu cầu'),
+                  child: const Text('Chấp nhận'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _rejectDialog(id),
+                  style: AppTheme.dangerOutlined,
+                  child: const Text('Từ chối'),
+                ),
+              ],
+              if (planned)
+                FilledButton(onPressed: () => _openRefill(r), child: const Text('Mở phiếu nạp')),
+              if (status == 'ACCEPTED')
+                OutlinedButton(onPressed: () => _scheduleDialog(id), child: const Text('Lên lịch')),
+              if (planned)
+                OutlinedButton(
+                  onPressed: () => _runAction(id, 'cancel', okMsg: 'Đã hủy yêu cầu'),
+                  child: const Text('Hủy yêu cầu'),
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

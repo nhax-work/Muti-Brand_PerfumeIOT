@@ -6,7 +6,13 @@
  * dù giao diện đang ở tiếng Việt.
  */
 export const ui = {
+  machineLocationEdit: 'Đổi địa điểm',
+  machineLocationSaved: 'Đã cập nhật địa điểm của máy',
+  machineLocationHint:
+    'Chọn địa điểm mới cho máy {serial}. Mã máy, các slot và cấu hình ESP được giữ nguyên.',
+  machineLocationsFailed: 'Không tải được danh sách địa điểm.',
   testTitle: 'TEST thiết bị',
+  testDoorOpenHint: 'Cửa đang mở. Chế độ TEST vẫn cho phép chạy thiết bị.',
   testModeTitle: 'Thử thiết bị',
   testModeBadge: 'TEST',
   testModeDesc: 'Dừng bán hàng, mở bảng thử đèn, xịt một lượt, lặp xịt và chạy bơm/van từ web.',
@@ -16,10 +22,19 @@ export const ui = {
   testStop: 'DỪNG TẢI',
   testSlot: 'Slot cần thử',
   testOneSpray: 'Xịt một lượt',
-  testButton: 'Thử bằng nút vật lý',
+  testButton: 'Thử trọn luồng: nút → van → bơm',
+  testButtonFlowHelp:
+    'Chọn slot rồi bật thử trọn luồng: đèn nút sáng chờ → nhả và nhấn nút đó → van mở, bơm chạy theo thời gian của slot → bơm dừng, van đóng, đèn tắt. Mỗi lần bật thử chỉ nhận một lượt nhấn.',
+  testButtonRunning: 'ESP đang chạy lượt thử nút → van → bơm ở slot {slot}.',
+  testButtonFinished:
+    'Lượt thử chờ nút đã kết thúc. Kiểm tra bơm, van và tia xịt thực tế; bấm thử trọn luồng để thực hiện lượt mới.',
   testLight: 'Thử đèn 1 giây',
   testRepeat: 'Lặp xịt và đếm lượt',
-  testRepeatSeconds: 'Thời gian lặp xịt (giây)',
+  testRepeatSeconds: 'Tổng thời gian chạy REPEAT (giây)',
+  testRepeatPulseSeconds: 'Thời gian một lượt REPEAT (giây)',
+  testRepeatPulsePlaceholder: 'Theo slot: {seconds} giây',
+  testRepeatPulseHelp:
+    'Để trống để dùng thời gian slot (NULL dùng 0,1 giây). Giá trị nhập chỉ áp dụng cho phiên REPEAT; nghỉ 0,5 giây giữa các lượt.',
   testRepeatForever: 'Lặp xịt đến khi bấm Dừng',
   testPrimeSeconds: 'Thời gian PRIME liên tục (giây, tối đa 60)',
   testRemainingSeconds: 'Thời gian bơm còn lại (giây)',
@@ -32,7 +47,7 @@ export const ui = {
   testSingleDuration:
     'Một lượt xịt dùng {seconds} giây theo cấu hình slot; để trống trên web dùng 0,1 giây trên bo.',
   testHint:
-    'Máy trong TEST không bán hàng. Giữ mở bảng điều khiển; đóng bảng, hết phiên, mất liên lạc, cửa mở hoặc lỗi driver sẽ dừng tải. PRIME không có khoảng nghỉ; lặp xịt nghỉ 0,5 giây giữa các lượt.',
+    'TEST giữ mở đến khi chọn Dừng và thoát TEST. STOP chỉ dừng tải. Mất liên lạc hoặc lỗi driver dừng tải, không tự chạy lại. Trong TEST được mở cửa và còi tạm tắt. PRIME không có khoảng nghỉ; lặp xịt nghỉ 0,5 giây giữa các lượt.',
   testOwnerOnly:
     'Phiên do nhân sự khác mở. Bạn có thể dừng, nhưng không điều khiển hoặc gia hạn phiên của họ.',
   testNoStart:
@@ -44,6 +59,8 @@ export const ui = {
   testPreparing: 'Đang kiểm tra firmware',
   testStarting: 'Đang bật TEST trên ESP',
   testActive: 'Phiên TEST đang mở',
+  testControlPaused: 'TEST vẫn mở; quyền điều khiển tạm dừng. Tải cũ không tự chạy lại.',
+  testResume: 'Tiếp tục điều khiển TEST',
   testStopping: 'Đang dừng tải và thoát TEST',
   testEnded: 'Phiên TEST đã kết thúc',
   testFailed: 'Phiên TEST kết thúc có lỗi',
@@ -1739,7 +1756,6 @@ export const ui = {
   bottleInitialVolumeLabel: 'Dung tích ban đầu (ml)',
   bottleBatchLabel: 'Lô hàng',
   selectBatchPlaceholder: 'Chọn lô hàng',
-  bottleExpiresHint: 'Để trống nếu dùng chung hạn sử dụng của lô.',
   bottleOwnerLabel: 'Chủ sở hữu',
   noBottlesFound: 'Chưa có chai nước hoa nào phù hợp.',
   inStockSlotLabel: 'Trong kho',
@@ -2034,4 +2050,12 @@ export const ui = {
   doorAccessSeconds: 'Thời gian cho phép mở (giây)',
   doorAccessAllow: 'Cho phép mở cửa',
   doorAccessRevoke: 'Thu hồi quyền tạm',
+  expiryDeclareHint: 'Nhập đúng hạn in trên chai. Kho chỉ xem và dùng ngày này cho cả lô.',
+  expiryNotDeclared: 'Thương hiệu chưa khai',
+  expiryReceiveHint:
+    'Hạn sử dụng do thương hiệu khai. Nếu nhãn chai ghi ngày khác, báo thương hiệu sửa khi nộp giấy tờ chính hãng.',
+  expiryReceiveMissing:
+    'Khai báo này chưa có hạn sử dụng. Vẫn tiếp nhận được; thương hiệu sẽ bổ sung hạn khi nộp giấy tờ chính hãng.',
+  expirySubmitHint: 'Kiểm tra lại với hạn in trên chai. Sửa ở đây thì mọi chai của lô đổi theo.',
+  batchExpiryByBrandHint: 'Thương hiệu sẽ khai hạn sử dụng của lô khi nộp giấy tờ chính hãng.',
 } as const;

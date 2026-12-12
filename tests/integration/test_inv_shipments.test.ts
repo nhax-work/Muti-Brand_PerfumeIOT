@@ -22,6 +22,9 @@ import {
 
 /** Dung tích chai của sản phẩm trong file này. */
 const BOTTLE_ML = 500;
+/** Hạn in trên chai thương hiệu khai, và thời điểm hết hạn tương ứng của lô (ADR-0048). */
+const EXPIRY_DATE = '2030-06-30';
+const EXPIRES_AT = '2030-06-30T16:59:59.999Z';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -71,6 +74,7 @@ interface Declaration {
   receivedAt: string | null;
   resultingBatchId: string | null;
   productName: string;
+  expiryDate: string | null;
 }
 
 interface Batch {
@@ -85,6 +89,7 @@ interface Batch {
   authenticityStatus: string;
   authenticityRejectionReason: string | null;
   authenticityVerifiedAt: string | null;
+  expiresAt: string | null;
 }
 
 /** Brand A khai báo sản phẩm thứ `product` của fixture (0, 1: của A). */
@@ -94,6 +99,7 @@ async function declare(quantity = 10, product = 0): Promise<Declaration> {
       fragranceProductId: fx.products[product],
       declaredQuantity: quantity,
       expectedShipDate: '2026-11-01',
+      expiryDate: EXPIRY_DATE,
     },
   });
   expect(res.statusCode, res.body).toBe(201);
@@ -132,7 +138,11 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fx.products[0],
         ml,
       ]);
-    const payload = { fragranceProductId: fx.products[0], declaredQuantity: 5 };
+    const payload = {
+      fragranceProductId: fx.products[0],
+      declaredQuantity: 5,
+      expiryDate: EXPIRY_DATE,
+    };
     try {
       await setVolume(99.99);
       const rejected = await brandA('POST', '/shipment-declarations', { payload });
@@ -160,6 +170,7 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fragranceProductId: fx.products[0],
         declaredQuantity: 3,
         declaredBottleVolumeMl: BOTTLE_ML,
+        expiryDate: EXPIRY_DATE,
       },
     });
     expect(same.statusCode, same.body).toBe(201);
@@ -169,6 +180,7 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fragranceProductId: fx.products[0],
         declaredQuantity: 3,
         declaredBottleVolumeMl: 250,
+        expiryDate: EXPIRY_DATE,
       },
     });
     expect(other.statusCode, other.body).toBe(400);
@@ -186,7 +198,11 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
     ]);
     try {
       const res = await brandA('POST', '/shipment-declarations', {
-        payload: { fragranceProductId: fx.products[1], declaredQuantity: 3 },
+        payload: {
+          fragranceProductId: fx.products[1],
+          declaredQuantity: 3,
+          expiryDate: EXPIRY_DATE,
+        },
       });
       expect(res.statusCode, res.body).toBe(400);
       expect(res.json()).toMatchObject({
@@ -200,6 +216,27 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fx.products[1],
         BOTTLE_ML,
       ]);
+    }
+  });
+
+  it('test_FR_INV_22_expiry_declared_by_brand — hạn bắt buộc, sau hôm nay, sau ngày gửi, có thật trên lịch', async () => {
+    const declareWith = (extra: { expiryDate?: string; expectedShipDate?: string }) =>
+      brandA('POST', '/shipment-declarations', {
+        payload: { fragranceProductId: fx.products[0], declaredQuantity: 3, ...extra },
+      });
+    const ok = await declareWith({ expiryDate: EXPIRY_DATE });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect(ok.json()).toMatchObject({ expiryDate: EXPIRY_DATE });
+
+    for (const extra of [
+      {},
+      { expiryDate: '2020-01-01' },
+      { expiryDate: '2030-02-31' },
+      { expiryDate: EXPIRY_DATE, expectedShipDate: EXPIRY_DATE },
+    ]) {
+      const res = await declareWith(extra);
+      expect(res.statusCode, JSON.stringify(extra)).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
     }
   });
 
@@ -224,6 +261,7 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fragranceProductId: fx.products[2],
         declaredQuantity: 5,
         declaredBottleVolumeMl: 500,
+        expiryDate: EXPIRY_DATE,
       },
     });
     expect(res.statusCode).toBe(403);
@@ -236,6 +274,7 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fragranceProductId: fx.products[0],
         declaredQuantity: 0,
         declaredBottleVolumeMl: 500,
+        expiryDate: EXPIRY_DATE,
       },
     });
     expect(res.statusCode).toBe(400);
@@ -267,6 +306,7 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         fragranceProductId: fx.products[0],
         declaredQuantity: 1,
         declaredBottleVolumeMl: 500,
+        expiryDate: EXPIRY_DATE,
       },
     });
     expect(res.statusCode).toBe(403);
@@ -398,6 +438,31 @@ describe('Tiếp nhận và đối chiếu (FR-INV-24, 25, 26)', () => {
     expect(after.resultingBatchId).toBe(batch.id);
   });
 
+  it('test_FR_INV_26_expiry_from_declaration — lô và chai mang hạn thương hiệu khai, kho gửi hạn khác bị bỏ qua', async () => {
+    const declaration = await declare(3);
+    batchSeq += 1;
+    const res = await staff('POST', `/shipment-declarations/${declaration.id}/receive`, {
+      payload: {
+        receivedQuantity: 3,
+        receivedBottleVolumeMl: BOTTLE_ML,
+        batchNumber: `LOT-${fx.runId}-R${batchSeq}`,
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const { batch } = res.json<{ batch: Batch }>();
+    expect(batch.expiresAt).toBe(EXPIRES_AT);
+    const bottles = await client.query<{ expires_at: Date }>(
+      `SELECT expires_at FROM bottles WHERE batch_id = $1`,
+      [batch.id],
+    );
+    expect(bottles.rows.map((b) => b.expires_at.toISOString())).toEqual([
+      EXPIRES_AT,
+      EXPIRES_AT,
+      EXPIRES_AT,
+    ]);
+  });
+
   it('test_FR_INV_26_duplicate_batch_number_rolls_back — trùng số lô thì cả lần tiếp nhận bị hủy', async () => {
     const first = await declare(3);
     batchSeq += 1;
@@ -451,9 +516,8 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
   it('test_FR_INV_26_auto_create_bottles_on_receive — đủ N chai IN_STOCK, mã theo SKU và số lô, dung tích thực nhận', async () => {
     const declaration = await declare(4, 1);
     const batchNumber = `LOT-${fx.runId}-AUTO`;
-    const expiresAt = '2028-06-30T00:00:00.000Z';
     const res = await staff('POST', `/shipment-declarations/${declaration.id}/receive`, {
-      payload: { receivedQuantity: 4, receivedBottleVolumeMl: BOTTLE_ML, batchNumber, expiresAt },
+      payload: { receivedQuantity: 4, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
     });
     expect(res.statusCode, res.body).toBe(200);
     const { batch } = res.json<{ batch: Batch }>();
@@ -473,7 +537,7 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
       // Kho nhận đúng chai 500 ml như khai báo (ADR-0038 mục 4.2).
       expect(Number(b.initial_volume_ml)).toBe(500);
       expect(Number(b.current_estimated_ml)).toBe(500);
-      expect(b.expires_at?.toISOString()).toBe(expiresAt);
+      expect(b.expires_at?.toISOString()).toBe(EXPIRES_AT);
     }
 
     // Chai tạo ra xuất hiện ngay trong kho của thương hiệu — đúng thứ phiếu nạp sẽ chọn.
@@ -678,6 +742,53 @@ describe('Giấy tờ chính hãng của lô (FR-INV-33, 34)', () => {
     );
     expect(brandAdmins.rowCount).toBe(0);
     expect(notices.rows.every((r) => r.channel === 'IN_APP')).toBe(true);
+  });
+
+  it('test_FR_INV_33_brand_sets_batch_expiry — lô chưa có hạn thì bắt buộc khai; khai lại thì lô và chai đổi theo', async () => {
+    // Khai báo tạo trước ADR-0048 chưa có hạn: vẫn tiếp nhận được, lô chưa có hạn.
+    const declaration = await declare(2);
+    await client.query(`UPDATE brand_shipment_declarations SET expiry_date = NULL WHERE id = $1`, [
+      declaration.id,
+    ]);
+    const received = await receive(declaration.id, 2);
+    expect(received.statusCode, received.body).toBe(200);
+    const { batch } = received.json<{ batch: Batch }>();
+    expect(batch.expiresAt).toBeNull();
+
+    const submit = (expiryDate?: string) =>
+      brandA('POST', `/inventory-batches/${batch.id}/authenticity-documents`, {
+        payload: {
+          documentUrl: 'https://docs.test/han.pdf',
+          ...(expiryDate ? { expiryDate } : {}),
+        },
+      });
+    const missing = await submit();
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: { fields: [{ path: 'expiryDate', messageKey: 'inv.batchExpiryRequired' }] },
+    });
+    expect((await submit('2020-01-01')).statusCode).toBe(400);
+
+    const bottleExpiries = async () =>
+      (
+        await client.query<{ at: Date }>(
+          `SELECT DISTINCT expires_at AS at FROM bottles WHERE batch_id = $1`,
+          [batch.id],
+        )
+      ).rows.map((b) => b.at.toISOString());
+    const first = await submit('2029-12-31');
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json<Batch>().expiresAt).toBe('2029-12-31T16:59:59.999Z');
+    expect(await bottleExpiries()).toEqual(['2029-12-31T16:59:59.999Z']);
+
+    // Bị từ chối vì sai hạn rồi nộp lại với hạn đúng; không gửi hạn thì giữ hạn đã có.
+    await superAdmin('POST', `/inventory-batches/${batch.id}/reject-authenticity`, {
+      payload: { reason: 'Hạn khác nhãn chai' },
+    });
+    expect((await submit(EXPIRY_DATE)).json<Batch>().expiresAt).toBe(EXPIRES_AT);
+    expect((await submit()).json<Batch>().expiresAt).toBe(EXPIRES_AT);
+    expect(await bottleExpiries()).toEqual([EXPIRES_AT]);
   });
 
   it('test_FR_INV_33_forbid_other_brand — Brand B nộp giấy tờ cho lô của A trả FORBIDDEN_SCOPE', async () => {

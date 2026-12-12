@@ -50,6 +50,7 @@ import { DoorAccessCard } from './components/DoorAccessCard';
 import { DecommissionModal } from './components/DecommissionModal';
 import { MachineCredentialsCard } from './components/MachineCredentialsCard';
 import { MachineModeModal } from './components/MachineModeModal';
+import { MachineLocationModal } from './components/MachineLocationModal';
 import { PeriodicMaintenanceCard } from './components/PeriodicMaintenanceCard';
 import { SlotCard } from './components/SlotCard';
 import { SlotConfigModal } from './components/SlotConfigModal';
@@ -68,6 +69,7 @@ export default function MachineDetailPage() {
   const { id: machineId } = useParams<{ id: string }>();
 
   const [modeModalOpen, setModeModalOpen] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [decommissionOpen, setDecommissionOpen] = useState(false);
   const [modeModalInitialForce, setModeModalInitialForce] = useState(false);
@@ -313,6 +315,15 @@ export default function MachineDetailPage() {
             </div>
 
             <Space wrap>
+              {user?.permissions?.includes('machine.manage') && (
+                <Button
+                  size="large"
+                  icon={<EnvironmentOutlined />}
+                  onClick={() => setLocationModalOpen(true)}
+                >
+                  {t('ui.machineLocationEdit')}
+                </Button>
+              )}
               {isSuperAdmin && !machine.decommissionedAt && (
                 <Button danger size="large" onClick={() => setDecommissionOpen(true)}>
                   {t('ui.decommission')}
@@ -598,6 +609,9 @@ export default function MachineDetailPage() {
         <TelemetryCard machineId={machine.id} slots={slots ?? []} />
 
         {/* MODALS */}
+        {locationModalOpen && user?.permissions.includes('machine.manage') && (
+          <MachineLocationModal machine={machine} onClose={() => setLocationModalOpen(false)} />
+        )}
         <MachineModeModal
           machine={machine}
           open={modeModalOpen}

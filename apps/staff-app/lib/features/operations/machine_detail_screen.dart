@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../device_test/device_test_screen.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/widgets/status_badge.dart';
 
@@ -10,11 +12,7 @@ class MachineDetailScreen extends StatefulWidget {
   final String machineId;
   final String initialTitle;
 
-  const MachineDetailScreen({
-    super.key,
-    required this.machineId,
-    required this.initialTitle,
-  });
+  const MachineDetailScreen({super.key, required this.machineId, required this.initialTitle});
 
   @override
   State<MachineDetailScreen> createState() => _MachineDetailScreenState();
@@ -67,10 +65,12 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
   }
 
   Future<void> _changeMode({bool initialForce = false}) async {
+    final canTest = AuthScope.of(context).user?.hasPermission('machine.test') ?? false;
     final currentMode = _machine?['operatingMode'] as String? ?? 'NORMAL';
-    String selectedMode = initialForce
+    // DRAINING không được gửi trực tiếp; TEST mở bảng phiên riêng thay vì PUT mode.
+    String selectedMode = initialForce || currentMode == 'DRAINING'
         ? 'MAINTENANCE'
-        : (currentMode == 'DRAINING' ? 'MAINTENANCE' : currentMode);
+        : (currentMode == 'TEST' && !canTest ? 'NORMAL' : currentMode);
     bool force = initialForce;
     final reasonCtrl = TextEditingController();
 
@@ -80,7 +80,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
         builder: (ctx, setDialogState) {
           final isForceMaint = selectedMode == 'MAINTENANCE' && force;
           return AlertDialog(
-            title: const Text('Đổi chế độ hoạt động máy'),
+            title: const Text('Đổi chế độ máy'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -90,25 +90,29 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                     initialValue: selectedMode,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Chế độ mới'),
-                    items: const [
-                      DropdownMenuItem(value: 'NORMAL', child: Text('Bình thường (NORMAL)')),
-                      DropdownMenuItem(value: 'MAINTENANCE', child: Text('Bảo trì (qua DRAINING)')),
-                      DropdownMenuItem(value: 'DISABLED', child: Text('Vô hiệu hóa (DISABLED)')),
+                    items: [
+                      const DropdownMenuItem(value: 'NORMAL', child: Text('Bình thường')),
+                      const DropdownMenuItem(value: 'MAINTENANCE', child: Text('Bảo trì')),
+                      const DropdownMenuItem(value: 'DISABLED', child: Text('Vô hiệu hóa')),
+                      if (canTest) const DropdownMenuItem(value: 'TEST', child: Text('Thử thiết bị')),
                     ],
                     onChanged: (v) => setDialogState(() => selectedMode = v ?? selectedMode),
                   ),
                   if (selectedMode == 'MAINTENANCE') ...[
                     const SizedBox(height: 10),
                     CheckboxListTile(
+                      controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
                       value: force,
                       title: const Text(
-                        'Ép bảo trì ngay (Khẩn cấp — FR-MNT-17)',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFB91C1C)),
+                        'Ép bảo trì ngay (khẩn cấp)',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.danger),
                       ),
-                      subtitle: const Text(
-                        'Ngắt ngay đơn chờ lượt, chuyển FAILED & hoàn tiền. Bắt buộc nhập lý do.',
-                        style: TextStyle(fontSize: 11.5),
+                      subtitle: Text(
+                        force
+                            ? 'Máy dừng ngay. Đơn đã trả tiền đang chờ lượt sẽ chuyển sang hoàn tiền.'
+                            : 'Để trống thì máy phục vụ nốt đơn đang dở rồi mới vào bảo trì.',
+                        style: AppTheme.secondary,
                       ),
                       onChanged: (v) => setDialogState(() => force = v ?? false),
                     ),
@@ -117,10 +121,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
                   TextField(
                     controller: reasonCtrl,
                     maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: isForceMaint ? 'Lý do khẩn cấp *' : 'Lý do (tùy chọn)',
-                      hintText: 'Nhập lý do đổi chế độ...',
-                    ),
+                    decoration: InputDecoration(labelText: isForceMaint ? 'Lý do *' : 'Lý do (không bắt buộc)'),
                   ),
                 ],
               ),
@@ -130,9 +131,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
               FilledButton(
                 onPressed: () {
                   if (isForceMaint && reasonCtrl.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(content: Text('Ép bảo trì khẩn cấp bắt buộc nhập lý do')),
-                    );
+                    showMessage(ctx, 'Nhập lý do khi ép bảo trì');
                     return;
                   }
                   Navigator.pop(ctx, {
@@ -150,52 +149,40 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     );
 
     if (payload == null || !mounted) return;
-    final reauth = await promptReauthToken(
-      context,
-      actionDescription: 'Đổi chế độ máy là thao tác nhạy cảm. Vui lòng nhập mật khẩu để xác nhận.',
-    );
+    if (payload['operatingMode'] == 'TEST') {
+      await _openTest();
+      return;
+    }
+    final reauth = await promptReauthToken(context, actionDescription: 'Nhập mật khẩu để đổi chế độ máy.');
     if (reauth == null || !mounted) return;
 
     try {
-      await AuthScope.of(context).api.put(
-            '/machines/${widget.machineId}/mode',
-            body: payload,
-            reauthToken: reauth,
-          );
+      await AuthScope.of(context).api.put('/machines/${widget.machineId}/mode', body: payload, reauthToken: reauth);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cập nhật chế độ máy')),
-      );
+      showMessage(context, 'Đã cập nhật chế độ máy');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
+  Future<void> _openTest() async {
+    await openDeviceTest(context, machineId: widget.machineId, title: widget.initialTitle);
+    if (mounted) await _load();
+  }
+
   Future<void> _pushConfig() async {
-    final reauth = await promptReauthToken(
-      context,
-      actionDescription: 'Đẩy lại cấu hình xuống thiết bị qua MQTT.',
-    );
+    final reauth = await promptReauthToken(context, actionDescription: 'Nhập mật khẩu để gửi lại cấu hình xuống máy.');
     if (reauth == null || !mounted) return;
     try {
-      await AuthScope.of(context).api.post(
-            '/machines/${widget.machineId}/config/push',
-            reauthToken: reauth,
-          );
+      await AuthScope.of(context).api.post('/machines/${widget.machineId}/config/push', reauthToken: reauth);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã gửi lệnh đồng bộ cấu hình tới máy')),
-      );
+      showMessage(context, 'Đã gửi lại cấu hình xuống máy');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -203,23 +190,20 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     final slotId = slot['id'] as String;
     final slotNo = slot['slotNumber'];
     final currentStatus = slot['status'] as String?;
-    final nextEnabled = currentStatus == 'DISABLED';
+    final nextEnabled = currentStatus != 'AVAILABLE';
     final reasonCtrl = TextEditingController();
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(nextEnabled ? 'Bật lại Slot #$slotNo' : 'Tắt tạm thời Slot #$slotNo'),
+        title: Text(nextEnabled ? 'Bật slot $slotNo' : 'Tắt slot $slotNo'),
         content: TextField(
           controller: reasonCtrl,
-          decoration: const InputDecoration(labelText: 'Lý do (tùy chọn)'),
+          decoration: const InputDecoration(labelText: 'Lý do (không bắt buộc)'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(nextEnabled ? 'Bật slot' : 'Tắt slot'),
-          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(nextEnabled ? 'Bật slot' : 'Tắt slot')),
         ],
       ),
     );
@@ -228,21 +212,14 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     try {
       await AuthScope.of(context).api.put(
         '/slots/$slotId/enabled',
-        body: {
-          'enabled': nextEnabled,
-          if (reasonCtrl.text.trim().isNotEmpty) 'reason': reasonCtrl.text.trim(),
-        },
+        body: {'enabled': nextEnabled, if (reasonCtrl.text.trim().isNotEmpty) 'reason': reasonCtrl.text.trim()},
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(nextEnabled ? 'Đã bật Slot #$slotNo' : 'Đã tắt Slot #$slotNo')),
-      );
+      showMessage(context, nextEnabled ? 'Đã bật slot $slotNo' : 'Đã tắt slot $slotNo');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -254,282 +231,223 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Xịt chẩn đoán Slot #$slotNo (FR-MNT-09)'),
+        title: Text('Xịt chẩn đoán slot $slotNo'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Gửi lệnh xịt thử kỹ thuật xuống máy (không tính tiền). Lượt xịt thành công vẫn trừ vào dung tích chai.',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+              'Máy xịt thử một lượt, không tính tiền. Lượng nước hoa đã xịt vẫn trừ vào chai.',
+              style: AppTheme.secondary,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: noteCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú kiểm tra',
-                hintText: 'VD: Test áp lực vòi sau bảo trì',
-              ),
+              decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
             ),
           ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Xác thực & Xịt thử'),
-          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Xịt thử')),
         ],
       ),
     );
 
     if (ok != true || !mounted) return;
-    final reauth = await promptReauthToken(
-      context,
-      actionDescription: 'Xịt chẩn đoán cần xác thực lại mật khẩu.',
-    );
+    final reauth = await promptReauthToken(context, actionDescription: 'Nhập mật khẩu để gửi lệnh xịt chẩn đoán.');
     if (reauth == null || !mounted) return;
 
     try {
       await AuthScope.of(context).api.post(
-            '/machines/${widget.machineId}/diagnostic-dispense',
-            body: {
-              'slotId': slotId,
-              if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim(),
-            },
-            reauthToken: reauth,
-          );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã gửi lệnh xịt chẩn đoán tới Slot #$slotNo')),
+        '/machines/${widget.machineId}/diagnostic-dispense',
+        body: {'slotId': slotId, if (noteCtrl.text.trim().isNotEmpty) 'note': noteCtrl.text.trim()},
+        reauthToken: reauth,
       );
+      if (!mounted) return;
+      showMessage(context, 'Đã gửi lệnh xịt tới slot $slotNo. Quan sát vòi xịt để kiểm tra.');
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final m = _machine;
-    final mode = m?['operatingMode'] as String?;
-    final status = m?['status'] as String?;
-
     return Scaffold(
       appBar: AppBar(title: Text(m?['displayName'] as String? ?? widget.initialTitle)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!, style: const TextStyle(color: Colors.red)),
-                      const SizedBox(height: 12),
-                      FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.all(14),
-                    children: [
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${m?['displayName'] ?? ''} (${m?['serialNumber'] ?? ''})',
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                                    ),
-                                  ),
-                                  StatusBadge.fromCode(status, machineStatusLabel(status)),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  StatusBadge.fromCode(mode, machineModeLabel(mode)),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    'Firmware: ${m?['firmwareVersion'] ?? '—'}',
-                                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                  ),
-                                ],
-                              ),
-                              if (m?['nextPeriodicMaintenanceAt'] != null) ...[
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.event_repeat, size: 16, color: AppTheme.primary),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Kiểm tra định kỳ (${m?['periodicMaintenanceIntervalDays'] ?? '—'} ngày/lần): ${formatDateTime(m?['nextPeriodicMaintenanceAt'] as String?)}',
-                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                              const SizedBox(height: 14),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  FilledButton.icon(
-                                    onPressed: () => _changeMode(),
-                                    icon: const Icon(Icons.tune),
-                                    label: const Text('Đổi chế độ'),
-                                  ),
-                                  if (mode == 'DRAINING' || mode == 'NORMAL')
-                                    OutlinedButton.icon(
-                                      onPressed: () => _changeMode(initialForce: true),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: const Color(0xFFB91C1C),
-                                        side: const BorderSide(color: Color(0xFFFCA5A5)),
-                                      ),
-                                      icon: const Icon(Icons.emergency_outlined),
-                                      label: const Text('Ép bảo trì'),
-                                    ),
-                                  OutlinedButton.icon(
-                                    onPressed: _pushConfig,
-                                    icon: const Icon(Icons.cloud_upload_outlined),
-                                    label: const Text('Đẩy cấu hình'),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Danh sách Slot & Chẩn đoán',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 8),
-                      ..._slots.map((s) {
-                        final slotNo = s['slotNumber'];
-                        final sStatus = s['status'] as String?;
-                        final ml = s['estimatedRemainingMl'];
-                        final sprays = s['estimatedRemainingSprays'];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Slot #$slotNo',
-                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                      ),
-                                      StatusBadge.fromCode(sStatus, sStatus ?? '—'),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Còn lại: ${formatMl(ml)} (~${sprays ?? 0} lượt xịt)',
-                                    style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => _toggleSlot(s),
-                                          icon: Icon(
-                                            sStatus == 'DISABLED'
-                                                ? Icons.power_settings_new
-                                                : Icons.block,
-                                            size: 18,
-                                          ),
-                                          label: Text(sStatus == 'DISABLED' ? 'Bật slot' : 'Tắt slot'),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: FilledButton.tonalIcon(
-                                          onPressed: () => _diagnosticDispense(s),
-                                          icon: const Icon(Icons.bolt, size: 18),
-                                          label: const Text('Xịt chẩn đoán'),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                      const SizedBox(height: 10),
-                      Card(
-                        child: ExpansionTile(
-                          title: Text(
-                            'Sự kiện thiết bị gần đây (${_events.length})',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                          ),
-                          children: _events.isEmpty
-                              ? [
-                                  const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Text('Chưa có sự kiện nào'),
-                                  ),
-                                ]
-                              : _events
-                                  .map(
-                                    (e) => ListTile(
-                                      dense: true,
-                                      title: Text('${e['eventType'] ?? e['code'] ?? 'Sự kiện'}'),
-                                      subtitle: Text(
-                                        '${e['severity'] ?? ''} · ${formatDateTime(e['occurredAt'] as String? ?? e['createdAt'] as String?)}',
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Card(
-                        child: ExpansionTile(
-                          title: Text(
-                            'Dữ liệu cảm biến gần đây (${_readings.length})',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                          ),
-                          children: _readings.isEmpty
-                              ? [
-                                  const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Text('Chưa có số đo cảm biến nào'),
-                                  ),
-                                ]
-                              : _readings
-                                  .map(
-                                    (r) => ListTile(
-                                      dense: true,
-                                      title: Text('${r['readingType'] ?? ''}: ${r['value'] ?? ''} ${r['unit'] ?? ''}'),
-                                      subtitle: Text(formatDateTime(r['recordedAt'] as String? ?? r['createdAt'] as String?)),
-                                    ),
-                                  )
-                                  .toList(),
-                        ),
-                      ),
-                    ],
-                  ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(AppTheme.pagePad),
+          children: [
+            if (_loading)
+              const LoadingBlock()
+            else if (_error != null)
+              ErrorBlock(message: _error!, onRetry: _load)
+            else if (m != null) ...[
+              _buildSummary(m),
+              const SectionTitle('Slot'),
+              if (_slots.isEmpty) const EmptyBlock('Máy chưa có slot nào') else ..._slots.map(_buildSlotCard),
+              _buildEvents(),
+              _buildReadings(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummary(Map<String, dynamic> m) {
+    final mode = m['operatingMode'] as String?;
+    final nextCheck = m['nextPeriodicMaintenanceAt'] as String?;
+    return AppCard(
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [StatusBadge.machineStatus(m['status'] as String?), StatusBadge.machineMode(mode)],
+        ),
+        const SizedBox(height: 8),
+        InfoRow('Số serial', '${m['serialNumber'] ?? '—'}'),
+        InfoRow('Kết nối lần cuối', formatDateTime(m['lastSeenAt'] as String?)),
+        if (nextCheck != null) InfoRow('Kiểm tra định kỳ', formatDateTime(nextCheck)),
+        const SizedBox(height: 16),
+        ButtonGroup(
+          children: [
+            FilledButton(onPressed: () => _changeMode(), child: const Text('Đổi chế độ')),
+            OutlinedButton(onPressed: _pushConfig, child: const Text('Đẩy lại cấu hình')),
+            if (AuthScope.of(context).user?.hasPermission('machine.test') ?? false)
+              OutlinedButton.icon(
+                onPressed: _openTest,
+                icon: const Icon(Icons.science_outlined, size: 18),
+                label: const Text('TEST thiết bị'),
+              ),
+            if (mode == 'DRAINING' || mode == 'NORMAL')
+              OutlinedButton(
+                onPressed: () => _changeMode(initialForce: true),
+                style: AppTheme.dangerOutlined,
+                child: const Text('Ép bảo trì'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSlotCard(Map<String, dynamic> slot) {
+    final status = slot['status'] as String?;
+    final remaining = slot['estimatedRemainingMl'] as num? ?? 0;
+    final threshold = slot['lowStockThresholdMl'] as num?;
+    final hasBottle = slot['activeBottleId'] != null;
+    final isLow = hasBottle && threshold != null && remaining <= threshold;
+    final canDiagnose = status != 'DISABLED' && (slot['calibratedDosageMl'] as num? ?? 0) > 0;
+
+    return AppCard(
+      children: [
+        CardHeader('Slot ${slot['slotNumber']}', trailing: StatusBadge.slot(status)),
+        const SizedBox(height: 6),
+        if (!hasBottle)
+          const Text('Chưa lắp chai', style: AppTheme.secondary)
+        else
+          Text(
+            'Còn ${formatMl(remaining)} · ${formatNumber(slot['estimatedRemainingSprays'] ?? 0)} lượt xịt'
+            '${isLow ? ' · sắp hết' : ''}',
+            style: isLow
+                ? AppTheme.secondary.copyWith(color: AppTheme.danger, fontWeight: FontWeight.w600)
+                : AppTheme.secondary,
+          ),
+        if (status != 'DISABLED') ...[
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _toggleSlot(slot),
+                  child: Text(status == 'AVAILABLE' ? 'Tắt slot' : 'Bật slot'),
                 ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: canDiagnose ? () => _diagnosticDispense(slot) : null,
+                  child: const Text('Xịt chẩn đoán'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildEvents() {
+    return _HistoryCard(
+      title: 'Sự kiện gần đây',
+      empty: 'Chưa có sự kiện nào',
+      rows: [
+        for (final e in _events)
+          (deviceEventLabel(e['eventType'] as String?), '', formatDateTime(e['occurredAt'] as String?)),
+      ],
+    );
+  }
+
+  Widget _buildReadings() {
+    final slotNumbers = {for (final s in _slots) s['id']: s['slotNumber']};
+    final rows = <(String, String, String)>[];
+    for (final r in _readings) {
+      final text = sensorReadingText(r);
+      if (text == null) continue;
+      final slotNo = slotNumbers[r['slotId']];
+      rows.add((
+        '${slotNo != null ? 'Slot $slotNo · ' : ''}${text.$1}',
+        text.$2,
+        formatDateTime(r['measuredAt'] as String?),
+      ));
+    }
+    return _HistoryCard(title: 'Số đo cảm biến', empty: 'Chưa có số đo nào', rows: rows);
+  }
+}
+
+/// Danh sách gập lại được: (nội dung, giá trị, thời điểm).
+class _HistoryCard extends StatelessWidget {
+  final String title;
+  final String empty;
+  final List<(String, String, String)> rows;
+
+  const _HistoryCard({required this.title, required this.empty, required this.rows});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: ExpansionTile(
+          title: Text(title, style: AppTheme.cardTitle),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (rows.isEmpty) Text(empty, style: AppTheme.secondary),
+            for (final (label, value, time) in rows)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        value.isEmpty ? label : '$label: $value',
+                        style: const TextStyle(fontSize: 13, height: 1.45),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(time, style: AppTheme.secondary),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

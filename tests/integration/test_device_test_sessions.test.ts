@@ -149,6 +149,31 @@ async function view() {
 }
 
 describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', () => {
+  it('TEST cho phép thử khi cửa mở, vẫn báo OPEN và giữ MAINTENANCE khi thoát với cửa còn mở', async () => {
+    const id = await active();
+    now = new Date(now.getTime() + 2001);
+    await reply((await tick())!, { door_open: true });
+    expect((await view()).session.device.doorOpen).toBe(true);
+    for (const body of [
+      { action: 'SPRAY', slot: 1 },
+      { action: 'BUTTON', slot: 1 },
+      { action: 'LIGHT', slot: 1, durationMs: 1000 },
+      { action: 'REPEAT', slot: 1, durationMs: 200 },
+      { action: 'PRIME', slot: 1, durationMs: 1000 },
+      { action: 'CONTINUOUS', slot: 1 },
+    ]) {
+      expect((await action(id, body)).statusCode).toBe(202);
+      await reply((await tick())!, { door_open: true });
+    }
+    await owner('POST', `${base()}/${id}/stop`);
+    await reply((await tick())!, { door_open: true });
+    await reply((await tick())!, { test_mode: false, door_open: true });
+    expect((await view()).session.status).toBe('ENDED');
+    expect(
+      (await db.query('SELECT operating_mode FROM machines WHERE id=$1', [fx.machineId])).rows[0]
+        .operating_mode,
+    ).toBe('MAINTENANCE');
+  });
   it('kiểm tra firmware trước khi TEST ON, ký frame, chặn đơn kiosk và giữ xịt một lượt', async () => {
     const id = await active();
     expect((await view()).session).toMatchObject({ id, status: 'ACTIVE', isOwner: true });
@@ -176,6 +201,36 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
     expect(await reply(spray)).toBe('IGNORED');
     expect(JSON.stringify(await view())).not.toContain(String(signature));
   });
+  it('BUTTON đi qua CYCLE theo thời gian slot và chuyển trạng thái theo phản hồi ESP, không tự phát thêm lượt', async () => {
+    await db.query('UPDATE machine_slots SET actuator_run_ms=275 WHERE id=$1', [fx.slots[0]]);
+    const id = await active();
+    expect((await action(id, { action: 'BUTTON', slot: 1 })).statusCode).toBe(202);
+    const frame = (await tick())!;
+    expect(frame.payload.action).toBe('CYCLE 1 275');
+    await reply(frame, { cycle_state: 'WAITING', cycle_slot: 1, pump_running: false });
+    expect((await view()).session.device).toMatchObject({
+      cycleState: 'WAITING',
+      cycleSlot: 1,
+      pumpRunning: false,
+    });
+    expect((await action(id, { action: 'SPRAY', slot: 2 })).statusCode).toBe(409);
+    for (const [state, running] of [
+      ['RUNNING', true],
+      ['FINISHED', false],
+    ] as const) {
+      now = new Date(now.getTime() + 2001);
+      const ping = (await tick())!;
+      expect(ping.payload.action).toBe('KEEPALIVE');
+      await reply(ping, { cycle_state: state, cycle_slot: 1, pump_running: running });
+      expect((await view()).session.device).toMatchObject({
+        cycleState: state,
+        pumpRunning: running,
+      });
+    }
+    expect(sent.filter((entry) => String(entry.payload.action).startsWith('CYCLE '))).toHaveLength(
+      1,
+    );
+  });
   it('BUTTON dùng cấu hình/100 ms, PRIME 60 giây, CONTINUOUS không khoảng nghỉ và REPEAT riêng', async () => {
     const id = await active();
     for (const [body, wire] of [
@@ -183,12 +238,19 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
       [{ action: 'PRIME', slot: 1, durationMs: 60000 }, 'PRIME 1 60000'],
       [{ action: 'CONTINUOUS', slot: 1 }, 'CONTINUOUS 1'],
       [{ action: 'REPEAT', slot: 1, runForMs: 0 }, 'REPEAT 1'],
+      [{ action: 'REPEAT', slot: 1, durationMs: 250, runForMs: 10000 }, 'REPEAT 1 250'],
     ] as const) {
       expect((await action(id, body)).statusCode).toBe(202);
       const frame = (await tick())!;
       expect(frame.payload.action).toBe(wire);
       await reply(frame);
     }
+    expect(
+      (await db.query('SELECT actuator_run_ms FROM machine_slots WHERE id=$1', [fx.slots[0]]))
+        .rows[0].actuator_run_ms,
+    ).toBeNull();
+    for (const durationMs of [0, 3500, 60000])
+      expect((await action(id, { action: 'REPEAT', slot: 1, durationMs })).statusCode).toBe(400);
     expect((await action(id, { action: 'PRIME', slot: 1, durationMs: 60001 })).statusCode).toBe(
       400,
     );
@@ -260,25 +322,74 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
     ]);
     expect((await tick())!.payload.action).toBe('STOP');
   });
-  it('hết lease web thì dừng; mất phản hồi chuyển MAINTENANCE, không tự chạy lại', async () => {
-    await active();
+  it('hết lease web dừng tải nhưng giữ TEST tới khi thoát, gia hạn không phát lại lệnh bơm', async () => {
+    const id = await active();
     now = new Date(now.getTime() + 40001);
-    expect((await tick())!.payload.action).toBe('STOP');
+    const stop = (await tick())!;
+    expect(stop.payload.action).toBe('STOP');
+    await reply(stop);
     now = new Date(now.getTime() + 15001);
     expect(await tick()).toBeNull();
-    expect((await view()).session).toMatchObject({
-      status: 'FAILED',
-      failureReason: 'STOP_TIMEOUT',
-    });
+    expect((await view()).session.status).toBe('ACTIVE');
+    expect((await action(id, { action: 'SPRAY', slot: 1 })).statusCode).toBe(409);
     expect(
       (await db.query('SELECT operating_mode FROM machines WHERE id=$1', [fx.machineId])).rows[0]
         .operating_mode,
-    ).toBe('MAINTENANCE');
+    ).toBe('TEST');
+    expect((await owner('POST', `${base()}/${id}/keepalive`)).statusCode).toBe(200);
+    expect((await tick())!.payload.action).toBe('STOP');
+    await reply(sent[sent.length - 1]!);
+    now = new Date(now.getTime() + 2001);
+    const ping = (await tick())!;
+    expect(ping.payload.action).toBe('KEEPALIVE');
+    await reply(ping);
+    expect((await action(id, { action: 'SPRAY', slot: 1 })).statusCode).toBe(202);
+    await reply((await tick())!);
+    await owner('POST', `${base()}/${id}/stop`);
+    await reply((await tick())!);
+    await reply((await tick())!, { test_mode: false });
+    expect((await view()).session.status).toBe('ENDED');
+  });
+  it('hết lease khi offline không phát lại CONTINUOUS đã xếp hàng, STOP mất phản hồi vẫn giữ TEST', async () => {
+    const id = await active();
+    await action(id, { action: 'CONTINUOUS', slot: 1 });
+    now = new Date(now.getTime() + 40001);
+    await tests.tick(false, async () => {
+      throw new Error('offline');
+    });
+    expect((await tick())!.payload.action).toBe('STOP');
+    now = new Date(now.getTime() + 6000);
+    expect(await tick()).toBeNull();
+    expect(await tick()).toBeNull();
+    expect((await view()).session.status).toBe('ACTIVE');
+    expect(sent.map((x) => x.payload.action)).not.toContain('CONTINUOUS 1');
+  });
+  it('gia hạn sau gián đoạn hủy lệnh tải chưa gửi trước khi scheduler kịp dừng', async () => {
+    const id = await active();
+    now = new Date(now.getTime() + 39000);
+    await reply((await tick())!);
+    expect((await action(id, { action: 'CONTINUOUS', slot: 1 })).statusCode).toBe(202);
+    now = new Date(now.getTime() + 1001);
+    expect((await owner('POST', `${base()}/${id}/keepalive`)).statusCode).toBe(200);
+    const next = (await tick())!;
+    expect(next.payload.action).toBe('STOP');
+    expect(sent.map((x) => x.payload.action)).not.toContain('CONTINUOUS 1');
+    expect((await view()).session.status).toBe('ACTIVE');
   });
   it('tài khoản bị khóa làm phiên dừng', async () => {
     await active();
     await db.query("UPDATE users SET status='DISABLED' WHERE id=$1", [fx.superAdminId]);
     expect((await tick())!.payload.action).toBe('STOP');
+  });
+  it('TEST OFF tại USB được đồng bộ về phiên web khi ESP báo đã thoát thật', async () => {
+    await active();
+    now = new Date(now.getTime() + 2001);
+    const ping = (await tick())!;
+    expect(ping.payload.action).toBe('KEEPALIVE');
+    await reply(ping, { accepted: false, test_mode: false });
+    expect((await view()).session.status).toBe('STOPPING');
+    await reply((await tick())!, { test_mode: false });
+    expect((await view()).session.status).toBe('ENDED');
   });
   it('đổi phạm vi quyền khỏi máy làm phiên dừng', async () => {
     await active();
@@ -297,7 +408,7 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
       throw new Error('uncertain transport');
     });
     expect(attempted).toEqual(['PRIME 1 30000']);
-    expect((await view()).session.status).toBe('STOPPING');
+    expect((await view()).session.status).toBe('ACTIVE');
     expect((await tick())!.payload.action).toBe('STOP');
     expect(sent.map((frame) => frame.payload.action)).not.toContain('PRIME 1 30000');
   });
@@ -363,6 +474,39 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
     expect(await tick()).toBeNull();
     expect((await tick())!.payload.action).toBe('STOP');
     expect(sent.map((x) => x.payload.action)).not.toContain('CONTINUOUS 1');
+  });
+  it('ESP xác nhận TEST ON chậm hơn hạn khung lệnh vẫn mở được phiên', async () => {
+    expect((await open()).statusCode).toBe(202);
+    await reply((await tick())!, { test_mode: false });
+    const enter = (await tick())!;
+    expect(enter.payload.action).toBe('TEST ON');
+    // Khung đã ký vẫn chỉ có hạn 5 giây: firmware từ chối hạn dài hơn 10 giây.
+    expect(Date.parse(String(enter.payload.expires_at)) - now.getTime()).toBe(5000);
+    now = new Date(now.getTime() + 14000);
+    expect(await tick()).toBeNull();
+    expect((await view()).session.status).toBe('STARTING');
+    expect(await reply(enter)).toBe(true);
+    expect((await view()).session.status).toBe('ACTIVE');
+    expect((await tick())!.payload.action).toBe('KEEPALIVE');
+  });
+  it('TEST ON không có phản hồi sau 15 giây thì dừng phiên, phản hồi muộn bị bỏ qua', async () => {
+    expect((await open()).statusCode).toBe(202);
+    await reply((await tick())!, { test_mode: false });
+    const enter = (await tick())!;
+    now = new Date(now.getTime() + 15000);
+    expect(await tick()).toBeNull();
+    expect(await reply(enter)).toBe('IGNORED');
+    expect((await view()).session.status).toBe('STOPPING');
+    expect((await tick())!.payload.action).toBe('STOP');
+  });
+  it('lệnh bơm không phản hồi vẫn chỉ được chờ 5 giây', async () => {
+    const id = await active();
+    await action(id, { action: 'CONTINUOUS', slot: 1 });
+    expect((await tick())!.payload.action).toBe('CONTINUOUS 1');
+    now = new Date(now.getTime() + 5000);
+    expect(await tick()).toBeNull();
+    expect((await view()).session.status).toBe('ACTIVE');
+    expect((await tick())!.payload.action).toBe('STOP');
   });
   it('gateway không nhận sai serial/sequence và ghi bản tin TEST vào monitor', async () => {
     const id = await active();

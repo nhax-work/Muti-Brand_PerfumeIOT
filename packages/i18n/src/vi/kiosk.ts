@@ -62,6 +62,8 @@ export const kiosk = {
   latePaymentHint:
     'Máy không xịt cho giao dịch này. Bạn sẽ được hoàn lại tiền — hãy quét mã bên dưới để gửi thông tin nhận hoàn tiền.',
   checkingResult: 'Đang xác nhận kết quả với máy…',
+  checkingResultHint:
+    'Nếu máy không phản hồi, mã QR yêu cầu hoàn tiền sẽ hiện trong khoảng {seconds} giây. Mã đơn của bạn: {reference}',
   // Máy chạy không có nhân viên (BR-001) — chỉ dẫn khách tới kênh hỗ trợ thật nếu có cấu hình.
   supportHint: 'Vui lòng lưu lại mã {reference} và liên hệ {contact} để được hỗ trợ.',
   claimQrTitle: 'Quét mã để yêu cầu hoàn tiền',

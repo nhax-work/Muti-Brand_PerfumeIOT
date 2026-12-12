@@ -8,6 +8,7 @@ import 'package:scentstation_kiosk/core/api/kiosk_api.dart';
 import 'package:scentstation_kiosk/core/config.dart';
 import 'package:scentstation_kiosk/core/format.dart';
 import 'package:scentstation_kiosk/core/i18n.dart';
+import 'package:scentstation_kiosk/flow/catalog_controller.dart';
 
 import 'helpers.dart';
 
@@ -41,6 +42,48 @@ void main() {
       expect(created.order.paymentReference, 'ORD-20261126-ABC123');
     },
   );
+
+  testWidgets(
+    'test_FR_INV_30_catalog_poll_shows_out_of_service — máy vừa ngừng bán thì lần hỏi danh mục kế tiếp chuyển sang màn tạm ngưng, bán lại thì trở về',
+    (tester) async {
+      var mode = 'NORMAL';
+      final catalog = CatalogController(
+        KioskApi(
+          testConfig(),
+          client: MockClient(
+            (req) async => http.Response(
+              jsonEncode({
+                'machineSerial': 'M001',
+                'machineStatus': 'ONLINE',
+                'operatingMode': mode,
+                'items': <Object>[],
+              }),
+              200,
+            ),
+          ),
+        ),
+      )..start();
+      await tester.pump();
+      expect(catalog.error, isNull);
+      expect(catalog.outOfService, isFalse);
+
+      mode = 'MAINTENANCE';
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(catalog.outOfService, isTrue);
+
+      mode = 'NORMAL';
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(catalog.outOfService, isFalse);
+      catalog.dispose();
+    },
+  );
+
+  test('tạo đơn vẫn được chờ lâu hơn một chu kỳ hỏi danh mục', () {
+    expect(KioskConfig.requestTimeout, const Duration(seconds: 30));
+    expect(KioskConfig.busyRetry, const Duration(seconds: 30));
+  });
 
   test(
     'test_FR_ORD_35_machine_busy_error — 409 MACHINE_BUSY đọc thành lỗi máy bận',

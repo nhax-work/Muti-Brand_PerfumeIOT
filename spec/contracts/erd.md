@@ -442,6 +442,7 @@ erDiagram
         uuid fragrance_product_id FK
         int declared_quantity
         int received_quantity
+        date expiry_date
         shipment_declaration_status status
     }
     SHIPMENT_DECLARATION_PHOTOS {

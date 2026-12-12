@@ -21,6 +21,7 @@ import { ReauthCancelled } from '@/shared/auth';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import {
   useDeviceTestAction,
   useDeviceTestSession,
@@ -75,9 +76,15 @@ export function DeviceTestDrawer({
   const [slot, setSlot] = useState(initialSlot);
   const [primeSeconds, setPrimeSeconds] = useState(10);
   const [repeatSeconds, setRepeatSeconds] = useState(10);
+  const [repeatPulseSeconds, setRepeatPulseSeconds] = useState<number | null>(null);
   const [repeatForever, setRepeatForever] = useState(false);
   const [reason, setReason] = useState('');
   const [closeRequested, setClosing] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const session = query.data?.session;
   const closing = closeRequested && session?.status !== 'FAILED';
   const device = session?.device;
@@ -89,18 +96,21 @@ export function DeviceTestDrawer({
   );
   const renewSession = renew.mutate;
   const endSession = finish.mutate;
-  const latest = useRef<{ session: DeviceTestSession | null | undefined; end: typeof endSession }>({
+  const latest = useRef<{
+    session: DeviceTestSession | null | undefined;
+    stop: typeof command.mutate;
+  }>({
     session,
-    end: endSession,
+    stop: command.mutate,
   });
   useEffect(() => {
-    latest.current = { session, end: endSession };
-  }, [session, endSession]);
+    latest.current = { session, stop: command.mutate };
+  }, [session, command.mutate]);
   useEffect(
     () => () => {
       const current = latest.current;
       if (current.session?.isOwner && LIVE.has(current.session.status))
-        current.end(current.session.id);
+        current.stop({ sessionId: current.session.id, action: 'STOP' });
     },
     [],
   );
@@ -130,16 +140,22 @@ export function DeviceTestDrawer({
   const disabled =
     !session?.isOwner ||
     session.status !== 'ACTIVE' ||
+    Date.parse(session.leaseUntil) <= now ||
+    device?.testMode !== true ||
     !selected ||
     selected.status === 'DISABLED' ||
     device?.driverHealthy === false ||
-    device?.doorOpen === true ||
     busy ||
     pending ||
     closing ||
     query.isError ||
     query.isLoading ||
     command.isPending;
+  const repeatPulseInvalid =
+    repeatPulseSeconds !== null &&
+    (!Number.isFinite(repeatPulseSeconds) ||
+      repeatPulseSeconds < 0.001 ||
+      repeatPulseSeconds > (SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000);
   const run = (body: DeviceTestAction) => {
     if (session) command.mutate({ sessionId: session.id, ...body }, { onError: report });
   };
@@ -177,6 +193,21 @@ export function DeviceTestDrawer({
       }
     >
       <Alert type="info" showIcon message={t('ui.testHint')} style={{ marginBottom: 16 }} />
+      {session?.isOwner && session.status === 'ACTIVE' && Date.parse(session.leaseUntil) <= now && (
+        <Alert
+          type="warning"
+          showIcon
+          message={t('ui.testControlPaused')}
+          action={
+            <Button
+              loading={renew.isPending}
+              onClick={() => renewSession(session.id, { onError: report })}
+            >
+              {t('ui.testResume')}
+            </Button>
+          }
+        />
+      )}
       {query.isError && <Alert type="error" message={errorMessage(query.error, t)} />}
       {session && (
         <Tag
@@ -263,17 +294,45 @@ export function DeviceTestDrawer({
           </Button>
           <Button
             disabled={!!disabled}
-            onClick={() => run({ action: 'BUTTON', slot: selectedSlot })}
-          >
-            {t('ui.testButton')}
-          </Button>
-          <Button
-            disabled={!!disabled}
             onClick={() => run({ action: 'LIGHT', slot: selectedSlot, durationMs: 1000 })}
           >
             {t('ui.testLight')}
           </Button>
         </Space>
+        <Alert
+          type="info"
+          showIcon
+          message={t('ui.testButton')}
+          description={
+            <Space direction="vertical">
+              <Typography.Text>{t('ui.testButtonFlowHelp')}</Typography.Text>
+              <Button
+                disabled={!!disabled}
+                onClick={() => run({ action: 'BUTTON', slot: selectedSlot })}
+              >
+                {t('ui.testButton')}
+              </Button>
+            </Space>
+          }
+        />
+        <Space wrap>
+          <InputNumber
+            aria-label={t('ui.testRepeatPulseSeconds')}
+            min={0.001}
+            max={(SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000}
+            precision={3}
+            step={0.001}
+            value={repeatPulseSeconds}
+            placeholder={t('ui.testRepeatPulsePlaceholder', {
+              seconds: (selected?.actuatorRunMs ?? 100) / 1000,
+            })}
+            disabled={!!disabled}
+            onChange={setRepeatPulseSeconds}
+            style={{ minWidth: 180 }}
+          />
+          <Typography.Text>{t('ui.testRepeatPulseSeconds')}</Typography.Text>
+        </Space>
+        <Typography.Text type="secondary">{t('ui.testRepeatPulseHelp')}</Typography.Text>
         <Space wrap>
           <InputNumber
             aria-label={t('ui.testRepeatSeconds')}
@@ -293,11 +352,14 @@ export function DeviceTestDrawer({
             {t('ui.testRepeatForever')}
           </Checkbox>
           <Button
-            disabled={!!disabled}
+            disabled={!!disabled || repeatPulseInvalid}
             onClick={() =>
               run({
                 action: 'REPEAT',
                 slot: selectedSlot,
+                ...(repeatPulseSeconds === null
+                  ? {}
+                  : { durationMs: Math.round(repeatPulseSeconds * 1000) }),
                 runForMs: repeatForever ? 0 : Math.round(repeatSeconds * 1000),
               })
             }
@@ -352,7 +414,13 @@ export function DeviceTestDrawer({
         {device?.cycleState === 'WAITING' && (
           <Alert type="info" message={t('ui.testWaitingButton', { slot: device.cycleSlot })} />
         )}
-        {device?.doorOpen && <Alert type="warning" message={t('ui.doorStateOpen')} />}
+        {device?.cycleState === 'RUNNING' && (
+          <Alert type="info" message={t('ui.testButtonRunning', { slot: device.cycleSlot })} />
+        )}
+        {device?.cycleState === 'FINISHED' && (
+          <Alert type="info" message={t('ui.testButtonFinished')} />
+        )}
+        {device?.doorOpen && <Alert type="info" message={t('ui.testDoorOpenHint')} />}
         {device?.driverHealthy === false && (
           <Alert
             type="error"

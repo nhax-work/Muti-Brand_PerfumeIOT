@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import MachineDetailPage from './MachineDetailPage';
@@ -51,6 +51,7 @@ const products = [{ id: 'product-1', name: 'Aurore Nocturne', sku: 'MA-002' }] a
 
 let brandItems: Brand[] = brands;
 let productItems: Product[] = products;
+let canManage = false;
 
 vi.mock('react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router')>()),
@@ -64,7 +65,12 @@ vi.mock('@/shared/auth', async (importOriginal) => ({
       id: 'ops-1',
       fullName: 'Ops',
       roles: ['OPERATIONS_STAFF'],
-      permissions: ['machine.view', 'machine.operate', 'dispense.diagnostic'],
+      permissions: [
+        'machine.view',
+        'machine.operate',
+        'dispense.diagnostic',
+        ...(canManage ? ['machine.manage'] : []),
+      ],
     },
   }),
   useReauth: () => async () => 'reauth-token',
@@ -99,15 +105,31 @@ vi.mock('./components/StatusHistoryCard', () => ({ StatusHistoryCard: () => null
 vi.mock('./components/TelemetryCard', () => ({ TelemetryCard: () => null }));
 vi.mock('./components/MqttMonitorCard', () => ({ MqttMonitorCard: () => null }));
 vi.mock('./components/MachineCredentialsCard', () => ({ MachineCredentialsCard: () => null }));
+vi.mock('./components/MachineLocationModal', () => ({
+  MachineLocationModal: ({ machine }: { machine: { serialNumber: string } }) => (
+    <div>Đổi vị trí cho {machine.serialNumber}</div>
+  ),
+}));
 
 beforeAll(installDomStubs);
 afterEach(() => {
   cleanup();
   brandItems = brands;
   productItems = products;
+  canManage = false;
 });
 
 describe('MachineDetailPage (FR-MCH-09)', () => {
+  it('chỉ người có machine.manage thấy thao tác đổi địa điểm', () => {
+    renderScreen(<MachineDetailPage />);
+    expect(screen.queryByRole('button', { name: /Đổi địa điểm/ })).toBeNull();
+  });
+  it('mở form đổi địa điểm của đúng máy đang xem', () => {
+    canManage = true;
+    renderScreen(<MachineDetailPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Đổi địa điểm/ }));
+    expect(screen.getByText('Đổi vị trí cho M001')).toBeTruthy();
+  });
   it('test_FR_MCH_09_rented_slot_shows_real_brand_and_product', () => {
     renderScreen(<MachineDetailPage />);
 

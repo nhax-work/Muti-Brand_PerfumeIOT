@@ -931,7 +931,13 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    machineLocationEdit: 'Change location',
+    machineLocationSaved: 'Machine location updated',
+    machineLocationHint:
+      'Select a new location for machine {serial}. Its serial, slots and ESP configuration are preserved.',
+    machineLocationsFailed: 'Could not load locations.',
     testTitle: 'Device TEST',
+    testDoorOpenHint: 'Door open. TEST mode still allows device operation.',
     testModeTitle: 'Device test',
     testModeBadge: 'TEST',
     testModeDesc:
@@ -942,10 +948,19 @@ export const en: SameKeysAs<typeof vi> = {
     testStop: 'STOP LOADS',
     testSlot: 'Slot to test',
     testOneSpray: 'One spray',
-    testButton: 'Test physical button',
+    testButton: 'Full test: button → valve → pump',
+    testButtonFlowHelp:
+      'Select a slot and arm the full test: the button lamp lights → release and press that button → valve opens and pump runs for the slot duration → pump stops, valve closes and lamp turns off. Each armed test accepts one press only.',
+    testButtonRunning: 'ESP is running the button → valve → pump test on slot {slot}.',
+    testButtonFinished:
+      'The button-triggered test has ended. Check the physical pump, valve and spray; arm the full test again for another run.',
     testLight: 'Test lamp for 1 second',
     testRepeat: 'Repeat sprays and count',
-    testRepeatSeconds: 'Repeat duration (seconds)',
+    testRepeatSeconds: 'Total REPEAT duration (seconds)',
+    testRepeatPulseSeconds: 'Duration of each REPEAT spray (seconds)',
+    testRepeatPulsePlaceholder: 'Slot duration: {seconds} seconds',
+    testRepeatPulseHelp:
+      'Leave blank to use the slot duration (NULL uses 0.1 seconds). The override applies to this REPEAT run; each spray is followed by a 0.5-second rest.',
     testRepeatForever: 'Repeat sprays until Stop',
     testPrimeSeconds: 'Continuous PRIME duration (seconds, maximum 60)',
     testRemainingSeconds: 'Remaining pump time (seconds)',
@@ -958,7 +973,7 @@ export const en: SameKeysAs<typeof vi> = {
     testSingleDuration:
       'One spray uses the slot setting of {seconds} seconds; an empty web setting uses the board default of 0.1 seconds.',
     testHint:
-      'A machine in TEST does not sell. Keep this panel open; closing it, an expired session, lost communication, an open door or driver fault stops loads. PRIME has no rests; repeated sprays rest 0.5 seconds between cycles.',
+      'TEST stays open until Stop and exit TEST is selected. STOP only stops loads. Lost communication or a driver fault stops loads without restarting. Doors may open and the buzzer is muted during TEST. PRIME has no rests; repeated sprays rest 0.5 seconds between cycles.',
     testOwnerOnly:
       'Another staff member owns this session. You may stop it, but cannot control or renew it.',
     testNoStart:
@@ -970,6 +985,8 @@ export const en: SameKeysAs<typeof vi> = {
     testPreparing: 'Checking firmware',
     testStarting: 'Enabling TEST on ESP',
     testActive: 'TEST session open',
+    testControlPaused: 'TEST remains open; control is paused. Previous loads will not restart.',
+    testResume: 'Resume TEST control',
     testStopping: 'Stopping loads and exiting TEST',
     testEnded: 'TEST session ended',
     testFailed: 'TEST session ended with an error',
@@ -2669,7 +2686,6 @@ export const en: SameKeysAs<typeof vi> = {
     bottleInitialVolumeLabel: 'Initial volume (ml)',
     bottleBatchLabel: 'Batch',
     selectBatchPlaceholder: 'Select batch',
-    bottleExpiresHint: 'Leave blank to use the batch expiry date.',
     bottleOwnerLabel: 'Owner',
     noBottlesFound: 'No bottles found.',
     inStockSlotLabel: 'In stock',
@@ -2957,6 +2973,17 @@ export const en: SameKeysAs<typeof vi> = {
     chartNoOrders: 'No orders yet',
     machineOutcomeHint:
       'Each bar is one machine, split by the outcome of its paid orders. The number on the right is the dispense success rate.',
+    expiryDeclareHint:
+      'Enter the date printed on the bottles. The warehouse only views it and applies it to the whole batch.',
+    expiryNotDeclared: 'Not declared by the brand',
+    expiryReceiveHint:
+      'The expiry date is declared by the brand. If the bottle label shows another date, ask the brand to correct it when submitting authenticity documents.',
+    expiryReceiveMissing:
+      'This declaration has no expiry date. You can still receive it; the brand will add the date when submitting authenticity documents.',
+    expirySubmitHint:
+      'Check it against the date printed on the bottles. A change here applies to every bottle in the batch.',
+    batchExpiryByBrandHint:
+      'The brand declares the batch expiry date when submitting authenticity documents.',
   },
 
   kiosk: {
@@ -3017,6 +3044,8 @@ export const en: SameKeysAs<typeof vi> = {
     latePaymentHint:
       'The machine will not spray for this payment. You will be refunded — scan the code below to send your refund details.',
     checkingResult: 'Confirming the result with the machine…',
+    checkingResultHint:
+      'If the machine does not respond, a refund QR code will appear in about {seconds} seconds. Your order code: {reference}',
     supportHint: 'Please keep code {reference} and contact {contact} for help.',
     claimQrTitle: 'Scan to request a refund',
     claimQrHint:
@@ -3122,7 +3151,10 @@ export const en: SameKeysAs<typeof vi> = {
     batchNumberTaken: "This batch number already exists for the brand's product",
     brandNotFound: 'Brand not found',
     productNotFound: 'Fragrance product not found',
-    expiresBeforeReceived: 'Expiration date must be after the received date',
+    expiryDateNotFuture: 'The expiry date must be after today',
+    expiryBeforeShipDate: 'The expiry date must be after the expected ship date',
+    batchExpiryRequired:
+      'This batch has no expiry date yet — enter the date printed on the bottles to submit documents',
     slotEmpty: 'Slot currently has no active bottle installed',
     rentalNonRenewalUseReturn:
       'Rental is marked for non-renewal — please remove the bottle through the bottle return workflow',

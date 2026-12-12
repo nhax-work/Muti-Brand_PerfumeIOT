@@ -18,10 +18,13 @@ import 'product_detail_page.dart';
 /// Màn kiosk chính: danh mục, chi tiết, mã QR và nhận lượt xịt là các trang toàn màn của cùng một
 /// màn — đơn đang thanh toán được giữ nguyên khi đổi trang (giống `CatalogScreen` bản web).
 class CatalogScreen extends StatefulWidget {
-  const CatalogScreen({super.key, required this.onHome});
+  const CatalogScreen({super.key, required this.onHome, this.clock});
 
   /// Lượt đã kết thúc — về màn chờ.
   final VoidCallback onHome;
+
+  /// Đồng hồ của luồng đơn; chỉ test mới truyền vào.
+  final DateTime Function()? clock;
 
   @override
   State<CatalogScreen> createState() => _CatalogScreenState();
@@ -44,6 +47,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         _s.session.startNewSession();
         if (to == ExitTarget.home) widget.onHome();
       },
+      clock: widget.clock,
     );
     _flow.addListener(_syncHeader);
     _s.catalog.addListener(_reportImpressions);
@@ -127,12 +131,47 @@ class _CatalogScreenState extends State<CatalogScreen> {
           page = CatalogRail(items: _s.catalog.items, onSelect: _select);
         }
 
-        return AnimatedSwitcher(
-          duration: K.motion,
-          switchInCurve: K.ease,
-          child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
+        return Column(
+          children: [
+            if (flow.connectionLost)
+              _ConnectionLost(reference: flow.created!.order.paymentReference),
+            Expanded(
+              // Khóa cố định: dải báo hiện ra hay mất đi không dựng lại màn khách đang xem.
+              key: const ValueKey('page'),
+              child: AnimatedSwitcher(
+                duration: K.motion,
+                switchInCurve: K.ease,
+                child: KeyedSubtree(
+                  key: ValueKey(page.runtimeType),
+                  child: page,
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
   }
+}
+
+/// Kiosk không hỏi được máy chủ trong lúc khách có đơn (FR-IOT-13, FR-ORD-21): báo đang thử lại kèm mã
+/// đơn để khách chụp lại.
+class _ConnectionLost extends StatelessWidget {
+  const _ConnectionLost({required this.reference});
+  final String reference;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    color: K.text,
+    padding: const EdgeInsets.symmetric(horizontal: K.sp3, vertical: K.sp1),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        context.t('kiosk.connectionLostOrder', {'reference': reference}),
+        style: K.sansStyle(K.fsSmall, color: K.onAction),
+        textAlign: TextAlign.center,
+      ),
+    ),
+  );
 }

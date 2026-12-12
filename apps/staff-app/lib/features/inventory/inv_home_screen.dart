@@ -16,11 +16,19 @@ class _InvHomeScreenState extends State<InvHomeScreen> {
   int _index = 0;
 
   static const _titles = [
-    'Việc cần nạp & Phiếu nạp',
+    'Việc cần nạp',
     'Yêu cầu bổ sung',
-    'Tiếp nhận & Lô hàng',
-    'Kho chai nước hoa',
+    'Lô hàng',
+    'Kho chai',
     'Tài khoản',
+  ];
+
+  static const _tabs = [
+    RefillWorklistTab(),
+    RefillRequestsTab(),
+    ShipmentsTab(),
+    BottlesTab(),
+    ProfileTab(),
   ];
 
   @override
@@ -29,16 +37,9 @@ class _InvHomeScreenState extends State<InvHomeScreen> {
       appBar: AppBar(
         title: Text(_titles[_index]),
       ),
-      body: IndexedStack(
-        index: _index,
-        children: const [
-          RefillWorklistTab(),
-          RefillRequestsTab(),
-          ShipmentsTab(),
-          BottlesTab(),
-          ProfileTab(),
-        ],
-      ),
+      // Chỉ dựng tab đang mở: tiếp nhận hàng hay chiết chai làm đổi số liệu của tab khác, nên chuyển
+      // tab phải tải lại.
+      body: _tabs[_index],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
@@ -56,7 +57,7 @@ class _InvHomeScreenState extends State<InvHomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.move_to_inbox_outlined),
             selectedIcon: Icon(Icons.move_to_inbox),
-            label: 'Tiếp nhận',
+            label: 'Lô hàng',
           ),
           NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),

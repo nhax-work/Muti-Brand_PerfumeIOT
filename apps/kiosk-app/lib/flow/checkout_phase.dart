@@ -50,7 +50,9 @@ CheckoutPhase phaseOf(
           : CheckoutPhase.preparing;
     case 'DISPENSE_REQUESTED':
       if (view.dispenseStatus == 'ACKNOWLEDGED') return CheckoutPhase.press;
-      if (view.dispenseStatus == 'UNKNOWN') return CheckoutPhase.checking;
+      // Máy chủ đã thôi chờ máy (FR-DSP-18) và đưa đơn vào kiểm tra thủ công: hiện QR sự cố ngay
+      // (FR-ORD-28). Kết quả về muộn thì lần hỏi sau vẫn đưa khách sang đúng màn.
+      if (view.dispenseStatus == 'UNKNOWN') return CheckoutPhase.problem;
       return CheckoutPhase.preparing;
     case 'DISPENSED':
       return CheckoutPhase.dispensed;

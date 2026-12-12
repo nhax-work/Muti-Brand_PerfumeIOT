@@ -195,6 +195,29 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
     });
   });
 
+  it('test_FR_MNT_06_kiosk_out_of_service_after_start — mở phiếu tại máy thì danh mục kiosk báo tạm ngưng ngay', async () => {
+    const kioskMode = async () =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/kiosk/machines/${fx.machineSerial}/catalog`,
+        })
+      ).json<{ operatingMode: string }>().operatingMode;
+
+    // Mới tạo phiếu thì máy vẫn bán (ADR-0037 mục 1.1).
+    const id = await createTicket();
+    expect(await kioskMode()).toBe('NORMAL');
+    await start(id);
+    expect(await kioskMode()).toBe('MAINTENANCE');
+    await finish(id);
+    expect(await kioskMode()).toBe('NORMAL');
+
+    // Còn khách chờ xịt: DRAINING cũng phải che danh mục với khách mới.
+    await flow.paidOrder(0);
+    await start(await createTicket());
+    expect(await kioskMode()).toBe('DRAINING');
+  });
+
   it('test_FR_MNT_05_start_ticket_idle — máy rảnh vào MAINTENANCE ngay, PASS tự về NORMAL, lịch sử đúng contract', async () => {
     const id = await createTicket();
     await start(id);

@@ -3,6 +3,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/status_badge.dart';
 import 'machine_detail_screen.dart';
 
@@ -58,127 +59,73 @@ class _MachinesTabState extends State<MachinesTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppTheme.pagePad),
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final entry in const [
-                  ('ALL', 'Tất cả'),
-                  ('NORMAL', 'Bình thường'),
-                  ('DRAINING', 'Đang draining'),
-                  ('MAINTENANCE', 'Bảo trì'),
-                  ('DISABLED', 'Vô hiệu hóa'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _modeFilter == entry.$1,
-                      onSelected: (_) {
-                        setState(() => _modeFilter = entry.$1);
-                        _load();
-                      },
-                    ),
-                  ),
-              ],
-            ),
+          FilterChips(
+            options: const [
+              ('ALL', 'Tất cả'),
+              ('NORMAL', 'Bình thường'),
+              ('DRAINING', 'Chờ bảo trì'),
+              ('MAINTENANCE', 'Bảo trì'),
+              ('TEST', 'Thử thiết bị'),
+              ('DISABLED', 'Vô hiệu hóa'),
+            ],
+            value: _modeFilter,
+            onChanged: (v) {
+              setState(() => _modeFilter = v);
+              _load();
+            },
           ),
-          const SizedBox(height: 12),
           if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(36),
-              child: Center(child: CircularProgressIndicator()),
-            )
+            const LoadingBlock()
           else if (_error != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
-                    const SizedBox(height: 10),
-                    FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                  ],
-                ),
-              ),
-            )
+            ErrorBlock(message: _error!, onRetry: _load)
           else if (_machines.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(
-                  child: Text('Không có máy nào', style: TextStyle(color: AppTheme.textSecondary)),
-                ),
-              ),
-            )
+            const EmptyBlock('Không có máy nào ở chế độ này')
           else
-            ..._machines.map((m) {
-              final id = m['id'] as String;
-              final status = m['status'] as String?;
-              final mode = m['operatingMode'] as String?;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => MachineDetailScreen(
-                            machineId: id,
-                            initialTitle: m['displayName'] as String? ?? 'Chi tiết máy',
-                          ),
-                        ),
-                      );
-                      await _load();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${m['displayName'] ?? '—'}',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                                ),
-                              ),
-                              StatusBadge.fromCode(status, machineStatusLabel(status)),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Text(
-                                'Serial: ${m['serialNumber'] ?? '—'} · ${m['slotCount'] ?? 0} slot',
-                                style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              StatusBadge.fromCode(mode, machineModeLabel(mode)),
-                              Text(
-                                'Online cuối: ${formatDateTime(m['lastSeenAt'] as String?)}',
-                                style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
+            ..._machines.map(_buildMachineCard),
         ],
       ),
+    );
+  }
+
+  Widget _buildMachineCard(Map<String, dynamic> m) {
+    final name = m['displayName'] as String? ?? 'Máy';
+    return AppCard(
+      onTap: () async {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MachineDetailScreen(
+              machineId: m['id'] as String,
+              initialTitle: name,
+            ),
+          ),
+        );
+        await _load();
+      },
+      children: [
+        CardHeader(
+          name,
+          trailing: StatusBadge.machineStatus(m['status'] as String?),
+          chevron: true,
+        ),
+        const SizedBox(height: 4),
+        Text('${m['serialNumber'] ?? '—'} · ${m['slotCount'] ?? 0} slot', style: AppTheme.secondary),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            StatusBadge.machineMode(m['operatingMode'] as String?),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Kết nối lần cuối ${formatDateTime(m['lastSeenAt'] as String?)}',
+                textAlign: TextAlign.right,
+                style: AppTheme.secondary,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

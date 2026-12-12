@@ -330,7 +330,10 @@
   * **AC2:** Given màn hình thông báo sự cố đang mở,  
     When khách chưa tương tác,  
     Then màn hình giữ nguyên không tự động biến mất quá nhanh (chỉ đóng khi khách chạm "Hoàn tất" hoặc sau thời gian idle timeout an toàn).
-* **Test:** `test_FR_ORD_21_kiosk_error_guidance_display`
+  * **AC3 (Kiosk mất kết nối):** Given khách đang có đơn chưa kết thúc,  
+    When kiosk không hỏi được trạng thái đơn,  
+    Then kiosk giữ nguyên màn đang hiện, báo mất kết nối kèm mã đơn, tự hỏi lại và tự bỏ thông báo khi có mạng.
+* **Test:** `test_FR_ORD_21_kiosk_error_guidance_display`, `test_FR_IOT_13_connection_lost_banner_during_order`
 
 ---
 
@@ -452,7 +455,10 @@
   * **AC3 (Dùng một lần):** Given đơn đã có phiếu khiếu nại,
     When kiosk hỏi trạng thái,
     Then `claimToken` là `null`.
-* **Test:** `test_FR_ORD_28_kiosk_shows_claim_qr_only_for_unserved_paid_orders`
+  * **AC4 (Máy không phản hồi):** Given khách đã trả tiền và lệnh xịt thành `UNKNOWN` (FR-DSP-18),
+    When kiosk hỏi trạng thái,
+    Then kiosk chuyển ngay sang màn sự cố có mã QR và mã đơn, không chờ thêm; kết quả về muộn thì kiosk hiện màn theo kết quả đó.
+* **Test:** `test_FR_ORD_28_kiosk_shows_claim_qr_only_for_unserved_paid_orders`, `test_FR_ORD_28_unknown_result_shows_claim_qr`
 
 ---
 

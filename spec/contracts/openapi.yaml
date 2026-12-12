@@ -1013,6 +1013,14 @@ components:
           type: integer
           minimum: 1
           description: Số slot cần tạo (FR-MCH-05, NFR-SCA-04).
+    MachineUpdate:
+      type: object
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        locationId:
+          type: string
+          format: uuid
+          description: Địa điểm ACTIVE mới của cùng máy; giữ nguyên id, serial, slot và lịch sử.
     DeviceTestSession:
       type: object
       required: [id, machineId, ownerId, isOwner, contextKind, contextId, restrictedSlot, status, leaseUntil, createdAt, lastDeviceAt, device, failureReason, commands]
@@ -1082,7 +1090,11 @@ components:
       properties:
         action: { type: string, enum: [SPRAY, BUTTON, LIGHT, REPEAT, PRIME, CONTINUOUS, STOP, STATUS] }
         slot: { type: integer, minimum: 1, maximum: 5 }
-        durationMs: { type: integer, minimum: 1, maximum: 60000 }
+        durationMs:
+          type: integer
+          minimum: 1
+          maximum: 60000
+          description: 'PRIME: tối đa 60000 ms; LIGHT: tối đa 3000 ms; REPEAT: tùy chọn 1–3499 ms cho mỗi lượt, thiếu thì dùng thời gian slot.'
         runForMs: { type: integer, minimum: 0, maximum: 3600000 }
 
     MqttTraceMessage:
@@ -2404,6 +2416,11 @@ components:
           type: number
           description: Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4).
         expectedShipDate: { type: [string, 'null'], format: date }
+        expiryDate:
+          type: [string, 'null']
+          format: date
+          description: >-
+            Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). null với khai báo tạo trước ADR-0048.
         status: { $ref: '#/components/schemas/ShipmentDeclarationStatus' }
         receivedQuantity: { type: [integer, 'null'] }
         receivedBottleVolumeMl:
@@ -2437,13 +2454,19 @@ components:
         mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`).
         declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR
         (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu
-        `SHIPMENT_MIN_TOTAL_VOLUME_ML`.
-      required: [fragranceProductId, declaredQuantity]
+        `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau
+        expectedShipDate nếu có, không thì VALIDATION_ERROR (`inv.expiryDateNotFuture`,
+        `inv.expiryBeforeShipDate`).
+      required: [fragranceProductId, declaredQuantity, expiryDate]
       properties:
         fragranceProductId: { type: string, format: uuid }
         declaredQuantity: { type: integer, minimum: 1 }
         declaredBottleVolumeMl: { type: number, exclusiveMinimum: 0 }
         expectedShipDate: { type: string, format: date }
+        expiryDate:
+          type: string
+          format: date
+          description: Hạn sử dụng in trên chai (ADR-0048).
     ShipmentReceive:
       type: object
       required: [receivedQuantity, batchNumber]
@@ -2451,7 +2474,8 @@ components:
         Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển
         DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ
         thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi
-        chai mang dung tích thực nhận (FR-INV-26, ADR-0025).
+        chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của
+        khai báo; kho chỉ xem, không nhập (ADR-0048).
       properties:
         receivedQuantity:
           type: integer
@@ -2464,7 +2488,6 @@ components:
             Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì
             VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua.
         batchNumber: { type: string, maxLength: 100 }
-        expiresAt: { type: string, format: date-time }
         discrepancyNotes: { type: string }
     InventoryBatch:
       type: object
@@ -2524,13 +2547,19 @@ components:
       required: [documentUrl]
       description: >-
         Nộp giấy tờ chứng minh hàng chính hãng cho lô (FR-INV-33). Nộp lại sau khi bị từ chối được;
-        lô đã APPROVED thì không.
+        lô đã APPROVED thì không. Đây cũng là chỗ thương hiệu khai hoặc sửa hạn dùng của lô (ADR-0048).
       properties:
         documentUrl: { type: string, minLength: 1, maxLength: 1000 }
         documentType:
           type: string
           maxLength: 50
           description: 'Ví dụ PURCHASE_INVOICE, CERTIFICATE_OF_ORIGIN. Bỏ trống coi như PURCHASE_INVOICE.'
+        expiryDate:
+          type: string
+          format: date
+          description: >-
+            Hạn sử dụng in trên chai; có thì thay hạn của lô và mọi chai của lô. Bắt buộc khi lô chưa có
+            hạn, thiếu thì VALIDATION_ERROR (`inv.batchExpiryRequired`). Phải sau ngày hiện tại.
     AuthenticityReject:
       type: object
       required: [reason]
@@ -2538,13 +2567,14 @@ components:
         reason: { type: string, description: 'Bắt buộc, không rỗng — thiếu trả REASON_REQUIRED.' }
     InventoryBatchCreate:
       type: object
+      description: >-
+        Lô nhập tay chưa có hạn dùng; thương hiệu khai hạn khi nộp giấy tờ chính hãng (ADR-0048).
       required: [brandId, fragranceProductId, batchNumber, receivedAt, quantityReceived]
       properties:
         brandId: { type: string, format: uuid }
         fragranceProductId: { type: string, format: uuid }
         batchNumber: { type: string, maxLength: 100 }
         receivedAt: { type: string, format: date-time }
-        expiresAt: { type: string, format: date-time }
         quantityReceived: { type: integer, minimum: 1 }
         supplierInfo: { type: object, additionalProperties: true }
     Bottle:
@@ -2748,6 +2778,7 @@ components:
         trackingNumber: { type: string, maxLength: 100 }
     BottleCreate:
       type: object
+      description: Hạn dùng của chai luôn theo lô (ADR-0048).
       required: [batchId, identifier, initialVolumeMl]
       properties:
         batchId: { type: string, format: uuid }
@@ -2756,7 +2787,6 @@ components:
           maxLength: 150
           description: Mã định danh duy nhất trong phạm vi thương hiệu (FR-INV-02).
         initialVolumeMl: { type: number, exclusiveMinimum: 0 }
-        expiresAt: { type: string, format: date-time }
     RefillSession:
       type: object
       required: [id, machineId, slotId, performedBy, status, startedAt]
@@ -5187,6 +5217,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+    put:
+      tags: [MCH]
+      summary: Cập nhật tên hoặc địa điểm của máy
+      operationId: updateMachine
+      description: >-
+        Cần quyền machine.manage. Chọn địa điểm ACTIVE đã có hoặc tạo qua POST /locations trước.
+        Giữ nguyên mã máy, thông tin kết nối ESP, slot và lịch sử; không sửa địa chỉ dùng chung của địa điểm cũ.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineUpdate' }
+      responses:
+        '200':
+          description: Đã cập nhật máy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Machine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /machines/{id}/camera-label:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -6902,8 +6954,8 @@ paths:
       summary: Khai báo lô hàng gửi đến kho nền tảng
       operationId: createShipmentDeclaration
       description: >-
-        FR-INV-22, FR-INV-23: Brand Admin khai báo sản phẩm, số lượng chai, dung tích mỗi chai và
-        ngày dự kiến gửi. Sản phẩm của thương hiệu khác trả PRODUCT_NOT_OWNED. Thông báo cho
+        FR-INV-22, FR-INV-23: Brand Admin khai báo sản phẩm, số lượng chai, dung tích mỗi chai, hạn sử
+        dụng và ngày dự kiến gửi. Sản phẩm của thương hiệu khác trả PRODUCT_NOT_OWNED. Thông báo cho
         Inventory Staff (FR-INV-28).
       requestBody:
         required: true
@@ -9084,7 +9136,7 @@ paths:
       tags: [IOT]
       operationId: renewDeviceTestSession
       summary: Gia hạn phiên TEST đang mở trên web
-      description: FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. Hết lease không tự phục hồi tải.
+      description: FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. TEST giữ đến khi thoát; lease hết chỉ dừng tải. Gia hạn phiên ACTIVE sau gián đoạn gửi STOP trước, không tự phục hồi tải.
       responses:
         '200':
           description: Phiên sau gia hạn

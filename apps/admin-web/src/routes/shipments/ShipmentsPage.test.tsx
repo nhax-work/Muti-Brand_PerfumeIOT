@@ -49,6 +49,7 @@ const shipments: ShipmentDeclaration[] = [
     declaredQuantity: 20,
     declaredBottleVolumeMl: 50,
     expectedShipDate: '2026-10-25',
+    expiryDate: '2030-06-30',
     status: 'DECLARED',
     receivedQuantity: null,
     receivedBottleVolumeMl: null,
@@ -469,6 +470,14 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
   /** Điền phần số liệu của pop-up khai báo (sản phẩm đã chọn sẵn qua `?product=`). */
   function fillNumbers(dialog: HTMLElement) {
     fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '8' } });
+    pickExpiry(dialog);
+  }
+
+  function pickExpiry(dialog: HTMLElement) {
+    const input = within(dialog).getByLabelText('Hạn sử dụng');
+    fireEvent.mouseDown(input);
+    fireEvent.change(input, { target: { value: '2030-06-30' } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
   }
 
   it('test_FR_INV_22_declare_requires_both_photo_kinds', async () => {
@@ -498,7 +507,11 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() => expect(mockAddPhoto).toHaveBeenCalledTimes(2));
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ fragranceProductId: 'prod-1', declaredQuantity: 8 }),
+      expect.objectContaining({
+        fragranceProductId: 'prod-1',
+        declaredQuantity: 8,
+        expiryDate: '2030-06-30',
+      }),
     );
     // Máy chủ lấy dung tích theo sản phẩm (ADR-0038 mục 4.1) — web không gửi.
     expect(mockCreate.mock.calls[0]![0]).not.toHaveProperty('declaredBottleVolumeMl');
@@ -526,6 +539,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
         target: { files: [new File(['a'], 'photo.jpg', { type: 'image/jpeg' })] },
       });
     }
+    pickExpiry(dialog);
     // 6 × 75 = 450 ml, thiếu; 7 × 75 = 525 ml, đủ.
     fireEvent.change(quantity!, { target: { value: '6' } });
     fireEvent.click(within(dialog).getByText('Khai báo'));
@@ -563,6 +577,25 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
       ),
     ).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('test_FR_INV_22_declare_requires_expiry — thiếu hạn sử dụng thì không gửi', async () => {
+    mockUser = BRAND_ADMIN;
+    renderAt('/shipments?declare=1&product=prod-1');
+    const dialog = await screen.findByRole('dialog');
+    const item = within(dialog).getByLabelText('Hạn sử dụng').closest('.ant-form-item')!;
+    fireEvent.click(within(dialog).getByText('Khai báo'));
+    await waitFor(() => expect(item.className).toContain('ant-form-item-has-error'));
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('test_FR_INV_26_receive_shows_brand_expiry_read_only — kho thấy hạn thương hiệu khai, không có ô nhập', async () => {
+    renderScreen(<ShipmentsPage />);
+    openTab(/Khai báo gửi hàng/);
+    fireEvent.click(buttonsLabelled('Tiếp nhận & Đối soát')[0]!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('30/06/2030')).toBeTruthy();
+    expect(dialog.querySelector('.ant-picker')).toBeNull();
   });
 
   it('test_FR_INV_25_volume_discrepancy_requires_note — dung tích thực nhận khác khai báo thì bắt ghi chú', async () => {

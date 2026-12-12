@@ -7,7 +7,7 @@ typedef RefreshCallback = Future<bool> Function();
 typedef ReauthPromptCallback = Future<String?> Function();
 
 class ApiClient {
-  String baseUrl;
+  final String baseUrl;
   final TokenGetter getAccessToken;
   final RefreshCallback onRefreshToken;
   final ReauthPromptCallback? onRequestReauth;
@@ -147,7 +147,7 @@ class ApiClient {
       throw ApiException(
         statusCode: 0,
         code: 'NETWORK_ERROR',
-        message: 'Không thể kết nối tới máy chủ ($uri). Vui lòng kiểm tra mạng hoặc API URL.',
+        message: 'Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.',
       );
     }
 
@@ -179,7 +179,7 @@ class ApiClient {
     } catch (_) {}
 
     final code = errorJson?['code'] as String? ?? 'HTTP_${res.statusCode}';
-    final message = errorJson?['message'] as String? ?? 'Yêu cầu thất bại (${res.statusCode})';
+    final message = errorJson?['message'] as String? ?? 'Máy chủ đang gặp sự cố. Thử lại sau ít phút.';
     final details = errorJson?['details'] as Map<String, dynamic>?;
 
     if (res.statusCode == 403 &&
@@ -216,6 +216,22 @@ class ApiClient {
     required List<int> bytes,
     required String filename,
     Map<String, dynamic>? query,
+  }) {
+    return uploadForm(
+      path,
+      fileField: fieldName,
+      files: [(name: filename, bytes: bytes)],
+      query: query,
+    );
+  }
+
+  /// Gửi form nhiều phần: các trường chữ [fields] và các tệp ở cùng trường [fileField].
+  Future<dynamic> uploadForm(
+    String path, {
+    required String fileField,
+    required List<({String name, List<int> bytes})> files,
+    Map<String, String> fields = const {},
+    Map<String, dynamic>? query,
     bool retriedRefresh = false,
   }) async {
     final uri = _buildUri(path, query);
@@ -225,7 +241,10 @@ class ApiClient {
     if (token != null && token.isNotEmpty) {
       req.headers['Authorization'] = 'Bearer $token';
     }
-    req.files.add(http.MultipartFile.fromBytes(fieldName, bytes, filename: filename));
+    req.fields.addAll(fields);
+    for (final f in files) {
+      req.files.add(http.MultipartFile.fromBytes(fileField, f.bytes, filename: f.name));
+    }
 
     late final http.Response res;
     try {
@@ -235,18 +254,18 @@ class ApiClient {
       throw ApiException(
         statusCode: 0,
         code: 'NETWORK_ERROR',
-        message: 'Không thể kết nối tới máy chủ ($uri). Vui lòng kiểm tra mạng hoặc API URL.',
+        message: 'Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.',
       );
     }
 
     if (res.statusCode == 401 && !retriedRefresh && path != '/auth/login' && path != '/auth/refresh') {
       final refreshed = await onRefreshToken();
       if (refreshed) {
-        return uploadFile(
+        return uploadForm(
           path,
-          fieldName: fieldName,
-          bytes: bytes,
-          filename: filename,
+          fileField: fileField,
+          files: files,
+          fields: fields,
           query: query,
           retriedRefresh: true,
         );
@@ -267,7 +286,7 @@ class ApiClient {
     throw ApiException(
       statusCode: res.statusCode,
       code: errorJson?['code'] as String? ?? 'HTTP_${res.statusCode}',
-      message: errorJson?['message'] as String? ?? 'Tải tệp thất bại (${res.statusCode})',
+      message: errorJson?['message'] as String? ?? 'Chưa tải được ảnh lên. Thử lại sau ít phút.',
       details: errorJson?['details'] as Map<String, dynamic>?,
     );
   }

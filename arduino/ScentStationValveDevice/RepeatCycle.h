@@ -2,8 +2,37 @@
 #include <stdint.h>
 #include "PumpTiming.h"
 
-// A local test session snapshots one slot's configured duration. Only a fully
+// A test session snapshots a configured duration or its explicit REPEAT override. Only a fully
 // completed pulse is counted; STOP preserves the last count for SHOW.
+struct RepeatCommand {
+  uint8_t slot = 0;
+  uint32_t durationMs = 0; // Omitted: use the slot's configuration.
+};
+
+// Shared USB/MQTT parser: zero is allowed only as the internal "omitted" value.
+// Stop accumulating at the cutoff so oversized decimal strings cannot overflow.
+constexpr bool parseRepeatCommand(const char* text, RepeatCommand& result) {
+  if (!text) return false;
+  const char prefix[] = "REPEAT ";
+  for (uint8_t i = 0; i < 7; ++i) if (!text[i] || text[i] != prefix[i]) return false;
+  const char* cursor = text + 7;
+  if (*cursor < '1' || *cursor > '5') return false;
+  const uint8_t slot = static_cast<uint8_t>(*cursor++ - '1');
+  if (*cursor == '\0') { result = {slot, 0}; return true; }
+  if (*cursor++ != ' ') return false;
+  while (*cursor == ' ') ++cursor;
+  if (*cursor < '0' || *cursor > '9') return false;
+  uint32_t duration = 0;
+  while (*cursor >= '0' && *cursor <= '9') {
+    duration = duration * 10 + static_cast<uint32_t>(*cursor++ - '0');
+    if (duration >= PumpTiming::MAX_CYCLE_MS) return false;
+  }
+  while (*cursor == ' ') ++cursor;
+  if (*cursor || !duration) return false;
+  result = {slot, duration};
+  return true;
+}
+
 class RepeatCycle {
  public:
   static constexpr uint32_t REST_MS = 500;

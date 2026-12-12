@@ -124,6 +124,7 @@ export default function CatalogScreen() {
         view={flow.view}
         phase={phase}
         now={flow.now}
+        connectionLost={flow.connectionLost}
         goHome={() => flow.exit('home')}
       />
     );
@@ -149,6 +150,11 @@ export default function CatalogScreen() {
 
   return (
     <section className={styles.catalogContainer} aria-label={t('kiosk.catalogTitle')}>
+      {flow.connectionLost && created && (
+        <p className={styles.connectionLost} role="alert">
+          {t('kiosk.connectionLostOrder', { reference: created.order.paymentReference })}
+        </p>
+      )}
       {page}
     </section>
   );

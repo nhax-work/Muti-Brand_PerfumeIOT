@@ -115,11 +115,12 @@ async function spareBottle(identifier: string, expiresAt: string, original = fal
       batchId: batchA,
       identifier: `${identifier}-${fx.runId}`,
       initialVolumeMl: 50,
-      expiresAt,
     },
   });
   expect(res.statusCode, res.body).toBe(201);
   const id = res.json<{ id: string }>().id;
+  // Chai đăng ký qua API mang hạn của lô (ADR-0048); test cần hạn khác nhau nên ghi thẳng.
+  await client.query(`UPDATE bottles SET expires_at = $2 WHERE id = $1`, [id, expiresAt]);
   if (!original) await makePlatformBottles(client, [id], inventoryStaff.userId);
   return id;
 }

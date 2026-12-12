@@ -10,6 +10,9 @@ import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { AppError, notFoundFor } from '../../shared/errors/index.js';
 import {
   SERVICE_TEST_CLIENT_LEASE_MS,
+  SERVICE_TEST_DEVICE_LEASE_MS,
+  SERVICE_TEST_ENTER_WAIT_MS,
+  SERVICE_TEST_FRAME_TTL_MS,
   SERVICE_TEST_PING_MS,
   serviceTestAction,
 } from '../../shared/device/service-test-policy.js';
@@ -21,7 +24,6 @@ type Executor = Kysely<DB>;
 type Open = Schema<'DeviceTestOpen'>;
 type Action = Schema<'DeviceTestAction'>;
 const LIVE = ['PREPARING', 'STARTING', 'ACTIVE', 'STOPPING'];
-const FRAME_TTL_MS = 5000;
 export interface ServiceTestReply {
   machine_serial: string;
   command_token: string;
@@ -224,7 +226,7 @@ export class DeviceTestService {
       this.assertOwner(actor, row);
       if (
         !['PREPARING', 'STARTING', 'ACTIVE'].includes(row.status) ||
-        row.lease_until <= this.clock.now()
+        (row.status !== 'ACTIVE' && row.lease_until <= this.clock.now())
       )
         throw new AppError('MACHINE_BUSY', 'mch.testSessionExpired');
       if (
@@ -235,6 +237,7 @@ export class DeviceTestService {
         ))
       )
         throw new AppError('MACHINE_BUSY', 'mch.testContextClosed');
+      if (row.status === 'ACTIVE' && row.lease_until <= this.clock.now()) await this.pause(tx, row);
       await tx
         .updateTable('device_test_sessions')
         .set({
@@ -250,11 +253,7 @@ export class DeviceTestService {
   async action(actor: AuthenticatedUser, machineId: string, id: string, input: Action) {
     await this.withSession(actor, machineId, id, async (tx, row) => {
       if (input.action !== 'STOP') this.assertOwner(actor, row);
-      if (
-        input.action === 'STOP' &&
-        LIVE.includes(row.status) &&
-        (row.status !== 'ACTIVE' || row.lease_until <= this.clock.now())
-      ) {
+      if (input.action === 'STOP' && LIVE.includes(row.status) && row.status !== 'ACTIVE') {
         await this.requestStop(tx, row);
         await this.audit.log(
           {
@@ -270,7 +269,10 @@ export class DeviceTestService {
         );
         return;
       }
-      if (row.status !== 'ACTIVE' || row.lease_until <= this.clock.now())
+      if (
+        row.status !== 'ACTIVE' ||
+        (input.action !== 'STOP' && row.lease_until <= this.clock.now())
+      )
         throw new AppError('MACHINE_BUSY', 'mch.testSessionExpired');
       if (
         input.action !== 'STOP' &&
@@ -316,6 +318,27 @@ export class DeviceTestService {
         .where('status', 'in', ['QUEUED', 'SENT'])
         .executeTakeFirst();
       if (pending && input.action !== 'STOP') throw new AppError('MACHINE_BUSY', 'mch.testBusy');
+      const device = object(row.device_state);
+      if (
+        input.action !== 'STOP' &&
+        input.action !== 'STATUS' &&
+        (!row.last_device_at ||
+          this.clock.now().getTime() - row.last_device_at.getTime() >=
+            SERVICE_TEST_DEVICE_LEASE_MS ||
+          device.testMode !== true ||
+          device.driverHealthy !== true)
+      )
+        throw new AppError('MACHINE_BUSY', 'mch.testBusy');
+      if (
+        input.action !== 'STOP' &&
+        input.action !== 'STATUS' &&
+        (device.pumpRunning === true ||
+          device.continuousRunning === true ||
+          device.repeatActive === true ||
+          device.cycleState === 'WAITING' ||
+          device.cycleState === 'RUNNING')
+      )
+        throw new AppError('MACHINE_BUSY', 'mch.testBusy');
       if (input.action === 'STOP') await this.expirePending(tx, id);
       await this.enqueue(tx, id, input.action, command.wire, { run_for_ms: command.runForMs });
       await this.audit.log(
@@ -483,6 +506,18 @@ export class DeviceTestService {
     await this.enqueue(tx, row.id, 'STOP', 'STOP');
   }
 
+  /** Hết quyền điều khiển chỉ dừng tải; TEST giữ nguyên tới khi người dùng thoát. */
+  private async pause(tx: Executor, row: Session) {
+    if (row.status !== 'ACTIVE') return this.requestStop(tx, row);
+    await this.expirePending(tx, row.id);
+    await tx
+      .updateTable('device_test_sessions')
+      .set({ lease_until: this.clock.now(), updated_at: this.clock.now() })
+      .where('id', '=', row.id)
+      .execute();
+    await this.enqueue(tx, row.id, 'STOP', 'STOP');
+  }
+
   /** Chạy sau nhịp publish config; một lệnh có hiệu lực mỗi phiên, không retry mù thao tác bơm. */
   async tick(connected: boolean, publish: (message: ServiceTestOutgoing) => Promise<void>) {
     const rows = await this.db
@@ -512,7 +547,7 @@ export class DeviceTestService {
             .executeTakeFirstOrThrow();
           if (
             row.status !== 'STOPPING' &&
-            (row.lease_until <= now ||
+            ((row.status !== 'ACTIVE' && row.lease_until <= now) ||
               mode.operating_mode !== 'TEST' ||
               !(await this.ownerValid(tx, row)))
           ) {
@@ -544,12 +579,12 @@ export class DeviceTestService {
                 .set({ status: 'EXPIRED' })
                 .where('id', '=', sent.id)
                 .execute();
-              if (row.status !== 'STOPPING') await this.requestStop(tx, row);
+              if (row.status !== 'STOPPING' && sent.action !== 'STOP') await this.pause(tx, row);
             }
             return null;
           }
           if (!connected) return null;
-          const queued = await tx
+          let queued = await tx
             .selectFrom('device_test_commands')
             .selectAll()
             .where('session_id', '=', row.id)
@@ -558,24 +593,49 @@ export class DeviceTestService {
             .orderBy('id')
             .limit(1)
             .executeTakeFirst();
-          if (queued && now.getTime() - queued.created_at.getTime() >= FRAME_TTL_MS) {
+          // Không đóng phiên vì tab/app im lặng. STOP một lần, không phát lại lệnh tải cũ.
+          if (row.status === 'ACTIVE' && row.lease_until <= now && queued?.action !== 'STOP') {
+            const previousStop = await tx
+              .selectFrom('device_test_commands')
+              .select('id')
+              .where('session_id', '=', row.id)
+              .where('action', '=', 'STOP')
+              .where('created_at', '>=', row.lease_until)
+              .executeTakeFirst();
+            if (!previousStop) {
+              await this.pause(tx, row);
+              queued = await tx
+                .selectFrom('device_test_commands')
+                .selectAll()
+                .where('session_id', '=', row.id)
+                .where('status', '=', 'QUEUED')
+                .orderBy('created_at')
+                .orderBy('id')
+                .executeTakeFirst();
+            } else if (queued) {
+              await this.expirePending(tx, row.id);
+              return null;
+            }
+          }
+          if (queued && now.getTime() - queued.created_at.getTime() >= SERVICE_TEST_FRAME_TTL_MS) {
             await tx
               .updateTable('device_test_commands')
               .set({ status: 'EXPIRED' })
               .where('id', '=', queued.id)
               .execute();
-            if (row.status !== 'STOPPING') await this.requestStop(tx, row);
+            if (row.status !== 'STOPPING' && queued.action !== 'STOP') await this.pause(tx, row);
             return null;
           }
           const ping =
             !queued &&
             row.status === 'ACTIVE' &&
+            row.lease_until > now &&
             (!row.last_keepalive_at ||
               now.getTime() - row.last_keepalive_at.getTime() >= SERVICE_TEST_PING_MS);
           if (!queued && !ping) return null;
           const sequence = row.next_sequence + 1;
           const token = queued?.command_token ?? `web-ping-${randomUUID()}`;
-          const expires = new Date(now.getTime() + FRAME_TTL_MS);
+          const expires = new Date(now.getTime() + SERVICE_TEST_FRAME_TTL_MS);
           const args = queued ? object(queued.arguments) : {};
           const payload = {
             schema_version: 1,
@@ -598,12 +658,18 @@ export class DeviceTestService {
             })
             .where('id', '=', row.id)
             .execute();
-          if (queued)
+          if (queued) {
+            // Hạn chờ phản hồi của server, không phải hạn khung đã ký: ESP vẫn bỏ khung quá 5 giây.
+            const replyDeadline =
+              queued.action === 'ENTER'
+                ? new Date(now.getTime() + SERVICE_TEST_ENTER_WAIT_MS)
+                : expires;
             await tx
               .updateTable('device_test_commands')
-              .set({ status: 'SENT', sequence, expires_at: expires })
+              .set({ status: 'SENT', sequence, expires_at: replyDeadline })
               .where('id', '=', queued.id)
               .execute();
+          }
           return {
             serial: mode.serial_number,
             payload: {
@@ -631,7 +697,7 @@ export class DeviceTestService {
               .where('id', '=', reference.id)
               .forUpdate()
               .executeTakeFirst();
-            if (row && LIVE.includes(row.status)) await this.requestStop(tx, row);
+            if (row && LIVE.includes(row.status)) await this.pause(tx, row);
           });
         }
       }
@@ -739,8 +805,10 @@ export class DeviceTestService {
         if (!message.test_mode && !device.pumpRunning)
           await this.finish(tx, updated, 'ENDED', null, false);
         else if (command?.action === 'STOP') await this.enqueue(tx, row.id, 'EXIT', 'TEST OFF');
-      } else if (ping && (!message.accepted || !message.test_mode))
+      } else if (ping && !message.test_mode) {
+        // TEST OFF tại USB (hoặc ESP vừa reset): đồng bộ việc thoát thật trên bo.
         await this.requestStop(tx, updated);
+      } else if (ping && !message.accepted) await this.pause(tx, updated);
       return true;
     });
   }

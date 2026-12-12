@@ -33,9 +33,9 @@
 // P07: one shared active-LOW buffered buzzer control. Do not wire the contacts in series.
 // Wire sensor and a 3.3V-compatible driver BEFORE uploading with this set to 1.
 #define PCF_DOOR_ALARM_ENABLED 1
-// Temporary installation: only P10 is fitted. Enable P06 AFTER installing door 1.
-// Disabled doors are excluded from the interlock and are not reported as CLOSED.
-#define PCF_DOOR1_ENABLED 0
+// Both contacts are installed: door 1 on P06, door 2 on P10; one shared buzzer on P07.
+// Set an uninstalled door to 0 explicitly; disabled inputs must remain disconnected.
+#define PCF_DOOR1_ENABLED 1
 #define PCF_DOOR2_ENABLED 1
 
 // Rev C (current), electrically compatible with Rev B / Rev B 1 oz: PCF8575 -> AHCT04 -> AHCT541 + RUN_REQUEST.

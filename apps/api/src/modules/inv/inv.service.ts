@@ -36,6 +36,7 @@ import type {
   ShipmentDeclarationStatus,
 } from '../../shared/db/types.generated.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
+import { endOfVnDay, vnDateString } from '../../shared/format/index.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
@@ -76,6 +77,8 @@ export interface DeclareShipmentInput {
   /** Bỏ trống thì lấy dung tích sản phẩm; khác dung tích sản phẩm thì bị từ chối (ADR-0038 mục 4.1). */
   readonly declaredBottleVolumeMl?: number | undefined;
   readonly expectedShipDate?: string | undefined;
+  /** Hạn in trên chai, `YYYY-MM-DD` (ADR-0048). */
+  readonly expiryDate: string;
 }
 
 export interface ReceiveShipmentInput {
@@ -83,7 +86,6 @@ export interface ReceiveShipmentInput {
   /** Bắt buộc khi nhận ít nhất một chai (ADR-0038 mục 4.2). */
   readonly receivedBottleVolumeMl?: number | undefined;
   readonly batchNumber: string;
-  readonly expiresAt?: Date | undefined;
   readonly discrepancyNotes?: string | undefined;
 }
 
@@ -91,7 +93,6 @@ export interface RegisterBottleInput {
   readonly batchId: string;
   readonly identifier: string;
   readonly initialVolumeMl: number;
-  readonly expiresAt?: Date | undefined;
 }
 
 export interface OpenRefillInput {
@@ -112,7 +113,6 @@ export interface CreateBatchInput {
   readonly fragranceProductId: string;
   readonly batchNumber: string;
   readonly receivedAt: Date;
-  readonly expiresAt?: Date | undefined;
   readonly quantityReceived: number;
   readonly supplierInfo?: Record<string, unknown> | undefined;
 }
@@ -193,6 +193,10 @@ export class InvService {
         throw invalidField('declaredBottleVolumeMl', 'inv.shipmentVolumeMinimum', { min });
       }
       const now = this.clock.now();
+      assertExpiryInFuture(input.expiryDate, now);
+      if (input.expectedShipDate !== undefined && input.expiryDate <= input.expectedShipDate) {
+        throw invalidField('expiryDate', 'inv.expiryBeforeShipDate');
+      }
       const shipmentId = await this.queries.insertShipment(
         {
           brandId: scope.brandId,
@@ -200,6 +204,7 @@ export class InvService {
           declaredQuantity: input.declaredQuantity,
           declaredBottleVolumeMl: bottleVolumeMl,
           expectedShipDate: input.expectedShipDate ?? null,
+          expiryDate: input.expiryDate,
           declaredBy: actor.userId,
         },
         tx,
@@ -229,6 +234,7 @@ export class InvService {
           after: {
             fragranceProductId: input.fragranceProductId,
             declaredQuantity: input.declaredQuantity,
+            expiryDate: input.expiryDate,
           },
         },
         tx,
@@ -303,7 +309,9 @@ export class InvService {
               sourceDeclarationId: shipment.id,
               batchNumber,
               receivedAt: now,
-              expiresAt: input.expiresAt ?? null,
+              // ADR-0048: hạn do thương hiệu khai. Khai báo cũ chưa có hạn thì thương hiệu bổ sung khi
+              // nộp giấy tờ của lô.
+              expiresAt: shipment.expiryDate === null ? null : endOfVnDay(shipment.expiryDate),
               quantityReceived: input.receivedQuantity,
               createdBy: actor.userId,
             },
@@ -403,13 +411,18 @@ export class InvService {
 
   /**
    * FR-INV-33: Brand Admin nộp giấy tờ cho lô của mình. Lô của thương hiệu khác trả như không tồn
-   * tại (FR-AUTH-08 AC2 — `notFoundFor` cho Brand Admin là FORBIDDEN_SCOPE).
+   * tại (FR-AUTH-08 AC2 — `notFoundFor` cho Brand Admin là FORBIDDEN_SCOPE). Đây cũng là chỗ thương
+   * hiệu khai hoặc sửa hạn sử dụng của lô, nên lô được duyệt luôn có hạn (ADR-0048).
    */
   async submitAuthenticity(
     actor: AuthenticatedUser,
     scope: BrandScope,
     batchId: string,
-    input: { readonly documentUrl: string; readonly documentType?: string | undefined },
+    input: {
+      readonly documentUrl: string;
+      readonly documentType?: string | undefined;
+      readonly expiryDate?: string | undefined;
+    },
   ): Promise<InventoryBatch> {
     if (scope.kind !== 'BRAND') throw new AppError('FORBIDDEN_SCOPE', 'inv.brandAccountOnly');
 
@@ -426,6 +439,19 @@ export class InvService {
         throw new AppError('DOCUMENT_SUBMISSION_EXPIRED', 'inv.documentSubmissionExpired', {
           days: stockingDays,
         });
+      }
+
+      if (input.expiryDate === undefined && batch.expiresAt === null) {
+        throw invalidField('expiryDate', 'inv.batchExpiryRequired');
+      }
+      let expiresAt = batch.expiresAt;
+      if (input.expiryDate !== undefined) {
+        assertExpiryInFuture(input.expiryDate, now);
+        // So theo ngày: lô tạo trước ADR-0048 có giờ lẻ, nộp lại đúng ngày cũ thì không phải là sửa.
+        if (batch.expiresAt === null || vnDateString(batch.expiresAt) !== input.expiryDate) {
+          expiresAt = endOfVnDay(input.expiryDate);
+          await this.queries.setBatchExpiry(batch.id, expiresAt, tx);
+        }
       }
 
       const documentType = input.documentType?.trim() || DEFAULT_DOCUMENT_TYPE;
@@ -447,8 +473,8 @@ export class InvService {
           action: 'inv.batch.authenticity_submitted',
           targetType: 'InventoryBatch',
           targetId: batch.id,
-          before: { authenticityStatus: batch.status },
-          after: { authenticityStatus: 'PENDING', documentType },
+          before: { authenticityStatus: batch.status, expiresAt: iso(batch.expiresAt) },
+          after: { authenticityStatus: 'PENDING', documentType, expiresAt: iso(expiresAt) },
         },
         tx,
       );
@@ -591,7 +617,7 @@ export class InvService {
             fragranceProductId: batch.fragranceProductId,
             identifier: input.identifier.trim(),
             initialVolumeMl: input.initialVolumeMl,
-            expiresAt: input.expiresAt ?? batch.expiresAt,
+            expiresAt: batch.expiresAt,
           },
           tx,
         );
@@ -1107,9 +1133,6 @@ export class InvService {
     if (actor.brandId !== null && actor.brandId !== input.brandId) {
       throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
     }
-    if (input.expiresAt && input.expiresAt.getTime() <= input.receivedAt.getTime()) {
-      throw invalidField('expiresAt', 'inv.expiresBeforeReceived');
-    }
 
     const batchId = await this.queries.transaction(async (tx) => {
       if (!(await this.queries.brandExists(input.brandId, tx))) {
@@ -1133,7 +1156,8 @@ export class InvService {
             sourceDeclarationId: null,
             batchNumber: trimmedBatchNumber,
             receivedAt: input.receivedAt,
-            expiresAt: input.expiresAt ?? null,
+            // Kho không khai hạn; thương hiệu khai khi nộp giấy tờ của lô (ADR-0048).
+            expiresAt: null,
             quantityReceived: input.quantityReceived,
             supplierInfo: input.supplierInfo ?? null,
             createdBy: actor.userId,
@@ -1160,7 +1184,6 @@ export class InvService {
             batchNumber: trimmedBatchNumber,
             quantityReceived: input.quantityReceived,
             receivedAt: input.receivedAt.toISOString(),
-            expiresAt: input.expiresAt ? input.expiresAt.toISOString() : null,
           },
         },
         tx,
@@ -1409,6 +1432,11 @@ function iso(date: Date | null): string | null {
   return date === null ? null : date.toISOString();
 }
 
+/** ADR-0048: hạn do thương hiệu khai phải sau hôm nay, tính theo ngày Việt Nam. */
+function assertExpiryInFuture(expiryDate: string, now: Date): void {
+  if (expiryDate <= vnDateString(now)) throw invalidField('expiryDate', 'inv.expiryDateNotFuture');
+}
+
 /** So dung tích tới 4 chữ số thập phân như cột numeric(14,4). */
 function sameVolume(a: number | string, b: number | string): boolean {
   return Math.round(Number(a) * 10_000) === Math.round(Number(b) * 10_000);
@@ -1423,6 +1451,7 @@ export function toShipmentDto(r: ShipmentRecord): ShipmentDeclaration {
     declaredQuantity: r.declaredQuantity,
     declaredBottleVolumeMl: Number(r.declaredBottleVolumeMl),
     expectedShipDate: r.expectedShipDate,
+    expiryDate: r.expiryDate,
     status: r.status,
     receivedQuantity: r.receivedQuantity,
     receivedBottleVolumeMl:
