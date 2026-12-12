@@ -425,6 +425,30 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     expect(loop).toContain('slots[activeSlot].runMs');
   });
 
+  it('mất mạng được nhận ra trong 30 giây nhưng không nối lại hay gửi bù khi khách đang chờ bấm nút', () => {
+    expect(body('setup')).toContain('mqtt.setKeepAliveInterval(MqttLink::KEEPALIVE_MS)');
+    const connect = body('connectNetwork');
+    const guard = connect.indexOf(
+      'if (!mqttLink.connectDue(now, mqtt.connected(), clockReady, state == DeviceState::WAITING)) return;',
+    );
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(connect.indexOf('mqtt.connect(MQTT_HOST'));
+    // Nghỉ tính từ lúc lần thử kết thúc, nếu không các lần thử chặn vòng lặp nối đuôi nhau.
+    expect(connect.indexOf('mqtt.connect(MQTT_HOST')).toBeLessThan(
+      connect.indexOf('mqttLink.attemptFinished(millis())'),
+    );
+    expect(source.match(/mqtt\.connect\(/g)).toHaveLength(1);
+    const outbox = body('flushOutbox');
+    expect(
+      outbox.indexOf('if (!MqttLink::mayBlock(state == DeviceState::WAITING)) return;'),
+    ).toBeGreaterThan(-1);
+    expect(outbox.indexOf('MqttLink::mayBlock')).toBeLessThan(outbox.indexOf('publishPayload('));
+    // Chỉ an toàn khi máy chủ đã nhận ACK: ACK lỗi thì bỏ lệnh, không để khách chờ bấm.
+    expect(body('acceptCommand')).toContain(
+      'if (!publishPayload("command/result", payload, 1)) { clearCommand(); return; }',
+    );
+  });
+
   it('quyền mở cửa cần chữ ký thật, khớp version và có hạn; FLOW chỉ nhận USB', () => {
     const config = body('applyConfiguration');
     expect(config).toContain('doorAlarm.revoke()');
