@@ -38,6 +38,8 @@ có bản ghi trong CSDL; và vì ACL phải đọc được bằng mắt khi v�
 | `scentstation/{serial}/command` | nền tảng → thiết bị | 1 | **không** | FR-IOT-06, FR-DSP-03, 04 |
 | `scentstation/{serial}/command/result` | thiết bị → nền tảng | 1 | không | FR-DSP-11, 16 |
 | `scentstation/{serial}/config` | nền tảng → thiết bị | 1 | có | FR-IOT-06, FR-MCH-06 |
+| `scentstation/{serial}/test/command` | nền tảng → thiết bị | 1 | **không** | ADR-0047 |
+| `scentstation/{serial}/test/result` | thiết bị → nền tảng | 0 | không | ADR-0047 |
 
 **Vì sao `command` không retain:** lệnh xịt có thời hạn hiệu lực `DISPENSE_CMD_TTL_SEC`. Nếu retain,
 một thiết bị khởi động lại sau đó sẽ nhận lại lệnh cũ và có thể xịt nhầm — vi phạm BR-002 (một giao
@@ -46,7 +48,7 @@ kết nối lại.
 
 **Vì sao `heartbeat` và `telemetry` QoS 0:** mất một bản tin là bình thường và đã có cơ chế xử lý
 (FR-IOT-02 đánh dấu UNSTABLE khi thiếu `MACHINE_UNSTABLE_MISSED` bản tin liên tiếp). Các topic còn
-lại QoS 1 vì mất bản tin gây hậu quả nghiệp vụ.
+ở luồng giao dịch dùng QoS 1 vì mất bản tin gây hậu quả nghiệp vụ. Snapshot TEST dùng QoS 0, được thay thế mỗi keepalive; mất phản hồi có thể dừng phiên, không phát lại thao tác bơm.
 
 ### Trường chung của mọi payload
 
@@ -81,7 +83,7 @@ Thiết bị gửi theo chu kỳ `HEARTBEAT_INTERVAL_SEC` (FR-IOT-01).
 |---|---|---|---|
 | `firmware_version` | string | có | Ghi vào `machines.firmware_version` (FR-MCH-10) |
 | `configuration_version` | integer | có | Nền tảng so với `machines.configuration_version`; lệch thì đẩy lại `config` |
-| `operating_mode` | enum | có | `NORMAL` \| `MAINTENANCE` \| `DISABLED` |
+| `operating_mode` | enum | có | `NORMAL` \| `MAINTENANCE` \| `DISABLED` \| `TEST` |
 | `uptime_sec` | integer | không | Thời gian chạy từ lần khởi động gần nhất |
 
 **Xử lý phía nền tảng.** Cập nhật `machines.last_seen_at`, rồi suy ra `machines.status`:
@@ -127,7 +129,7 @@ Số đo cảm biến (FR-IOT-04).
 | Trường | Kiểu | Bắt buộc | Ghi chú |
 |---|---|---|---|
 | `door_open` | boolean | có | Nguồn của FR-ALR-03 và của điều kiện từ chối `DOOR_OPEN` |
-| `door_alarm` | object | không | ADR-0043: sensor_present, authorized và buzzer_on đều boolean. Trạng thái điều khiển còi/quyền được ESP xác minh; không phải cảm biến xác nhận âm thanh. Lưu reading DOOR_ALARM ở backend. |
+| `door_alarm` | object | không | ADR-0043/0044: sensor_present, authorized, buzzer_on là boolean. Bổ sung tùy chọn inputs_valid, door_1_open, door_2_open (boolean). door_open phải bằng OR hai cửa khi mẫu hợp lệ. Lưu DOOR_ALARM và DOOR_1_OPEN/DOOR_2_OPEN; thiếu mẫu/đọc lỗi thì trạng thái riêng UNKNOWN. Không xác nhận âm thanh thực tế. |
 | `power_status` | enum | có | `AC` \| `BATTERY` \| `LOW_BATTERY` |
 | `slots[].slot_number` | integer | có | Số hiệu slot trên máy, khớp `machine_slots.slot_number` |
 | `slots[].actuator_status` | enum | có | `IDLE` \| `RUNNING` \| `FAULT` |
@@ -385,9 +387,10 @@ Cấu hình đẩy xuống, retain để thiết bị lấy được ngay khi k�
   "telemetry_interval_sec": 60,
   "operating_mode": "NORMAL",
   "press_window_sec": 60,
+  "slot_timing_version": 1,
   "slots": [
     { "slot_number": 1, "enabled": true, "calibrated_dosage_ml": 0.12, "actuator_run_ms": 500 },
-    { "slot_number": 2, "enabled": false, "calibrated_dosage_ml": 0.12, "actuator_run_ms": 500 }
+    { "slot_number": 2, "enabled": false, "calibrated_dosage_ml": 0.12, "actuator_run_ms": null }
   ]
 }
 ```
@@ -399,6 +402,7 @@ Cấu hình đẩy xuống, retain để thiết bị lấy được ngay khi k�
 | `slots[].enabled` | Bật/tắt từng slot từ xa (FR-MCH-12) |
 | `slots[].diagnostic_enabled` | Tùy chọn (ADR-0042): quyền thử slot độc lập quyền bán. Slot có liều dương, chưa DISABLED có thể được chẩn đoán trong NORMAL/MAINTENANCE. Nếu thiếu, firmware mới dùng enabled để tương thích config cũ. DIAGNOSTIC luôn cần chữ ký thật, không nhận development signature. |
 | `slots[].calibrated_dosage_ml`, `actuator_run_ms` | Hiệu chuẩn liều lượng theo slot (FR-MCH-06) |
+| `slot_timing_version` | Tùy chọn, ADR-0045: số nguyên 1 để firmware áp dụng actuator_run_ms riêng từng slot (1–3499 ms). DB/MQTT lưu NULL khi kế thừa mặc định 100 ms trên bo; thiếu trường cũng dùng mặc định. Số 0 không hợp lệ. Firmware mới dùng 100 ms khi marker vắng mặt để tương thích backend cũ. Marker không hỗ trợ hoặc thời gian sai làm từ chối nguyên config. |
 | `door_access` | Tùy chọn, ADR-0043: lease ký Ed25519 thật gồm schema_version=1, command_type=DOOR_ACCESS, machine_serial, configuration_version (khớp config bao ngoài), allowed, expires_at (ISO UTC khi allowed, null khi thu hồi), signature. Chỉ được phép khi còn hạn, tối đa 120 giây. Lease không điều khiển chốt, không cho chạy bơm khi cửa mở. |
 
 `configuration_version` tăng đơn điệu. Thiết bị áp cấu hình có version **lớn hơn** version đang giữ,
@@ -408,10 +412,33 @@ Thiết bị báo version đang chạy trong mỗi `heartbeat` để nền tản
 `slots[].enabled = false` chỉ tắt slot ở mức thiết bị. Trạng thái `machine_slots.status` ở nền tảng
 là kết quả tổng hợp nhiều điều kiện (FR-MCH-16/17), không phải bản sao của cờ này.
 
-`actuator_run_ms` luôn phải nhỏ hơn `ACTUATOR_MAX_MS`; thiết bị từ chối cấu hình vi phạm điều này và
+`actuator_run_ms` và tổng lead + pump + tail luôn phải nhỏ hơn `ACTUATOR_MAX_MS`; thiết bị từ chối cấu hình vi phạm điều này và
 giữ nguyên cấu hình cũ.
 
 ---
+
+## 7.1. Phiên TEST nhân sự (`test/command`, `test/result`, ADR-0047)
+
+Đây là kênh service riêng, không tạo `dispense_results` hoặc xác nhận thanh toán. Backend sở hữu phiên TEST lưu DB, kiểm quyền/ngữ cảnh công việc và không gửi lệnh actuation trước khi SHOW xác nhận `managed_test_version=1`, sau đó TEST ON được chấp nhận. TEST là operating_mode hợp lệ, chặn đơn khách. Xem [hướng dẫn sử dụng](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md).
+
+`test/command`: QoS 1, **retain=false**. Payload phẳng được ký Ed25519 theo §5.1:
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `schema_version`, `machine_serial`, `command_type` | 1, serial đích, `TEST` |
+| `command_token` | Mã đối chiếu duy nhất; không dùng lại để retry thao tác bơm |
+| `session_id` | UUID phiên do backend quản lý |
+| `sequence` | Số nguyên dương tăng dần trong phiên, chống replay trong RAM ESP |
+| `expires_at` | Hạn nhận 5 giây; ESP không nhận managed frame có hạn vượt 10 giây |
+| `action` | SHOW, TEST ON, KEEPALIVE, SPRAY n, CYCLE n ms, LIGHT n ms, REPEAT n, PRIME n ms, CONTINUOUS n, STOP, TEST OFF |
+| `run_for_ms` | REPEAT: 0 đến STOP hoặc 1–3600000 ms tổng thời gian lặp; các action khác dùng 0 |
+| `signature` | Chữ ký thật; managed TEST từ chối `dev-unsigned` kể cả development build |
+
+SPRAY dùng thời gian cấu hình slot/100 ms nếu NULL; CYCLE chờ một nút đúng trong 60 giây; REPEAT nghỉ 500 ms giữa lượt và đếm lượt hoàn tất. PRIME giữ ON liên tục tối đa 60000 ms; CONTINUOUS giữ ON tới STOP, không dùng FLOW chia nhịp. Lượt khách/xịt lẻ giữ cutoff 3500 ms. Service liên tục có ISR lease 8000 ms, backend gửi KEEPALIVE mỗi 2000 ms. Web gia hạn phiên 40000 ms mỗi 10000 ms khi tab hiển thị; mất quyền/ngữ cảnh hoặc hết hạn yêu cầu dừng. Các ngưỡng service được định nghĩa trong `service-test-policy.ts` và `ServiceTestPolicy.h` theo ADR-0047; không thay `ACTUATOR_MAX_MS` của bán hàng.
+
+`test/result`: QoS 0, retain=false, gồm trường chung + `command_token`, `accepted`, `managed_test_version=1`, echo `session_id/sequence`, `test_mode`, `pump_running`, `continuous_running`, `repeat_active`, `repeat_completed`, `test_slot`, `target_ms`, `remaining_ms`, `cycle_state`, `cycle_slot`, `door_open` và `driver`. KEEPALIVE trả snapshot để web tự cập nhật, không cần SHOW thủ công. Backend chỉ áp dụng phản hồi đúng token/session/sequence, không tự phát lại thao tác khi mất phản hồi. `accepted` là kết quả xử lý phần mềm, không phải tín hiệu đo lưu lượng.
+
+STOP tắt tải/hủy lệnh chờ nhưng giữ phiên; TEST OFF kết thúc phiên. Thoát TEST chờ OFF hoặc timeout fail-safe trước khi đổi mode; chưa xác nhận tắt/lỗi/cửa mở thì giữ MAINTENANCE. Lease hết trên ESP tắt tất cả tải và không tự chạy lại khi mạng phục hồi. Các lệnh USB cũ giữ tương thích riêng, không được web gửi chuỗi tùy ý.
 
 ## 8. Bảo mật
 
@@ -484,8 +511,8 @@ không phải nhóm lệnh xịt.
 
 ## 10. Ngưỡng số
 
-Không hằng số nào trong tài liệu này được hardcode. Tất cả đọc từ cấu hình theo tên hằng trong
-`spec/constraints.md` — đó là nguồn duy nhất.
+Các ngưỡng giao dịch trong bảng dưới đọc từ cấu hình theo tên hằng trong
+`spec/constraints.md`. Ngưỡng phiên TEST service riêng ở §7.1 được chốt bởi ADR-0047 và định nghĩa trong các policy backend/firmware tương ứng.
 
 | Hằng | Dùng ở |
 |---|---|

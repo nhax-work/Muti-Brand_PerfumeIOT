@@ -9,12 +9,16 @@ class KioskCatalog {
     required this.machineStatus,
     required this.operatingMode,
     required this.items,
+    this.doors = const [],
   });
 
   factory KioskCatalog.fromJson(Map<String, dynamic> json) => KioskCatalog(
     machineSerial: json['machineSerial'] as String,
     machineStatus: json['machineStatus'] as String,
     operatingMode: json['operatingMode'] as String,
+    doors: ((json['doors'] as List<dynamic>?) ?? const [])
+        .map((e) => KioskDoorState.fromJson(e as Map<String, dynamic>))
+        .toList(),
     items: (json['items'] as List<dynamic>)
         .map((e) => KioskCatalogItem.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -28,6 +32,25 @@ class KioskCatalog {
   /// `MachineOperatingMode`: NORMAL | MAINTENANCE | …
   final String operatingMode;
   final List<KioskCatalogItem> items;
+  final List<KioskDoorState> doors;
+}
+
+class KioskDoorState {
+  const KioskDoorState({
+    required this.doorNumber,
+    required this.status,
+    this.measuredAt,
+  });
+  factory KioskDoorState.fromJson(Map<String, dynamic> json) => KioskDoorState(
+    doorNumber: json['doorNumber'] as int,
+    status: const {'OPEN', 'CLOSED', 'UNKNOWN'}.contains(json['status'])
+        ? json['status'] as String
+        : 'UNKNOWN',
+    measuredAt: json['measuredAt'] as String?,
+  );
+  final int doorNumber;
+  final String status;
+  final String? measuredAt;
 }
 
 /// `KioskCatalogItem` — slot không khả dụng không kèm thương hiệu hay sản phẩm (BR-012).

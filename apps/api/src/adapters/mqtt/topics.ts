@@ -6,7 +6,14 @@
 const PREFIX = 'scentstation';
 
 export type DeviceTopicSuffix =
-  'heartbeat' | 'telemetry' | 'event' | 'command' | 'command/result' | 'config';
+  | 'heartbeat'
+  | 'telemetry'
+  | 'event'
+  | 'command'
+  | 'command/result'
+  | 'config'
+  | 'test/command'
+  | 'test/result';
 
 export function deviceTopic(serial: string, suffix: DeviceTopicSuffix): string {
   return `${PREFIX}/${serial}/${suffix}`;

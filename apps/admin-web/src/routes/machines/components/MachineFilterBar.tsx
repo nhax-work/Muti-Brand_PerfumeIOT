@@ -47,6 +47,7 @@ export function MachineFilterBar({
   const modeOptions = [
     { value: '', label: t('ui.allModes') },
     { value: 'NORMAL', label: t('machineOperatingMode.NORMAL') },
+    { value: 'TEST', label: t('machineOperatingMode.TEST') },
     { value: 'MAINTENANCE', label: t('machineOperatingMode.MAINTENANCE') },
     { value: 'DISABLED', label: t('machineOperatingMode.DISABLED') },
   ];

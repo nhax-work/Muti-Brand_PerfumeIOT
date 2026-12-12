@@ -1,3 +1,5 @@
+> **Firmware hiện tại:** dùng `arduino/ScentStationValveDevice` cho bo Rev B/Rev C. Các tên `ScentStationDevice`, `DeviceSimulator` và `Test5Buttons` bên dưới là hướng dẫn hệ cũ; sketch đã chuyển vào `AI gen/Archives/Firmware/` trên máy local. Không nạp firmware hệ cũ cho bo hiện tại.
+
 # Ghép ESP32 vào hệ thống ScentStation
 
 Firmware mới nằm ở `arduino/ScentStationDevice`, kế thừa GPIO và chống dội nút của `arduino/Test5Buttons`. Bản Test5Buttons vẫn dùng để thử dây; nó không có luồng thanh toán/MQTT/database. Không ghi đè bản `DeviceSimulator.ino` đang được sửa trong workspace.

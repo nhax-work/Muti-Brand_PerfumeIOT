@@ -1,0 +1,76 @@
+{
+  "at": "2026-11-19T01:24:26.170Z",
+  "node": "v24.12.0",
+  "head": "fa0f1db1361506fcc946fd529c4bb17f33251d6b",
+  "lint": {
+    "status": "passed",
+    "errors": 0,
+    "warnings": 21
+  },
+  "openapi": {
+    "status": "passed"
+  },
+  "traceability": {
+    "status": "failed",
+    "mustHave": 293,
+    "recognizedWithTests": 203,
+    "missing": 90
+  },
+  "screens": {
+    "status": "completed",
+    "method": "static heuristic; empty-prefix controllers can be missed"
+  },
+  "tests": {
+    "unit-scoped": {
+      "status": "passed",
+      "passed": 348,
+      "failed": 0,
+      "pending": 0,
+      "files": 26,
+      "failures": []
+    },
+    "contract-scoped": {
+      "status": "passed",
+      "passed": 46,
+      "failed": 0,
+      "pending": 0,
+      "files": 3,
+      "failures": []
+    },
+    "admin": {
+      "status": "process_failed",
+      "passed": 229,
+      "failed": 0,
+      "pending": 0,
+      "files": 44,
+      "failures": [],
+      "exitCode": 1,
+      "note": "All assertions passed in JSON report, but npm/Vitest command exited with code 1; the run is not accepted as a passing gate."
+    },
+    "kiosk": {
+      "status": "passed",
+      "passed": 66,
+      "failed": 0,
+      "pending": 0,
+      "files": 10,
+      "failures": []
+    }
+  },
+  "integration": {
+    "status": "not_run",
+    "reason": "Docker Linux engine not running; test DB connection denied with EACCES"
+  },
+  "e2e": {
+    "status": "not_run",
+    "reason": "test infrastructure unavailable"
+  },
+  "firmware": {
+    "status": "not_run",
+    "reason": "no Arduino CLI or C++ compiler resolved in command inventory"
+  },
+  "hardware": {
+    "status": "not_retested",
+    "reason": "no physical bench or new DRC run"
+  },
+  "scopeNote": "Root tests were rerun with --exclude .tmp/** after discovering stale test copies; current-source totals only."
+}

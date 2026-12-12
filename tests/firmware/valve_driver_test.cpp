@@ -38,13 +38,27 @@ struct Bus {
 int main() {
   using Driver = ValveDriver<Bus, Gate>;
   {
-    Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x0040, 0x0080);
-    bus.inputLow = 0x0040; // Closed door may pull only the declared input LOW.
+    Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x0100, 0x0080);
+    bus.inputLow = 0x0100; // Only P10 is installed; P06 is physically unconnected.
+    assert(driver.begin() && driver.healthy());
+    assert(driver.setAuxiliary(0) && (bus.pins & 0x0080) == 0);
+    bus.inputLow = 0; // P10 opens without causing READ_MISMATCH.
+    assert(driver.check() && driver.healthy());
+    assert(driver.setAuxiliary(0x0080) && (bus.pins & 0x0080));
+    assert(!gate.enabled); // Testing the sensor/buzzer never enables pump/valve loads.
+  }
+  {
+    Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x0140, 0x0080);
+    bus.inputLow = 0x0140; // Both closed doors may pull only their declared inputs LOW.
     assert(driver.begin() && driver.select(2) && driver.enable());
     const uint16_t valveWord = bus.pins & 0x003f;
     assert(driver.setAuxiliary(0)); // Active-LOW buzzer while channel remains selected.
     assert(gate.enabled && (bus.pins & 0x003f) == valveWord && (bus.pins & 0x0080) == 0);
-    bus.inputLow = 0; // Opening the door is an input change, not a driver mismatch.
+    bus.inputLow = 0x0040; // Door 2 alone opens: input change, not an output fault.
+    assert(driver.check() && driver.healthy());
+    bus.inputLow = 0x0100; // Door 1 alone opens.
+    assert(driver.check() && driver.healthy());
+    bus.inputLow = 0; // Both doors open.
     assert(driver.check() && driver.healthy());
     assert(driver.close() && !gate.enabled && (bus.pins & 0x0080) == 0);
     assert(driver.setAuxiliary(0x0080) && (bus.pins & 0x0080));

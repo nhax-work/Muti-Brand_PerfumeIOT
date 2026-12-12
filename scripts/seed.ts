@@ -109,6 +109,7 @@ const PERMISSIONS = [
   ['machine.manage', 'Đăng ký và cấu hình máy, slot (FR-MCH-01..06)'],
   ['machine.view', 'Xem danh sách và chi tiết máy, slot (FR-MCH-08..10)'],
   ['machine.operate', 'Bật/tắt máy và slot từ xa (FR-MCH-11/12)'],
+  ['machine.test', 'Thử thiết bị trong phiên có owner và lease (ADR-0047)'],
   ['rental.manage', 'Tạo, gia hạn, chấm dứt, thanh lý hợp đồng (FR-SLT-01..14)'],
   ['rental.request', 'Gửi yêu cầu thuê slot trống (FR-SLT-20)'],
   ['product.manage', 'Quản lý danh mục sản phẩm của thương hiệu mình (FR-PRD-01..05)'],
@@ -152,6 +153,7 @@ const PERMISSIONS = [
 const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
   [ID.roleSuperAdmin]: PERMISSIONS.map(([code]) => code),
   [ID.roleOpsStaff]: [
+    'machine.test',
     'machine.view',
     'machine.operate',
     'alert.handle',
@@ -162,6 +164,7 @@ const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     'report.platform',
   ],
   [ID.roleInventoryStaff]: [
+    'machine.test',
     'inventory.manage',
     'inventory.adjust',
     'refill.fulfill',

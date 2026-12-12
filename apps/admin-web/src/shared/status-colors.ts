@@ -11,6 +11,7 @@ export const MACHINE_CONNECTION_COLOR: Record<MachineConnectionStatus, string> =
 };
 
 export const MACHINE_MODE_COLOR: Record<MachineOperatingMode, string> = {
+  TEST: 'purple',
   NORMAL: 'blue',
   DRAINING: 'gold',
   MAINTENANCE: 'orange',

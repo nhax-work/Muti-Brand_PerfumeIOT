@@ -41,6 +41,7 @@ import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useMachines } from '@/routes/machines/api';
+import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
@@ -138,6 +139,7 @@ const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
 };
 
 export default function MaintenanceTicketsPage() {
+  const [testFor, setTestFor] = useState<MaintenanceTicket | null>(null);
   const { t } = useI18n();
 
   // Filters
@@ -483,6 +485,13 @@ export default function MaintenanceTicketsPage() {
             onClick: () => setViewTicketId(record.id),
           }}
           actions={[
+            {
+              key: 'testDevice',
+              label: t('ui.testTitle'),
+              icon: <ToolOutlined />,
+              visible: ['IN_PROGRESS', 'POST_TEST'].includes(record.status),
+              onClick: () => setTestFor(record),
+            },
             {
               key: 'postTest',
               label: t('ui.ticketPostTest'),
@@ -1115,6 +1124,14 @@ export default function MaintenanceTicketsPage() {
           )}
         </Drawer>
       </Space>
+      {testFor && (
+        <DeviceTestDrawer
+          machineId={testFor.machineId}
+          contextKind="MAINTENANCE"
+          contextId={testFor.id}
+          onClose={() => setTestFor(null)}
+        />
+      )}
     </RequireRole>
   );
 }

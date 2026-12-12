@@ -21,6 +21,8 @@ import { MchService } from '../mch/index.js';
 import { IotMqttGateway } from './iot.mqtt.js';
 import { IotQueries, type TelemetryFilter } from './iot.queries.js';
 import { IotService } from './iot.service.js';
+import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
+import { buildMqttMonitor } from './iot.monitor.js';
 
 const MACHINE_VIEW = 'machine.view';
 const MACHINE_OPERATE = 'machine.operate';
@@ -56,7 +58,23 @@ export class IotController {
     @Inject(MchService) private readonly machines: MchService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(IotService) private readonly iot: IotService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  @Get(':id/mqtt-monitor')
+  @RequirePermissions(MACHINE_VIEW)
+  async mqttMonitor(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    const { id } = parseBody(IdParam, params);
+    const machine = await this.queries.monitorMachine(id);
+    if (!machine) throw notFoundFor(actor);
+    return buildMqttMonitor(
+      machine,
+      this.gateway.diagnostics(machine.serial_number),
+      this.config.constraint('HEARTBEAT_INTERVAL_SEC') *
+        this.config.constraint('MACHINE_UNSTABLE_MISSED'),
+      this.config.constraint('MACHINE_OFFLINE_SEC'),
+    );
+  }
 
   /** FR-IOT-04, FR-IOT-14, FR-MNT-08 */
   @Get(':id/sensor-readings')

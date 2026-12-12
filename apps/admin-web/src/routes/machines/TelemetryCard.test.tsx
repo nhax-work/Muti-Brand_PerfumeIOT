@@ -5,6 +5,7 @@ import { TelemetryCard } from './components/TelemetryCard';
 
 const readingsQuery = vi.fn();
 let showFault = false;
+let showDoors = false;
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
   useSensorReadings: (machineId: string, params: unknown) => {
@@ -13,6 +14,28 @@ vi.mock('./api', async () => ({
       isLoading: false,
       data: {
         items: [
+          ...(showDoors
+            ? [
+                {
+                  id: 'door-1',
+                  machineId: 'm-1',
+                  slotId: null,
+                  readingType: 'DOOR_1_OPEN',
+                  numericValue: 1,
+                  unit: null,
+                  measuredAt: '2026-12-11T00:00:00Z',
+                },
+                {
+                  id: 'door-2',
+                  machineId: 'm-1',
+                  slotId: null,
+                  readingType: 'DOOR_2_OPEN',
+                  numericValue: 0,
+                  unit: null,
+                  measuredAt: '2026-12-11T00:00:00Z',
+                },
+              ]
+            : []),
           {
             id: 'r-1',
             machineId: 'm-1',
@@ -92,9 +115,18 @@ afterEach(() => {
   cleanup();
   readingsQuery.mockClear();
   showFault = false;
+  showDoors = false;
 });
 
 describe('TelemetryCard (FR-IOT-04, 05)', () => {
+  it('hiện tên và trạng thái riêng cửa 1/cửa 2', () => {
+    showDoors = true;
+    renderScreen(<TelemetryCard machineId="m-1" slots={SLOTS} />);
+    expect(screen.getByText('Cửa 1')).toBeTruthy();
+    expect(screen.getByText('Cửa 2')).toBeTruthy();
+    expect(screen.getByText('Đang mở')).toBeTruthy();
+    expect(screen.getByText('Đã đóng')).toBeTruthy();
+  });
   it('hiện FAULT và nguyên nhân driver từ payload, thay vì dấu gạch ngang', () => {
     showFault = true;
     renderScreen(<TelemetryCard machineId="m-1" slots={SLOTS} />);

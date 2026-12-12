@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/i18n.dart';
 import '../theme.dart';
+import '../widgets/door_status_panel.dart';
 
 /// Màn tạm ngưng phục vụ (FR-IOT-13): lịch sự, không lộ chi tiết kỹ thuật — khách chỉ cần biết quay
 /// lại sau, và kênh hỗ trợ nếu đã cấu hình (BR-001). Giữ logo 5 giây vẫn mở được màn cài đặt, để
@@ -51,6 +52,8 @@ class _OutOfServiceScreenState extends State<OutOfServiceScreen> {
                 style: K.sansStyle(K.fsBody, color: K.textMuted),
                 textAlign: TextAlign.center,
               ),
+              const SizedBox(height: K.sp3),
+              const DoorStatusPanel(),
               if (contact != null) ...[
                 const SizedBox(height: K.sp3),
                 Text(

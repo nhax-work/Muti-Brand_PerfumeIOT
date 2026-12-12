@@ -65,22 +65,26 @@ export class DspMqttGateway {
   }
 
   private async onCommandResult(topic: string, payload: Buffer): Promise<void> {
+    await this.mqtt.observeInbound(topic, payload, () => this.ingestCommandResult(topic, payload));
+  }
+
+  private async ingestCommandResult(topic: string, payload: Buffer): Promise<boolean | 'IGNORED'> {
     const serial = serialFromTopic(topic, 'command/result');
-    if (!serial) return;
+    if (!serial || payload.length > 65536) return false;
 
     let raw: unknown;
     try {
       raw = JSON.parse(payload.toString('utf8'));
     } catch {
       this.logger.warn(`Bỏ bản tin không phải JSON trên ${topic}`);
-      return;
+      return false;
     }
     const parsed = CommandResultMessage.safeParse(raw);
     if (!parsed.success) {
       this.logger.warn(
         `Bỏ bản tin sai hình dạng trên ${topic}: ${parsed.error.issues[0]?.message}`,
       );
-      return;
+      return false;
     }
     const message = parsed.data;
     // Máy chỉ được báo trên topic của chính nó (mqtt.md §8 ACL) — payload nói khác thì bỏ.
@@ -88,7 +92,7 @@ export class DspMqttGateway {
       this.logger.warn(
         `Bỏ bản tin: topic ${serial} nhưng machine_serial ${message.machine_serial}`,
       );
-      return;
+      return false;
     }
 
     const handled = await this.dsp.handleDeviceResult(serial, {
@@ -104,5 +108,6 @@ export class DspMqttGateway {
     });
     const detail = message.failure_code ? ` ${message.failure_code}` : '';
     this.logger.log(`← ${serial} ${message.stage}${detail} (${message.command_token}): ${handled}`);
+    return handled === 'APPLIED' ? true : handled === 'IGNORED' ? 'IGNORED' : false;
   }
 }

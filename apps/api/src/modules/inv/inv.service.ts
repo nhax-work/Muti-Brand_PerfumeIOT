@@ -866,6 +866,8 @@ export class InvService {
       }
 
       const slot = (await this.queries.lockSlotAndMachine(session.slotId, tx))!;
+      if (await this.queries.machineInTest(session.machineId, tx))
+        throw new AppError('MACHINE_BUSY', 'mch.testExitFirst');
       const rental = await this.queries.findStockableRental(slot.id, tx);
       if (!rental || rental.brandId !== session.brandId) {
         throw new AppError('RENTAL_NOT_ACTIVE', 'inv.rentalNotStockable');
@@ -1002,6 +1004,9 @@ export class InvService {
       if (session.status !== 'STARTED') {
         throw new AppError('REFILL_SESSION_NOT_OPEN', 'inv.refillSessionNotOpen');
       }
+      await this.queries.lockSlotAndMachine(session.slotId, tx);
+      if (await this.queries.machineInTest(session.machineId, tx))
+        throw new AppError('MACHINE_BUSY', 'mch.testExitFirst');
       const now = this.clock.now();
       await this.queries.cancelRefillSession(session.id, { notes: trimmed, at: now }, tx);
       await this.refillRequests.unlinkFromSession(tx, session.id, actor.userId);

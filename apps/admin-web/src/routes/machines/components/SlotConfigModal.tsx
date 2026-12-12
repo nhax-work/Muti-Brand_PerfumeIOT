@@ -9,6 +9,7 @@ import {
 } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useUpdateSlotConfig, type MachineSlot } from '../api';
 
 interface SlotConfigModalProps {
@@ -19,7 +20,11 @@ interface SlotConfigModalProps {
 
 export function SlotConfigModal({ slot, open, onClose }: SlotConfigModalProps) {
   const { t } = useI18n();
-  const [form] = Form.useForm<{ calibratedDosageMl: number; lowStockThresholdMl: number }>();
+  const [form] = Form.useForm<{
+    calibratedDosageMl: number;
+    lowStockThresholdMl: number;
+    actuatorRunSeconds: number | null;
+  }>();
   const [submitting, setSubmitting] = useState(false);
   const updateSlotConfig = useUpdateSlotConfig();
 
@@ -30,6 +35,7 @@ export function SlotConfigModal({ slot, open, onClose }: SlotConfigModalProps) {
     if (slot && open) {
       form.setFieldsValue({
         calibratedDosageMl: slot.calibratedDosageMl ?? 0.12,
+        actuatorRunSeconds: slot.actuatorRunMs == null ? null : slot.actuatorRunMs / 1000,
         lowStockThresholdMl: slot.lowStockThresholdMl ?? 5.0,
       });
     }
@@ -43,6 +49,8 @@ export function SlotConfigModal({ slot, open, onClose }: SlotConfigModalProps) {
       await updateSlotConfig.mutateAsync({
         id: slot.id,
         calibratedDosageMl: values.calibratedDosageMl,
+        actuatorRunMs:
+          values.actuatorRunSeconds == null ? null : Math.round(values.actuatorRunSeconds * 1000),
         lowStockThresholdMl: values.lowStockThresholdMl,
       });
 
@@ -58,6 +66,11 @@ export function SlotConfigModal({ slot, open, onClose }: SlotConfigModalProps) {
               dosage: values.calibratedDosageMl,
               threshold: values.lowStockThresholdMl,
             })}
+            <div>
+              {values.actuatorRunSeconds == null
+                ? t('ui.pumpRunTimeSavedDefault')
+                : t('ui.pumpRunTimeSaved', { seconds: values.actuatorRunSeconds })}
+            </div>
           </div>
         ),
         icon: <ControlOutlined style={{ color: '#6366f1', fontSize: 24 }} />,
@@ -139,6 +152,33 @@ export function SlotConfigModal({ slot, open, onClose }: SlotConfigModalProps) {
       </div>
 
       <Form form={form} layout="vertical">
+        <Form.Item
+          name="actuatorRunSeconds"
+          label={t('ui.pumpRunTimeSeconds')}
+          extra={t('ui.pumpRunTimeHelp')}
+          rules={[
+            {
+              type: 'number',
+              min: 0.001,
+              max: (SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000,
+              message: t('mch.invalidPumpDuration'),
+            },
+          ]}
+        >
+          <InputNumber
+            placeholder={t('ui.pumpRunTimeBoardDefault', {
+              seconds: SPEC_CONSTRAINTS.ACTUATOR_RUN_MS / 1000,
+            })}
+            min={0.001}
+            max={(SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000}
+            step={0.01}
+            precision={3}
+            style={{ width: '100%' }}
+          />
+        </Form.Item>
+        <Button type="link" onClick={() => form.setFieldValue('actuatorRunSeconds', null)}>
+          {t('ui.pumpRunTimeUseDefault')}
+        </Button>
         {/* ĐỊNH LƯỢNG MỖI LƯỢT */}
         <Form.Item
           name="calibratedDosageMl"

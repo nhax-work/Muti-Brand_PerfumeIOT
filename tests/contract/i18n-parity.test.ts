@@ -49,8 +49,10 @@ describe('catalog song ngữ', () => {
   it('hai ngôn ngữ dùng đúng cùng một bộ tham số', () => {
     // Bản tiếng Anh viết `{serial}` trong khi tiếng Việt viết `{serialNumber}` sẽ in ra nguyên
     // chỗ giữ cho khách đọc. Trình biên dịch không thấy được vì cả hai đều là `string`.
+    // Chỉ lập chỉ mục một lần, tránh flatten lại toàn bộ catalog cho từng khóa.
+    const english = new Map(entriesOf('en'));
     for (const [key, viText] of entriesOf('vi')) {
-      const enText = entriesOf('en').find(([k]) => k === key)?.[1] as string;
+      const enText = english.get(key) as string;
       expect(placeholdersOf(enText), `lệch tham số ở khóa ${key}`).toEqual(placeholdersOf(viText));
     }
   });

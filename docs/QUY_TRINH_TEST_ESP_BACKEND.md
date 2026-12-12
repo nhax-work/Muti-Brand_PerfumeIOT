@@ -1,3 +1,5 @@
+> **Firmware hiện tại:** dùng `arduino/ScentStationValveDevice` cho bo Rev B/Rev C. Các tên `ScentStationDevice`, `DeviceSimulator` và `Test5Buttons` bên dưới là hướng dẫn hệ cũ; sketch đã chuyển vào `AI gen/Archives/Firmware/` trên máy local. Không nạp firmware hệ cũ cho bo hiện tại.
+
 > **Bảng mạch hiện tại: Rev C.** Dùng firmware `arduino/ScentStationValveDevice` cho PCB có van, PCF8575 và khóa tải. Xem [hồ sơ Rev C](<../AI gen/Documents/RevC/README.md>). `ScentStationDevice` là bản cho hệ bơm rời.
 
 # Test ESP32 với backend sau khi thử nút cục bộ

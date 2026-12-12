@@ -35,6 +35,21 @@ export class IotQueries {
     return row !== undefined;
   }
 
+  async monitorMachine(machineId: string) {
+    return this.db
+      .selectFrom('machines')
+      .select([
+        'id',
+        'serial_number',
+        'last_seen_at',
+        'firmware_version',
+        'configuration_version',
+        'simulator_enabled',
+      ])
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+  }
+
   async sensorReadings(
     machineId: string,
     filter: TelemetryFilter & {

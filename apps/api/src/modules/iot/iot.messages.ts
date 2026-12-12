@@ -9,14 +9,21 @@ const Common = z.object({
 export const HeartbeatMessage = Common.extend({
   firmware_version: z.string().min(1).max(100),
   configuration_version: z.number().int().nonnegative(),
-  operating_mode: z.enum(['NORMAL', 'MAINTENANCE', 'DISABLED']),
+  operating_mode: z.enum(['NORMAL', 'MAINTENANCE', 'DISABLED', 'TEST']),
   uptime_sec: z.number().int().nonnegative().optional(),
 });
 
 export const TelemetryMessage = Common.extend({
   door_open: z.boolean(),
   door_alarm: z
-    .object({ sensor_present: z.boolean(), authorized: z.boolean(), buzzer_on: z.boolean() })
+    .object({
+      sensor_present: z.boolean(),
+      authorized: z.boolean(),
+      buzzer_on: z.boolean(),
+      inputs_valid: z.boolean().optional(),
+      door_1_open: z.boolean().optional(),
+      door_2_open: z.boolean().optional(),
+    })
     .optional(),
   power_status: z.enum(['AC', 'BATTERY', 'LOW_BATTERY']),
   driver: z
@@ -49,6 +56,21 @@ export const TelemetryMessage = Common.extend({
       (slots) => new Set(slots.map((s) => s.slot_number)).size === slots.length,
       'Duplicate slot numbers',
     ),
+}).superRefine((message, ctx) => {
+  const alarm = message.door_alarm;
+  if (
+    alarm?.sensor_present &&
+    alarm.inputs_valid !== false &&
+    typeof alarm.door_1_open === 'boolean' &&
+    typeof alarm.door_2_open === 'boolean' &&
+    message.door_open !== (alarm.door_1_open || alarm.door_2_open)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['door_open'],
+      message: 'door_open must match the two independent door states',
+    });
+  }
 });
 
 export const EventMessage = Common.extend({

@@ -29,9 +29,14 @@
 
 // Optional door switch: open = HIGH, closed = LOW. -1 means no physical door sensor.
 #define DOOR_SENSOR_PIN -1
-// P06: dry contact to GND, LOW when door closed. P07: active-LOW buffered buzzer control.
+// P06: door 1 to GND; P10 (bit 8): door 2 to GND. LOW means closed, independently.
+// P07: one shared active-LOW buffered buzzer control. Do not wire the contacts in series.
 // Wire sensor and a 3.3V-compatible driver BEFORE uploading with this set to 1.
 #define PCF_DOOR_ALARM_ENABLED 1
+// Temporary installation: only P10 is fitted. Enable P06 AFTER installing door 1.
+// Disabled doors are excluded from the interlock and are not reported as CLOSED.
+#define PCF_DOOR1_ENABLED 0
+#define PCF_DOOR2_ENABLED 1
 
 // Rev C (current), electrically compatible with Rev B / Rev B 1 oz: PCF8575 -> AHCT04 -> AHCT541 + RUN_REQUEST.
 // I2C on 16/17 avoids the pump GPIO21/22. Pull-ups must be to 3V3.

@@ -289,6 +289,14 @@ export interface ExpiringBatch {
 
 @Injectable()
 export class InvQueries {
+  async machineInTest(machineId: string, tx: Executor): Promise<boolean> {
+    const machine = await tx
+      .selectFrom('machines')
+      .select('operating_mode')
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+    return machine?.operating_mode === 'TEST';
+  }
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   transaction<T>(work: (tx: Transaction<DB>) => Promise<T>): Promise<T> {

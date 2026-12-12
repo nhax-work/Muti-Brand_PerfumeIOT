@@ -26,6 +26,7 @@ const ALL_PERMISSIONS = [
   'machine.manage',
   'machine.view',
   'machine.operate',
+  'machine.test',
   'rental.manage',
   'rental.request',
   'product.manage',

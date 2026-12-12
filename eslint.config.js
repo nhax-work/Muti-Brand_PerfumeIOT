@@ -13,6 +13,8 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'apps/*/dist/**',
+      'apps/*/build/**',
+      'apps/*/.dart_tool/**',
       'node_modules/**',
       'coverage/**',
       'migrations/**',

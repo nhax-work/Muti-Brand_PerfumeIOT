@@ -23,6 +23,10 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic tests/firmware/valve_driver_test.cpp -o /tmp/valve-driver-test
           /tmp/valve-driver-test
+      - name: Kiểm thử lặp bơm, bộ đếm và STOP
+        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/repeat_cycle_test.cpp
+      - name: Kiểm thử thời gian mặc định, cảm biến cửa và lease TEST
+        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/pump_timing_test.cpp tests/firmware/door_alarm_test.cpp tests/firmware/service_test_policy_test.cpp
 
   esp32-build:
     runs-on: ubuntu-latest

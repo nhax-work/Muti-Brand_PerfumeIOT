@@ -1,0 +1,410 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Descriptions,
+  Divider,
+  Drawer,
+  Input,
+  InputNumber,
+  Popconfirm,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import { ReauthCancelled } from '@/shared/auth';
+import { errorMessage } from '@/shared/api';
+import { formatDateTime } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
+import {
+  useDeviceTestAction,
+  useDeviceTestSession,
+  useMachineSlots,
+  useOpenDeviceTest,
+  useRenewDeviceTest,
+  useStopDeviceTest,
+  type DeviceTestAction,
+  type DeviceTestOpen,
+  type DeviceTestSession,
+} from '../api';
+
+const LIVE = new Set(['PREPARING', 'STARTING', 'ACTIVE', 'STOPPING']);
+const STAGE = {
+  PREPARING: 'ui.testPreparing',
+  STARTING: 'ui.testStarting',
+  ACTIVE: 'ui.testActive',
+  STOPPING: 'ui.testStopping',
+  ENDED: 'ui.testEnded',
+  FAILED: 'ui.testFailed',
+} as const;
+const COMMAND = {
+  QUEUED: 'ui.testQueued',
+  SENT: 'ui.testSent',
+  ACCEPTED: 'ui.testAccepted',
+  REJECTED: 'ui.testRejected',
+  EXPIRED: 'ui.testExpired',
+  FAILED: 'ui.testCommandFailed',
+} as const;
+export interface DeviceTestDrawerProps {
+  machineId: string;
+  contextKind?: DeviceTestOpen['contextKind'];
+  contextId?: string;
+  initialSlot?: number;
+  onClose: () => void;
+}
+
+export function DeviceTestDrawer({
+  machineId,
+  contextKind = 'MACHINE',
+  contextId,
+  initialSlot = 1,
+  onClose,
+}: DeviceTestDrawerProps) {
+  const { t } = useI18n();
+  const query = useDeviceTestSession(machineId, true);
+  const slots = useMachineSlots(machineId);
+  const begin = useOpenDeviceTest(machineId);
+  const command = useDeviceTestAction(machineId);
+  const renew = useRenewDeviceTest(machineId);
+  const finish = useStopDeviceTest(machineId);
+  const [slot, setSlot] = useState(initialSlot);
+  const [primeSeconds, setPrimeSeconds] = useState(10);
+  const [repeatSeconds, setRepeatSeconds] = useState(10);
+  const [repeatForever, setRepeatForever] = useState(false);
+  const [reason, setReason] = useState('');
+  const [closeRequested, setClosing] = useState(false);
+  const session = query.data?.session;
+  const closing = closeRequested && session?.status !== 'FAILED';
+  const device = session?.device;
+  const report = useCallback(
+    (error: unknown) => {
+      if (!(error instanceof ReauthCancelled)) void message.error(errorMessage(error, t));
+    },
+    [t],
+  );
+  const renewSession = renew.mutate;
+  const endSession = finish.mutate;
+  const latest = useRef<{ session: DeviceTestSession | null | undefined; end: typeof endSession }>({
+    session,
+    end: endSession,
+  });
+  useEffect(() => {
+    latest.current = { session, end: endSession };
+  }, [session, endSession]);
+  useEffect(
+    () => () => {
+      const current = latest.current;
+      if (current.session?.isOwner && LIVE.has(current.session.status))
+        current.end(current.session.id);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!session?.isOwner || !LIVE.has(session.status) || session.status === 'STOPPING' || closing)
+      return;
+    const id = session.id;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) renewSession(id, { onError: report });
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [session?.id, session?.isOwner, session?.status, closing, renewSession, report]);
+  useEffect(() => {
+    if (closing && session?.status === 'ENDED') onClose();
+  }, [closing, session?.status, onClose]);
+
+  const selectedSlot = session?.restrictedSlot ?? slot;
+  const selected = slots.data?.find((item) => item.slotNumber === selectedSlot);
+  const pending = session?.commands.some(
+    (item) => item.status === 'QUEUED' || item.status === 'SENT',
+  );
+  const busy =
+    device?.pumpRunning ||
+    device?.repeatActive ||
+    device?.cycleState === 'WAITING' ||
+    device?.cycleState === 'RUNNING';
+  const disabled =
+    !session?.isOwner ||
+    session.status !== 'ACTIVE' ||
+    !selected ||
+    selected.status === 'DISABLED' ||
+    device?.driverHealthy === false ||
+    device?.doorOpen === true ||
+    busy ||
+    pending ||
+    closing ||
+    query.isError ||
+    query.isLoading ||
+    command.isPending;
+  const run = (body: DeviceTestAction) => {
+    if (session) command.mutate({ sessionId: session.id, ...body }, { onError: report });
+  };
+  const requestClose = () => {
+    if (session?.isOwner && LIVE.has(session.status)) {
+      setClosing(true);
+      endSession(session.id, { onError: report });
+    } else onClose();
+  };
+
+  return (
+    <Drawer
+      open
+      title={t('ui.testTitle')}
+      width={760}
+      onClose={requestClose}
+      footer={
+        <Space wrap>
+          <Button
+            danger
+            type="primary"
+            size="large"
+            disabled={!query.data?.canStop}
+            onClick={() => {
+              if (session?.status === 'ACTIVE') run({ action: 'STOP' });
+              else if (session) endSession(session.id, { onError: report });
+            }}
+          >
+            {t('ui.testStop')}
+          </Button>
+          <Button onClick={requestClose} loading={closing || finish.isPending}>
+            {t('ui.testExit')}
+          </Button>
+        </Space>
+      }
+    >
+      <Alert type="info" showIcon message={t('ui.testHint')} style={{ marginBottom: 16 }} />
+      {query.isError && <Alert type="error" message={errorMessage(query.error, t)} />}
+      {session && (
+        <Tag
+          color={
+            session.status === 'ACTIVE' ? 'purple' : session.status === 'FAILED' ? 'red' : 'default'
+          }
+        >
+          {t(STAGE[session.status])}
+        </Tag>
+      )}
+      {session?.failureReason && (
+        <Alert
+          type="warning"
+          showIcon
+          message={
+            session.failureReason === 'FIRMWARE_REQUIRED'
+              ? t('ui.testFirmwareRequired')
+              : t('ui.testFailure', { reason: session.failureReason })
+          }
+          style={{ marginTop: 12 }}
+        />
+      )}
+      {session && LIVE.has(session.status) && !session.isOwner && (
+        <Alert type="warning" message={t('ui.testOwnerOnly')} style={{ marginTop: 12 }} />
+      )}
+      {query.data?.canStart && (
+        <Space direction="vertical" style={{ width: '100%', marginTop: 16 }}>
+          <Input.TextArea
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={255}
+            placeholder={t('ui.reasonPlaceholderFull')}
+          />
+          <Button
+            type="primary"
+            loading={begin.isPending}
+            onClick={() => {
+              setClosing(false);
+              begin.mutate(
+                {
+                  contextKind,
+                  ...(contextId ? { contextId } : {}),
+                  ...(reason.trim() ? { reason: reason.trim() } : {}),
+                },
+                { onError: report },
+              );
+            }}
+          >
+            {t('ui.testStart')}
+          </Button>
+        </Space>
+      )}
+      {!query.isLoading && !query.data?.canStart && (!session || !LIVE.has(session.status)) && (
+        <Alert type="warning" message={t('ui.testNoStart')} style={{ marginTop: 12 }} />
+      )}
+      <Divider />
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Select
+          aria-label={t('ui.testSlot')}
+          value={selectedSlot}
+          onChange={setSlot}
+          style={{ minWidth: 220 }}
+          disabled={!!busy || !!pending}
+          options={(slots.data ?? [])
+            .filter(
+              (item) => !session?.restrictedSlot || item.slotNumber === session.restrictedSlot,
+            )
+            .map((item) => ({
+              label: `Slot ${item.slotNumber}`,
+              value: item.slotNumber,
+              disabled: item.status === 'DISABLED',
+            }))}
+        />
+        <Typography.Text>
+          {t('ui.testSingleDuration', { seconds: (selected?.actuatorRunMs ?? 100) / 1000 })}
+        </Typography.Text>
+        <Space wrap>
+          <Button
+            type="primary"
+            disabled={!!disabled}
+            onClick={() => run({ action: 'SPRAY', slot: selectedSlot })}
+          >
+            {t('ui.testOneSpray')}
+          </Button>
+          <Button
+            disabled={!!disabled}
+            onClick={() => run({ action: 'BUTTON', slot: selectedSlot })}
+          >
+            {t('ui.testButton')}
+          </Button>
+          <Button
+            disabled={!!disabled}
+            onClick={() => run({ action: 'LIGHT', slot: selectedSlot, durationMs: 1000 })}
+          >
+            {t('ui.testLight')}
+          </Button>
+        </Space>
+        <Space wrap>
+          <InputNumber
+            aria-label={t('ui.testRepeatSeconds')}
+            min={1}
+            max={3600}
+            precision={0}
+            value={repeatSeconds}
+            disabled={repeatForever || !!disabled}
+            onChange={(value) => setRepeatSeconds(value ?? 10)}
+          />
+          <Typography.Text>{t('ui.testRepeatSeconds')}</Typography.Text>
+          <Checkbox
+            checked={repeatForever}
+            onChange={(event) => setRepeatForever(event.target.checked)}
+            disabled={!!disabled}
+          >
+            {t('ui.testRepeatForever')}
+          </Checkbox>
+          <Button
+            disabled={!!disabled}
+            onClick={() =>
+              run({
+                action: 'REPEAT',
+                slot: selectedSlot,
+                runForMs: repeatForever ? 0 : Math.round(repeatSeconds * 1000),
+              })
+            }
+          >
+            {t('ui.testRepeat')}
+          </Button>
+        </Space>
+        <Space wrap>
+          <InputNumber
+            aria-label={t('ui.testPrimeSeconds')}
+            min={0.001}
+            max={60}
+            precision={3}
+            value={primeSeconds}
+            onChange={(value) => setPrimeSeconds(value ?? 10)}
+            disabled={!!disabled}
+          />
+          <Typography.Text>{t('ui.testPrimeSeconds')}</Typography.Text>
+          <Button
+            disabled={!!disabled}
+            onClick={() =>
+              run({
+                action: 'PRIME',
+                slot: selectedSlot,
+                durationMs: Math.round(primeSeconds * 1000),
+              })
+            }
+          >
+            {t('ui.testPrime')}
+          </Button>
+        </Space>
+        <Popconfirm
+          title={t('ui.testContinuous')}
+          description={t('ui.testContinuousConfirm')}
+          onConfirm={() => run({ action: 'CONTINUOUS', slot: selectedSlot })}
+          okText={t('ui.confirm')}
+          cancelText={t('ui.cancel')}
+          disabled={!!disabled}
+        >
+          <Button danger disabled={!!disabled}>
+            {t('ui.testContinuous')}
+          </Button>
+        </Popconfirm>
+        <Statistic title={t('ui.testCounter')} value={device?.repeatCompleted ?? '—'} />
+        <Tag color={device?.pumpRunning ? 'orange' : 'default'}>
+          {!device
+            ? t('ui.mqttUnknown')
+            : device.pumpRunning
+              ? t('ui.testLoadOn')
+              : t('ui.testLoadOff')}
+        </Tag>
+        {device?.cycleState === 'WAITING' && (
+          <Alert type="info" message={t('ui.testWaitingButton', { slot: device.cycleSlot })} />
+        )}
+        {device?.doorOpen && <Alert type="warning" message={t('ui.doorStateOpen')} />}
+        {device?.driverHealthy === false && (
+          <Alert
+            type="error"
+            message={`${t('ui.mqttDriver')}: ${device.faultCode ?? 'ACTUATOR_FAULT'}`}
+          />
+        )}
+        <Descriptions column={2} size="small">
+          <Descriptions.Item label={t('ui.testSlot')}>{device?.slot ?? '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('ui.testRemainingSeconds')}>
+            {device?.continuousRunning && device.targetMs === 0
+              ? t('ui.testUntilStop')
+              : device
+                ? device.remainingMs / 1000
+                : '—'}
+          </Descriptions.Item>
+        </Descriptions>
+        <Typography.Text type="secondary">
+          {t('ui.testDeviceAt', { at: formatDateTime(session?.lastDeviceAt) })}
+        </Typography.Text>
+      </Space>
+      <Divider />
+      <Table
+        rowKey="id"
+        size="small"
+        dataSource={session?.commands ?? []}
+        pagination={{ pageSize: 5, showSizeChanger: false }}
+        columns={[
+          {
+            title: t('ui.telemetryAt'),
+            dataIndex: 'createdAt',
+            render: (at: string) => formatDateTime(at),
+          },
+          { title: t('ui.actions'), dataIndex: 'action' },
+          {
+            title: t('ui.pricingStatus'),
+            dataIndex: 'status',
+            render: (status: DeviceTestSession['commands'][number]['status']) => (
+              <Tag
+                color={
+                  status === 'ACCEPTED'
+                    ? 'green'
+                    : status === 'REJECTED' || status === 'FAILED'
+                      ? 'red'
+                      : 'default'
+                }
+              >
+                {t(COMMAND[status])}
+              </Tag>
+            ),
+          },
+        ]}
+      />
+    </Drawer>
+  );
+}
