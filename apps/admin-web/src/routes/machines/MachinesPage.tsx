@@ -284,6 +284,10 @@ export default function MachinesPage() {
             columns={columns}
             dataSource={filteredItems}
             loading={loadingMachines}
+            onRow={(record) => ({
+              onDoubleClick: () => void navigate(`/machines/${record.id}`),
+              style: { cursor: 'pointer' },
+            })}
             pagination={{
               current: page,
               pageSize,
@@ -303,8 +307,9 @@ export default function MachinesPage() {
                 <Col xs={24} sm={12} lg={8} key={m.id}>
                   <Card
                     className="premium-card"
-                    style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+                    style={{ height: '100%', display: 'flex', flexDirection: 'column', cursor: 'pointer' }}
                     styles={{ body: { display: 'flex', flexDirection: 'column', height: '100%' } }}
+                    onDoubleClick={() => void navigate(`/machines/${m.id}`)}
                   >
                     <div
                       style={{

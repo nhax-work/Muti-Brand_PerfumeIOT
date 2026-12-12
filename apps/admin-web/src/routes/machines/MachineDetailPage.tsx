@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useOutletContext, useParams } from 'react-router';
 import {
   Alert,
   Button,
@@ -86,6 +86,12 @@ export default function MachineDetailPage() {
   );
 
   const { data: machine, isLoading: loadingMachine, error: machineError } = useMachine(machineId);
+  const outletContext = useOutletContext<{ setDetailCrumb?: (label: string | null) => void } | null>();
+
+  useEffect(() => {
+    outletContext?.setDetailCrumb?.(machine?.displayName ?? null);
+    return () => outletContext?.setDetailCrumb?.(null);
+  }, [machine?.displayName, outletContext]);
   const { data: slots, isLoading: loadingSlots } = useMachineSlots(machineId);
   const { data: locationsData } = useLocations();
   const { data: rentalsData } = useMachineRentals(machineId);

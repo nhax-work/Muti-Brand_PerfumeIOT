@@ -26,6 +26,7 @@ import {
   type UploadFile,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
@@ -279,9 +280,11 @@ export function ShipmentsTab({
               icon: <AuditOutlined />,
               onClick: () => {
                 setReceiving(record);
+                const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
                 receiveForm.setFieldsValue({
                   receivedQuantity: record.declaredQuantity,
                   receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                  ...(declExpiresAt ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate } : {}),
                 });
               },
             }}
@@ -473,7 +476,10 @@ export function ShipmentsTab({
             <Input maxLength={100} />
           </Form.Item>
           <Form.Item name="expiresAt" label={t('ui.batchExpiresAtLabel')}>
-            <DatePicker style={{ width: '100%' }} />
+            <DatePicker
+              style={{ width: '100%' }}
+              disabled={Boolean((receiving as { expiresAt?: string | null } | null)?.expiresAt)}
+            />
           </Form.Item>
           <Form.Item
             name="discrepancyNotes"
