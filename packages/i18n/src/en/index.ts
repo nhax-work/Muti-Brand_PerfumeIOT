@@ -2664,7 +2664,6 @@ export const en: SameKeysAs<typeof vi> = {
     bottleInitialVolumeLabel: 'Initial volume (ml)',
     bottleBatchLabel: 'Batch',
     selectBatchPlaceholder: 'Select batch',
-    bottleExpiresHint: 'Leave blank to use the batch expiry date.',
     bottleOwnerLabel: 'Owner',
     noBottlesFound: 'No bottles found.',
     inStockSlotLabel: 'In stock',
@@ -2952,6 +2951,17 @@ export const en: SameKeysAs<typeof vi> = {
     chartNoOrders: 'No orders yet',
     machineOutcomeHint:
       'Each bar is one machine, split by the outcome of its paid orders. The number on the right is the dispense success rate.',
+    expiryDeclareHint:
+      'Enter the date printed on the bottles. The warehouse only views it and applies it to the whole batch.',
+    expiryNotDeclared: 'Not declared by the brand',
+    expiryReceiveHint:
+      'The expiry date is declared by the brand. If the bottle label shows another date, ask the brand to correct it when submitting authenticity documents.',
+    expiryReceiveMissing:
+      'This declaration has no expiry date. You can still receive it; the brand will add the date when submitting authenticity documents.',
+    expirySubmitHint:
+      'Check it against the date printed on the bottles. A change here applies to every bottle in the batch.',
+    batchExpiryByBrandHint:
+      'The brand declares the batch expiry date when submitting authenticity documents.',
   },
 
   kiosk: {
@@ -3117,7 +3127,10 @@ export const en: SameKeysAs<typeof vi> = {
     batchNumberTaken: "This batch number already exists for the brand's product",
     brandNotFound: 'Brand not found',
     productNotFound: 'Fragrance product not found',
-    expiresBeforeReceived: 'Expiration date must be after the received date',
+    expiryDateNotFuture: 'The expiry date must be after today',
+    expiryBeforeShipDate: 'The expiry date must be after the expected ship date',
+    batchExpiryRequired:
+      'This batch has no expiry date yet — enter the date printed on the bottles to submit documents',
     slotEmpty: 'Slot currently has no active bottle installed',
     rentalNonRenewalUseReturn:
       'Rental is marked for non-renewal — please remove the bottle through the bottle return workflow',

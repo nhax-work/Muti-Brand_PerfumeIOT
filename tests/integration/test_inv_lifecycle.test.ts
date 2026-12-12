@@ -124,7 +124,6 @@ describe('Tạo lô nước hoa thủ công (FR-INV-01)', () => {
   it('test_FR_INV_01_create_batch — tạo lô đầy đủ thông tin, lưu CSDL và ghi nhật ký (AC1)', async () => {
     const batchNumber = `MANUAL-${fx.runId}-01`;
     const receivedAt = '2026-05-01T08:30:00.000Z';
-    const expiresAt = '2028-05-01T08:30:00.000Z';
 
     const res = await invStaff('POST', '/inventory-batches', {
       payload: {
@@ -132,7 +131,6 @@ describe('Tạo lô nước hoa thủ công (FR-INV-01)', () => {
         fragranceProductId: fx.products[0],
         batchNumber,
         receivedAt,
-        expiresAt,
         quantityReceived: 24,
         supplierInfo: { supplierName: 'Maison Grasse', poCode: 'PO-2026-01' },
       },
@@ -148,7 +146,8 @@ describe('Tạo lô nước hoa thủ công (FR-INV-01)', () => {
       authenticityStatus: 'NOT_SUBMITTED',
     });
     expect(new Date(body.receivedAt).toISOString()).toBe(receivedAt);
-    expect(new Date(body.expiresAt!).toISOString()).toBe(expiresAt);
+    // Kho không khai hạn; thương hiệu khai khi nộp giấy tờ của lô (ADR-0048).
+    expect(body.expiresAt).toBeNull();
 
     const dbRow = await client.query<{
       source_declaration_id: string | null;
@@ -182,18 +181,6 @@ describe('Tạo lô nước hoa thủ công (FR-INV-01)', () => {
     });
     expect(missingBatch.statusCode).toBe(400);
     expect(missingBatch.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
-
-    const invalidExpiry = await invStaff('POST', '/inventory-batches', {
-      payload: {
-        brandId: fx.brandA,
-        fragranceProductId: fx.products[0],
-        batchNumber: `EXP-BAD-${fx.runId}`,
-        receivedAt: '2026-05-10T08:30:00.000Z',
-        expiresAt: '2026-05-01T08:30:00.000Z',
-        quantityReceived: 5,
-      },
-    });
-    expect(invalidExpiry.statusCode).toBe(400);
 
     // Sản phẩm của Brand B nhưng khai báo cho Brand A -> 403 PRODUCT_NOT_OWNED
     const wrongOwner = await invStaff('POST', '/inventory-batches', {
@@ -520,7 +507,6 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
         fragranceProductId: fx.products[1],
         batchNumber: `LIFE-${fx.runId}`,
         receivedAt: '2026-05-01T08:00:00.000Z',
-        expiresAt: '2028-05-01T08:00:00.000Z',
         quantityReceived: 5,
       },
     });

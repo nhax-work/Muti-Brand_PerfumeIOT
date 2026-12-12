@@ -2,7 +2,6 @@ import { ExperimentOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
-  DatePicker,
   Form,
   Input,
   InputNumber,
@@ -68,16 +67,10 @@ const VOLUME_STROKE: Partial<Record<BottleStatus, string>> = {
   EXPIRED: '#ff4d4f',
 };
 
-/** Giá trị DatePicker của antd — tránh kéo thêm kiểu trực tiếp từ dayjs. */
-interface PickedDate {
-  toISOString(): string;
-}
-
 interface RegisterBottleValues {
   batchId: string;
   identifier: string;
   initialVolumeMl: number;
-  expiresAt?: PickedDate;
 }
 
 interface RemoveBottleValues {
@@ -177,7 +170,6 @@ export function BottlesTab({
         batchId: values.batchId,
         identifier: values.identifier.trim(),
         initialVolumeMl: values.initialVolumeMl,
-        ...(values.expiresAt ? { expiresAt: values.expiresAt.toISOString() } : {}),
       });
       void message.success(t('inv.bottleRegistered'));
       setRegisterOpen(false);
@@ -527,13 +519,6 @@ export function BottlesTab({
             rules={[{ required: true, message: t('validation.required') }]}
           >
             <InputNumber min={0.1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="expiresAt"
-            label={t('ui.bottleExpiresAt')}
-            extra={t('ui.bottleExpiresHint')}
-          >
-            <DatePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>
