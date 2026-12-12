@@ -8,7 +8,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import { invalidField } from '../../shared/errors/index.js';
+import { AppError, invalidField } from '../../shared/errors/index.js';
 import type { MessageKey } from '@scentstation/i18n';
 import {
   sql,
@@ -1380,7 +1380,11 @@ export class SltQueries {
 
   private async swapSlotInTx(params: SwapSlotParams): Promise<SwapSlotResult> {
     return this.db.transaction().execute(async (tx) => {
-      await assertSlotsInService([params.targetSlotId], tx);
+      await assertSlotsInService(
+        [params.targetSlotId],
+        tx,
+        () => new AppError('SLOT_SWAP_NOT_ALLOWED', 'slt.slotSwapNotAllowed'),
+      );
       const rental = await tx
         .selectFrom('slot_rentals as sr')
         .innerJoin('machine_slots as ms', 'ms.id', 'sr.slot_id')

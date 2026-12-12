@@ -43,10 +43,12 @@ export function stockingSince(rentalId: string, paidAt: string): RawBuilder<Date
  * lọt ca báo gỡ chạy đồng thời: bên báo gỡ khóa FOR UPDATE rồi mới kiểm phiên thuê chưa thanh toán.
  *
  * Gọi TRƯỚC khi khóa thương hiệu hay hóa đơn — mọi luồng khóa theo thứ tự máy → thương hiệu → hóa đơn.
+ * Luồng đổi slot truyền unavailableError để giữ lỗi SLOT_SWAP_NOT_ALLOWED (409), thay vì lỗi tạo thuê (400).
  */
 export async function assertSlotsInService(
   slotIds: readonly string[],
   tx: Kysely<DB>,
+  unavailableError?: () => AppError,
 ): Promise<void> {
   const machines = await tx
     .selectFrom('machines')
@@ -75,6 +77,6 @@ export async function assertSlotsInService(
     slots.length !== new Set(slotIds).size ||
     slots.some((s) => !s.admin_enabled || s.status === 'DISABLED' || s.status === 'MAINTENANCE')
   ) {
-    throw new AppError('VALIDATION_ERROR', 'slt.slotNotForRent');
+    throw unavailableError?.() ?? new AppError('VALIDATION_ERROR', 'slt.slotNotForRent');
   }
 }
