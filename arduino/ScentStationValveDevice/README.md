@@ -1,5 +1,9 @@
 # Firmware cho bảng mạch Rev C hiện tại
 
+## TEST từ web (ADR-0047)
+
+Bản `scentstation-fp2-service-test-1` nhận các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này một lần trước khi dùng các chức năng mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; chỉ liên tục service dùng ISR lease 8 giây được gia hạn, không bỏ watchdog/driver/cửa.
+
 Với bo **USB20-HCT-FP2** đã đặt gia công, vẫn dùng sketch này. FP2 dùng SN74HCT245NSR ở U1/U2 và 74HCT04D ở U5 thay tầng AHCT của bản gốc; GPIO và mức kích hoạt giữ nguyên. Kiểm tra chân theo đúng file PCB FP2 bằng `python tests/firmware/test_revc_pinmap.py`. Các tên AHCT541 bên dưới mô tả bản gốc, không phải mã IC cần mua lại cho FP2.
 
 Bảng mạch hiện tại: [Rev C — hồ sơ và chân nối](<../../AI gen/Documents/RevC/README.md>), lấy từ `AI gen/KiCad/RevC/`. Đã đối chiếu các pad điều khiển trên PCB: chân bơm, đèn, nút, PCF8575, RUN_REQUEST và watchdog giữ nguyên so với Rev B. Dùng sketch này cho Rev C; các mục Rev B bên dưới mô tả kiến trúc driver kế thừa.
@@ -31,10 +35,10 @@ Giữ nguyên tầng đảo, khóa OE và watchdog theo sơ đồ Rev B. PCF bit
 1. Boot giữ GPIO14 thấp, bơm và đèn tắt; ghi/đọc lại `FFFF`, rồi `FFDF`. Lỗi ghi, thiếu byte đọc hoặc mức chân không khớp làm khóa driver cho tới reset.
 2. Lệnh khách vẫn kiểm Ed25519, máy, TTL, token chống lặp và an toàn; bật đèn slot rồi ACK, chờ một lần nhấn mới. Van chưa mở ở bước chờ.
 3. Nhấn đúng nút: giữ khóa tải, đóng các van cũ, chọn van đúng slot và đọc lại; khởi động bộ ngắt phần cứng, cấp RUN_REQUEST, chờ `VALVE_LEAD_MS`, rồi bật bơm đúng slot.
-4. Lượt khách chạy 800 ms (`PUMP_RUN_MS`). Dừng bơm, chờ `VALVE_TAIL_MS`, hạ RUN_REQUEST và đóng van. Lưu RESULT sau khi tải đã tắt.
+4. Lượt khách dùng thời gian đã cấu hình riêng cho slot trên web, mặc định 100 ms = 0,1 giây. Dừng bơm, chờ `VALVE_TAIL_MS`, hạ RUN_REQUEST và đóng van. Lưu RESULT sau khi tải đã tắt.
 5. Đọc lại PCF khoảng mỗi 25 ms khi vòng điều khiển chạy. Lỗi bus/sai mức/cửa mở khi chạy làm khóa tải. ISR quá 3500 ms hạ trực tiếp GPIO14 và tắt bơm, không gọi Wire/I²C trong ISR. Lỗi được giữ tới reset, không tự thử mở lại.
 
-Thời hạn 3500 ms tính cho cả thời gian van được cấp điện và bơm chạy, gồm khoảng dẫn/đuôi. `VALVE_LEAD_MS` và `VALVE_TAIL_MS` mặc định 0 vì chưa có số đo cơ khí. Mỗi giá trị tối đa 1000 ms và tổng chu kỳ phải nhỏ hơn 3500 ms; cấu hình không hợp lệ bị chặn khi biên dịch hoặc khi bắt đầu lượt test. Hiệu chuẩn lại liều ml/lượt sau khi chọn thời gian van. Firmware này không thay DB hoặc hợp đồng backend.
+Thời hạn 3500 ms tính cho cả thời gian van được cấp điện và bơm chạy, gồm khoảng dẫn/đuôi. `VALVE_LEAD_MS` và `VALVE_TAIL_MS` mặc định 0 vì chưa có số đo cơ khí. Mỗi giá trị tối đa 1000 ms và tổng chu kỳ phải nhỏ hơn 3500 ms; cấu hình không hợp lệ bị chặn khi biên dịch hoặc khi bắt đầu lượt test. Hiệu chuẩn lại liều ml/lượt sau khi chọn thời gian van. Cấu hình thời gian riêng từng slot yêu cầu migration/backend ADR-0045 như hướng dẫn bên dưới.
 
 Trong lúc bơm chạy không poll mạng hay ghi flash; vẫn phục vụ kiểm tra driver và nhịp watchdog. Khi I²C bị treo, timeout Wire là 20 ms; ISR vẫn có thể khóa tải mà không chờ I²C. Nhịp watchdog dừng khi driver lỗi. Mạch watchdog và thời gian nhả van cần được đo trên bo thật; chưa có xác nhận nghiệm thu phần cứng.
 
@@ -62,18 +66,28 @@ Nạp nguyên thư mục sketch mới (có `SlotCycle.h`), mở Serial Monitor *
 
 ```text
 TEST ON
-CYCLE 1 2000
+CYCLE 1 100
 ```
 
-Đèn slot 1 sáng chờ; tất cả bơm/van vẫn tắt. Nhả rồi nhấn nút 1: van 1 được lệnh mở, bơm 1 và đèn 1 bật trong 2000 ms; hết chu kỳ tự tắt bơm, đóng van và tắt đèn. Nhấn sai nút bị bỏ qua. Nút giữ từ trước phải nhả rồi nhấn lại; một lượt chỉ chạy một lần. Log `CYCLE COMPLETE` xác nhận hoàn tất chu kỳ điều khiển, vẫn phải quan sát bơm/van và tia xịt thực tế.
+Đèn slot 1 sáng chờ; tất cả bơm/van vẫn tắt. Nhả rồi nhấn nút 1: van 1 được lệnh mở, bơm 1 và đèn 1 bật trong 100 ms; hết chu kỳ tự tắt bơm, đóng van và tắt đèn. Nhấn sai nút bị bỏ qua. Nút giữ từ trước phải nhả rồi nhấn lại; một lượt chỉ chạy một lần. Log `CYCLE COMPLETE` xác nhận hoàn tất chu kỳ điều khiển, vẫn phải quan sát bơm/van và tia xịt thực tế.
 
-Sau khi hoàn tất, đợi ít nhất 1 giây rồi gửi lại `CYCLE 1 2000` để thử lần nữa; đổi số 1 thành 2–5 để chọn slot khác. Không bấm lại để tự chạy thêm. Chờ quá 60 giây không có lần nhấn đúng sẽ tự tắt và báo PRESS_TIMEOUT. `STOP` hủy lượt và giữ trạng thái không cho nút tự chạy; `TEST OFF` thoát bảo trì để nhận lệnh khách. `TEST ON` một lần nữa trở về chế độ test nút tự do cũ. Trong phiên CYCLE, RUN/PRIME/LIGHT/SET/quét bus bị chặn để không thay đổi lượt đã chọn; dùng STOP rồi TEST ON nếu muốn đổi sang các lệnh đó.
+Sau khi hoàn tất, đợi ít nhất 1 giây rồi gửi lại `CYCLE 1 100` để thử lần nữa; đổi số 1 thành 2–5 để chọn slot khác. Không bấm lại để tự chạy thêm. Chờ quá 60 giây không có lần nhấn đúng sẽ tự tắt và báo PRESS_TIMEOUT. `STOP` hủy lượt và giữ trạng thái không cho nút tự chạy; `TEST OFF` thoát bảo trì để nhận lệnh khách. `TEST ON` một lần nữa trở về chế độ test nút tự do cũ. Trong phiên CYCLE, RUN/PRIME/LIGHT/SET/quét bus bị chặn để không thay đổi lượt đã chọn; dùng STOP rồi TEST ON nếu muốn đổi sang các lệnh đó.
 
 `CYCLE <slot 1-5> <ms 1-3499>` không lưu thời gian vào NVS; vẫn phải chừa lead/tail dưới cutoff 3500 ms. Cần driver khỏe, timer sẵn sàng, cửa đóng nếu đã lắp cảm biến và hết khoảng nghỉ. Test USB chờ nút không phụ thuộc Wi-Fi/MQTT, vẫn phục vụ watchdog và STOP. Có thể gửi cùng lệnh qua script MQTT có chữ ký sau TEST ON; phản hồi accepted chỉ xác nhận arm, không chứng minh cơ cấu đã chạy. Test này không tạo đơn/doanh thu hoặc tự trừ tồn kho.
 
 ### Xịt chẩn đoán một slot từ web quản trị
 
-Trên trang chi tiết máy, chọn **Xịt chẩn đoán** ở slot cần kiểm tra, xác nhận và nhập lại mật khẩu. Máy phải ONLINE và rảnh, ở NORMAL hoặc MAINTENANCE; slot chưa DISABLED, có liều hiệu chuẩn dương và được config `diagnostic_enabled` cho phép. Một lệnh ký thật chạy bơm + van + đèn đúng slot trong 800 ms (`PUMP_RUN_MS`), không cần bấm nút. Khóa driver, cảm biến cửa nếu đã lắp, watchdog và cutoff 3500 ms vẫn áp dụng.
+Trên trang chi tiết máy, chọn **Xịt chẩn đoán** ở slot cần kiểm tra, xác nhận và nhập lại mật khẩu. Máy phải ONLINE và rảnh, ở NORMAL hoặc MAINTENANCE; slot chưa DISABLED, có liều hiệu chuẩn dương và được config `diagnostic_enabled` cho phép. Một lệnh ký thật chạy bơm + van + đèn đúng slot theo thời gian cấu hình của slot (mặc định 100 ms), không cần bấm nút. Khóa driver, cảm biến cửa nếu đã lắp, watchdog và cutoff 3500 ms vẫn áp dụng.
+
+### Chỉnh thời gian bơm trên web, không nạp lại sau mỗi lần chỉnh
+
+Cần deploy migration ADR-0045 và backend/web mới, rồi nạp nguyên sketch mới **một lần**, có `PumpTiming.h`. Vào Máy → chọn máy → Cấu hình slot → **Thời gian bơm mỗi lượt (giây)**. Mỗi slot mặc định 0,1 giây, cho phép 0,001–3,499 giây; server lưu số nguyên mili giây. Đổi thời gian cần xác thực lại và máy không có đơn/lệnh xịt đang hiệu lực. Đo lại ml/lượt và cập nhật hiệu chuẩn; thời gian không tự đổi liều đã lưu.
+
+Để trống ô thời gian hoặc bấm **Dùng mặc định trên bo** để lưu `null`: ESP dùng mặc định **100 ms = 0,1 giây**. Nhập 0,25 thì web lưu/gửi 250 ms và ESP dùng 250 ms cho slot đó. Xóa giá trị đã đặt rồi lưu sẽ trở về 100 ms sau khi ESP nhận config. Số 0 không phải mặc định và bị từ chối. Migration nullable giữ nguyên các số đã lưu; muốn kế thừa mặc định phải xóa giá trị trên web.
+
+Sau khi lưu, gửi `TEST OFF`, chờ config mới. Serial in `Configuration applied: ... per-slot timing=1` và `Slot 1 configured pump duration=250 ms` nếu slot 1 được đặt 0,25 giây. Lượt khách sau thanh toán/nút nhấn và DIAGNOSTIC đều dùng giá trị này; SET/CYCLE/FLOW/PRIME là thời gian test riêng. Lưu thành công trên web chưa chứng minh ESP đã nhận cấu hình. Khi offline hoặc đang ở TEST USB, config chờ tới khi thiết bị nhận và áp dụng được.
+
+Firmware mới gặp config cũ **không có slot_timing_version** giữ mặc định 100 ms, tránh khôi phục 2000 ms của backend cũ. Config marker=1 áp dụng riêng từng slot sau khi kiểm tra đầy đủ giới hạn và tổng lead/pump/tail; config không hợp lệ bị từ chối nguyên bộ. Còi, cảm biến P10/P06 và các khóa tải giữ nguyên.
 
 Trước khi dùng web, gửi `TEST OFF` trong Serial và xác nhận có `MQTT connected` cùng `Configuration applied`. Lệnh DIAGNOSTIC của BE không chạy trong phiên TEST USB/MQTT. Sau khi deploy BE/web và nạp đủ thư mục sketch mới (gồm DevicePolicy.h, WifiRetry.h, SlotCycle.h), push config mới cho đúng máy rồi thử một slot.
 
@@ -91,16 +105,68 @@ Cảm biến/còi nay dùng P06/P07 theo ADR-0043 và mục bên dưới. `DOOR_
 
 ## Cảm biến từ, còi và quyền mở cửa
 
-**Đấu đủ trước khi nạp firmware mới:** mặc định `PCF_DOOR_ALARM_ENABLED=1`. Chưa đấu cảm biến sẽ được đọc là cửa mở và chặn mọi lượt chạy. Nếu chưa lắp, đặt macro này bằng 0 trong config.h của bạn; không dùng jumper giả cửa đóng khi đưa vào vận hành.
+**Cấu hình tạm để thử một cảm biến P10:** mặc định `PCF_DOOR_ALARM_ENABLED=1`, `PCF_DOOR1_ENABLED=0`, `PCF_DOOR2_ENABLED=1`. P06 chưa lắp được bỏ khỏi điều kiện báo động/khóa tải; không giả báo cửa đó đã đóng. P10 vẫn phải đọc hợp lệ và đóng thì mới chạy được bơm/van. Không dùng jumper giả cửa đóng khi đưa vào vận hành.
 
-- P06 (module có thể in P06/P6) → một đầu tiếp điểm cảm biến; đầu còn lại → GND module. Không phân cực hai đầu tiếp điểm khô, không cấp nguồn 12 V. Đo thông mạch khi đặt nam châm gần phải kín, khi tách phải hở; nếu loại ngược cần đổi tiếp điểm/logic, không đoán theo nhãn NC/NO của shop. Có thể thêm kéo lên 10 kΩ từ P06 tới 3V3 và dây xoắn GND nếu dây dài.
+- **Cửa 1 (chưa lắp):** để P06 trống. Khi bổ sung, đổi `PCF_DOOR1_ENABLED` thành `1` trong config.h, nạp lại khi đã ngắt nguồn tải, rồi đấu P06 → tiếp điểm cửa 1 → GND. Chân bị vô hiệu hóa vẫn phải để trống; kéo xuống GND trước khi bật cờ sẽ bị readback coi là lỗi đầu ra.
+- **Cửa 2:** P10 (bit 8, không phải P01) → một đầu tiếp điểm cảm biến 2; đầu còn lại → GND module. Đây là hai đầu vào độc lập theo ADR-0044; không nối tiếp hai cảm biến như cách gộp trạng thái một đầu vào trước đây.
+- Tiếp điểm khô không phân cực, không cấp 12 V. Đo thông mạch riêng từng bộ: nam châm gần/cửa đóng phải kín, tách ra phải hở. Với cảm biến người dùng đã đo: **COM → GND, NC → P10, NO để trống**. Mỗi đầu vào có thể thêm kéo lên 10 kΩ về 3V3 và đi cặp dây GND nếu dây dài. Chân đã bật giám sát nhưng chưa đấu sẽ được coi là cửa mở.
 - P07 → chân điều khiển của **mạch đệm kích LOW tương thích 3,3 V**; mạch đệm mới đóng/ngắt nguồn cho buzzer 3–24 V (có thể dùng nguồn 12 V theo thông số buzzer). Không đấu trực tiếp còi hay điện áp 12 V vào P07. Tầng đệm phải tắt khi P07 HIGH/thả nổi, không kéo chân PCF lên quá 3V3; kiểm tra bằng đồng hồ trước khi cắm. Chưa thấy mặt sau buzzer nên không suy cực dây từ ảnh mặt trước.
-- P06/P07 ở đây là nhãn chân **trên module PCF8575**, không phải chân số 6/7 của socket JPCF1 trên PCB; socket đó đang dành cho các đường van và EXP_READY.
+- P06/P10/P07 ở đây là nhãn chân **trên module PCF8575**, không phải số chân socket JPCF1 trên PCB; socket đó đang dành cho các đường van và EXP_READY.
 - Ví dụ tầng rời: 3V3 → 680 Ω → LED+ PC817, LED− → P07; phía transistor PC817 cấp điều khiển 3V3 cho gate MOSFET N logic-level có R kéo gate xuống 10 kΩ. MOSFET đóng cắt phía âm buzzer; buzzer+ về nguồn DC phù hợp, các mass tham chiếu đúng. Chọn MOSFET được đặc tả ở VGS 2,5/3,3 V và đủ dòng còi; thêm diode dập xung nếu còi dạng cuộn dây. Xác minh chân PC817/MOSFET theo đúng datasheet linh kiện thực, không suy thứ tự chân.
 - PCF vẫn cấp 3V3, SDA16/SCL17, địa chỉ 0x20. P00–P05 giữ nguyên, không chuyển dây van.
 - Cửa đóng: không còi. Cửa mở chưa có quyền: còi ON. Cửa mở đã được web cấp quyền còn hạn: còi OFF, tải vẫn bị chặn. Hết hạn khi cửa còn mở: còi ON. Lỗi I2C có thể làm còi không điều khiển được; PCF/còi này không có nguồn hay bộ điều khiển độc lập dự phòng.
 
+Các cửa đã bật giám sát dùng **một còi chung**: chỉ cần một cửa mở khi chưa được phép thì còi kêu; quyền web chung cho cả hai. `SHOW` in `DOORS inputsValid=... door1=DISABLED door2=OPEN/CLOSED authorized=... buzzer=...` ở cấu hình tạm hiện tại; đọc lỗi thì cửa đang giám sát hiện UNKNOWN. Firmware không gửi boolean đóng/mở của cửa bị vô hiệu hóa; Android/backend hiện cửa đó UNKNOWN. Khi bật lại cả hai, hành vi OR hai cửa giữ nguyên. Mất Wi-Fi hoặc dữ liệu cũ không được xem là cửa đã đóng.
+
+### Thử riêng cảm biến P10, không chạy bơm
+
+Nạp nguyên sketch mới, mở Serial Monitor 115200 baud, Newline. Không cần `TEST ON`; gửi `SHOW` sau mỗi lần đổi trạng thái nam châm và chờ ít nhất 0,1 giây:
+
+- Nam châm sát: `inputsValid=1 door1=DISABLED door2=CLOSED ... buzzer=0`, driver healthy=1.
+- Kéo nam châm ra xa, chưa có quyền web: `door2=OPEN ... authorized=0 buzzer=1`. Không được phát sinh READ_MISMATCH chỉ vì P10 đổi trạng thái.
+- Đưa sát lại: `door2=CLOSED ... buzzer=0`. Quyền web còn hạn thì còi không báo trái phép, nhưng cửa mở vẫn chặn bơm/van.
+
+`buzzer=1` chỉ xác nhận trạng thái điều khiển; chỉ nghe còi nếu đã nối đúng mạch đệm và nguồn còi. Khi cần thử xịt sau khi cảm biến đã đúng và cửa đóng, dùng `TEST ON`, `CYCLE 1 100`, rồi nhả/nhấn nút 1. Giá trị `SET` cũ lưu trong NVS không tự bị xóa; `RUN`/test nút tự do có thể còn thời gian cũ, còn CYCLE ở trên ghi rõ 100 ms. Chế độ FLOW/PRIME vẫn dùng thời gian bảo trì đặt riêng.
+
+### Kiểm thử phiếu bảo trì tắt còi trên bo thật
+
+1. Gửi `TEST OFF`, `WIFI`, `SHOW` qua Serial. ESP phải có Wi-Fi/MQTT, driver healthy=1; đóng P10 cho tới khi thấy door2=CLOSED. TEST USB tại chỗ không áp dụng config cloud trong lúc giữ quyền test.
+2. Web quản trị → Phiếu bảo trì → chọn đúng máy → tạo phiếu nếu chưa có, rồi bấm **Mở phiếu tại máy**. Chỉ tạo phiếu OPEN/ASSIGNED chưa cấp quyền; thao tác mở tại máy phải đưa phiếu sang IN_PROGRESS. Chờ ESP nhận `Configuration applied`, rồi `SHOW` phải có authorized=1.
+3. Mở cửa P10 và gửi `SHOW`: cần door2=OPEN, authorized=1, buzzer=0, healthy=1. Còi thực tế phải im; cửa mở vẫn chặn bơm/van. Không gửi CYCLE/RUN/PRIME/FLOW trong bài thử cảm biến này.
+4. Đóng cửa, ghi kết quả bảo trì, hoàn thành checklist PASS để máy về NORMAL. Nếu không còn quyền thủ công/phiên nạp/phiếu xử lý khác, chờ config mới rồi `SHOW` phải có authorized=0. Mở lại cửa sẽ có buzzer=1; đóng lại thì buzzer=0.
+
+Nếu vẫn authorized=0 sau khi mở phiếu: kiểm tra đúng máy, trạng thái IN_PROGRESS, TEST OFF, MQTT và chữ ký config; không đảo tiếp điểm hoặc bỏ khóa tải. Nếu mất mạng, quyền ESP cũ có thể còn tới 120 giây trước khi hết hạn. Bộ test API `tests/integration/test_maintenance_door_buzzer.test.ts` kiểm luồng tạo → start → lease ký thật → PASS → thu hồi trên DB test; `tests/firmware/door_alarm_test.cpp` kiểm quyền tắt còi nhưng không biến cửa mở thành đóng. Chúng không thay cho xác nhận âm thanh và log trên bo thật.
+
+```text
+PCF P06 ── để trống khi PCF_DOOR1_ENABLED=0
+PCF P10 ── tiếp điểm cảm biến cửa 2 ── GND
+PCF P07 ── mạch đệm kích LOW 3,3 V ── điều khiển còi dùng chung
+```
+
+Phải cập nhật backend/APK và firmware để thấy hai trạng thái riêng. Bản sửa chưa tự deploy, cài APK hoặc nạp ESP.
+
 Trên web quản trị chi tiết máy có thẻ **Quyền mở cửa hộp**: cấp 1–600 giây (mặc định 120), cần xác thực lại; hoặc quyền tự động theo MAINTENANCE/phiên bảo trì/nạp chai. Chờ telemetry DOOR_ALARM authorized=true trước khi mở. Thu hồi tạm không đóng phiên dịch vụ còn mở. Cần deploy cả BE/web và nạp firmware này; backend cũ không gửi lease thì không có quyền mở im lặng.
+
+## Lặp từng lượt xịt và đếm đến STOP (USB)
+
+Gửi lần lượt trong Serial Monitor 115200 baud, Newline, hoặc terminal `npm run device:test -- -Port COM3`:
+
+```text
+TEST ON
+REPEAT 1
+SHOW
+STOP
+SHOW
+TEST OFF
+```
+
+`REPEAT 1` chạy ngay bơm + van + đèn slot 1, tự lặp đến `STOP`; đổi 1 thành 2–5 cho slot khác. Mỗi lượt dùng thời gian bình thường của slot đã nhận từ web; nếu chưa nhận config hoặc web để NULL thì mặc định **100 ms = 0,1 giây**. Lệnh chụp thời gian này khi bắt đầu, không dùng thời gian `SET` lưu riêng cho bảo trì. Muốn lấy thời gian mới trên web: STOP → TEST OFF → chờ `Configuration applied` → TEST ON → REPEAT. Log lúc bắt đầu cho biết chính xác thời gian được dùng.
+
+Sau mỗi lượt, bơm/van/đèn đều tắt, nghỉ ít nhất **500 ms**, rồi chạy lại. Chỉ tăng `completed` sau khi hết thời gian bơm, hết đuôi van và đóng tải thành công. Ví dụ `REPEAT slot 1 COMPLETE: completed=12`. `STOP` in tổng số lượt hoàn tất; lượt bị dừng giữa chừng không tính. `SHOW` vẫn xem được tổng cuối sau STOP; REPEAT mới bắt đầu lại từ 0, reset ESP cũng xóa bộ đếm. Đây là số chu kỳ điều khiển, không phải cảm biến xác nhận lượng xịt thực tế; không tạo đơn/doanh thu hoặc tự trừ tồn.
+
+Trong REPEAT chỉ nhận SHOW, WIFI, STOP hoặc TEST OFF; các nút vật lý/lệnh test khác không xen vào. Cửa mở, lỗi driver hoặc cutoff sẽ dừng vòng lặp cả khi đang nghỉ và không tự chạy lại. Chỉ nhận lệnh bắt đầu REPEAT qua USB, giữ nguyên watchdog/cutoff và giới hạn tổng thời gian van + bơm từng lượt. Sau STOP, chờ ít nhất 1 giây trước lệnh test khác.
+
+REPEAT không có giới hạn tổng lượt. Khi vẫn cấp nguồn ngoài, mất USB không đảm bảo ESP nhận được STOP; người vận hành cần ở cạnh máy và có thể ngắt nguồn tải. Chưa tự nạp hoặc chạy tải khi kiểm thử mã này.
 
 ## Chạy bơm + van lâu hoặc lặp đến STOP (USB)
 

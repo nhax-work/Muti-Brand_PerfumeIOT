@@ -92,6 +92,22 @@ describe('Hai cửa độc lập dùng chung còi', () => {
     await app.get(IotService).telemetry(TelemetryMessage.parse(bad));
     expect((await catalog()).doors.map((d) => d.status)).toEqual(['UNKNOWN', 'UNKNOWN']);
   });
+  it.each([false, true])('chỉ lắp P10: cửa 1 chưa có dữ liệu, cửa 2 mở=%s', async (opened) => {
+    const partial = TelemetryMessage.parse({
+      ...message(false, opened),
+      door_alarm: {
+        sensor_present: true,
+        inputs_valid: true,
+        authorized: false,
+        buzzer_on: opened,
+        door_2_open: opened,
+      },
+    });
+    await app.get(IotService).telemetry(partial);
+    const c = await catalog();
+    expect(c.doors.map((door) => door.status)).toEqual(['UNKNOWN', opened ? 'OPEN' : 'CLOSED']);
+    expect(c.operatingMode).toBe(opened ? 'MAINTENANCE' : 'NORMAL');
+  });
   it('backend cũ, dữ liệu quá cũ và máy offline không được suy thành cửa đóng', async () => {
     expect((await catalog()).doors.map((d) => d.status)).toEqual(['UNKNOWN', 'UNKNOWN']);
     await send(false, false);

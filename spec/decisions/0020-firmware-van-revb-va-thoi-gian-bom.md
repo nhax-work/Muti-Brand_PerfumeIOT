@@ -2,6 +2,10 @@
 
 Ngày: 30/10/2026. Trạng thái: hiện thực để thử nghiệm kỹ thuật; chưa nghiệm thu tải thật.
 
+**Cập nhật 11/12/2026:** theo yêu cầu mới nhất của người dùng, lượt xịt khách và chẩn đoán cố định chuyển sang **100 ms (0,1 giây)**, thay mốc thử 300 ms trước đó; đồng bộ `PUMP_RUN_MS` với `ACTUATOR_RUN_MS` trong spec và các hằng sinh tự động. Các mốc 2000 ms bên dưới mô tả quyết định cũ. Cutoff 3500 ms và thời gian bảo trì đặt riêng không đổi; cần hiệu chuẩn lại liều thực tế.
+
+**Mở rộng cùng ngày — ADR-0045:** 100 ms trở thành mặc định. Backend/web mới lưu thời gian riêng từng slot, firmware mới nhận config có `slot_timing_version=1`; không còn cố định lượt khách khi đã nhận cấu hình phiên bản này. Xem [ADR-0045](0045-thoi-gian-bom-tung-slot.md).
+
 ## Bối cảnh
 
 Workspace có bản bơm đã chỉnh lượt khách cố định 2000 ms, hard cutoff 3500 ms, test USB/MQTT và mồi đường ống. GitHub dev còn giới hạn cũ 800 ms và cấu hình 500 ms. Người dùng yêu cầu đưa phần cứng lên dev và thêm **bản firmware có van riêng**, giữ sketch bơm hiện có tách biệt.

@@ -57,7 +57,7 @@ describe('Màn hình đăng ký thương hiệu (FR-USR-06, FR-USR-07)', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Đăng ký' }));
 
-    expect(await screen.findAllByText('Bắt buộc nhập')).toHaveLength(5);
+    await waitFor(() => expect(screen.getAllByText('Bắt buộc nhập')).toHaveLength(5));
     expect(mockPost).not.toHaveBeenCalled();
   });
 

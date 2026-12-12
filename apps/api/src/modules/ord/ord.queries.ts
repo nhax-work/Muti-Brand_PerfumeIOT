@@ -186,6 +186,19 @@ export class OrdQueries {
   // Kiosk: máy, slot, danh mục
   // -----------------------------------------------------------------------------------
 
+  async latestDoorReadings(machineId: string) {
+    return this.db
+      .selectFrom('sensor_readings')
+      .select(['reading_type', 'numeric_value', 'measured_at', 'received_at'])
+      .distinctOn('reading_type')
+      .where('machine_id', '=', machineId)
+      .where('reading_type', 'in', ['DOOR_1_OPEN', 'DOOR_2_OPEN'])
+      .orderBy('reading_type')
+      .orderBy('received_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+  }
+
   /**
    * @param lock khóa dòng `machines` (chỉ dùng trong transaction tạo đơn). Mở phiếu nạp (INV) và ép
    *   bảo trì (MCH) khóa cùng dòng, nên không thao tác nào chen vào giữa bước kiểm "máy nhận đơn" và

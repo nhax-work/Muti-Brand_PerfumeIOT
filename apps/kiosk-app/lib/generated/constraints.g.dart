@@ -18,7 +18,7 @@ abstract final class SpecConstraints {
   static const int PRESS_TO_ACTUATION_MAX_MS = 300;
   static const int PAID_QUEUE_MAX_SEC = 180;
   static const int ACTUATOR_MAX_MS = 3500;
-  static const int ACTUATOR_RUN_MS = 2000;
+  static const int ACTUATOR_RUN_MS = 100;
   static const int ACCESS_TOKEN_TTL_MIN = 60;
   static const int REFRESH_TOKEN_TTL_DAYS = 7;
   static const int LOGIN_LOCKOUT_ATTEMPTS = 5;

@@ -71,6 +71,7 @@ export class MachineModeService {
       // FR-MNT-12: kiểm dưới khóa máy để phiếu hay lần vào bảo trì mới không chen vào giữa.
       const current = await this.queries.lockMachineMode(id, tx);
       if (current === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
+      if (current.operatingMode === 'TEST') throw new AppError('MACHINE_BUSY', 'mch.testExitFirst');
       if (requested === 'NORMAL') {
         // FR-SLT-59: máy đã báo gỡ không bao giờ bán lại.
         if (current.decommissionedAt !== null) {
@@ -194,6 +195,7 @@ export class MachineModeService {
   async lockMachine(tx: Kysely<DB>, machineId: string): Promise<void> {
     const machine = await this.queries.lockMachineMode(machineId, tx);
     if (machine === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
+    if (machine.operatingMode === 'TEST') throw new AppError('MACHINE_BUSY', 'mch.testExitFirst');
   }
 
   /**

@@ -23,3 +23,51 @@ constexpr bool checkDoor() {
   return door.open(); // Missing I2C sample never reads as closed.
 }
 static_assert(checkDoor(), "Door debounce, permission expiry, reboot default, fault and wrap");
+constexpr bool checkTwoDoors() {
+  DoorAlarm doors(2);
+  doors.sampleDoor(0, false, true, 0); doors.sampleDoor(1, false, true, 0);
+  doors.sampleDoor(0, false, true, 30); doors.sampleDoor(1, false, true, 30);
+  if (doors.open() || doors.alarm(30)) return false;
+  doors.sampleDoor(0, true, true, 40); doors.sampleDoor(0, true, true, 70);
+  if (!doors.isOpen(0) || doors.isOpen(1) || !doors.alarm(70)) return false;
+  doors.sampleDoor(1, true, true, 80); doors.sampleDoor(1, true, true, 110);
+  doors.sampleDoor(0, false, true, 120); doors.sampleDoor(0, false, true, 150);
+  if (doors.isOpen(0) || !doors.isOpen(1) || !doors.alarm(150)) return false;
+  doors.allow(150, 1000);
+  if (doors.alarm(1149) || !doors.alarm(1150)) return false;
+  doors.sampleDoor(1, false, true, 1160); doors.sampleDoor(1, false, true, 1190);
+  if (doors.alarm(1190)) return false;
+  doors.sampleDoor(0, false, false, 1200);
+  return doors.isOpen(0) && !doors.isOpen(1) && doors.alarm(1200);
+}
+static_assert(checkTwoDoors(), "Independent door debounce, shared buzzer OR and common permission expiry");
+constexpr bool checkOnlyP10Installed() {
+  DoorAlarm doors(2, 2);
+  if (doors.enabled(0) || !doors.enabled(1) || doors.openMask() != 2) return false;
+  // P10 starts UNKNOWN/open until a valid closed contact has debounced.
+  if (!doors.alarm(0)) return false;
+  doors.sampleDoor(1, false, true, 0); doors.sampleDoor(1, false, true, 30);
+  if (doors.open() || doors.alarm(30)) return false;
+  // Missing/invalid P06 must never turn an uninstalled sensor into an alarm.
+  doors.sampleDoor(0, true, false, 40);
+  if (doors.open() || doors.isOpen(0)) return false;
+  doors.sampleDoor(1, true, true, 50); doors.sampleDoor(1, true, true, 80);
+  if (doors.openMask() != 2 || !doors.alarm(80)) return false;
+  doors.allow(80, 1000);
+  if (doors.alarm(1079) || !doors.alarm(1080)) return false;
+  doors.sampleDoor(1, false, true, 1090); doors.sampleDoor(1, false, true, 1120);
+  if (doors.open()) return false;
+  doors.sampleDoor(1, false, false, 1130);
+  return doors.openMask() == 2 && doors.alarm(1130);
+}
+static_assert(checkOnlyP10Installed(), "P10-only installation keeps real door protection without phantom P06 alarms");
+constexpr bool checkMaintenancePermissionP10() {
+  DoorAlarm doors(2, 2);
+  doors.sampleDoor(1, true, true, 0); doors.sampleDoor(1, true, true, 30);
+  if (!doors.alarm(30)) return false;
+  doors.allow(30, 120000);
+  if (doors.alarm(31) || !doors.open()) return false; // Quiet alarm never authorizes pumping with an open door.
+  doors.revoke();
+  return doors.open() && doors.alarm(32);
+}
+static_assert(checkMaintenancePermissionP10(), "Maintenance lease silences shared buzzer; revocation restores alarm with P10 open");

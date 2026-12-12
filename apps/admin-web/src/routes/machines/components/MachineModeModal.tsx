@@ -19,6 +19,8 @@ interface MachineModeModalProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly initialForce?: boolean;
+  readonly testOnly?: boolean;
+  readonly onTestRequested?: () => void;
 }
 
 interface ModeCardOption {
@@ -37,6 +39,8 @@ export function MachineModeModal({
   open,
   onClose,
   initialForce = false,
+  testOnly = false,
+  onTestRequested,
 }: MachineModeModalProps) {
   const { t } = useI18n();
   const [form] = Form.useForm<{
@@ -49,7 +53,13 @@ export function MachineModeModal({
 
   const currentMode = machine?.operatingMode ?? 'NORMAL';
   const [selectedMode, setSelectedMode] = useState<MachineOperatingMode>(
-    initialForce ? 'MAINTENANCE' : currentMode === 'DRAINING' ? 'MAINTENANCE' : currentMode,
+    testOnly
+      ? 'TEST'
+      : initialForce
+        ? 'MAINTENANCE'
+        : currentMode === 'DRAINING'
+          ? 'MAINTENANCE'
+          : currentMode,
   );
   const [isForce, setIsForce] = useState(initialForce);
 
@@ -57,16 +67,20 @@ export function MachineModeModal({
 
   const [prevTrackKey, setPrevTrackKey] = useState<string | null>(null);
   const trackKey =
-    open && machine ? `${machine.id}-${machine.operatingMode}-${Boolean(initialForce)}` : null;
+    open && machine
+      ? `${machine.id}-${machine.operatingMode}-${Boolean(initialForce)}-${testOnly}`
+      : null;
 
   if (trackKey !== prevTrackKey) {
     setPrevTrackKey(trackKey);
     if (open && machine) {
-      const initMode = initialForce
-        ? 'MAINTENANCE'
-        : machine.operatingMode === 'DRAINING'
+      const initMode = testOnly
+        ? 'TEST'
+        : initialForce
           ? 'MAINTENANCE'
-          : machine.operatingMode;
+          : machine.operatingMode === 'DRAINING'
+            ? 'MAINTENANCE'
+            : machine.operatingMode;
       const startForce = Boolean(initialForce);
       setSelectedMode(initMode);
       setIsForce(startForce);
@@ -75,11 +89,13 @@ export function MachineModeModal({
 
   useEffect(() => {
     if (open && machine) {
-      const initMode = initialForce
-        ? 'MAINTENANCE'
-        : machine.operatingMode === 'DRAINING'
+      const initMode = testOnly
+        ? 'TEST'
+        : initialForce
           ? 'MAINTENANCE'
-          : machine.operatingMode;
+          : machine.operatingMode === 'DRAINING'
+            ? 'MAINTENANCE'
+            : machine.operatingMode;
       const startForce = Boolean(initialForce);
       form.setFieldsValue({
         operatingMode: initMode,
@@ -87,9 +103,9 @@ export function MachineModeModal({
         force: startForce,
       });
     }
-  }, [open, machine, initialForce, form]);
+  }, [open, machine, initialForce, form, testOnly]);
 
-  const modeOptions: ModeCardOption[] = [
+  const allModeOptions: ModeCardOption[] = [
     {
       value: 'NORMAL',
       title: t('ui.modeNormalTitle'),
@@ -122,13 +138,32 @@ export function MachineModeModal({
     },
   ];
 
+  if (onTestRequested)
+    allModeOptions.push({
+      value: 'TEST',
+      title: t('ui.testModeTitle'),
+      badge: t('ui.testModeBadge'),
+      description: t('ui.testModeDesc'),
+      icon: <ToolFilled style={{ fontSize: 22, color: '#7c3aed' }} />,
+      themeColor: '#7c3aed',
+      activeBg: '#f5f3ff',
+      activeBorder: '#7c3aed',
+    });
+  const modeOptions = testOnly
+    ? allModeOptions.filter((option) => option.value === 'TEST')
+    : allModeOptions;
   const currentOption: ModeCardOption =
-    modeOptions.find((opt) => opt.value === selectedMode) ?? (modeOptions[0] as ModeCardOption);
+    allModeOptions.find((opt) => opt.value === selectedMode) ?? allModeOptions[0]!;
 
   const handleOk = async () => {
     if (!machine) return;
     try {
       const values = await form.validateFields();
+      if (values.operatingMode === 'TEST') {
+        onClose();
+        onTestRequested?.();
+        return;
+      }
       setSubmitting(true);
       await setMachineMode.mutateAsync({
         id: machine.id,
@@ -276,7 +311,11 @@ export function MachineModeModal({
         form={form}
         layout="vertical"
         initialValues={{
-          operatingMode: currentMode === 'DRAINING' ? 'MAINTENANCE' : currentMode,
+          operatingMode: testOnly
+            ? 'TEST'
+            : currentMode === 'DRAINING'
+              ? 'MAINTENANCE'
+              : currentMode,
           reason: '',
           force: currentMode === 'DRAINING',
         }}
@@ -305,7 +344,13 @@ export function MachineModeModal({
 
         {/* DANH SÁCH 3 CHẾ ĐỘ THIẾT KẾ GRID 3 CỘT NGANG RỘNG RÃI */}
         <Form.Item name="operatingMode" style={{ marginBottom: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: 10,
+            }}
+          >
             {modeOptions.map((opt) => {
               const isSelected = selectedMode === opt.value;
               const isCurrent = currentMode === opt.value;
@@ -535,13 +580,15 @@ export function MachineModeModal({
                 : `0 4px 14px ${currentOption.themeColor}35`,
             }}
           >
-            {isForceEffective
-              ? t('ui.btnForceMaintenance')
-              : selectedMode === 'NORMAL'
-                ? t('ui.btnActivateNormal')
-                : selectedMode === 'MAINTENANCE'
-                  ? t('ui.btnSwitchMaintenance')
-                  : t('ui.btnConfirmDisabled')}
+            {selectedMode === 'TEST'
+              ? t('ui.testOpenPanel')
+              : isForceEffective
+                ? t('ui.btnForceMaintenance')
+                : selectedMode === 'NORMAL'
+                  ? t('ui.btnActivateNormal')
+                  : selectedMode === 'MAINTENANCE'
+                    ? t('ui.btnSwitchMaintenance')
+                    : t('ui.btnConfirmDisabled')}
           </Button>
         </div>
       </Form>

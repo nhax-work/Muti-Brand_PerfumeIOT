@@ -29,7 +29,10 @@ describe('Firmware cloud bàn thử breadboard', () => {
     expect(dryRun).toBeGreaterThan(-1);
     expect(start).toBeGreaterThan(dryRun);
     expect(cloud.slice(dryRun, start)).toContain('rejectCommand(commandToken, "ACTUATOR_FAULT")');
-    const cutoff = cloud.slice(cloud.indexOf('void ARDUINO_ISR_ATTR cutOffPumps'), cloud.indexOf('void stopOutputs'));
+    const cutoff = cloud.slice(
+      cloud.indexOf('void ARDUINO_ISR_ATTR cutOffPumps'),
+      cloud.indexOf('void stopOutputs'),
+    );
     expect(cutoff).toContain('gpio_ll_set_level(&GPIO, PUMP_PINS[i], LOW)');
     expect(cutoff).toContain('gpio_ll_set_level(&GPIO, VALVE_PINS[i], LOW)');
   });

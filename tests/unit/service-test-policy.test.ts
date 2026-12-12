@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import {
+  serviceTestAction as command,
+  SERVICE_TEST_PRIME_MAX_MS,
+} from '../../apps/api/src/shared/device/service-test-policy.js';
+
+describe('Lệnh TEST từ web (ADR-0047)', () => {
+  it('giữ xịt một lượt và nút nhấn theo thời gian từng slot, NULL dùng 100 ms', () => {
+    expect(command({ action: 'SPRAY', slot: 3 })).toEqual({ wire: 'SPRAY 3', runForMs: 0 });
+    expect(command({ action: 'BUTTON', slot: 3 })).toEqual({ wire: 'CYCLE 3 100', runForMs: 0 });
+    expect(command({ action: 'BUTTON', slot: 3 }, 275)?.wire).toBe('CYCLE 3 275');
+  });
+  it('mồi cho phép 60 giây ON và chạy liên tục dùng thời hạn 0 đến STOP', () => {
+    expect(SERVICE_TEST_PRIME_MAX_MS).toBe(60000);
+    expect(command({ action: 'PRIME', slot: 1, durationMs: 60000 })?.wire).toBe('PRIME 1 60000');
+    expect(command({ action: 'PRIME', slot: 1, durationMs: 60001 })).toBeNull();
+    expect(command({ action: 'CONTINUOUS', slot: 5 })).toEqual({
+      wire: 'CONTINUOUS 5',
+      runForMs: 0,
+    });
+    expect(command({ action: 'STOP' })).toEqual({ wire: 'STOP', runForMs: 0 });
+  });
+  it('lặp tối đa 1 giờ hoặc đến STOP; đèn tối đa 3 giây, xịt thường dưới 3,5 giây', () => {
+    expect(command({ action: 'REPEAT', slot: 1, runForMs: 3600000 })?.runForMs).toBe(3600000);
+    expect(command({ action: 'REPEAT', slot: 1, runForMs: 0 })?.runForMs).toBe(0);
+    expect(command({ action: 'REPEAT', slot: 1, runForMs: 3600001 })).toBeNull();
+    expect(command({ action: 'LIGHT', slot: 1, durationMs: 3001 })).toBeNull();
+    expect(command({ action: 'BUTTON', slot: 1 }, 3500)).toBeNull();
+  });
+  it.each([0, 6, -1, 1.5, Number.NaN])('từ chối slot sai %s', (slot) => {
+    expect(command({ action: 'SPRAY', slot })).toBeNull();
+  });
+  it.each([0, -1, 1.5, Number.NaN])('từ chối thời gian mồi sai %s', (durationMs) => {
+    expect(command({ action: 'PRIME', slot: 1, durationMs })).toBeNull();
+  });
+});

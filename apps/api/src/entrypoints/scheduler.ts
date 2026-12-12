@@ -16,6 +16,7 @@ import { OrdService, RefundClaimsService } from '../modules/ord/index.js';
 import { RevService } from '../modules/rev/index.js';
 import { OutageService, RelocationService, SltJobs } from '../modules/slt/index.js';
 import { IotMqttGateway } from '../modules/iot/iot.mqtt.js';
+import { DeviceTestMqttGateway } from '../modules/iot/device-test.mqtt.js';
 
 /** Nhịp điều phối lệnh xịt — đủ nhanh cho WEBHOOK_TO_ARMED_MAX_SEC (NFR-PER-03). */
 const DSP_TICK_MS = 1000;
@@ -70,6 +71,7 @@ export function startScheduler(
   if (options.dispense) {
     const dsp = app.get(DspJobs);
     const iot = app.get(IotMqttGateway);
+    const tests = app.get(DeviceTestMqttGateway);
     let deviceTickRunning = false;
     const tickDevices = async () => {
       if (deviceTickRunning) return;
@@ -77,6 +79,7 @@ export function startScheduler(
       try {
         // Publish cấu hình trước lệnh đầu tiên: ESP boot ở DISABLED cho tới khi nhận config.
         const configPublished = await iot.tick();
+        await tests.tick();
         await dsp.tick(configPublished);
       } finally {
         deviceTickRunning = false;

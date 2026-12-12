@@ -1,5 +1,7 @@
 # Chạy dự án ở máy local — Hướng dẫn cho người mới
 
+TEST thiết bị từ web và giám sát MQTT: xem [hướng dẫn triển khai và sử dụng](docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Giữ xịt một lượt; PRIME/chạy liên tục mới cần nạp firmware bổ sung một lần (ADR-0047).
+
 Tài liệu này giải thích **cách dựng database (và các dịch vụ đi kèm) trên máy của bạn** bằng Docker Compose, theo cách dễ hiểu nhất có thể. Đọc xong là chạy được, không cần biết Docker trước.
 
 ---
@@ -134,6 +136,17 @@ biến này, vì không được hardcode mật khẩu trong mã nguồn.
 | `make test` | Chạy toàn bộ test (trừ e2e) |
 
 ---
+
+## Giám sát MQTT trên web quản trị
+
+Vào **Máy → chọn máy → Giám sát MQTT**. Thẻ nằm ngay trên quyền mở cửa và thông tin phần cứng:
+
+- Backend ↔ broker và heartbeat ESP là hai trạng thái riêng; tuổi heartbeat dùng đồng hồ server.
+- So sánh phiên bản cấu hình server / đã gửi / ESP báo. Gửi thành công chưa có nghĩa ESP đã áp dụng; cần heartbeat mới báo đúng phiên bản.
+- Firmware, uptime nếu thiết bị có gửi, lỗi driver gần nhất, số bản tin nhận/gửi/từ chối/lỗi và bảng topic hai chiều. `command_ref` đối chiếu lệnh với ACK/RESULT; không hiện token, chữ ký hoặc payload thô.
+- Tự cập nhật mỗi 5 giây, có tạm dừng và làm mới thủ công. Log USB/Serial không tự xuất hiện trong MQTT.
+
+Bộ đệm tối đa 100 bản tin/máy, 200 máy, thu hồi sau 1 giờ không có bản tin; xóa khi backend restart. Chỉ quan sát bản tin đi qua tiến trình backend đang phục vụ API. Nếu tách HTTP/MQTT hoặc chạy nhiều replica, cần kho giám sát chung trước khi dùng kết quả này. Lịch sử cảm biến/sự kiện lưu lâu dài vẫn ở thẻ Telemetry. Cần deploy backend và admin-web mới; không cần nạp ESP chỉ để thêm màn giám sát. Chi tiết ở [ADR-0046](spec/decisions/0046-giam-sat-mqtt-admin.md).
 
 ## 6. Lỗi hay gặp
 

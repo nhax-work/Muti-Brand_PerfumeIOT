@@ -91,6 +91,7 @@ export interface MachineSlotRecord {
   readonly slotNumber: number;
   readonly activeBottleId: string | null;
   readonly calibratedDosageMl: number | null;
+  readonly actuatorRunMs: number | null;
   readonly lowStockThresholdMl: number | null;
   readonly estimatedRemainingMl: number;
   readonly estimatedRemainingSprays: number;
@@ -872,8 +873,8 @@ export class MchQueries {
     return rows.map((r) => this.mapSlotRecord(r));
   }
 
-  async findSlotById(id: string): Promise<MachineSlotRecord | null> {
-    const row = await this.db
+  async findSlotById(id: string, executor: Executor = this.db): Promise<MachineSlotRecord | null> {
+    const row = await executor
       .selectFrom('machine_slots as s')
       .selectAll('s')
       .select((eb) =>
@@ -1011,10 +1012,12 @@ export class MchQueries {
     id: string,
     data: {
       calibratedDosageMl?: number | null;
+      actuatorRunMs?: number | null;
       lowStockThresholdMl?: number | null;
     },
+    executor: Executor = this.db,
   ): Promise<MachineSlotRecord | null> {
-    const row = await this.db
+    const row = await executor
       .updateTable('machine_slots')
       .set({
         ...(data.calibratedDosageMl !== undefined
@@ -1023,6 +1026,7 @@ export class MchQueries {
                 data.calibratedDosageMl !== null ? String(data.calibratedDosageMl) : null,
             }
           : {}),
+        ...(data.actuatorRunMs !== undefined ? { actuator_run_ms: data.actuatorRunMs } : {}),
         // Đổi liều thì quy lại số lượt từ lượng còn lại; không tính lại lịch sử (ADR-0019 mục 2).
         ...(data.calibratedDosageMl
           ? {
@@ -1042,7 +1046,24 @@ export class MchQueries {
       .executeTakeFirst();
 
     if (!row) return null;
-    return this.findSlotById(id);
+    return this.findSlotById(id, executor);
+  }
+
+  /** Cùng khóa dòng máy với ORD/DSP để thời gian không đổi giữa lượt khách. */
+  async hasActiveDispenseWork(machineId: string, executor: Executor): Promise<boolean> {
+    const order = await executor
+      .selectFrom('orders')
+      .select('id')
+      .where('machine_id', '=', machineId)
+      .where('status', 'in', ['CREATED', 'PENDING_PAYMENT', 'PAID', 'DISPENSE_REQUESTED'])
+      .executeTakeFirst();
+    const command = await executor
+      .selectFrom('dispense_commands')
+      .select('id')
+      .where('machine_id', '=', machineId)
+      .where('status', 'in', ['CREATED', 'SENT', 'ACKNOWLEDGED', 'UNKNOWN'])
+      .executeTakeFirst();
+    return Boolean(order || command);
   }
 
   /**
@@ -1206,6 +1227,7 @@ export class MchQueries {
     slot_number: number;
     active_bottle_id: string | null;
     calibrated_dosage_ml: string | number | null;
+    actuator_run_ms: number | null;
     low_stock_threshold_ml: string | number | null;
     estimated_remaining_ml: string | number;
     estimated_remaining_sprays: number;
@@ -1223,6 +1245,7 @@ export class MchQueries {
       slotNumber: r.slot_number,
       activeBottleId: r.active_bottle_id,
       calibratedDosageMl: r.calibrated_dosage_ml !== null ? Number(r.calibrated_dosage_ml) : null,
+      actuatorRunMs: r.actuator_run_ms,
       lowStockThresholdMl:
         r.low_stock_threshold_ml !== null ? Number(r.low_stock_threshold_ml) : null,
       estimatedRemainingMl: Number(r.estimated_remaining_ml),

@@ -3749,6 +3749,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/machines/{id}/test-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Xem phiên TEST hiện tại hoặc gần nhất
+         * @description FR-IOT-04, ADR-0047. machine.view; không lộ token hoặc chữ ký điều khiển.
+         */
+        get: operations["getDeviceTestSession"];
+        put?: never;
+        /**
+         * Bắt đầu phiên TEST có giám sát
+         * @description FR-MNT-09, ADR-0047. machine.test và reauth; kiểm ngữ cảnh/ownership, máy rảnh; chuyển TEST chặn bán hàng.
+         */
+        post: operations["openDeviceTestSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/test-session/{sessionId}/keepalive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gia hạn phiên TEST đang mở trên web
+         * @description FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. Hết lease không tự phục hồi tải.
+         */
+        post: operations["renewDeviceTestSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/test-session/{sessionId}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thử đèn, xịt, lặp, PRIME hoặc chạy liên tục
+         * @description FR-MNT-09, ADR-0047. machine.test, owner/lease/ngữ cảnh hợp lệ; STOP được nhân sự khác dùng để dừng an toàn. Chấp nhận API chưa phải phản hồi ESP.
+         */
+        post: operations["commandDeviceTestSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/test-session/{sessionId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dừng tải và thoát phiên TEST
+         * @description FR-MNT-09, ADR-0047. machine.test; STOP ưu tiên, TEST OFF và xác nhận trước khi phục hồi chế độ trước TEST.
+         */
+        post: operations["stopDeviceTestSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/mqtt-monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Giám sát MQTT của một máy
+         * @description FR-IOT-04, ADR-0046, machine.view. Chỉ đọc trạng thái backend/broker, heartbeat, đối chiếu phiên bản cấu hình và tối đa 100 bản tin gần nhất của đúng máy. Bộ đệm trong tiến trình, xóa khi restart/thu hồi bộ đệm; không chứa payload thô, chữ ký hoặc credential. SENT chỉ xác nhận gửi tới broker; SYNCED cần heartbeat mới báo đúng version.
+         */
+        get: operations["getMachineMqttMonitor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machines/{id}/sensor-readings": {
         parameters: {
             query?: {
@@ -4557,7 +4674,7 @@ export interface components {
          * @description Trục chế độ, do người vận hành đặt (FR-MCH-09). Độc lập với trạng thái kết nối. DRAINING (ADR-0015): đã yêu cầu bảo trì — không nhận đơn mới, phục vụ nốt đơn đã trả tiền rồi tự sang MAINTENANCE (FR-MNT-05). Chỉ tồn tại ở backend; thiết bị vẫn nhận NORMAL.
          * @enum {string}
          */
-        MachineOperatingMode: "NORMAL" | "DRAINING" | "MAINTENANCE" | "DISABLED";
+        MachineOperatingMode: "NORMAL" | "DRAINING" | "MAINTENANCE" | "DISABLED" | "TEST";
         /** @enum {string} */
         SlotStatus: "AVAILABLE" | "UNAVAILABLE" | "MAINTENANCE" | "DISABLED";
         /**
@@ -5052,6 +5169,143 @@ export interface components {
             /** @description Số slot cần tạo (FR-MCH-05, NFR-SCA-04). */
             slotCount: number;
         };
+        DeviceTestSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            machineId: string;
+            /** Format: uuid */
+            ownerId: string;
+            isOwner: boolean;
+            /** @enum {string} */
+            contextKind: "MACHINE" | "REFILL" | "MAINTENANCE";
+            /** Format: uuid */
+            contextId: string | null;
+            restrictedSlot: number | null;
+            /** @enum {string} */
+            status: "PREPARING" | "STARTING" | "ACTIVE" | "STOPPING" | "ENDED" | "FAILED";
+            /** Format: date-time */
+            leaseUntil: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastDeviceAt: string | null;
+            failureReason: string | null;
+            device: {
+                testMode: boolean;
+                pumpRunning: boolean;
+                continuousRunning: boolean;
+                repeatActive: boolean;
+                repeatCompleted: number;
+                slot: number;
+                targetMs: number;
+                remainingMs: number;
+                driverHealthy: boolean | null;
+                faultCode: string | null;
+                doorOpen: boolean | null;
+                /** @enum {string} */
+                cycleState: "OFF" | "WAITING" | "RUNNING" | "FINISHED";
+                cycleSlot: number;
+            } | null;
+            commands: {
+                /** Format: uuid */
+                id: string;
+                action: string;
+                /** @enum {string} */
+                status: "QUEUED" | "SENT" | "ACCEPTED" | "REJECTED" | "EXPIRED" | "FAILED";
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                respondedAt: string | null;
+            }[];
+        };
+        DeviceTestView: {
+            session: components["schemas"]["DeviceTestSession"] | null;
+            canStart: boolean;
+            canStop: boolean;
+        };
+        DeviceTestOpen: {
+            /**
+             * @default MACHINE
+             * @enum {string}
+             */
+            contextKind: "MACHINE" | "REFILL" | "MAINTENANCE";
+            /** Format: uuid */
+            contextId?: string;
+            reason?: string;
+        };
+        DeviceTestAction: {
+            /** @enum {string} */
+            action: "SPRAY" | "BUTTON" | "LIGHT" | "REPEAT" | "PRIME" | "CONTINUOUS" | "STOP" | "STATUS";
+            slot?: number;
+            durationMs?: number;
+            runForMs?: number;
+        };
+        MqttTraceMessage: {
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            direction: "IN" | "OUT";
+            topic: string;
+            /** @enum {string} */
+            kind: "heartbeat" | "telemetry" | "event" | "config" | "command" | "command/result" | "test/command" | "test/result";
+            /** @enum {string} */
+            status: "ACCEPTED" | "IGNORED" | "REJECTED" | "SENT" | "FAILED";
+            /** @description Chỉ thông số cho phép; command_ref là hash rút gọn để đối chiếu lệnh và phản hồi. */
+            fields: {
+                [key: string]: string | number | boolean | null;
+            };
+        };
+        MachineMqttMonitor: {
+            /** Format: uuid */
+            machineId: string;
+            machineSerial: string;
+            simulator: boolean;
+            /** Format: date-time */
+            observedAt: string;
+            /** Format: date-time */
+            windowStartedAt: string | null;
+            broker: {
+                /** @enum {string} */
+                state: "DISABLED" | "CONNECTED" | "DISCONNECTED";
+                /** Format: date-time */
+                lastConnectedAt: string | null;
+                /** Format: date-time */
+                lastDisconnectedAt: string | null;
+                /** Format: date-time */
+                lastErrorAt: string | null;
+                reconnectCount: number;
+            };
+            heartbeat: {
+                /** @enum {string} */
+                state: "UNKNOWN" | "ONLINE" | "UNSTABLE" | "OFFLINE";
+                /** Format: date-time */
+                lastReceivedAt: string | null;
+                ageSec: number | null;
+                firmwareVersion: string | null;
+                uptimeSec: number | null;
+            };
+            configuration: {
+                /** @enum {string} */
+                state: "UNKNOWN" | "PENDING" | "SYNCED" | "AHEAD";
+                serverVersion: number;
+                publishedVersion: number | null;
+                reportedVersion: number | null;
+                /** Format: date-time */
+                publishedAt: string | null;
+                /** Format: date-time */
+                reportedAt: string | null;
+            };
+            counters: {
+                received: number;
+                sent: number;
+                rejected: number;
+                failed: number;
+            };
+            latestTelemetry: components["schemas"]["MqttTraceMessage"] | null;
+            messages: components["schemas"]["MqttTraceMessage"][];
+        };
         MachineSlot: {
             /** Format: uuid */
             id: string;
@@ -5060,6 +5314,8 @@ export interface components {
             slotNumber: number;
             status: components["schemas"]["SlotStatus"];
             calibratedDosageMl?: number | null;
+            /** @description Thời gian bơm theo mili giây; null dùng mặc định trên bo (100 ms), số riêng ghi đè mặc định (ADR-0045). */
+            actuatorRunMs?: number | null;
             lowStockThresholdMl?: number | null;
             estimatedRemainingMl?: number;
             estimatedRemainingSprays?: number;
@@ -5072,14 +5328,20 @@ export interface components {
             /** @description Phí lưu kho mỗi ngày khi hóa đơn của slot ở GRACE (FR-SLT-32, ADR-0037). */
             graceFeePerDay?: components["schemas"]["Money"];
         };
-        /** @description Hiệu chuẩn liều lượng và ngưỡng cảnh báo sắp hết cho slot (FR-MCH-06). */
+        /** @description Hiệu chuẩn liều lượng, thời gian bơm và ngưỡng cảnh báo của slot (FR-MCH-06, ADR-0045). Đổi thời gian yêu cầu máy không có đơn/lệnh xịt đang hiệu lực; cấu hình có hiệu lực khi thiết bị nhận bản mới. */
         SlotConfigUpdate: {
             calibratedDosageMl?: number;
+            /** @description Null để dùng mặc định trên bo; bỏ trường này để giữ cấu hình đang có. */
+            actuatorRunMs?: number | null;
             lowStockThresholdMl?: number;
         };
         /** @description Chọn MAINTENANCE thì máy vào DRAINING trước và tự sang MAINTENANCE khi phục vụ xong (FR-MNT-05); force = true ép chuyển thẳng, reason bắt buộc (FR-MNT-17). Không đặt DRAINING trực tiếp được — gửi DRAINING trả VALIDATION_ERROR. */
         MachineModeUpdate: {
-            operatingMode: components["schemas"]["MachineOperatingMode"];
+            /**
+             * @description TEST được mở bằng API phiên TEST có owner/lease, không đặt trực tiếp qua API này.
+             * @enum {string}
+             */
+            operatingMode: "NORMAL" | "DRAINING" | "MAINTENANCE" | "DISABLED";
             /** @description Bắt buộc khi force = true. */
             reason?: string;
             /** @description Bỏ trống coi như false. Chỉ có nghĩa khi operatingMode = MAINTENANCE: bỏ qua DRAINING, chuyển ngay (khẩn cấp). Đơn đang dở đi theo FR-ORD-19. */
@@ -6501,7 +6763,7 @@ export interface components {
          * @description Vì sao máy không nhận đơn mới — cùng luật kiosk áp khi tạo đơn (FR-ORD-04, FR-MNT-06, FR-INV-30, ADR-0015): mất kết nối trước, rồi chế độ khác NORMAL, rồi phiếu nạp đang mở.
          * @enum {string}
          */
-        SalesStopReason: "OFFLINE" | "DRAINING" | "MAINTENANCE" | "DISABLED" | "REFILL_SESSION";
+        SalesStopReason: "OFFLINE" | "DRAINING" | "MAINTENANCE" | "DISABLED" | "REFILL_SESSION" | "TEST";
         /** @description Một máy đang dừng nhận đơn (ADR-0028). refillSession chỉ có với tài khoản nền tảng; Brand Admin chỉ thấy máy có slot mình đang thuê và lý do chung. */
         MachineSalesStop: {
             /** Format: uuid */
@@ -6649,7 +6911,16 @@ export interface components {
             machineSerial: string;
             machineStatus: components["schemas"]["MachineConnectionStatus"];
             operatingMode: components["schemas"]["MachineOperatingMode"];
+            /** @description ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này. */
+            doors?: components["schemas"]["KioskDoorState"][];
             items: components["schemas"]["KioskCatalogItem"][];
+        };
+        KioskDoorState: {
+            doorNumber: number;
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED" | "UNKNOWN";
+            /** Format: date-time */
+            measuredAt: string | null;
         };
         /** @description brandId luôn có giá trị, kể cả với đơn sau thanh lý (khi đó revenueOwner = PLATFORM). Quyền sở hữu tiền nằm ở revenueOwner, không phải brandId (FR-REV-01/02/03). brandId, slotRentalId, revenueOwner, amount là ảnh chụp bất biến, không có đường cập nhật (NFR-DAT-06). */
         Order: {
@@ -13037,6 +13308,166 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getDeviceTestSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiên và quyền thao tác của người đang xem */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestView"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    openDeviceTestSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Token xác thực lại lấy từ `POST /auth/reauth`. Bắt buộc với mọi thao tác nhạy cảm
+                 *     (FR-AUTH-09). Thiếu hoặc hết hạn trả `REAUTH_REQUIRED`.
+                 */
+                "X-Reauth-Token": components["parameters"]["reauthToken"];
+            };
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTestOpen"];
+            };
+        };
+        responses: {
+            /** @description Đang kiểm tra firmware và yêu cầu bật TEST; chưa xác nhận ESP đã sẵn sàng */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestSession"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    renewDeviceTestSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiên sau gia hạn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestSession"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    commandDeviceTestSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTestAction"];
+            };
+        };
+        responses: {
+            /** @description Đã xếp lệnh, chờ ESP phản hồi */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestSession"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    stopDeviceTestSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đang dừng/đã kết thúc phiên */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestSession"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getMachineMqttMonitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ảnh chụp giám sát MQTT */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineMqttMonitor"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listSensorReadings: {

@@ -2,6 +2,8 @@
 
 Ngày: 2026-12-11. Người dùng yêu cầu hai cửa vật lý, mỗi cửa một bộ cảm biến từ; app phải phân biệt cửa nào mở, một còi chung. Quyết định này thay phần một đầu vào P06 của ADR-0043, giữ nguyên quyền mở chung theo máy.
 
+**Cấu hình lắp tạm hiện tại:** mới có cảm biến P10. `PCF_DOOR1_ENABLED=0`, `PCF_DOOR2_ENABLED=1`: chỉ giám sát P10 (`inputMask=0x0100`), P06 để trống, Serial hiện DISABLED và telemetry bỏ trường door_1_open (app UNKNOWN). P10 mở/lỗi đọc vẫn chặn tải và dùng còi P07 với quyền chung. Khi lắp P06, bật cờ cửa 1 và nạp lại; trở về mask 0x0140. Không kéo P06 xuống GND khi cờ còn tắt. Phần mô tả hai cửa dưới đây áp dụng khi đã bật đủ hai cảm biến.
+
 ## Chân nối và logic
 
 - PCF8575 P06 (bit 6) là cảm biến cửa 1; P10 (bit 8, không phải P01) là cảm biến cửa 2. Mỗi tiếp điểm riêng về GND: kín khi cửa đóng, hở khi mở. Không nối tiếp hoặc song song hai tiếp điểm với nhau.

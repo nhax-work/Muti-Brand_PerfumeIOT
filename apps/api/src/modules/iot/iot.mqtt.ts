@@ -72,26 +72,39 @@ export class IotMqttGateway {
     topic: string,
     payload: Buffer,
   ): Promise<void> {
+    await this.mqtt.observeInbound(topic, payload, () => this.ingest(suffix, topic, payload));
+  }
+
+  diagnostics(serial: string) {
+    return this.mqtt.diagnostics(serial);
+  }
+
+  private async ingest(
+    suffix: 'heartbeat' | 'telemetry' | 'event',
+    topic: string,
+    payload: Buffer,
+  ): Promise<boolean> {
     const serial = serialFromTopic(topic, suffix);
-    if (!serial || payload.length > 65536) return;
+    if (!serial || payload.length > 65536) return false;
     let raw: unknown;
     try {
       raw = JSON.parse(payload.toString('utf8'));
     } catch {
-      return;
+      return false;
     }
     if (suffix === 'heartbeat') {
       const message = HeartbeatMessage.safeParse(raw);
       if (message.success && message.data.machine_serial === serial)
-        await this.iot.heartbeat(message.data);
+        return this.iot.heartbeat(message.data);
     } else if (suffix === 'telemetry') {
       const message = TelemetryMessage.safeParse(raw);
       if (message.success && message.data.machine_serial === serial)
-        await this.iot.telemetry(message.data);
+        return this.iot.telemetry(message.data);
     } else {
       const message = EventMessage.safeParse(raw);
       if (message.success && message.data.machine_serial === serial)
-        await this.iot.event(message.data);
+        return this.iot.event(message.data);
     }
+    return false;
   }
 }

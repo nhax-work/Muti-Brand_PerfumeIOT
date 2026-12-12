@@ -5,13 +5,108 @@ import { describe, expect, it } from 'vitest';
 const source = readFileSync('arduino/ScentStationValveDevice/ScentStationValveDevice.ino', 'utf8');
 function body(name: string) {
   const start = source.search(
-    new RegExp(`^(?:void|bool|const char\\*) ${name}\\([^\\n;]*\\)\\s*\\{`, 'm'),
+    new RegExp(
+      `^(?:void|bool|const char\\*) (?:ARDUINO_ISR_ATTR )?${name}\\([^\\n;]*\\)\\s*\\{`,
+      'm',
+    ),
   );
   expect(start).toBeGreaterThan(-1);
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }
 
 describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
+  it('TEST web dùng chữ ký thật, sequence và lease; không ghi flash khi bơm đang ON', () => {
+    const managed = body('handleManagedTestFrame');
+    expect(managed).toContain('verifyCommand(doc, false)');
+    expect(managed).toContain('serviceTestLease.accept(sequence, millis(), stopping)');
+    expect(managed).toContain('session != managedTestSession');
+    expect(managed).toContain('action == "KEEPALIVE"');
+    expect(managed).toContain('action.startsWith("SPRAY ")');
+    expect(managed).toContain('configuredTestPulse = true');
+    const continuous = body('startContinuousService');
+    expect(continuous).toContain('ServiceTestLease::LEASE_MS * 1000');
+    expect(continuous).toContain('ServiceTestLease::MAX_PRIME_MS');
+    expect(continuous).toContain('doorOpen()');
+    expect(continuous).not.toMatch(/preferences\.|LittleFS|flowBurst|RESTART_GAP_MS/);
+    expect(body('prepareValve')).toContain('timerAlarm(cutoffTimer, ACTUATOR_MAX_MS * 1000');
+    expect(body('runTestLight')).toContain('timerAlarm(cutoffTimer, ACTUATOR_MAX_MS * 1000');
+    expect(body('cutOffPumps')).toContain('serviceLeaseTimeout = true');
+    const loop = body('loop');
+    const branch = loop.slice(
+      loop.indexOf('if (serviceContinuousRunning)'),
+      loop.indexOf('if (resting &&'),
+    );
+    expect(branch).toContain('handleWifiTest()');
+    expect(branch).toContain('publishHealth()');
+    expect(branch).not.toMatch(/connectNetwork|flushOutbox|preferences\.|LittleFS/);
+  });
+  it('REPEAT chỉ chạy tại USB, dùng thời gian slot và không lấy SET hoặc PRIME', () => {
+    const action = body('processTestCommand');
+    const repeat = action.slice(
+      action.indexOf('line.startsWith("REPEAT ")'),
+      action.indexOf('} else if (line.startsWith("CYCLE "))'),
+    );
+    expect(repeat).toContain('!fromSerial || wifiTestSession');
+    expect(repeat).toContain('line.length() != 8');
+    expect(action).toContain('repeatCycle.active() && line != "STOP"');
+    const arm = body('armRepeatCycle');
+    for (const guard of [
+      'slot >= SLOT_COUNT',
+      '!testMode',
+      'wifiTestSession',
+      'state != DeviceState::IDLE',
+      'testPumpRunning',
+      'primeActive',
+      'slotCycle.enabled()',
+      'resting',
+      'valveTransition',
+      '!cutoffTimer',
+      'hardTimeout',
+      '!valves.healthy()',
+      'doorOpen()',
+    ])
+      expect(arm).toContain(guard);
+    expect(arm).toContain('configReady ? slots[slot].runMs : PUMP_RUN_MS');
+    expect(arm).toContain('ACTUATOR_MAX_MS - VALVE_LEAD_MS - VALVE_TAIL_MS');
+    expect(arm).not.toMatch(/testRunMs\[|preferences\.|queueMessage/);
+    expect(body('startTestPump')).toContain('repeatCycle.active() ? repeatCycle.duration()');
+  });
+  it('REPEAT đếm sau khi tắt/đóng tải; STOP và lỗi/cửa mở hủy cả lúc nghỉ', () => {
+    const stop = body('stopTestPump');
+    expect(stop.indexOf('stopOutputs()')).toBeLessThan(stop.indexOf('repeatCycle.completePulse'));
+    expect(stop).toContain('completedRepeat && !hardTimeout && valves.healthy()');
+    expect(stop).toContain('repeatCycle.stop()');
+    expect(stop).toContain('digitalRead(BUTTON_PINS[i])), LOW, millis(), false');
+    const service = body('serviceRepeatCycle');
+    expect(service).toContain('hardTimeout || !valves.healthy() || doorOpen()');
+    expect(service).toContain('!resting && repeatCycle.ready(millis())');
+    const loop = body('loop');
+    expect(loop.indexOf('if (!tailCompleted || hardTimeout')).toBeLessThan(
+      loop.indexOf('stopTestPump(completedRepeat)'),
+    );
+    expect(loop.indexOf('serviceRepeatCycle()')).toBeGreaterThan(
+      loop.indexOf('handleTestSerial()'),
+    );
+    expect(loop.indexOf('serviceRepeatCycle()')).toBeLessThan(loop.indexOf('connectNetwork()'));
+    expect(body('updateButtons')).toContain('!primeActive && !repeatCycle.active()');
+    expect(body('processTestCommand')).toContain(
+      'REPEAT active=%u slot=%u duration=%lu ms completed=%llu',
+    );
+  });
+  it('cấu hình thời gian từng slot phải hợp lệ nguyên bộ trước khi áp dụng cho lượt khách', () => {
+    const config = body('applyConfiguration');
+    expect(config).toContain('slot_timing_version');
+    expect(config).toContain('PumpTiming::resolve');
+    expect(config).toContain('const bool useBoardDefault = slot["actuator_run_ms"].isNull()');
+    expect(config).toContain('perSlotTiming, VALVE_LEAD_MS, VALVE_TAIL_MS, useBoardDefault');
+    expect(config).toContain('slot["actuator_run_ms"].is<unsigned long>()');
+    expect(config).toContain('next[index] = {enabled, duration,');
+    expect(config.indexOf('if (index < 0')).toBeLessThan(config.indexOf('preferences.putUInt'));
+    expect(config.indexOf('if (!seen[i]) return')).toBeLessThan(
+      config.indexOf('slots[i] = next[i]'),
+    );
+    expect(body('startPump')).toContain('prepareValve(activeSlot, slots[activeSlot].runMs)');
+  });
   it('CYCLE chỉ sáng đèn chờ, giữ bơm/van tắt và yêu cầu nhả rồi nhấn mới', () => {
     const arm = body('armSlotCycle');
     for (const guard of [
@@ -79,7 +174,10 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     const snapshot = body('writeDriverSnapshot');
     expect(snapshot).toContain('valveBus.faultWritten');
     expect(snapshot).toContain('valveBus.faultRead');
-    expect(body('publishTelemetry')).toContain('driverFaulted() ? "FAULT" : "IDLE"');
+    expect(body('publishTelemetry')).toContain('driverFaulted() ? "FAULT"');
+    expect(body('publishTelemetry')).toContain(
+      'testPumpRunning && testSlot == i ? "RUNNING" : "IDLE"',
+    );
     expect(body('publishTelemetry')).not.toMatch(/digitalWrite|valves\.(enable|begin)|timerStart/);
     expect(body('serviceDriver')).not.toMatch(/queueMessage|LittleFS|publishPayload/);
     const loop = body('loop');

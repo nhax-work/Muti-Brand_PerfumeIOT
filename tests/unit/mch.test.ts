@@ -154,6 +154,7 @@ class FakeMchQueries {
         slotNumber: i,
         activeBottleId: null,
         calibratedDosageMl: null,
+        actuatorRunMs: 100,
         lowStockThresholdMl: null,
         estimatedRemainingMl: 0,
         estimatedRemainingSprays: 0,

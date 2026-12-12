@@ -15,6 +15,89 @@ export type Brand = components['schemas']['Brand'];
 export type Product = components['schemas']['Product'];
 export type SensorReading = components['schemas']['SensorReading'];
 export type DeviceEvent = components['schemas']['DeviceEvent'];
+export type MachineMqttMonitor = components['schemas']['MachineMqttMonitor'];
+export type DeviceTestSession = components['schemas']['DeviceTestSession'];
+export type DeviceTestAction = components['schemas']['DeviceTestAction'];
+export type DeviceTestOpen = components['schemas']['DeviceTestOpen'];
+
+export function useDeviceTestSession(machineId: string | null, open: boolean) {
+  return useQuery({
+    queryKey: ['device-test-session', machineId],
+    enabled: !!machineId && open,
+    refetchInterval: open ? 2000 : false,
+    queryFn: () =>
+      unwrap(api.GET('/machines/{id}/test-session', { params: { path: { id: machineId! } } })),
+  });
+}
+export function useOpenDeviceTest(machineId: string) {
+  const reauth = useReauth();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: DeviceTestOpen) =>
+      unwrap(
+        api.POST('/machines/{id}/test-session', {
+          params: { path: { id: machineId }, header: { 'X-Reauth-Token': await reauth() } },
+          body,
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['device-test-session', machineId] });
+      void client.invalidateQueries({ queryKey: ['machine', machineId] });
+      void client.invalidateQueries({ queryKey: ['machines'] });
+    },
+  });
+}
+export function useDeviceTestAction(machineId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, ...body }: DeviceTestAction & { sessionId: string }) =>
+      unwrap(
+        api.POST('/machines/{id}/test-session/{sessionId}/commands', {
+          params: { path: { id: machineId, sessionId } },
+          body,
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['device-test-session', machineId] });
+    },
+  });
+}
+export function useRenewDeviceTest(machineId: string) {
+  return useMutation({
+    mutationFn: (sessionId: string) =>
+      unwrap(
+        api.POST('/machines/{id}/test-session/{sessionId}/keepalive', {
+          params: { path: { id: machineId, sessionId } },
+        }),
+      ),
+  });
+}
+export function useStopDeviceTest(machineId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) =>
+      unwrap(
+        api.POST('/machines/{id}/test-session/{sessionId}/stop', {
+          params: { path: { id: machineId, sessionId } },
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['device-test-session', machineId] });
+      void client.invalidateQueries({ queryKey: ['machine', machineId] });
+      void client.invalidateQueries({ queryKey: ['machines'] });
+    },
+  });
+}
+
+export function useMqttMonitor(machineId: string, live = true) {
+  return useQuery({
+    queryKey: ['mqtt-monitor', machineId],
+    refetchInterval: live ? 5000 : false,
+    refetchIntervalInBackground: false,
+    queryFn: () =>
+      unwrap(api.GET('/machines/{id}/mqtt-monitor', { params: { path: { id: machineId } } })),
+  });
+}
 
 export function useDoorAccess(machineId: string) {
   return useQuery({
@@ -254,7 +337,7 @@ export function useSetMachineMode() {
       force,
     }: {
       id: string;
-      operatingMode: MachineOperatingMode;
+      operatingMode: components['schemas']['MachineModeUpdate']['operatingMode'];
       reason?: string;
       force?: boolean;
     }) => {
@@ -356,10 +439,12 @@ export function useUpdateSlotConfig() {
     mutationFn: async ({
       id,
       calibratedDosageMl,
+      actuatorRunMs,
       lowStockThresholdMl,
     }: {
       id: string;
       calibratedDosageMl?: number;
+      actuatorRunMs?: number | null;
       lowStockThresholdMl?: number;
     }) => {
       const reauthToken = await requestReauth();
@@ -369,7 +454,7 @@ export function useUpdateSlotConfig() {
             path: { id },
             header: { 'X-Reauth-Token': reauthToken },
           },
-          body: { calibratedDosageMl, lowStockThresholdMl },
+          body: { calibratedDosageMl, actuatorRunMs, lowStockThresholdMl },
         }),
       );
     },

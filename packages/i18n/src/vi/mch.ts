@@ -1,5 +1,21 @@
 /** Máy, slot và địa điểm (FR-MCH-01..17). */
 export const mch = {
+  testForbidden: 'Bạn không có quyền thử thiết bị trong ngữ cảnh này.',
+  testContextRequired:
+    'Inventory cần phiếu nạp đang mở của mình hoặc phiếu bảo trì đang được giao để thử máy.',
+  testContextClosed: 'Phiếu nạp hoặc phiếu bảo trì không còn ở trạng thái cho phép TEST.',
+  testBusy:
+    'Máy đang có phiên TEST hoặc còn đơn/lệnh chưa hoàn tất. Dừng phiên hoặc xử lý hết công việc trước.',
+  testOffline: 'Máy hoặc kết nối MQTT chưa sẵn sàng để thử thiết bị.',
+  testSigningRequired: 'Backend cần khóa ký lệnh thật trước khi mở TEST có giám sát.',
+  testInvalidAction: 'Thao tác TEST không hợp lệ. PRIME tối đa 60 giây; thử đèn tối đa 3 giây.',
+  testSessionExpired: 'Phiên TEST đã kết thúc hoặc hết hạn. Mở phiên mới để tiếp tục.',
+  testOwnerRequired:
+    'Chỉ người mở phiên TEST được điều khiển hoặc gia hạn. Nhân sự khác vẫn có thể dừng khẩn phiên.',
+  testExitFirst: 'Dừng và thoát phiên TEST trước khi đổi chế độ hoặc đóng phiếu.',
+  testUnavailableMode:
+    'Chỉ bắt đầu TEST khi máy ở NORMAL hoặc MAINTENANCE, chưa bị gỡ và không dùng mô phỏng.',
+  invalidPumpDuration: 'Thời gian bơm phải là số nguyên từ 1 đến 3499 mili giây.',
   coordinatesTogether: 'Nhập đủ cả vĩ độ và kinh độ, hoặc để trống cả hai',
   locationNotFound: 'Không tìm thấy địa điểm',
   locationCodeTaken: 'Mã địa điểm "{code}" đã được sử dụng',
@@ -42,6 +58,7 @@ export const machineStatus = {
 
 /** Nhãn hiển thị của `machine_operating_mode`. */
 export const machineOperatingMode = {
+  TEST: 'thử thiết bị',
   NORMAL: 'bình thường',
   DRAINING: 'đang dừng bán chờ bảo trì',
   MAINTENANCE: 'bảo trì',
@@ -50,6 +67,7 @@ export const machineOperatingMode = {
 
 /** Vì sao máy dừng nhận đơn — banner đầu trang (ADR-0028). */
 export const salesStopReason = {
+  TEST: 'đang thử thiết bị',
   OFFLINE: 'mất kết nối',
   DRAINING: 'đang dừng bán chờ bảo trì',
   MAINTENANCE: 'đang bảo trì',

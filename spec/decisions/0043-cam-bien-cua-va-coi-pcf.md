@@ -2,6 +2,8 @@
 
 Ngày: 2026-12-10. Yêu cầu người dùng: cảm biến từ/còi nối PCF; cửa mở khi chưa được web cho phép thì báo còi. Cho phép theo cả phiên bảo trì/nạp chai và nút riêng có thời hạn. Chưa bổ sung chốt khóa điện.
 
+**Cập nhật 2026-12-11:** phần một cảm biến bên dưới được mở rộng bởi ADR-0044: P06 cửa 1, P10 cửa 2, P07 vẫn một còi chung; trạng thái hai cửa độc lập.
+
 - P00–P04 van; P05 EXP_READY giữ nguyên. P06 là đầu vào tiếp điểm khô, cửa đóng kéo xuống GND; P07 điều khiển tầng đệm còi kích LOW, HIGH tắt. Không cấp 12 V vào PCF và không cấp dòng cho còi bằng chân PCF.
 - Một ValveDriver sở hữu toàn bộ từ 16 bit. Bit đầu vào P06 luôn được ghi 1 và chỉ bit này được loại khỏi so sánh đọc lại. Các bit van, EXP_READY, còi và chân chưa dùng còn được kiểm tra. Thay đổi còi giữ nguyên van đang chọn; lỗi đầu ra/bus vẫn hạ RUN và giữ khóa.
 - Đầu vào debounce 30 ms; chưa có mẫu hoặc đọc lỗi được xem là cửa mở. Cửa mở luôn ngăn chạy tải, dù có quyền mở. Cửa mở giữa lượt chạy vẫn ngắt/latch driver như trước.
