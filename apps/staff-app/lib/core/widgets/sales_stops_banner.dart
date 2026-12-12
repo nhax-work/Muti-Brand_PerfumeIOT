@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'common.dart';
 
 class SalesStopItem {
   final String machineId;
@@ -37,18 +39,13 @@ class SalesStopItem {
   }
 
   String get reasonText {
-    return switch (reason) {
-      'REFILL_SESSION' =>
-        'Đang mở phiếu nạp Slot #${refillSlotNumber ?? '?'} (${refillPerformedByName ?? 'Thủ kho'})',
-      'MAINTENANCE' => 'Đang bảo trì',
-      'DRAINING' => 'Đang chờ cạn đơn để bảo trì',
-      'DISABLED' => 'Đã vô hiệu hóa',
-      'OFFLINE' => 'Mất kết nối (Offline)',
-      _ => reason,
-    };
+    final label = salesStopReasonLabel(reason);
+    if (refillSlotNumber == null) return label;
+    return '$label slot $refillSlotNumber${refillPerformedByName != null ? ' ($refillPerformedByName)' : ''}';
   }
 }
 
+/// Nhắc chung: máy nào đang dừng bán và vì sao (ADR-0028).
 class SalesStopsBanner extends StatelessWidget {
   final List<SalesStopItem> items;
 
@@ -57,43 +54,25 @@ class SalesStopsBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.6)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: NoticeBox(
+        tone: Tone.gold,
+        icon: Icons.error_outline,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309), size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${items.length} máy đang dừng bán — Kiosk không nhận đơn mới',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: Color(0xFF92400E),
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            '${items.length} máy đang dừng bán',
+            style: const TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 6),
-          ...items.map(
-            (e) => Padding(
+          for (final e in items)
+            Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '• ${e.machineName} (${e.serialNumber}): ${e.reasonText}${e.since != null ? ' · từ ${formatDateTime(e.since)}' : ''}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF78350F)),
+                '${e.machineName} (${e.serialNumber}): ${e.reasonText}'
+                '${e.since != null ? ', từ ${formatDateTime(e.since)}' : ''}',
+                style: const TextStyle(fontSize: 13, height: 1.45),
               ),
             ),
-          ),
         ],
       ),
     );

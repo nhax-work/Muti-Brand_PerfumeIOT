@@ -36,7 +36,9 @@ export const inv = {
   batchNumberTaken: 'Số lô này đã tồn tại cho sản phẩm của thương hiệu',
   brandNotFound: 'Không tìm thấy thương hiệu',
   productNotFound: 'Không tìm thấy sản phẩm nước hoa',
-  expiresBeforeReceived: 'Hạn sử dụng phải sau ngày nhập lô',
+  expiryDateNotFuture: 'Hạn sử dụng phải sau ngày hôm nay',
+  expiryBeforeShipDate: 'Hạn sử dụng phải sau ngày gửi dự kiến',
+  batchExpiryRequired: 'Lô chưa có hạn sử dụng — nhập hạn in trên chai để nộp giấy tờ',
   slotEmpty: 'Slot hiện không có chai nào đang lắp',
   rentalNonRenewalUseReturn:
     'Hóa đơn đã báo không gia hạn — vui lòng tháo chai qua luồng lập phiếu trả hàng',

@@ -3,12 +3,15 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
 import '../api/api_exception.dart';
+import '../config.dart';
 import 'auth_models.dart';
 
 class AuthController extends ChangeNotifier {
   static const _keyAccess = 'scent_access_token';
   static const _keyRefresh = 'scent_refresh_token';
-  static const _keyBaseUrl = 'scent_api_base_url';
+
+  /// Bản cũ cho sửa địa chỉ máy chủ và lưu ở khóa này; xóa đi để địa chỉ cũ không còn tác dụng.
+  static const _legacyKeyBaseUrl = 'scent_api_base_url';
 
   String? _accessToken;
   String? _refreshToken;
@@ -22,18 +25,11 @@ class AuthController extends ChangeNotifier {
 
   AuthController({http.Client? httpClient}) {
     api = ApiClient(
-      baseUrl: defaultBaseUrl(),
+      baseUrl: AppConfig.apiBaseUrl,
       getAccessToken: () => _accessToken,
       onRefreshToken: refreshTokens,
       httpClient: httpClient,
     );
-  }
-
-  static String defaultBaseUrl() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:3000/api/v1';
-    }
-    return 'http://localhost:3000/api/v1';
   }
 
   CurrentUser? get user => _user;
@@ -41,35 +37,26 @@ class AuthController extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get loading => _loading;
   String? get error => _error;
-  String get baseUrl => api.baseUrl;
   String get activeRoleMode => _activeRoleMode;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString(_keyBaseUrl);
-    if (savedUrl != null && savedUrl.isNotEmpty) {
-      api.baseUrl = savedUrl;
-    }
+    await prefs.remove(_legacyKeyBaseUrl);
     _accessToken = prefs.getString(_keyAccess);
     _refreshToken = prefs.getString(_keyRefresh);
 
     if (_accessToken != null) {
       try {
         await fetchMe();
+        _selectWorkspace();
+      } on ApiException catch (e) {
+        // Mất mạng lúc mở app thì giữ phiên, lần mở sau vào lại được.
+        if (e.statusCode != 0) await _clearSession();
       } catch (_) {
         await _clearSession();
       }
     }
     _initialized = true;
-    notifyListeners();
-  }
-
-  Future<void> setBaseUrl(String url) async {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return;
-    api.baseUrl = trimmed;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyBaseUrl, trimmed);
     notifyListeners();
   }
 
@@ -98,20 +85,13 @@ class AuthController extends ChangeNotifier {
       await fetchMe();
       if (_user != null && !_user!.isStaffSupported) {
         await _clearSession();
-        _error = 'Ứng dụng này chỉ dành cho Operations Staff và Inventory Staff.';
+        _error = 'Ứng dụng này chỉ dành cho nhân viên vận hành và nhân viên kho.';
         _loading = false;
         notifyListeners();
         return false;
       }
 
-      if (_user != null) {
-        if (_user!.isInventoryStaff && !_user!.isOperationsStaff) {
-          _activeRoleMode = 'INVENTORY_STAFF';
-        } else {
-          _activeRoleMode = 'OPERATIONS_STAFF';
-        }
-      }
-
+      _selectWorkspace();
       _loading = false;
       notifyListeners();
       return true;
@@ -121,13 +101,22 @@ class AuthController extends ChangeNotifier {
       _loading = false;
       notifyListeners();
       return false;
-    } catch (e) {
+    } catch (_) {
       await _clearSession();
-      _error = e.toString();
+      _error = 'Đã có lỗi. Thử lại sau ít phút.';
       _loading = false;
       notifyListeners();
       return false;
     }
+  }
+
+  /// Nhân viên kho vào thẳng màn kho, kể cả khi mở lại app bằng phiên đã lưu.
+  void _selectWorkspace() {
+    final user = _user;
+    if (user == null) return;
+    _activeRoleMode = user.isInventoryStaff && !user.isOperationsStaff
+        ? 'INVENTORY_STAFF'
+        : 'OPERATIONS_STAFF';
   }
 
   Future<void> fetchMe() async {

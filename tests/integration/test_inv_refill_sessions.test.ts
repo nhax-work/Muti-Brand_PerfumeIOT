@@ -301,8 +301,8 @@ describe('Đóng phiếu nạp (FR-INV-31, 35; FR-INV-06, 07, 08)', () => {
     const otherProductBatch = randomUUID();
     await client.query(
       `INSERT INTO inventory_batches (id, brand_id, fragrance_product_id, batch_number, received_at,
-                                      quantity_received, created_by)
-       VALUES ($1, $2, $3, $4, now(), 5, $5)`,
+                                      expires_at, quantity_received, created_by)
+       VALUES ($1, $2, $3, $4, now(), now() + interval '18 months', 5, $5)`,
       [otherProductBatch, fx.brandA, fx.products[1], `LOT-${fx.runId}-P1`, fx.superAdminId],
     );
     await approveBatch(otherProductBatch);

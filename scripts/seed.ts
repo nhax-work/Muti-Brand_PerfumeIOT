@@ -593,17 +593,20 @@ async function seedInventory(client: pg.Client): Promise<void> {
   // Khai báo gửi hàng mẫu (FR-INV-22..25)
   await client.query(
     `INSERT INTO brand_shipment_declarations (id, brand_id, fragrance_product_id, declared_quantity,
-                                             declared_bottle_volume_ml, expected_ship_date, status, declared_by)
-     VALUES ('eeeeeeee-eeee-4eee-8eee-000000000001', $1, $2, 12, 50.0000, current_date + interval '3 days', 'DECLARED', $3)
+                                             declared_bottle_volume_ml, expected_ship_date, expiry_date,
+                                             status, declared_by)
+     VALUES ('eeeeeeee-eeee-4eee-8eee-000000000001', $1, $2, 12, 50.0000, current_date + interval '3 days',
+             current_date + interval '24 months', 'DECLARED', $3)
      ON CONFLICT (id) DO NOTHING`,
     [ID.brandA, ID.products[0], ID.userBrandAdminA],
   );
 
   await client.query(
     `INSERT INTO brand_shipment_declarations (id, brand_id, fragrance_product_id, declared_quantity,
-                                             declared_bottle_volume_ml, expected_ship_date, status,
+                                             declared_bottle_volume_ml, expected_ship_date, expiry_date, status,
                                              received_quantity, discrepancy_notes, received_at, received_by, declared_by)
-     VALUES ('eeeeeeee-eeee-4eee-8eee-000000000002', $1, $2, 10, 50.0000, current_date - interval '2 days', 'DISCREPANCY',
+     VALUES ('eeeeeeee-eeee-4eee-8eee-000000000002', $1, $2, 10, 50.0000, current_date - interval '2 days',
+             current_date + interval '18 months', 'DISCREPANCY',
              9, 'Hao hụt 1 chai do va đập trong quá trình vận chuyển', now() - interval '1 day', $3, $4)
      ON CONFLICT (id) DO NOTHING`,
     [ID.brandA, ID.products[1], ID.userInventoryStaff, ID.userBrandAdminA],

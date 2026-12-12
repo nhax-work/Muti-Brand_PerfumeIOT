@@ -65,6 +65,8 @@
 --                  ADR-0041 (hủy phiếu chiết nhập sai) — cột cancelled_*, cancel_reason,
 --                  cancelled_bottles trên decant_sessions, bottles.pre_decant_ml; áp bằng
 --                  migrations/1791801140000_*.
+--                  ADR-0048 (hạn sử dụng do thương hiệu khai) — cột
+--                  brand_shipment_declarations.expiry_date; áp bằng migrations/1791801230000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -880,6 +882,7 @@ CREATE TABLE brand_shipment_declarations (
     created_at                timestamptz                 NOT NULL DEFAULT now(),
     updated_at                timestamptz                 NOT NULL DEFAULT now(),
     received_bottle_volume_ml numeric(14,4),
+    expiry_date               date,
 
     CONSTRAINT chk_declared_quantity_positive CHECK (declared_quantity > 0),
     -- ADR-0038 mục 4.
@@ -902,6 +905,9 @@ COMMENT ON COLUMN brand_shipment_declarations.received_bottle_volume_ml IS
 COMMENT ON COLUMN brand_shipment_declarations.declared_bottle_volume_ml IS
     'Ảnh chụp dung tích sản phẩm (fragrance_products.full_bottle_volume_ml) lúc khai báo — dung tích sản '
     'phẩm sửa được sau đó (ADR-0038 mục 4).';
+COMMENT ON COLUMN brand_shipment_declarations.expiry_date IS
+    'Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và '
+    'chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048.';
 
 CREATE TABLE shipment_declaration_photos (
     id              uuid                PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -21,6 +21,7 @@ import {
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
@@ -36,7 +37,7 @@ import {
   useRejectAuthenticity,
   useSubmitAuthenticity,
 } from './api';
-import { formatNumber } from '@/shared/format';
+import { formatDate, formatNumber } from '@/shared/format';
 
 /** Số ml dạng 1.234,5 theo tiếng Việt. */
 const ml = (value: number) => formatNumber(value, 2);
@@ -65,7 +66,13 @@ interface CreateBatchValues {
   batchNumber: string;
   quantityReceived: number;
   receivedAt?: PickedDate;
-  expiresAt?: PickedDate;
+}
+
+interface SubmitValues {
+  documentUrl: string;
+  documentType: string;
+  /** Thương hiệu khai hoặc sửa hạn của lô cùng lúc nộp giấy tờ (ADR-0048). */
+  expiryDate: Dayjs;
 }
 
 /** FR-INV-01, 33, 34: Inventory Staff tạo lô thủ công; Brand Admin nộp giấy tờ; Super Admin duyệt/từ chối. */
@@ -95,7 +102,7 @@ export function BatchesTab({
   const [selectedBrandId, setSelectedBrandId] = useState<string | undefined>(undefined);
 
   const [submitting, setSubmitting] = useState<InventoryBatch | null>(null);
-  const [submitForm] = Form.useForm<{ documentUrl: string; documentType: string }>();
+  const [submitForm] = Form.useForm<SubmitValues>();
   const [rejecting, setRejecting] = useState<InventoryBatch | null>(null);
   const [rejectForm] = Form.useForm<{ reason: string }>();
 
@@ -124,7 +131,6 @@ export function BatchesTab({
           batchNumber: values.batchNumber.trim(),
           quantityReceived: values.quantityReceived,
           receivedAt,
-          ...(values.expiresAt ? { expiresAt: values.expiresAt.toISOString() } : {}),
         }),
       'inv.batchCreated',
     );
@@ -140,7 +146,12 @@ export function BatchesTab({
     const values = await submitForm.validateFields().catch(() => null);
     if (!values) return;
     const ok = await run(
-      () => submit.mutateAsync({ batchId: submitting.id, ...values }),
+      () =>
+        submit.mutateAsync({
+          batchId: submitting.id,
+          ...values,
+          expiryDate: values.expiryDate.format('YYYY-MM-DD'),
+        }),
       'inv.authenticitySubmitted',
     );
     if (ok) setSubmitting(null);
@@ -170,6 +181,18 @@ export function BatchesTab({
       dataIndex: 'quantityReceived',
       key: 'quantityReceived',
       align: 'right',
+    },
+    {
+      title: t('ui.bottleExpiresAt'),
+      dataIndex: 'expiresAt',
+      key: 'expiresAt',
+      className: 'text-nowrap',
+      render: (value: string | null) =>
+        value ? (
+          formatDate(value)
+        ) : (
+          <Typography.Text type="warning">{t('ui.expiryNotDeclared')}</Typography.Text>
+        ),
     },
     {
       // ADR-0038 mục 4.3, 5.4: ml khai, ml nhập kho, ml chiết (hao hụt), ml đã xịt — thương hiệu theo dõi được hàng của mình.
@@ -241,6 +264,8 @@ export function BatchesTab({
             submitForm.setFieldsValue({
               documentUrl: record.authenticityDocumentUrl ?? '',
               documentType: record.authenticityDocumentType ?? 'PURCHASE_INVOICE',
+              // Lô chưa có hạn phải xóa hẳn ô này, kẻo còn ngày của lô mở trước đó.
+              expiryDate: record.expiresAt ? dayjs(record.expiresAt) : undefined,
             });
           },
         };
@@ -360,26 +385,10 @@ export function BatchesTab({
           >
             <InputNumber min={1} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="receivedAt" label={t('ui.batchReceivedAtLabel')}>
-            <DatePicker style={{ width: '100%' }} />
-          </Form.Item>
           <Form.Item
-            name="expiresAt"
-            label={t('ui.batchExpiresAtLabel')}
-            rules={[
-              {
-                validator: async (_rule, value: PickedDate | undefined) => {
-                  if (!value) return;
-                  const received = createForm.getFieldValue('receivedAt') as PickedDate | undefined;
-                  const receivedMs = received
-                    ? new Date(received.toISOString()).getTime()
-                    : Date.now();
-                  if (new Date(value.toISOString()).getTime() <= receivedMs) {
-                    throw new Error(t('inv.expiresBeforeReceived'));
-                  }
-                },
-              },
-            ]}
+            name="receivedAt"
+            label={t('ui.batchReceivedAtLabel')}
+            extra={t('ui.batchExpiryByBrandHint')}
           >
             <DatePicker style={{ width: '100%' }} />
           </Form.Item>
@@ -404,6 +413,14 @@ export function BatchesTab({
           </Form.Item>
           <Form.Item name="documentType" label={t('ui.documentTypeLabel')}>
             <Select options={DOCUMENT_TYPES.map((d) => ({ value: d.value, label: t(d.label) }))} />
+          </Form.Item>
+          <Form.Item
+            name="expiryDate"
+            label={t('ui.batchExpiresAtLabel')}
+            extra={t('ui.expirySubmitHint')}
+            rules={[{ required: true, message: t('validation.required') }]}
+          >
+            <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

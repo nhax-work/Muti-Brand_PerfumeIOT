@@ -1734,7 +1734,6 @@ export const ui = {
   bottleInitialVolumeLabel: 'Dung tích ban đầu (ml)',
   bottleBatchLabel: 'Lô hàng',
   selectBatchPlaceholder: 'Chọn lô hàng',
-  bottleExpiresHint: 'Để trống nếu dùng chung hạn sử dụng của lô.',
   bottleOwnerLabel: 'Chủ sở hữu',
   noBottlesFound: 'Chưa có chai nước hoa nào phù hợp.',
   inStockSlotLabel: 'Trong kho',
@@ -2029,4 +2028,12 @@ export const ui = {
   doorAccessSeconds: 'Thời gian cho phép mở (giây)',
   doorAccessAllow: 'Cho phép mở cửa',
   doorAccessRevoke: 'Thu hồi quyền tạm',
+  expiryDeclareHint: 'Nhập đúng hạn in trên chai. Kho chỉ xem và dùng ngày này cho cả lô.',
+  expiryNotDeclared: 'Thương hiệu chưa khai',
+  expiryReceiveHint:
+    'Hạn sử dụng do thương hiệu khai. Nếu nhãn chai ghi ngày khác, báo thương hiệu sửa khi nộp giấy tờ chính hãng.',
+  expiryReceiveMissing:
+    'Khai báo này chưa có hạn sử dụng. Vẫn tiếp nhận được; thương hiệu sẽ bổ sung hạn khi nộp giấy tờ chính hãng.',
+  expirySubmitHint: 'Kiểm tra lại với hạn in trên chai. Sửa ở đây thì mọi chai của lô đổi theo.',
+  batchExpiryByBrandHint: 'Thương hiệu sẽ khai hạn sử dụng của lô khi nộp giấy tờ chính hãng.',
 } as const;

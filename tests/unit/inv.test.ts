@@ -12,6 +12,7 @@ import type { AppConfig } from '../../apps/api/src/shared/config/index.js';
 import type { DB } from '../../apps/api/src/shared/db/index.js';
 import type { BottleStatus, SlotStatus } from '../../apps/api/src/shared/db/types.generated.js';
 import { AppError } from '../../apps/api/src/shared/errors/index.js';
+import { endOfVnDay, vnDateString } from '../../apps/api/src/shared/format/index.js';
 import type { BrandScope } from '../../apps/api/src/shared/scoping/index.js';
 import {
   REQUIRED_PERMISSIONS,
@@ -542,6 +543,7 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
             fragranceProductId: PRODUCT_A,
             declaredQuantity,
             declaredBottleVolumeMl,
+            expiryDate: '2028-10-19',
           },
         ),
       ).rejects.toMatchObject({
@@ -566,11 +568,50 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
         fragranceProductId: PRODUCT_A,
         declaredQuantity,
         declaredBottleVolumeMl,
+        expiryDate: '2028-10-19',
       },
     );
-    expect(result).toMatchObject({ declaredQuantity, declaredBottleVolumeMl, status: 'DECLARED' });
+    expect(result).toMatchObject({
+      declaredQuantity,
+      declaredBottleVolumeMl,
+      expiryDate: '2028-10-19',
+      status: 'DECLARED',
+    });
     expect(queries.shipments.size).toBe(1);
     expect(audit.entries[0]?.action).toBe('inv.shipment.declared');
+  });
+});
+
+describe('INV — hạn sử dụng thương hiệu khai (ADR-0048)', () => {
+  const declareWith = (expiryDate: string, expectedShipDate?: string) =>
+    service.declareShipment(
+      brandAdminA,
+      { kind: 'BRAND', brandId: BRAND_A },
+      { fragranceProductId: PRODUCT_A, declaredQuantity: 5, expiryDate, expectedShipDate },
+    );
+
+  // Đồng hồ giả: 19/10/2026 17:00 giờ Việt Nam.
+  it.each(['2026-10-18', '2026-10-19'])('từ chối hạn %s không sau hôm nay', async (expiryDate) => {
+    await expect(declareWith(expiryDate)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      messageKey: 'inv.expiryDateNotFuture',
+    });
+    expect(queries.shipments.size).toBe(0);
+  });
+
+  it('từ chối hạn không sau ngày gửi dự kiến, nhận hạn từ ngày kế tiếp', async () => {
+    await expect(declareWith('2026-11-01', '2026-11-01')).rejects.toMatchObject({
+      messageKey: 'inv.expiryBeforeShipDate',
+    });
+    await expect(declareWith('2026-11-02', '2026-11-01')).resolves.toMatchObject({
+      expiryDate: '2026-11-02',
+    });
+  });
+
+  it('hạn còn giá trị trọn ngày in trên chai theo giờ Việt Nam', () => {
+    expect(endOfVnDay('2028-12-31').toISOString()).toBe('2028-12-31T16:59:59.999Z');
+    expect(vnDateString(endOfVnDay('2028-12-31'))).toBe('2028-12-31');
+    expect(vnDateString(new Date('2028-12-31T17:00:00.000Z'))).toBe('2029-01-01');
   });
 });
 
@@ -648,7 +689,6 @@ describe('InvService.createBatch — FR-INV-01', () => {
       fragranceProductId: PRODUCT_A,
       batchNumber: '  LOT-MANUAL-01  ',
       receivedAt: new Date('2026-10-19T08:00:00Z'),
-      expiresAt: new Date('2027-10-19T08:00:00Z'),
       quantityReceived: 24,
       supplierInfo: { supplier: 'Grasse Labs' },
     });
@@ -656,6 +696,8 @@ describe('InvService.createBatch — FR-INV-01', () => {
     expect(batch.sourceDeclarationId).toBeNull();
     expect(batch.batchNumber).toBe('LOT-MANUAL-01');
     expect(batch.quantityReceived).toBe(24);
+    // Kho không khai hạn (ADR-0048).
+    expect(batch.expiresAt).toBeNull();
     expect(audit.entries).toHaveLength(1);
     expect(audit.entries[0]?.action).toBe('inv.batch.created');
     expect(audit.entries[0]?.targetType).toBe('InventoryBatch');
@@ -671,19 +713,6 @@ describe('InvService.createBatch — FR-INV-01', () => {
         quantityReceived: 5,
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
-  });
-
-  it('từ chối khi hạn sử dụng không lớn hơn ngày nhập (expiresBeforeReceived)', async () => {
-    await expect(
-      service.createBatch(inventoryStaff, {
-        brandId: BRAND_A,
-        fragranceProductId: PRODUCT_A,
-        batchNumber: 'LOT-EXP',
-        receivedAt: new Date('2026-10-19T08:00:00Z'),
-        expiresAt: new Date('2026-10-19T08:00:00Z'),
-        quantityReceived: 5,
-      }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
   it('từ chối khi sản phẩm thuộc thương hiệu khác (PRODUCT_NOT_OWNED)', async () => {

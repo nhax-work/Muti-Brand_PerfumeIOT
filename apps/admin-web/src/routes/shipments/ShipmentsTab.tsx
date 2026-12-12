@@ -26,6 +26,7 @@ import {
   type UploadFile,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
@@ -53,10 +54,9 @@ const STATUS_TAGS: Record<ShipmentStatus, { color: string; icon: React.ReactNode
   CANCELLED: { color: 'default', icon: <CloseCircleOutlined /> },
 };
 
-/** Giá trị DatePicker của antd — chỉ dùng hai phương thức này, không kéo thêm kiểu của dayjs. */
+/** Giá trị DatePicker của antd — chỉ dùng phương thức này, không kéo thêm kiểu của dayjs. */
 interface PickedDate {
   format(pattern: string): string;
-  toISOString(): string;
 }
 
 interface DeclareValues {
@@ -64,6 +64,8 @@ interface DeclareValues {
   declaredQuantity: number;
   declaredBottleVolumeMl: number;
   expectedShipDate?: PickedDate;
+  /** Hạn in trên chai, thương hiệu khai (ADR-0048). */
+  expiryDate: PickedDate;
   /** Ảnh giữ ở trình duyệt tới khi khai báo được tạo (ADR-0024). */
   beforePacking: UploadFile[];
   packed: UploadFile[];
@@ -73,7 +75,6 @@ interface ReceiveValues {
   receivedQuantity: number;
   receivedBottleVolumeMl?: number;
   batchNumber: string;
-  expiresAt?: PickedDate;
   discrepancyNotes?: string;
 }
 
@@ -144,6 +145,7 @@ export function ShipmentsTab({
         ...(values.expectedShipDate
           ? { expectedShipDate: values.expectedShipDate.format('YYYY-MM-DD') }
           : {}),
+        expiryDate: values.expiryDate.format('YYYY-MM-DD'),
       });
     } catch (error) {
       void message.error(errorMessage(error, t));
@@ -180,7 +182,6 @@ export function ShipmentsTab({
           ? { receivedBottleVolumeMl: values.receivedBottleVolumeMl }
           : {}),
         batchNumber: values.batchNumber,
-        ...(values.expiresAt ? { expiresAt: values.expiresAt.toISOString() } : {}),
         ...(values.discrepancyNotes ? { discrepancyNotes: values.discrepancyNotes } : {}),
       });
       void message.success(
@@ -251,6 +252,13 @@ export function ShipmentsTab({
       title: t('ui.expectedShipDate'),
       dataIndex: 'expectedShipDate',
       key: 'expectedShipDate',
+      className: 'text-nowrap',
+      render: (value: string | null) => formatDate(value),
+    },
+    {
+      title: t('ui.bottleExpiresAt'),
+      dataIndex: 'expiryDate',
+      key: 'expiryDate',
       className: 'text-nowrap',
       render: (value: string | null) => formatDate(value),
     },
@@ -387,6 +395,27 @@ export function ShipmentsTab({
           <Form.Item name="expectedShipDate" label={t('ui.expectedShipDate')}>
             <DatePicker style={{ width: '100%' }} />
           </Form.Item>
+          <Form.Item
+            name="expiryDate"
+            label={t('ui.bottleExpiresAt')}
+            extra={t('ui.expiryDeclareHint')}
+            dependencies={['expectedShipDate']}
+            rules={[
+              { required: true, message: t('validation.required') },
+              ({ getFieldValue }) => ({
+                validator(_, value: PickedDate | null | undefined) {
+                  const shipDate = getFieldValue('expectedShipDate') as PickedDate | undefined;
+                  return value &&
+                    shipDate &&
+                    value.format('YYYY-MM-DD') <= shipDate.format('YYYY-MM-DD')
+                    ? Promise.reject(new Error(t('inv.expiryBeforeShipDate')))
+                    : Promise.resolve();
+                },
+              }),
+            ]}
+          >
+            <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
+          </Form.Item>
           {PHOTO_FIELDS.map(({ kind, name }) => (
             <Form.Item
               key={kind}
@@ -432,12 +461,20 @@ export function ShipmentsTab({
             <Descriptions.Item label={t('ui.bottleVolume')}>
               {receiving.declaredBottleVolumeMl}
             </Descriptions.Item>
+            <Descriptions.Item label={t('ui.bottleExpiresAt')}>
+              {receiving.expiryDate ? formatDate(receiving.expiryDate) : t('ui.expiryNotDeclared')}
+            </Descriptions.Item>
           </Descriptions>
         )}
         {receiving && (
           <Space orientation="vertical" size="middle" style={{ width: '100%', marginBottom: 16 }}>
             {!hasAllPhotoKinds(receiving) && (
               <Alert type="warning" showIcon title={t('ui.shipmentPhotosMissingWarning')} />
+            )}
+            {receiving.expiryDate ? (
+              <Alert type="info" showIcon title={t('ui.expiryReceiveHint')} />
+            ) : (
+              <Alert type="warning" showIcon title={t('ui.expiryReceiveMissing')} />
             )}
             <ShipmentPhotoGallery photos={receiving.photos ?? []} />
           </Space>
@@ -471,9 +508,6 @@ export function ShipmentsTab({
             rules={[{ required: true, whitespace: true, message: t('validation.required') }]}
           >
             <Input maxLength={100} />
-          </Form.Item>
-          <Form.Item name="expiresAt" label={t('ui.batchExpiresAtLabel')}>
-            <DatePicker style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name="discrepancyNotes"

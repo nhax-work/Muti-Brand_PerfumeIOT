@@ -13,13 +13,13 @@
 
 ## FR-INV-01 — Tạo lô nước hoa
 
-**Tuyên bố:** Hệ thống phải cho phép Inventory Staff tạo lô nước hoa với thương hiệu sở hữu, sản phẩm, số lô, số lượng, ngày nhập và hạn sử dụng.
+**Tuyên bố:** Hệ thống phải cho phép Inventory Staff tạo lô nước hoa với thương hiệu sở hữu, sản phẩm, số lô, số lượng và ngày nhập. Hạn sử dụng của lô do Brand Admin khai (ADR-0048).
 
 **Dấu vết:** BR-005 · **Ưu tiên:** M
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho Inventory Staff có quyền quản lý tồn kho, Khi tạo một lô và cung cấp đầy đủ thương hiệu sở hữu, sản phẩm, số lô, số lượng, ngày nhập và hạn sử dụng, Thì hệ thống tạo lô và lưu đầy đủ các thông tin đã cung cấp.
+- AC1: Cho Inventory Staff có quyền quản lý tồn kho, Khi tạo một lô và cung cấp đầy đủ thương hiệu sở hữu, sản phẩm, số lô, số lượng và ngày nhập, Thì hệ thống tạo lô, lưu đầy đủ các thông tin đã cung cấp và để trống hạn sử dụng cho tới khi Brand Admin khai (FR-INV-33 AC4).
 - AC2: Cho dữ liệu tạo lô thiếu một thông tin bắt buộc, Khi Inventory Staff gửi yêu cầu tạo lô, Thì hệ thống từ chối thao tác và không tạo lô không đầy đủ.
 
 **Kiểm tra:** `test_FR_INV_01_create_batch`
@@ -32,7 +32,7 @@
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho một chai chưa được đăng ký, Khi Inventory Staff cung cấp mã định danh hợp lệ, Thì hệ thống tạo bản ghi chai với mã đó.
+- AC1: Cho một chai chưa được đăng ký, Khi Inventory Staff cung cấp mã định danh hợp lệ, Thì hệ thống tạo bản ghi chai với mã đó, hạn dùng theo lô (ADR-0048).
 - AC2: Cho mã định danh đã tồn tại, Khi Inventory Staff đăng ký chai khác với cùng mã, Thì hệ thống từ chối và không tạo chai trùng mã.
 
 **Kiểm tra:** `test_FR_INV_02_register_bottle`
@@ -283,7 +283,7 @@
 
 ## FR-INV-22 — Khai báo lô hàng gửi đến kho nền tảng
 
-**Tuyên bố:** Hệ thống phải cho phép Brand Admin khai báo lô hàng gửi đến kho nền tảng, gồm sản phẩm, số lượng chai, dung tích mỗi chai và ngày dự kiến gửi.
+**Tuyên bố:** Hệ thống phải cho phép Brand Admin khai báo lô hàng gửi đến kho nền tảng, gồm sản phẩm, số lượng chai, dung tích mỗi chai, hạn sử dụng và ngày dự kiến gửi.
 
 **Dấu vết:** BR-005 · **Ưu tiên:** M · **API:** `POST /shipment-declarations`
 
@@ -293,8 +293,9 @@
 - AC2: Cho sản phẩm `P2` thuộc thương hiệu khác, Khi Brand Admin của `B` khai báo lô hàng cho `P2`, Thì hệ thống từ chối với `PRODUCT_NOT_OWNED`.
 - AC3 (Ca biên): Cho số lượng khai báo bằng 0 hoặc âm, Khi gửi khai báo, Thì hệ thống từ chối — ràng buộc `chk_declared_quantity_positive` ở tầng CSDL cũng chặn.
 - AC4 (Dung tích theo sản phẩm, ADR-0038 mục 4.1): Cho sản phẩm có dung tích chai `V`, Khi khai báo không gửi dung tích, Thì khai báo lưu `V`; Khi gửi dung tích khác `V`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.declaredVolumeMismatch`). Cho sản phẩm chưa có dung tích chai, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.productVolumeMissing`).
+- AC5 (Hạn sử dụng, ADR-0048): Cho khai báo thiếu hạn sử dụng, hoặc hạn không sau ngày hiện tại theo giờ Việt Nam, hoặc không sau ngày gửi dự kiến, Khi gửi khai báo, Thì hệ thống từ chối với `VALIDATION_ERROR`.
 
-**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_volume_from_product`, `test_FR_INV_22_product_volume_missing`
+**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_volume_from_product`, `test_FR_INV_22_product_volume_missing`, `test_FR_INV_22_expiry_declared_by_brand`
 
 ## FR-INV-23 — Trạng thái khai báo gửi hàng
 
@@ -354,8 +355,9 @@
 - AC5 (Mã chai trùng, ADR-0025): Cho một chai của thương hiệu đã có mã trùng với mã sẽ sinh, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` trên `batchNumber` và không đổi khai báo, không tạo lô, không tạo chai nào.
 
 - AC6 (Chuỗi ml, ADR-0038 mục 4.3): Cho một lô, Khi thương hiệu hoặc kho xem lô, Thì hệ thống trả ml khai báo (số chai khai × dung tích khai, rỗng với lô nhập thủ công), ml nhập kho (tổng dung tích ban đầu các chai gốc của lô), ml đã chiết và hao hụt (tổng của các phiếu chiết, FR-INV-40) và ml đã xịt ước tính (tổng liều đã trừ khỏi các chai, FR-INV-09).
+- AC7 (Hạn sử dụng, ADR-0048): Cho khai báo có hạn sử dụng `E`, Khi Inventory Staff tiếp nhận, Thì lô và chai có `expires_at` là hết ngày `E` theo giờ Việt Nam; Inventory Staff chỉ xem, hạn do kho gửi lên bị bỏ qua. Khai báo tạo trước ADR-0048 chưa có hạn thì vẫn tiếp nhận được và lô chưa có hạn.
 
-**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_batch_volume_chain`
+**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_batch_volume_chain`, `test_FR_INV_26_expiry_from_declaration`
 
 ## FR-INV-27 — Brand Admin xem lịch sử gửi hàng
 
@@ -458,8 +460,9 @@
 - AC1 (Nộp giấy tờ): Cho Brand Admin của thương hiệu `B` sở hữu lô hàng `L`, thời gian từ lúc thanh toán hóa đơn `<= RENTAL_MAX_STOCKING_DAYS = 30` ngày, Khi gửi tệp tài liệu / chứng từ chứng minh hàng chính hãng (`documentUrl`, `documentType`), Thì hệ thống lưu thông tin chứng từ vào lô hàng `L`, đặt trạng thái xác minh `authenticity_status = 'PENDING'` và ghi AuditLog.
 - AC2 (Phân quyền): Cho Brand Admin của thương hiệu khác, Khi nộp giấy tờ cho lô hàng `L`, Thì hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
 - AC3 (Quá hạn nộp giấy tờ): Cho thời gian kể từ lúc thanh toán hóa đơn đã vượt quá `RENTAL_MAX_STOCKING_DAYS`, Khi gửi yêu cầu nộp giấy tờ, Thì hệ thống từ chối với HTTP 409 `DOCUMENT_SUBMISSION_EXPIRED`.
+- AC4 (Hạn sử dụng, ADR-0048): Cho lô chưa có hạn, Khi nộp giấy tờ không kèm `expiryDate`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.batchExpiryRequired`). Cho lô chưa được duyệt, Khi nộp giấy tờ kèm `expiryDate`, Thì lô và mọi chai của lô mang hạn mới.
 
-**Kiểm tra:** `test_FR_INV_33_submit_authenticity_documents`
+**Kiểm tra:** `test_FR_INV_33_submit_authenticity_documents`, `test_FR_INV_33_brand_sets_batch_expiry`
 
 ---
 

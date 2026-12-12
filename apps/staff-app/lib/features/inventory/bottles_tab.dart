@@ -3,8 +3,11 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/widgets/status_badge.dart';
+import 'decant_create_screen.dart';
+import 'decant_screen.dart';
 
 class BottlesTab extends StatefulWidget {
   const BottlesTab({super.key});
@@ -71,7 +74,7 @@ class _BottlesTabState extends State<BottlesTab> {
       setDialogState(() => loadingSlots = true);
       try {
         final list = List<Map<String, dynamic>>.from(await api.get('/machines/$mId/slots') as List);
-        final withBottle = list.where((s) => s['currentBottleId'] != null).toList();
+        final withBottle = list.where((s) => s['activeBottleId'] != null).toList();
         setDialogState(() {
           slots = withBottle;
           selectedSlotId = withBottle.isNotEmpty ? withBottle.first['id'] as String : null;
@@ -95,19 +98,19 @@ class _BottlesTabState extends State<BottlesTab> {
               Future.microtask(() => loadSlots(setDialogState, selectedMachineId));
             }
             return AlertDialog(
-              title: const Text('Tháo chai khỏi Slot về kho (FR-INV-15)'),
+              title: const Text('Tháo chai về kho'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: selectedMachineId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Chọn máy'),
+                    decoration: const InputDecoration(labelText: 'Máy'),
                     items: _machines
                         .map(
                           (m) => DropdownMenuItem<String>(
                             value: m['id'] as String,
-                            child: Text('${m['displayName']} (${m['serialNumber']})'),
+                            child: Text(machineName(m), overflow: TextOverflow.ellipsis),
                           ),
                         )
                         .toList(),
@@ -121,20 +124,17 @@ class _BottlesTabState extends State<BottlesTab> {
                   if (loadingSlots)
                     const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())
                   else if (slots.isEmpty)
-                    const Text(
-                      'Máy này không có slot nào đang lắp chai.',
-                      style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                    )
+                    const Text('Máy này không có slot nào đang lắp chai.', style: AppTheme.secondary)
                   else
                     DropdownButtonFormField<String>(
                       initialValue: selectedSlotId,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Slot đang có chai'),
+                      decoration: const InputDecoration(labelText: 'Slot'),
                       items: slots
                           .map(
                             (s) => DropdownMenuItem<String>(
                               value: s['id'] as String,
-                              child: Text('Slot #${s['slotNumber']} · ${formatMl(s['estimatedRemainingMl'])}'),
+                              child: Text('Slot ${s['slotNumber']} · còn ${formatMl(s['estimatedRemainingMl'])}'),
                             ),
                           )
                           .toList(),
@@ -143,11 +143,11 @@ class _BottlesTabState extends State<BottlesTab> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: notesCtrl,
-                    decoration: const InputDecoration(labelText: 'Ghi chú (tùy chọn)'),
+                    decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 8),
-                    Text(error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                    NoticeBox.text(error!),
                   ],
                 ],
               ),
@@ -170,9 +170,7 @@ class _BottlesTabState extends State<BottlesTab> {
                             );
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Đã tháo chai về kho thành công')),
-                              );
+                              showMessage(context, 'Đã tháo chai về kho');
                               await _load();
                             }
                           } on ApiException catch (e) {
@@ -182,7 +180,7 @@ class _BottlesTabState extends State<BottlesTab> {
                             });
                           }
                         },
-                  child: const Text('Xác nhận tháo'),
+                  child: const Text('Tháo chai'),
                 ),
               ],
             );
@@ -203,13 +201,13 @@ class _BottlesTabState extends State<BottlesTab> {
           maxLines: 2,
           decoration: const InputDecoration(
             labelText: 'Lý do hư hỏng *',
-            hintText: 'VD: Vỡ chai trong kho / Rò rỉ vòi',
+            hintText: 'Ví dụ: Vỡ chai trong kho / Rò rỉ vòi',
           ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB91C1C)),
+            style: AppTheme.dangerFilled,
             onPressed: () {
               if (reasonCtrl.text.trim().isEmpty) return;
               Navigator.pop(ctx, reasonCtrl.text.trim());
@@ -222,7 +220,7 @@ class _BottlesTabState extends State<BottlesTab> {
     if (reason == null || !mounted) return;
     final reauth = await promptReauthToken(
       context,
-      actionDescription: 'Ghi nhận chai hư hỏng cần xác thực lại mật khẩu.',
+      actionDescription: 'Nhập mật khẩu để ghi nhận chai hư hỏng.',
     );
     if (reauth == null || !mounted) return;
 
@@ -233,15 +231,11 @@ class _BottlesTabState extends State<BottlesTab> {
             reauthToken: reauth,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã ghi nhận chai hư hỏng')),
-      );
+      showMessage(context, 'Đã ghi nhận chai hư hỏng');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -259,7 +253,7 @@ class _BottlesTabState extends State<BottlesTab> {
             TextField(
               controller: mlCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Dung tích thực tế sau kiểm (ml) *'),
+              decoration: const InputDecoration(labelText: 'Dung tích thực tế (ml) *'),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -267,7 +261,7 @@ class _BottlesTabState extends State<BottlesTab> {
               maxLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Lý do điều chỉnh *',
-                hintText: 'VD: Hao hụt thực tế khi kiểm tra định kỳ',
+                hintText: 'Ví dụ: Hao hụt thực tế khi kiểm tra định kỳ',
               ),
             ),
           ],
@@ -292,7 +286,7 @@ class _BottlesTabState extends State<BottlesTab> {
     if (payload == null || !mounted) return;
     final reauth = await promptReauthToken(
       context,
-      actionDescription: 'Điều chỉnh tồn kho yêu cầu xác thực lại mật khẩu (FR-INV-16).',
+      actionDescription: 'Nhập mật khẩu để điều chỉnh tồn kho.',
     );
     if (reauth == null || !mounted) return;
 
@@ -303,15 +297,11 @@ class _BottlesTabState extends State<BottlesTab> {
             reauthToken: reauth,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã điều chỉnh tồn kho chai')),
-      );
+      showMessage(context, 'Đã điều chỉnh tồn kho chai');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -331,7 +321,10 @@ class _BottlesTabState extends State<BottlesTab> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snap.hasError) {
-                return Center(child: Text('${snap.error}'));
+                return Padding(
+                  padding: const EdgeInsets.all(AppTheme.pagePad),
+                  child: NoticeBox.text('${snap.error}', icon: Icons.error_outline),
+                );
               }
               final items = List<Map<String, dynamic>>.from(
                 (snap.data as Map<String, dynamic>)['items'] as List? ?? [],
@@ -340,20 +333,25 @@ class _BottlesTabState extends State<BottlesTab> {
                 controller: scrollCtrl,
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(
-                    'Lịch sử vòng đời chai ${bottle['identifier']}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 12),
+                  Text('Lịch sử chai ${bottle['identifier']}', style: AppTheme.cardTitle),
                   if (items.isEmpty)
-                    const Text('Chưa có lịch sử nào', style: TextStyle(color: AppTheme.textSecondary))
-                  else
-                    ...items.map(
-                      (e) => ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.history, size: 18),
-                        title: Text('${e['action'] ?? ''}'),
-                        subtitle: Text(formatDateTime(e['createdAt'] as String?)),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 12),
+                      child: Text('Chai này chưa có sự kiện nào', style: AppTheme.secondary),
+                    ),
+                  for (final e in items)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              bottleHistoryLabel(e['action'] as String?),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          Text(formatDateTime(e['occurredAt'] as String?), style: AppTheme.secondary),
+                        ],
                       ),
                     ),
                 ],
@@ -369,140 +367,105 @@ class _BottlesTabState extends State<BottlesTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _removeBottleFromSlotDialog,
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.eject_outlined),
-        label: const Text('Tháo chai về kho'),
-      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
+          padding: const EdgeInsets.all(AppTheme.pagePad),
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final entry in const [
-                    ('ALL', 'Tất cả'),
-                    ('IN_STOCK', 'Trong kho'),
-                    ('INSTALLED', 'Đang lắp'),
-                    ('LOW', 'Sắp hết'),
-                    ('EMPTY', 'Đã hết'),
-                    ('DAMAGED', 'Hư hỏng'),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(entry.$2),
-                        selected: _statusFilter == entry.$1,
-                        onSelected: (_) {
-                          setState(() => _statusFilter = entry.$1);
-                          _load();
-                        },
-                      ),
-                    ),
-                ],
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => const DecantScreen()),
+                      );
+                      if (mounted) await _load();
+                    },
+                    icon: const Icon(Icons.water_drop_outlined, size: 18),
+                    label: const Text('Chiết chai'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _removeBottleFromSlotDialog,
+                    icon: const Icon(Icons.eject_outlined, size: 18),
+                    label: const Text('Tháo về kho'),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
+            FilterChips(
+              options: const [
+                ('ALL', 'Tất cả'),
+                ('IN_STOCK', 'Trong kho'),
+                ('INSTALLED', 'Đang lắp'),
+                ('LOW', 'Sắp hết'),
+                ('EMPTY', 'Đã hết'),
+                ('DECANTED', 'Đã chiết'),
+                ('DAMAGED', 'Hư hỏng'),
+              ],
+              value: _statusFilter,
+              onChanged: (v) {
+                setState(() => _statusFilter = v);
+                _load();
+              },
+            ),
             if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(36),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const LoadingBlock()
             else if (_error != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    children: [
-                      Text(_error!, style: const TextStyle(color: Colors.red)),
-                      const SizedBox(height: 10),
-                      FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                    ],
-                  ),
-                ),
-              )
+              ErrorBlock(message: _error!, onRetry: _load)
             else if (_bottles.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(28),
-                  child: Center(
-                    child: Text('Không có chai nào', style: TextStyle(color: AppTheme.textSecondary)),
-                  ),
-                ),
-              )
+              const EmptyBlock('Không có chai nào ở trạng thái này')
             else
-              ..._bottles.map((b) {
-                final status = b['status'] as String?;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  b['identifier'] as String? ?? '—',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                ),
-                              ),
-                              StatusBadge.fromCode(status, bottleStatusLabel(status)),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            // ADR-0038 mục 5: chai gốc chỉ để chiết; chai nền tảng mang tem niêm phong.
-                            '${b['kind'] == 'PLATFORM' ? 'Chai nền tảng' : 'Chai gốc'}${b['sealCode'] != null ? ' · Tem ${b['sealCode']}' : ''}',
-                            style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                          ),
-                          Text(
-                            'Còn lại: ${formatMl(b['currentEstimatedMl'])} / ${formatMl(b['initialVolumeMl'])} · HSD: ${formatDate(b['expiresAt'] as String?)}',
-                            style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              OutlinedButton(
-                                onPressed: () => _showHistory(b),
-                                child: const Text('Lịch sử'),
-                              ),
-                              if (status != 'DECANTED')
-                                OutlinedButton(
-                                  onPressed: () => _adjustStock(b),
-                                  child: const Text('Điều chỉnh ml'),
-                                ),
-                              if (status != 'DAMAGED' &&
-                                  status != 'RETURNED_TO_BRAND' &&
-                                  status != 'DECANTED')
-                                OutlinedButton(
-                                  onPressed: () => _markDamaged(b),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFFB91C1C),
-                                    side: const BorderSide(color: Color(0xFFFCA5A5)),
-                                  ),
-                                  child: const Text('Báo hỏng'),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
+              ..._bottles.map(_buildBottleCard),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildBottleCard(Map<String, dynamic> b) {
+    final status = b['status'] as String?;
+    // ADR-0038 mục 5: chai gốc chỉ để chiết; chai nền tảng mang tem niêm phong.
+    final kind = b['kind'] == 'PLATFORM' ? 'Chai nền tảng' : 'Chai gốc';
+    final seal = b['sealCode'] != null ? ' · tem ${b['sealCode']}' : '';
+    return AppCard(
+      children: [
+        CardHeader(b['identifier'] as String? ?? '—', trailing: StatusBadge.bottle(status)),
+        const SizedBox(height: 4),
+        Text(
+          '$kind$seal\n'
+          'Còn ${formatMl(b['currentEstimatedMl'])} / ${formatMl(b['initialVolumeMl'])}'
+          ' · ${b['expiresAt'] == null ? 'chưa khai hạn dùng' : 'hạn dùng ${formatDate(b['expiresAt'] as String?)}'}',
+          style: AppTheme.secondary,
+        ),
+        const SizedBox(height: 14),
+        ButtonGroup(
+          children: [
+            // Chỉ chai gốc còn trong kho của thương hiệu mới đem chiết được.
+            if (b['kind'] == 'ORIGINAL' && status == 'IN_STOCK' && b['owner'] == 'BRAND')
+              OutlinedButton(
+                onPressed: () async {
+                  final done = await createDecantSession(context, batchId: b['batchId'] as String?);
+                  if (done && mounted) await _load();
+                },
+                child: const Text('Chiết'),
+              ),
+            OutlinedButton(onPressed: () => _showHistory(b), child: const Text('Lịch sử')),
+            if (status != 'DECANTED')
+              OutlinedButton(onPressed: () => _adjustStock(b), child: const Text('Điều chỉnh')),
+            if (status != 'DAMAGED' && status != 'RETURNED_TO_BRAND' && status != 'DECANTED')
+              OutlinedButton(
+                onPressed: () => _markDamaged(b),
+                style: AppTheme.dangerOutlined,
+                child: const Text('Báo hỏng'),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

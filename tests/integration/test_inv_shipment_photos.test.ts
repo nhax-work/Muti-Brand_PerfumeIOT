@@ -74,6 +74,7 @@ async function declare(): Promise<Declaration> {
       fragranceProductId: fx.products[0],
       // Chai 50 ml của fixture: 10 chai mới đủ SHIPMENT_MIN_TOTAL_VOLUME_ML (ADR-0038 mục 4).
       declaredQuantity: 10,
+      expiryDate: '2030-06-30',
     },
   });
   expect(res.statusCode, res.body).toBe(201);

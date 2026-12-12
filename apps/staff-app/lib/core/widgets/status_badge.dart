@@ -1,58 +1,151 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+import '../utils/formatters.dart';
 
+/// Nhãn trạng thái. Mỗi loại đối tượng có hàm dựng riêng để cùng một mã (`LOW`, `OPEN`...) không bị
+/// dùng nhầm màu của loại khác; màu khớp web quản trị.
 class StatusBadge extends StatelessWidget {
   final String label;
-  final Color color;
-  final IconData? icon;
+  final Tone tone;
 
-  const StatusBadge({
-    super.key,
-    required this.label,
-    required this.color,
-    this.icon,
-  });
+  const StatusBadge(this.label, {super.key, this.tone = Tone.neutral});
 
-  factory StatusBadge.fromCode(String? code, String label) {
-    final Color c = switch (code) {
-      'ONLINE' || 'NORMAL' || 'COMPLETED' || 'APPROVED' || 'PASS' || 'AVAILABLE' || 'INSTALLED' || 'RECEIVED' =>
-        const Color(0xFF15803D),
-      'IN_PROGRESS' || 'STARTED' || 'ACCEPTED' || 'SUBMITTED' || 'IN_STOCK' || 'ACKNOWLEDGED' || 'ASSIGNED' || 'SCHEDULED' =>
-        const Color(0xFF1D4ED8),
-      'DRAINING' || 'MAINTENANCE' || 'WARNING' || 'HIGH' || 'LOW' || 'LOW_STOCK' || 'OPEN' || 'PENDING' || 'DECLARED' || 'DISCREPANCY' || 'POST_TEST' || 'WAITING_PART' =>
-        const Color(0xFFB45309),
-      'CRITICAL' || 'OFFLINE' || 'DISABLED' || 'REJECTED' || 'DAMAGED' || 'EXPIRED' || 'FAIL' || 'UNAVAILABLE' =>
-        const Color(0xFFB91C1C),
-      'FIRST_INSTALL' => const Color(0xFF6D28D9),
-      _ => const Color(0xFF475569),
-    };
-    return StatusBadge(label: label, color: c);
-  }
+  StatusBadge.machineStatus(String? code, {super.key})
+      : label = machineStatusLabel(code),
+        tone = switch (code) {
+          'ONLINE' => Tone.green,
+          'UNSTABLE' => Tone.gold,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.machineMode(String? code, {super.key})
+      : label = machineModeLabel(code),
+        tone = switch (code) {
+          'NORMAL' => Tone.blue,
+          'DRAINING' => Tone.gold,
+          'MAINTENANCE' => Tone.orange,
+          'DISABLED' => Tone.red,
+          'TEST' => Tone.purple,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.slot(String? code, {super.key})
+      : label = slotStatusLabel(code),
+        tone = switch (code) {
+          'AVAILABLE' => Tone.green,
+          'MAINTENANCE' => Tone.orange,
+          'DISABLED' => Tone.red,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.alertSeverity(String? code, {super.key})
+      : label = severityLabel(code),
+        tone = switch (code) {
+          'CRITICAL' => Tone.red,
+          'HIGH' => Tone.orange,
+          'WARNING' => Tone.gold,
+          'INFO' => Tone.blue,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.alertStatus(String? code, {super.key})
+      : label = alertStatusLabel(code),
+        tone = switch (code) {
+          'OPEN' => Tone.red,
+          'ACKNOWLEDGED' => Tone.blue,
+          'IN_PROGRESS' => Tone.gold,
+          'RESOLVED' => Tone.green,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.ticketStatus(String? code, {super.key})
+      : label = ticketStatusLabel(code),
+        tone = switch (code) {
+          'ASSIGNED' => Tone.blue,
+          'IN_PROGRESS' || 'REOPENED' => Tone.gold,
+          'WAITING_PART' => Tone.purple,
+          'POST_TEST' || 'RESOLVED' || 'CLOSED' => Tone.green,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.ticketPriority(String? code, {super.key})
+      : label = 'Ưu tiên: ${priorityLabel(code).toLowerCase()}',
+        tone = switch (code) {
+          'CRITICAL' => Tone.red,
+          'HIGH' => Tone.orange,
+          'MEDIUM' => Tone.blue,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.bottle(String? code, {super.key})
+      : label = bottleStatusLabel(code),
+        tone = switch (code) {
+          'IN_STOCK' => Tone.blue,
+          'INSTALLED' => Tone.green,
+          'LOW' => Tone.gold,
+          'EMPTY' => Tone.orange,
+          'DAMAGED' || 'EXPIRED' => Tone.red,
+          'LIQUIDATED' => Tone.purple,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.refillRequest(String? code, {super.key})
+      : label = refillRequestStatusLabel(code),
+        tone = switch (code) {
+          'SUBMITTED' || 'ACCEPTED' => Tone.blue,
+          'SCHEDULED' => Tone.purple,
+          'COMPLETED' => Tone.green,
+          'REJECTED' => Tone.red,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.refillSession(String? code, {super.key})
+      : label = refillSessionStatusLabel(code),
+        tone = switch (code) {
+          'STARTED' => Tone.blue,
+          'COMPLETED' => Tone.green,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.refillWork(String? code, {super.key})
+      : label = refillWorkKindLabel(code),
+        tone = switch (code) {
+          'FIRST_INSTALL' => Tone.purple,
+          'REFILL_REQUEST' => Tone.blue,
+          'LOW_STOCK' => Tone.orange,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.shipment(String? code, {super.key})
+      : label = shipmentStatusLabel(code),
+        tone = switch (code) {
+          'DECLARED' => Tone.blue,
+          'RECEIVED' => Tone.green,
+          'DISCREPANCY' => Tone.gold,
+          _ => Tone.neutral,
+        };
+
+  StatusBadge.authenticity(String? code, {super.key})
+      : label = authenticityStatusLabel(code),
+        tone = switch (code) {
+          'PENDING' => Tone.gold,
+          'APPROVED' => Tone.green,
+          'REJECTED' => Tone.red,
+          _ => Tone.neutral,
+        };
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
+        color: tone.background,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: tone.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 12, height: 1.4, fontWeight: FontWeight.w500, color: tone.text),
       ),
     );
   }

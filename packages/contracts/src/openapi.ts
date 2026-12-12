@@ -2188,7 +2188,7 @@ export interface paths {
         put?: never;
         /**
          * Khai báo lô hàng gửi đến kho nền tảng
-         * @description FR-INV-22, FR-INV-23: Brand Admin khai báo sản phẩm, số lượng chai, dung tích mỗi chai và ngày dự kiến gửi. Sản phẩm của thương hiệu khác trả PRODUCT_NOT_OWNED. Thông báo cho Inventory Staff (FR-INV-28).
+         * @description FR-INV-22, FR-INV-23: Brand Admin khai báo sản phẩm, số lượng chai, dung tích mỗi chai, hạn sử dụng và ngày dự kiến gửi. Sản phẩm của thương hiệu khác trả PRODUCT_NOT_OWNED. Thông báo cho Inventory Staff (FR-INV-28).
          */
         post: operations["createShipmentDeclaration"];
         delete?: never;
@@ -6291,6 +6291,11 @@ export interface components {
             declaredBottleVolumeMl?: number;
             /** Format: date */
             expectedShipDate?: string | null;
+            /**
+             * Format: date
+             * @description Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). null với khai báo tạo trước ADR-0048.
+             */
+            expiryDate?: string | null;
             status: components["schemas"]["ShipmentDeclarationStatus"];
             receivedQuantity?: number | null;
             /** @description Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. */
@@ -6316,7 +6321,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038 mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`). declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. */
+        /** @description Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038 mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`). declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có, không thì VALIDATION_ERROR (`inv.expiryDateNotFuture`, `inv.expiryBeforeShipDate`). */
         ShipmentDeclarationCreate: {
             /** Format: uuid */
             fragranceProductId: string;
@@ -6324,16 +6329,19 @@ export interface components {
             declaredBottleVolumeMl?: number;
             /** Format: date */
             expectedShipDate?: string;
+            /**
+             * Format: date
+             * @description Hạn sử dụng in trên chai (ADR-0048).
+             */
+            expiryDate: string;
         };
-        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). */
+        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của khai báo; kho chỉ xem, không nhập (ADR-0048). */
         ShipmentReceive: {
             /** @description Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025). */
             receivedQuantity: number;
             /** @description Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua. */
             receivedBottleVolumeMl?: number;
             batchNumber: string;
-            /** Format: date-time */
-            expiresAt?: string;
             discrepancyNotes?: string;
         };
         InventoryBatch: {
@@ -6372,16 +6380,22 @@ export interface components {
             authenticityVerifiedAt?: string | null;
             authenticityRejectionReason?: string | null;
         };
-        /** @description Nộp giấy tờ chứng minh hàng chính hãng cho lô (FR-INV-33). Nộp lại sau khi bị từ chối được; lô đã APPROVED thì không. */
+        /** @description Nộp giấy tờ chứng minh hàng chính hãng cho lô (FR-INV-33). Nộp lại sau khi bị từ chối được; lô đã APPROVED thì không. Đây cũng là chỗ thương hiệu khai hoặc sửa hạn dùng của lô (ADR-0048). */
         AuthenticityDocumentSubmit: {
             documentUrl: string;
             /** @description Ví dụ PURCHASE_INVOICE, CERTIFICATE_OF_ORIGIN. Bỏ trống coi như PURCHASE_INVOICE. */
             documentType?: string;
+            /**
+             * Format: date
+             * @description Hạn sử dụng in trên chai; có thì thay hạn của lô và mọi chai của lô. Bắt buộc khi lô chưa có hạn, thiếu thì VALIDATION_ERROR (`inv.batchExpiryRequired`). Phải sau ngày hiện tại.
+             */
+            expiryDate?: string;
         };
         AuthenticityReject: {
             /** @description Bắt buộc, không rỗng — thiếu trả REASON_REQUIRED. */
             reason: string;
         };
+        /** @description Lô nhập tay chưa có hạn dùng; thương hiệu khai hạn khi nộp giấy tờ chính hãng (ADR-0048). */
         InventoryBatchCreate: {
             /** Format: uuid */
             brandId: string;
@@ -6390,8 +6404,6 @@ export interface components {
             batchNumber: string;
             /** Format: date-time */
             receivedAt: string;
-            /** Format: date-time */
-            expiresAt?: string;
             quantityReceived: number;
             supplierInfo?: {
                 [key: string]: unknown;
@@ -6555,14 +6567,13 @@ export interface components {
             handedOverAt?: string;
             trackingNumber?: string;
         };
+        /** @description Hạn dùng của chai luôn theo lô (ADR-0048). */
         BottleCreate: {
             /** Format: uuid */
             batchId: string;
             /** @description Mã định danh duy nhất trong phạm vi thương hiệu (FR-INV-02). */
             identifier: string;
             initialVolumeMl: number;
-            /** Format: date-time */
-            expiresAt?: string;
         };
         /** @description Hàng này chính là phiếu nạp. status=STARTED là phiếu đang mở (FR-INV-29); COMPLETED là phiếu đã đóng (FR-INV-31). Trong lúc phiếu mở, cảnh báo cửa mở quá hạn bị tạm ngưng cho máy/slot đó (FR-INV-30). */
         RefillSession: {

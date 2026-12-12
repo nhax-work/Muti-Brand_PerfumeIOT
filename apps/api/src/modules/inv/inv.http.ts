@@ -44,7 +44,14 @@ const INVENTORY_MANAGE = 'inventory.manage';
 const INVENTORY_ADJUST = 'inventory.adjust';
 
 const IdParam = z.object({ id: z.string().uuid() });
-const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Ngày có thật trên lịch: `2027-02-31` qua được regex nhưng CSDL từ chối. */
+const IsoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const at = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(value);
+  });
 const IsoDateTime = z
   .string()
   .datetime({ offset: true })
@@ -67,6 +74,7 @@ const ShipmentCreateBody = z.object({
   declaredQuantity: z.number().int().min(1),
   declaredBottleVolumeMl: z.number().positive().optional(),
   expectedShipDate: IsoDate.optional(),
+  expiryDate: IsoDate,
 });
 
 /** openapi `ShipmentPhotoKind` — ở query để thứ tự trường multipart không còn quan trọng (ADR-0024). */
@@ -78,7 +86,6 @@ const ShipmentReceiveBody = z.object({
   receivedQuantity: z.number().int().min(0),
   receivedBottleVolumeMl: z.number().positive().max(1_000_000).optional(),
   batchNumber: z.string().trim().min(1).max(100),
-  expiresAt: z.coerce.date().optional(),
   discrepancyNotes: z.string().max(2000).optional(),
 });
 
@@ -92,6 +99,7 @@ const BatchQuery = z.object({
 const AuthenticitySubmitBody = z.object({
   documentUrl: z.string().trim().min(1).max(1000),
   documentType: z.string().trim().max(50).optional(),
+  expiryDate: IsoDate.optional(),
 });
 
 /** openapi `AuthenticityReject` — thiếu lý do trả REASON_REQUIRED ở service, không phải 400 chung. */
@@ -125,7 +133,6 @@ const BottleCreateBody = z.object({
   batchId: z.string().uuid(),
   identifier: z.string().trim().min(1).max(150),
   initialVolumeMl: z.number().positive(),
-  expiresAt: z.coerce.date().optional(),
 });
 
 /** openapi `InventoryBatchCreate` (FR-INV-01). */
@@ -134,7 +141,6 @@ const BatchCreateBody = z.object({
   fragranceProductId: z.string().uuid(),
   batchNumber: z.string().trim().min(1).max(100),
   receivedAt: IsoDateTime,
-  expiresAt: IsoDateTime.optional(),
   quantityReceived: z.number().int().min(1),
   supplierInfo: z.record(z.string(), z.unknown()).optional(),
 });

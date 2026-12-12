@@ -42,6 +42,8 @@ export interface ShipmentRecord {
   readonly declaredBottleVolumeMl: string;
   /** `YYYY-MM-DD` — đọc bằng to_char để không lệch ngày theo múi giờ của tiến trình Node. */
   readonly expectedShipDate: string | null;
+  /** `YYYY-MM-DD` — hạn in trên chai do thương hiệu khai; NULL với khai báo trước ADR-0048. */
+  readonly expiryDate: string | null;
   readonly status: ShipmentDeclarationStatus;
   readonly receivedQuantity: number | null;
   /** Dung tích chai kho thực nhận (ADR-0038 mục 4). */
@@ -394,6 +396,7 @@ export class InvQueries {
       .innerJoin('fragrance_products as fp', 'fp.id', 'd.fragrance_product_id')
       .select(SHIPMENT_COLUMNS)
       .select(sql<string | null>`to_char(d.expected_ship_date, 'YYYY-MM-DD')`.as('ship_date'))
+      .select(sql<string | null>`to_char(d.expiry_date, 'YYYY-MM-DD')`.as('expiry_date'))
       .select((eb) =>
         eb
           .selectFrom('inventory_batches as rb')
@@ -450,6 +453,7 @@ export class InvQueries {
     fragranceProductId: string;
     declaredQuantity: number;
     declaredBottleVolumeMl: string;
+    expiryDate: string | null;
     productSku: string;
     status: ShipmentDeclarationStatus;
   } | null> {
@@ -465,6 +469,7 @@ export class InvQueries {
         'd.status',
         'p.sku',
       ])
+      .select(sql<string | null>`to_char(d.expiry_date, 'YYYY-MM-DD')`.as('expiry_date'))
       .where('d.id', '=', id)
       // Chỉ khóa khai báo; không khóa sản phẩm để không chặn việc sửa sản phẩm song song.
       .forUpdate('d')
@@ -476,6 +481,7 @@ export class InvQueries {
           fragranceProductId: row.fragrance_product_id,
           declaredQuantity: row.declared_quantity,
           declaredBottleVolumeMl: row.declared_bottle_volume_ml,
+          expiryDate: row.expiry_date,
           productSku: row.sku,
           status: row.status,
         }
@@ -566,6 +572,7 @@ export class InvQueries {
       readonly declaredQuantity: number;
       readonly declaredBottleVolumeMl: number;
       readonly expectedShipDate: string | null;
+      readonly expiryDate: string;
       readonly declaredBy: string;
     },
     executor: Executor,
@@ -578,6 +585,7 @@ export class InvQueries {
         declared_quantity: data.declaredQuantity,
         declared_bottle_volume_ml: String(data.declaredBottleVolumeMl),
         expected_ship_date: data.expectedShipDate,
+        expiry_date: data.expiryDate,
         declared_by: data.declaredBy,
       })
       .returning('id')
@@ -712,15 +720,27 @@ export class InvQueries {
     id: string,
     scope: BrandScope,
     tx: Executor,
-  ): Promise<{ id: string; brandId: string; status: BatchAuthenticityStatus } | null> {
+  ): Promise<{
+    id: string;
+    brandId: string;
+    status: BatchAuthenticityStatus;
+    expiresAt: Date | null;
+  } | null> {
     const row = await tx
       .selectFrom('inventory_batches as b')
-      .select(['b.id', 'b.brand_id', 'b.authenticity_status'])
+      .select(['b.id', 'b.brand_id', 'b.authenticity_status', 'b.expires_at'])
       .where('b.id', '=', id)
       .where(brandScopedByColumn(scope, 'b.brand_id'))
       .forUpdate()
       .executeTakeFirst();
-    return row ? { id: row.id, brandId: row.brand_id, status: row.authenticity_status } : null;
+    return row
+      ? {
+          id: row.id,
+          brandId: row.brand_id,
+          status: row.authenticity_status,
+          expiresAt: row.expires_at,
+        }
+      : null;
   }
 
   async brandExists(brandId: string, executor: Executor = this.db): Promise<boolean> {
@@ -789,6 +809,20 @@ export class InvQueries {
         authenticity_rejection_reason: null,
       })
       .where('id', '=', id)
+      .execute();
+  }
+
+  /** ADR-0048: thương hiệu khai hoặc sửa hạn của lô; chai luôn mang hạn của lô nên đổi theo. */
+  async setBatchExpiry(id: string, expiresAt: Date, tx: Executor): Promise<void> {
+    await tx
+      .updateTable('inventory_batches')
+      .set({ expires_at: expiresAt })
+      .where('id', '=', id)
+      .execute();
+    await tx
+      .updateTable('bottles')
+      .set({ expires_at: expiresAt })
+      .where('batch_id', '=', id)
       .execute();
   }
 
@@ -1812,6 +1846,7 @@ function toShipment(r: {
   declared_quantity: number;
   declared_bottle_volume_ml: string;
   ship_date: string | null;
+  expiry_date: string | null;
   status: ShipmentDeclarationStatus;
   received_quantity: number | null;
   received_bottle_volume_ml: string | null;
@@ -1830,6 +1865,7 @@ function toShipment(r: {
     declaredQuantity: r.declared_quantity,
     declaredBottleVolumeMl: r.declared_bottle_volume_ml,
     expectedShipDate: r.ship_date,
+    expiryDate: r.expiry_date,
     status: r.status,
     receivedQuantity: r.received_quantity,
     receivedBottleVolumeMl: r.received_bottle_volume_ml,

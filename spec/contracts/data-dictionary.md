@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **59 bảng**, **40 kiểu enum**.
+Tổng: **61 bảng**, **40 kiểu enum**.
 
 ---
 
@@ -43,7 +43,7 @@ Tổng: **59 bảng**, **40 kiểu enum**.
 | `footage_request_status` | `OPEN` · `FULFILLED` · `UNAVAILABLE` |
 | `kiosk_interaction_type` | `PRODUCT_IMPRESSION` · `PRODUCT_SELECTED` |
 | `machine_connection_status` | `ONLINE` · `UNSTABLE` · `OFFLINE` |
-| `machine_operating_mode` | `NORMAL` · `DRAINING` · `MAINTENANCE` · `DISABLED` |
+| `machine_operating_mode` | `NORMAL` · `DRAINING` · `MAINTENANCE` · `DISABLED` · `TEST` |
 | `machine_outage_status` | `PENDING` · `APPROVED` · `REJECTED` |
 | `notification_status` | `PENDING` · `SENT` · `FAILED` · `READ` |
 | `order_status` | `CREATED` · `PENDING_PAYMENT` · `PAID` · `DISPENSE_REQUESTED` · `DISPENSED` · `FAILED` · `EXPIRED` · `REFUND_PENDING` · `REFUNDED` · `FORFEITED` |
@@ -501,9 +501,11 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `monthly_rent_price` | `numeric(19,4)` | có |  | Giá thuê niêm yết mỗi tháng (FR-SLT-32). NULL = slot chưa mở cho thuê, không hiện trong danh sách slot trống (FR-SLT-19). |
 | `grace_fee_per_day` | `numeric(19,4)` | — | `0` | Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11). |
+| `actuator_run_ms` | `integer` | có |  | ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms. |
 
 **Ràng buộc kiểm tra**
 
+- `chk_slot_actuator_run_ms` — `CHECK (((actuator_run_ms > 0) AND (actuator_run_ms < 3500)))`
 - `chk_slot_grace_fee_nonnegative` — `CHECK ((grace_fee_per_day >= (0)::numeric))`
 - `chk_slot_number_positive` — `CHECK ((slot_number > 0))`
 - `chk_slot_remaining_ml_nonnegative` — `CHECK ((estimated_remaining_ml >= (0)::numeric))`
@@ -915,6 +917,7 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `received_bottle_volume_ml` | `numeric(14,4)` | có |  | Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). Khác declared_bottle_volume_ml thì khai báo vào DISCREPANCY. Chai sinh lúc nhận lấy số này làm initial_volume_ml. NULL với phiếu chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. |
+| `expiry_date` | `date` | có |  | Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048. |
 
 **Ràng buộc kiểm tra**
 
@@ -2065,6 +2068,79 @@ Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount 
 - `idx_decant_sessions_batch` — `USING btree (batch_id)`
 - `idx_decant_sessions_brand_created` — `USING btree (brand_id, created_at)`
 - `uq_decant_session_id_brand` (UNIQUE) — `USING btree (id, brand_id)`
+
+### `device_test_commands`
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `session_id` | `uuid` | — |  |  |
+| `command_token` | `character varying(100)` | — |  |  |
+| `action` | `character varying(30)` | — |  |  |
+| `wire_action` | `character varying(64)` | — |  |  |
+| `arguments` | `jsonb` | — | `'{}'::jsonb` |  |
+| `sequence` | `integer` | có |  |  |
+| `status` | `character varying(20)` | — | `'QUEUED'::character varying` |  |
+| `expires_at` | `timestamp with time zone` | có |  |  |
+| `responded_at` | `timestamp with time zone` | có |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `device_test_commands_status_check` — `CHECK (((status)::text = ANY ((ARRAY['QUEUED'::character varying, 'SENT'::character varying, 'ACCEPTED'::character varying, 'REJECTED'::character varying, 'EXPIRED'::character varying, 'FAILED'::character varying])::text[])))`
+
+**Khóa ngoại**
+
+- `device_test_commands_session_id_fkey` — `FOREIGN KEY (session_id) REFERENCES device_test_sessions(id) ON DELETE CASCADE`
+
+**Index**
+
+- `device_test_commands_command_token_key` (UNIQUE) — `USING btree (command_token)`
+- `device_test_commands_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_device_test_commands_queue` — `USING btree (session_id, status, created_at)`
+
+### `device_test_sessions`
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `machine_id` | `uuid` | — |  |  |
+| `owner_id` | `uuid` | — |  |  |
+| `context_kind` | `character varying(20)` | — |  |  |
+| `context_id` | `uuid` | có |  |  |
+| `status` | `character varying(20)` | — | `'PREPARING'::character varying` |  |
+| `previous_mode` | `machine_operating_mode` | — |  |  |
+| `previous_ticket_id` | `uuid` | có |  |  |
+| `reason` | `character varying(255)` | có |  |  |
+| `lease_until` | `timestamp with time zone` | — |  |  |
+| `next_sequence` | `integer` | — | `0` |  |
+| `capability_confirmed` | `boolean` | — | `false` |  |
+| `last_keepalive_at` | `timestamp with time zone` | có |  |  |
+| `last_keepalive_token` | `character varying(100)` | có |  |  |
+| `last_keepalive_sequence` | `integer` | có |  |  |
+| `last_device_at` | `timestamp with time zone` | có |  |  |
+| `device_state` | `jsonb` | có |  |  |
+| `stop_requested_at` | `timestamp with time zone` | có |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `updated_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `device_test_sessions_check` — `CHECK ((((context_kind)::text = 'MACHINE'::text) = (context_id IS NULL)))`
+- `device_test_sessions_context_kind_check` — `CHECK (((context_kind)::text = ANY ((ARRAY['MACHINE'::character varying, 'REFILL'::character varying, 'MAINTENANCE'::character varying])::text[])))`
+- `device_test_sessions_next_sequence_check` — `CHECK ((next_sequence >= 0))`
+- `device_test_sessions_status_check` — `CHECK (((status)::text = ANY ((ARRAY['PREPARING'::character varying, 'STARTING'::character varying, 'ACTIVE'::character varying, 'STOPPING'::character varying, 'ENDED'::character varying, 'FAILED'::character varying])::text[])))`
+
+**Khóa ngoại**
+
+- `device_test_sessions_machine_id_fkey` — `FOREIGN KEY (machine_id) REFERENCES machines(id) ON DELETE CASCADE`
+- `device_test_sessions_owner_id_fkey` — `FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE`
+
+**Index**
+
+- `device_test_sessions_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_device_test_lease` — `USING btree (status, lease_until)`
+- `uq_device_test_machine_active` (UNIQUE) — `USING btree (machine_id) WHERE ((status)::text = ANY ((ARRAY['PREPARING'::character varying, 'STARTING'::character varying, 'ACTIVE'::character varying, 'STOPPING'::character varying])::text[]))`
 
 ### `machine_outages`
 

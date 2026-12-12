@@ -435,6 +435,10 @@ export interface BrandShipmentDeclarations {
    */
   discrepancy_notes: string | null;
   expected_ship_date: Timestamp | null;
+  /**
+   * Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048.
+   */
+  expiry_date: Timestamp | null;
   fragrance_product_id: string;
   id: Generated<string>;
   received_at: Timestamp | null;

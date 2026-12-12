@@ -22,6 +22,16 @@ export function formatVnDateTime(at: Date): string {
   });
 }
 
+/** `YYYY-MM-DD` theo giờ Việt Nam — so sánh được với cột `date` và trường ngày của API. */
+export function vnDateString(at: Date): string {
+  return at.toLocaleDateString('en-CA', { timeZone: VN_TIME_ZONE });
+}
+
+/** Hết ngày `YYYY-MM-DD` theo giờ Việt Nam: hạn sử dụng in trên chai còn giá trị trọn ngày đó (ADR-0048). */
+export function endOfVnDay(date: string): Date {
+  return new Date(`${date}T23:59:59.999+07:00`);
+}
+
 /** Số tiền dạng NUMERIC của CSDL (`'98000.0000'`) → `98.000`. */
 export function formatAmount(amount: string | number): string {
   return Number(amount).toLocaleString('vi-VN');
