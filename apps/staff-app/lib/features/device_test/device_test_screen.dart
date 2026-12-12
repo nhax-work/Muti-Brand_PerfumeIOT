@@ -49,6 +49,7 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     with WidgetsBindingObserver {
   DeviceTestController? _controller;
   final _reason = TextEditingController();
+  final _sprayPulse = TextEditingController();
   final _repeatPulse = TextEditingController();
   final _repeatTotal = TextEditingController(text: '10');
   final _prime = TextEditingController(text: '10');
@@ -93,7 +94,13 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_changed);
     _controller?.dispose();
-    for (final input in [_reason, _repeatPulse, _repeatTotal, _prime]) {
+    for (final input in [
+      _reason,
+      _sprayPulse,
+      _repeatPulse,
+      _repeatTotal,
+      _prime,
+    ]) {
       input.dispose();
     }
     super.dispose();
@@ -194,6 +201,10 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
       if (s['slotNumber'] == _slot) selected = s;
     }
     final enabled = c.canControl && selected != null && !_leaving;
+    final sprayMs = _sprayPulse.text.trim().isEmpty
+        ? null
+        : testSeconds(_sprayPulse.text, maxMs: 3499);
+    final badSpray = _sprayPulse.text.trim().isNotEmpty && sprayMs == null;
     final pulseMs = _repeatPulse.text.trim().isEmpty
         ? null
         : testSeconds(_repeatPulse.text, maxMs: 3499);
@@ -403,17 +414,29 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                                 }
                               },
                       ),
+                      const SizedBox(height: 12),
+                      _number(
+                        _sprayPulse,
+                        'Thời gian xịt một lượt (giây)',
+                        hint:
+                            'Để trống: theo slot ($durationText giây). Nhập 0,001–3,499.',
+                        error: badSpray
+                            ? 'Nhập từ 0,001 đến 3,499 giây.'
+                            : null,
+                        enabled: enabled,
+                      ),
                       const SizedBox(height: 10),
-                      Text(
-                        'Một lượt xịt: $durationText giây theo cấu hình slot.',
+                      const Text(
+                        'Chỉ áp dụng cho nút Xịt một lượt, không đổi cấu hình slot.',
                         style: AppTheme.secondary,
                       ),
                       const SizedBox(height: 12),
                       ButtonGroup(
                         children: [
                           FilledButton(
-                            onPressed: enabled
-                                ? () => c.command('SPRAY', slot: _slot)
+                            onPressed: enabled && !badSpray
+                                ? () =>
+                                      c.spray(slot: _slot, durationMs: sprayMs)
                                 : null,
                             child: const Text('Xịt một lượt'),
                           ),
