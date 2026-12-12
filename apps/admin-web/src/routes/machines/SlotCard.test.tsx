@@ -108,10 +108,13 @@ describe('SlotCard Component', () => {
     expect(screen.getByText('5 ml')).toBeDefined();
   });
 
-  it('hiển thị nhãn slot trống khi chưa có thương hiệu nào thuê', () => {
+  it('hiển thị nhãn slot trống khi chưa có thương hiệu nào thuê và không báo sắp hết nước hoa', () => {
     const vacantSlot: MachineSlot = {
       ...mockSlot,
       currentRentalId: null,
+      activeBottleId: null,
+      estimatedRemainingMl: 0,
+      estimatedRemainingSprays: 0,
     };
 
     render(
@@ -122,6 +125,7 @@ describe('SlotCard Component', () => {
 
     expect(screen.getByText(/Slot trống/)).toBeDefined();
     expect(screen.getByText(/Chưa có thương hiệu thuê/)).toBeDefined();
+    expect(screen.queryByText(/Sắp hết nước hoa/)).toBeNull();
   });
 
   it('gọi onOpenConfig khi nhấp vào nút Cấu hình slot', () => {
