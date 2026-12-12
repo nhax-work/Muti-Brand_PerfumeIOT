@@ -508,9 +508,26 @@ describe('FR-EXP-31 — báo hỏng', () => {
 
   it('test_FR_SLT_44_handed_over_bottle_only_in_this_flow — ghi hỏng thường vẫn từ chối chai đã bàn giao', async () => {
     await receivedReturn();
-    const res = await inventory('POST', `/bottles/${fx.bottles[0]}/mark-damaged`, {
-      payload: { reason: 'Vỡ' },
-      headers: { 'x-reauth-token': await reauth(app, staffToken, TEST_PASSWORD) },
+    const boundary = '----scentstation-exp-damage';
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n` +
+          `${JSON.stringify({ reason: 'Vỡ' })}\r\n` +
+          `--${boundary}\r\nContent-Disposition: form-data; name="photos"; filename="dmg.jpg"\r\n` +
+          'Content-Type: image/jpeg\r\n\r\n',
+      ),
+      await photo(42),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/bottles/${fx.bottles[0]}/mark-damaged`,
+      headers: {
+        authorization: `Bearer ${staffToken}`,
+        'x-reauth-token': await reauth(app, staffToken, TEST_PASSWORD),
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: body,
     });
     expect(codeOf(res), res.body).toBe('VALIDATION_ERROR');
   });

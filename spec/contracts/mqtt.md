@@ -479,7 +479,12 @@ Cấu hình dev hiện tại (`infra/mosquitto/config/mosquitto.conf`) đang đ�
 không TLS. **Chỉ hợp lệ trên máy dev.** Các dòng bật `password_file`, `acl_file` và listener 8883 đã
 có sẵn dạng comment trong file đó, bật từ tuần 6.
 
-Thiết bị phải tự kết nối lại trong tối đa 60 giây sau khi mạng phục hồi (NFR-REL-04).
+Thiết bị phải tự kết nối lại trong tối đa 60 giây sau khi mạng phục hồi (NFR-REL-04). Thiết bị dùng
+keepalive 15 giây và coi là mất kết nối khi broker im lặng 30 giây.
+
+Ngoại lệ: trong lúc chờ khách bấm nút (đã gửi ACK, tối đa `DISPENSE_PRESS_WINDOW_SEC`), thiết bị không
+nối lại để không bỏ sót lượt bấm; mốc 60 giây tính từ khi khách bấm hoặc hết giờ. Kết quả được lưu trên
+thiết bị và gửi sau khi nối lại, vẫn trong hạn của FR-DSP-18 nếu mạng đã có.
 
 ### Dữ liệu không được xuất hiện trên MQTT
 

@@ -452,7 +452,7 @@ export class MntService {
       if (isFinished(ticket)) {
         throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
       }
-      // ADR-0049: lưu kết quả xử lý trước khi test và gửi checklist PASS/FAIL.
+      // ADR-0051: lưu kết quả xử lý trước khi test và gửi checklist PASS/FAIL.
       if (!ticket.correctiveAction?.trim()) {
         throw new AppError('VALIDATION_ERROR', 'mnt.resultRequiredBeforePass');
       }

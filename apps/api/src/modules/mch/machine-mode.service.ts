@@ -9,6 +9,7 @@
  *   ép MAINTENANCE      ─tx─▶ MAINTENANCE + đơn PAID chờ lượt FAILED + cảnh báo + thông báo
  *                       ────▶ hủy link các đơn chờ thanh toán (ngoài tx, gọi cổng)
  *   mở phiếu bảo trì    ─tx─▶ NORMAL → DRAINING, ghi nhớ phiếu (ADR-0037 mục 1.1)
+ *   nút/ép bảo trì      ─tx─▶ tự tạo phiếu và ghi nhớ phiếu đó (ADR-0050)
  *   phiếu PASS          ─tx─▶ NORMAL, nếu phiếu đã đưa máy vào bảo trì đã PASS và máy không còn
  *                             phiếu nào chưa xong (ADR-0042)
  */
@@ -37,9 +38,29 @@ export interface MaintenanceTicketRef {
   readonly machineId: string;
 }
 
+/**
+ * Phiếu của lần bảo trì do nhân viên tự chuyển (ADR-0050). MNT cài đặt và tự đăng ký qua
+ * `MachineModeService.registerOperatorTickets`, nên MCH không import MNT. Gọi trong `tx` đã khóa máy.
+ */
+export interface OperatorMaintenanceTickets {
+  /** @returns phiếu đưa máy vào bảo trì, hoặc `null` khi máy đang có phiếu khác chưa xong. */
+  openForOperator(
+    tx: Kysely<DB>,
+    actor: AuthenticatedUser,
+    input: {
+      readonly machineId: string;
+      readonly reason: string | null;
+      readonly forced: boolean;
+    },
+  ): Promise<string | null>;
+  /** Đóng phiếu tự tạo mà chưa ai bắt đầu, khi nhân viên rút yêu cầu bảo trì. */
+  cancelUnstarted(tx: Kysely<DB>, actor: AuthenticatedUser, machineId: string): Promise<void>;
+}
+
 @Injectable()
 export class MachineModeService {
   private readonly logger = new Logger(MachineModeService.name);
+  private operatorTickets: OperatorMaintenanceTickets | null = null;
 
   constructor(
     @Inject(MchQueries) private readonly queries: MchQueries,
@@ -50,6 +71,16 @@ export class MachineModeService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
+
+  registerOperatorTickets(tickets: OperatorMaintenanceTickets): void {
+    this.operatorTickets = tickets;
+  }
+
+  /** Thiếu MNT thì máy vào bảo trì mà không có đường ra (FR-MNT-12), nên báo lỗi thay vì bỏ qua. */
+  private tickets(): OperatorMaintenanceTickets {
+    if (!this.operatorTickets) throw new Error('MNT chưa đăng ký OperatorMaintenanceTickets');
+    return this.operatorTickets;
+  }
 
   async setMode(
     actor: AuthenticatedUser,
@@ -77,8 +108,20 @@ export class MachineModeService {
         if (current.decommissionedAt !== null) {
           throw new AppError('MACHINE_DECOMMISSIONED', 'common.machineDecommissioned');
         }
+        // Máy còn DRAINING là chưa vào bảo trì: rút yêu cầu thì phiếu tự tạo cũng không còn việc.
+        if (current.operatingMode === 'DRAINING')
+          await this.tickets().cancelUnstarted(tx, actor, id);
         await this.assertCanRestore(tx, id);
       }
+      // ADR-0050: máy đã báo gỡ không bán lại, nên không cần phiếu.
+      const ticketId =
+        requested === 'MAINTENANCE' && current.decommissionedAt === null
+          ? await this.tickets().openForOperator(tx, actor, {
+              machineId: id,
+              reason,
+              forced: false,
+            })
+          : null;
 
       // Yêu cầu MAINTENANCE đi qua DRAINING; máy đã MAINTENANCE (hoặc đang DRAINING) thì giữ nguyên.
       const changed = await this.queries.changeMode(
@@ -89,7 +132,7 @@ export class MachineModeService {
             : mode === 'MAINTENANCE' || mode === 'DRAINING'
               ? mode
               : 'DRAINING',
-        { reason, actorId: actor.userId, at: this.clock.now(), ticketId: null },
+        { reason, actorId: actor.userId, at: this.clock.now(), ticketId },
         tx,
       );
       if (changed === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
@@ -105,7 +148,11 @@ export class MachineModeService {
           severity: changed.after === 'NORMAL' ? 'INFO' : 'WARNING',
           before: { operatingMode: changed.before },
           after: { operatingMode: changed.after },
-          metadata: { reason, force: false },
+          metadata: {
+            reason,
+            force: false,
+            ...(ticketId ? { maintenanceTicketId: ticketId } : {}),
+          },
         },
         tx,
       );
@@ -192,17 +239,22 @@ export class MachineModeService {
   }
 
   /** Khóa dòng máy trước khi MNT khóa phiếu — mọi luồng khóa theo thứ tự máy → phiếu. */
-  async lockMachine(tx: Kysely<DB>, machineId: string): Promise<void> {
+  async lockMachine(
+    tx: Kysely<DB>,
+    machineId: string,
+  ): Promise<{ readonly decommissionedAt: Date | null }> {
     const machine = await this.queries.lockMachineMode(machineId, tx);
     if (machine === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
     if (machine.operatingMode === 'TEST') throw new AppError('MACHINE_BUSY', 'mch.testExitFirst');
+    return machine;
   }
 
   /**
    * Phiếu vừa đạt PASS (ADR-0037 mục 1.1, ADR-0042), gọi trong `tx` của MNT SAU khi ghi PASS. Tự về
    * NORMAL khi máy vào bảo trì nhờ một phiếu, phiếu đó đã PASS (chính phiếu này hoặc trước đó), và máy
    * không còn phiếu nào chưa xong. Nhờ vậy phiếu chưa xong cuối cùng đạt PASS cũng mở bán lại. Máy vào
-   * bảo trì bằng nút hay ép bảo trì thì Operations Staff tự chuyển.
+   * bảo trì bằng nút hay ép bảo trì cũng theo quy tắc này nhờ phiếu tự tạo (ADR-0050); chỉ khi lúc đó máy
+   * đã có phiếu khác chưa xong thì Operations Staff tự chuyển.
    */
   async restoreAfterPass(
     tx: Kysely<DB>,
@@ -275,11 +327,15 @@ export class MachineModeService {
     reason: string,
   ): Promise<MachineDto> {
     const failedOrders = await this.queries.transaction(async (tx) => {
-      await this.lockMachine(tx, id);
+      const { decommissionedAt } = await this.lockMachine(tx, id);
+      const ticketId =
+        decommissionedAt === null
+          ? await this.tickets().openForOperator(tx, actor, { machineId: id, reason, forced: true })
+          : null;
       const changed = await this.queries.changeMode(
         id,
         () => 'MAINTENANCE',
-        { reason, actorId: actor.userId, at: this.clock.now(), ticketId: null },
+        { reason, actorId: actor.userId, at: this.clock.now(), ticketId },
         tx,
       );
       if (changed === null) throw new AppError('NOT_FOUND', 'mch.machineNotFound');
@@ -327,7 +383,12 @@ export class MachineModeService {
           severity: 'HIGH',
           before: { operatingMode: changed.before },
           after: { operatingMode: 'MAINTENANCE' },
-          metadata: { reason, force: true, failedQueuedOrders: failed },
+          metadata: {
+            reason,
+            force: true,
+            failedQueuedOrders: failed,
+            ...(ticketId ? { maintenanceTicketId: ticketId } : {}),
+          },
         },
         tx,
       );

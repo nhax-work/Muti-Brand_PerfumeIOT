@@ -298,9 +298,13 @@ export function ShipmentsTab({
               icon: <AuditOutlined />,
               onClick: () => {
                 setReceiving(record);
+                const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
                 receiveForm.setFieldsValue({
                   receivedQuantity: record.declaredQuantity,
                   receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                  ...(declExpiresAt
+                    ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
+                    : {}),
                 });
               },
             }}
@@ -521,6 +525,7 @@ export function ShipmentsTab({
           >
             <Input maxLength={100} />
           </Form.Item>
+
           <Form.Item
             name="discrepancyNotes"
             label={t('ui.discrepancyNotes')}

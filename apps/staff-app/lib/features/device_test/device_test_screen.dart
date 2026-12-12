@@ -50,6 +50,7 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     with WidgetsBindingObserver {
   DeviceTestController? _controller;
   final _reason = TextEditingController();
+  final _sprayPulse = TextEditingController(text: '0');
   final _repeatPulse = TextEditingController(text: '0');
   final _repeatTotal = TextEditingController(text: '0');
   final _prime = TextEditingController(text: '0');
@@ -94,7 +95,13 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_changed);
     _controller?.dispose();
-    for (final input in [_reason, _repeatPulse, _repeatTotal, _prime]) {
+    for (final input in [
+      _reason,
+      _sprayPulse,
+      _repeatPulse,
+      _repeatTotal,
+      _prime,
+    ]) {
       input.dispose();
     }
     super.dispose();
@@ -230,12 +237,12 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
       if (s['slotNumber'] == _slot) selected = s;
     }
     final enabled = c.canControl && selected != null && !_leaving;
+    final sprayMs = testSeconds(_sprayPulse.text, maxMs: 3400, minMs: 100);
+    final badSpray = sprayMs == null;
     final pulseMs = testSeconds(_repeatPulse.text, maxMs: 3400, minMs: 100);
     final badPulse = pulseMs == null;
     final repeatMs = testSeconds(_repeatTotal.text, maxMs: 3600000, minMs: 100);
     final primeMs = testSeconds(_prime.text, maxMs: 60000, minMs: 100);
-    final duration =
-        ((selected?['actuatorRunMs'] as num?)?.toInt() ?? 100) / 1000;
     const stages = {
       'PREPARING': 'Đang kiểm tra firmware',
       'STARTING': 'Đang bật TEST',
@@ -252,7 +259,6 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
       'EXPIRED': 'Quá hạn',
       'FAILED': 'Gửi lỗi',
     };
-    final durationText = formatNumber(duration, maxDigits: 3);
     final remaining =
         device?['continuousRunning'] == true && device?['targetMs'] == 0
         ? 'Đến khi bấm Dừng'
@@ -437,17 +443,27 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                                 }
                               },
                       ),
+                      const SizedBox(height: 12),
+                      _number(
+                        _sprayPulse,
+                        'Thời gian xịt một lượt (giây)',
+                        hint:
+                            'Nhập 0,1–3,4 giây; chỉ áp dụng cho lượt thử này.',
+                        error: badSpray ? 'Nhập từ 0,1 đến 3,4 giây.' : null,
+                        enabled: enabled,
+                      ),
                       const SizedBox(height: 10),
-                      Text(
-                        'Một lượt xịt: $durationText giây theo cấu hình slot.',
+                      const Text(
+                        'Chỉ áp dụng cho nút Xịt một lượt, không đổi cấu hình slot.',
                         style: AppTheme.secondary,
                       ),
                       const SizedBox(height: 12),
                       ButtonGroup(
                         children: [
                           FilledButton(
-                            onPressed: enabled
-                                ? () => c.command('SPRAY', slot: _slot)
+                            onPressed: enabled && !badSpray
+                                ? () =>
+                                      c.spray(slot: _slot, durationMs: sprayMs)
                                 : null,
                             child: const Text('Xịt một lượt'),
                           ),

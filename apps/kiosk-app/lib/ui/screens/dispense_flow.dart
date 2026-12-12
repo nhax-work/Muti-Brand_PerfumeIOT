@@ -124,7 +124,13 @@ class _DispenseFlowState extends State<DispenseFlow> {
                 style: K.sansStyle(K.fsSmall, color: K.textMuted),
                 textAlign: TextAlign.center,
               ),
-            ],
+            ] else if (!flow.connectionLost)
+              _hint(
+                i18n.t('kiosk.checkingResultHint', {
+                  'seconds': KioskConfig.resultTimeoutSec,
+                  'reference': flow.created!.order.paymentReference,
+                }),
+              ),
           ],
         );
 
@@ -202,7 +208,7 @@ class _Page extends StatelessWidget {
   );
 }
 
-/// Sự cố sau thanh toán (FAILED, REFUND_PENDING…): lịch sự, không đổ lỗi, đưa đường khiếu nại.
+/// Sự cố sau thanh toán (FAILED, REFUND_PENDING, máy không phản hồi…): lịch sự, không đổ lỗi, đưa đường khiếu nại.
 class _Problem extends StatelessWidget {
   const _Problem({required this.flow, required this.onHome});
   final OrderFlowController flow;

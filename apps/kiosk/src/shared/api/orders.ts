@@ -133,6 +133,8 @@ export function useOrderStatus(
       unwrap(
         api.GET('/kiosk/orders/{id}/status', {
           params: { path: { id: orderId as string } },
+          // Mạng rớt giữa chừng có thể để lời gọi treo mãi — khi đó sẽ không có lần hỏi kế tiếp.
+          signal: AbortSignal.timeout(config.requestTimeoutMs),
         }),
       ),
     enabled: orderId !== null,
@@ -142,5 +144,7 @@ export function useOrderStatus(
       return isSettled(status) ? false : config.orderStatusPollMs;
     },
     retry: true,
+    // Giãn cách mặc định tăng dần tới 30 giây: có mạng lại mà khách vẫn phải đợi.
+    retryDelay: config.orderStatusPollMs,
   });
 }

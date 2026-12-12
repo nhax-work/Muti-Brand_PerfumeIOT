@@ -69,7 +69,8 @@ luôn đi cùng nhau.
 ### 6. Mở phiếu nạp → dừng bán cả máy
 
 - Khi máy có phiếu nạp `STARTED` (FR-INV-29): không nhận đơn mới (`MACHINE_IN_MAINTENANCE`), không ghi
-  lệnh cho đơn chờ lượt (đơn chờ quá 3 phút đi theo mục 2). Kiosk hiện màn tạm ngưng.
+  lệnh cho đơn chờ lượt (đơn chờ quá 3 phút đi theo mục 2). Kiosk hiện màn tạm ngưng: danh mục kiosk trả
+  `operatingMode = MAINTENANCE` dù chế độ máy vẫn `NORMAL`, và kiosk hỏi lại mỗi `KIOSK_CATALOG_POLL_SEC`.
 - Không mở được phiếu nạp khi máy còn lệnh `CUSTOMER` đang hiệu lực hoặc đơn chờ thanh toán — trả
   `MACHINE_BUSY`; Inventory Staff thử lại sau tối đa vài chục giây.
 - Đóng phiếu (FR-INV-31) thì máy bán lại bình thường.

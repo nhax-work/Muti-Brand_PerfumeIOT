@@ -250,6 +250,20 @@ class DeviceTestController extends ChangeNotifier {
     }
   }
 
+  /// Xịt đúng một lượt. [durationMs] null: ESP dùng thời gian đã cấu hình của slot.
+  ///
+  /// Lệnh SPRAY không mang thời gian, nên lượt có thời gian riêng đi qua REPEAT: giới hạn tổng dài hơn
+  /// lượt xịt nhưng ngắn hơn khoảng nghỉ 500 ms của firmware, ESP dừng trước khi tới lượt thứ hai.
+  static const singleSprayMarginMs = 250;
+  Future<void> spray({required int slot, int? durationMs}) => durationMs == null
+      ? command('SPRAY', slot: slot)
+      : command(
+          'REPEAT',
+          slot: slot,
+          durationMs: durationMs,
+          runForMs: durationMs + singleSprayMarginMs,
+        );
+
   Future<void> renew() async {
     if (_disposed ||
         !_foreground ||

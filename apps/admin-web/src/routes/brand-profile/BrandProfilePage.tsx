@@ -8,6 +8,7 @@ import {
   Divider,
   Form,
   Input,
+  Select,
   Space,
   Spin,
   Tag,
@@ -18,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
+import { VIETQR_BANKS } from '@/shared/banks';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
@@ -325,7 +327,15 @@ export default function BrandProfilePage() {
               label={t('ui.brandBankCode')}
               rules={[{ required: true, message: t('validation.required') }]}
             >
-              <Input placeholder={t('ui.brandBankCodePlaceholder')} maxLength={20} />
+              <Select
+                showSearch
+                optionFilterProp="label"
+                placeholder={t('ui.brandBankCodePlaceholder')}
+                options={VIETQR_BANKS.map((b) => ({
+                  value: b.code,
+                  label: `${b.name} (${b.code})`,
+                }))}
+              />
             </Form.Item>
             <Form.Item
               name="accountNumber"

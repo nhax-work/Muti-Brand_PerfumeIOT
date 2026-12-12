@@ -872,6 +872,7 @@ export interface paths {
          * Đổi chế độ hoạt động của máy
          * @description FR-MCH-11, FR-MNT-05, FR-MNT-12, FR-MNT-17: Operations Staff bật/tắt máy hoặc yêu cầu bảo trì. KHÔNG trở lại NORMAL được khi máy còn phiếu bảo trì chưa xong, hoặc đã vào MAINTENANCE mà chưa có phiếu nào đạt PASS sau lần vào gần nhất — trả MACHINE_IN_MAINTENANCE (FR-MNT-12, ADR-0037).
          *     Yêu cầu MAINTENANCE (ADR-0015): máy vào DRAINING — không nhận đơn mới (MACHINE_IN_MAINTENANCE, FR-MNT-06) nhưng phục vụ nốt đơn đã trả tiền và lệnh đang chạy; khi không còn lệnh CUSTOMER hiệu lực, đơn chờ thanh toán hay đơn chờ lượt thì hệ thống tự chuyển sang MAINTENANCE. Phản hồi trả operatingMode = DRAINING, hoặc MAINTENANCE nếu máy đã rảnh ngay lúc gọi. force = true kèm reason chuyển thẳng sang MAINTENANCE (FR-MNT-17); thiếu reason trả REASON_REQUIRED. Khi ép: đơn PAID đang chờ lượt → FAILED mã FORCED_MAINTENANCE kèm kiểm tra thủ công; đơn chờ thanh toán bị hủy link ở cổng rồi chuyển EXPIRED; đơn đang có lệnh xịt đi theo FR-ORD-19 khi thiết bị từ chối; sinh cảnh báo mức máy (ADR-0017). Gửi DRAINING trực tiếp trả VALIDATION_ERROR.
+         *     Yêu cầu hoặc ép bảo trì khi máy không có phiếu chưa xong thì hệ thống tự tạo phiếu `OPERATOR_MAINTENANCE`; phiếu đạt PASS và máy không còn phiếu chưa xong thì máy tự về NORMAL. Rút yêu cầu lúc máy còn DRAINING thì phiếu chưa ai bắt đầu được đóng (ADR-0050).
          *     Vào MAINTENANCE thì thông báo cho mọi Brand Admin có slot trên máy (FR-MNT-07). Thao tác nhạy cảm — cần xác thực lại (FR-AUTH-09). Ghi lịch sử mọi lần chuyển, kể cả DRAINING → MAINTENANCE tự động (FR-MCH-13).
          */
         put: operations["setMachineMode"];
@@ -2401,7 +2402,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi nhận chai hư hỏng
-         * @description FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+         * @description FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký. ADR-0049: bắt buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng, cùng cách kiểm và giới hạn với ảnh gửi hàng; thương hiệu và Super Admin xem ảnh trên khoản bồi thường.
          */
         post: operations["markBottleDamaged"];
         delete?: never;
@@ -6131,6 +6132,10 @@ export interface components {
             storagePlanName?: string;
             /** Format: date-time */
             damagedAt?: string | null;
+            /** @description Lý do kho nhập lúc ghi nhận hư hỏng — căn cứ của khoản bồi thường. */
+            damageReason?: string | null;
+            /** @description Ảnh hư hỏng kho chụp (ADR-0049). Thương hiệu theo dõi được; Super Admin dùng làm căn cứ trước khi chi trả. Rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng. */
+            damagePhotoUrls?: string[];
             bottleRetailPrice: components["schemas"]["Money"];
             coveragePercent: number;
             amount: components["schemas"]["Money"];
@@ -6456,6 +6461,8 @@ export interface components {
             /** Format: date-time */
             damagedAt?: string | null;
             damageReason?: string | null;
+            /** @description Ảnh hư hỏng kho chụp lúc ghi nhận (ADR-0049). Rỗng khi chai chưa hỏng. */
+            damagePhotoUrls?: string[];
             kind: components["schemas"]["BottleKind"];
             /**
              * Format: uuid
@@ -6465,7 +6472,7 @@ export interface components {
             /** @description Mã tem niêm phong của chai nền tảng, dạng XXXXX-XXXXX (ADR-0038 mục 5.3). Luôn null với Brand Admin và với chai gốc. */
             sealCode?: string | null;
         };
-        /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. */
+        /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. Gửi dạng JSON trong trường `payload` của multipart/form-data, kèm ảnh ở trường `photos` (ADR-0049). */
         BottleDamageReport: {
             reason: string;
         };
@@ -6822,7 +6829,7 @@ export interface components {
             /** Format: uuid */
             newBottleId: string;
             /**
-             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0049).
+             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0051).
              * @constant
              */
             machineTestConfirmed: true;
@@ -7490,7 +7497,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
+        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
         MaintenanceTicketCreate: {
             /** Format: uuid */
             machineId: string;
@@ -7519,7 +7526,7 @@ export interface components {
         /** @description Checklist kiểm tra sau bảo trì (FR-MNT-11, FR-MNT-12). */
         PostTestSubmit: {
             /**
-             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0049).
+             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0051).
              * @constant
              */
             machineTestConfirmed: true;
@@ -11354,7 +11361,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BottleDamageReport"];
+                "multipart/form-data": {
+                    /** @description JSON của BottleDamageReport. */
+                    payload: string;
+                    photos: string[];
+                };
             };
         };
         responses: {
@@ -11371,6 +11382,24 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            /** @description Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getBottleHistory: {

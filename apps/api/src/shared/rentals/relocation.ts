@@ -68,7 +68,8 @@ export async function assertSlotsInService(
     .select(['admin_enabled', 'status'])
     .where('id', 'in', [...slotIds])
     .orderBy('id')
-    .forShare()
+    // Giữ cùng chế độ khóa với lockSlotsForHold (D-10), tránh hai checkout cùng nâng khóa SHARE.
+    .forNoKeyUpdate()
     .execute();
   if (
     slots.length !== new Set(slotIds).size ||

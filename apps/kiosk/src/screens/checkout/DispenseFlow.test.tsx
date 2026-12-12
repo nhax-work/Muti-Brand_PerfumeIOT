@@ -171,6 +171,9 @@ describe('DispenseFlow — ánh xạ trạng thái máy chủ sang màn (FR-ORD-
 
     advance(6_000);
     expect(screen.getByRole('heading', { name: 'Đang xác nhận kết quả với máy…' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(
+      /trong khoảng 60 giây\. Mã đơn của bạn: ORD-20261004-ABC123/,
+    );
     expect(screen.queryByText('Đã hết thời gian bấm nút')).toBeNull();
     expect(goHome).not.toHaveBeenCalled();
   });
@@ -207,6 +210,22 @@ describe('DispenseFlow — ánh xạ trạng thái máy chủ sang màn (FR-ORD-
 
     expect(screen.getByText('Tiền về sau khi mã đã hết hạn')).toBeTruthy();
     expect(screen.queryByText('Đã nhận thanh toán')).toBeNull();
+  });
+
+  it('test_FR_ORD_28_unknown_result_shows_claim_qr — máy mất mạng sau khi đèn sáng: máy chủ thôi chờ thì hiện QR sự cố, kết quả về muộn vẫn đổi màn', () => {
+    vi.useFakeTimers();
+    mockClaimPageUrl = 'https://admin.scentstation.test/claim';
+    const { update } = renderFlow(lit(1));
+    advance(2_000);
+    expect(screen.queryByRole('img', { name: 'Quét mã để yêu cầu hoàn tiền' })).toBeNull();
+
+    update(view({ status: 'DISPENSE_REQUESTED', dispenseStatus: 'UNKNOWN', claimToken: 'tok' }));
+    expect(screen.getByRole('heading', { name: /Xin lỗi/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Quét mã để yêu cầu hoàn tiền' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Trang chủ' })).toBeTruthy();
+
+    update(view({ status: 'DISPENSED' }));
+    expect(screen.getByRole('heading', { name: 'Cảm ơn bạn!' })).toBeTruthy();
   });
 
   it('test_FR_ORD_28_kiosk_shows_claim_qr_only_for_unserved_paid_orders — QR khiếu nại chỉ khi máy chủ trả claimToken', () => {

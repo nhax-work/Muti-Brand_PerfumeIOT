@@ -4,6 +4,7 @@
 #include <Wire.h>
 #include "ValveDriver.h"
 #include "WifiRetry.h"
+#include "MqttLink.h"
 #include "DevicePolicy.h"
 #include "SlotCycle.h"
 #include "DoorAlarm.h"
@@ -222,7 +223,7 @@ bool wifiScanStarted = false;
 unsigned long wifiScanRequestedAt = 0;
 bool driverFaultEventQueued = false;
 bool driverFaultObserved = false;
-unsigned long lastMqttAttempt = 0;
+MqttLink mqttLink;
 unsigned long lastOutboxAttempt = 0;
 uint32_t queueHead = 0;
 uint32_t queueTail = 0;
@@ -380,6 +381,8 @@ bool queueMessage(const char* suffix, JsonDocument& doc) {
 }
 
 void flushOutbox() {
+  // A lost PUBACK blocks for seconds; stored events can wait until the customer has pressed.
+  if (!MqttLink::mayBlock(state == DeviceState::WAITING)) return;
   if (!storageReady || queueHead == queueTail || !mqtt.connected()) return;
   if (millis() - lastOutboxAttempt < 1000) return;
   lastOutboxAttempt = millis();
@@ -1481,7 +1484,7 @@ void publishHealth() {
   if (millis() - lastHeartbeat >= heartbeatMs) {
     JsonDocument doc;
     commonFields(doc);
-    doc["firmware_version"] = "scentstation-fp2-service-test-5";
+    doc["firmware_version"] = "scentstation-fp2-service-test-6";
     doc["configuration_version"] = configurationVersion;
     doc["operating_mode"] = operatingMode;
     doc["uptime_sec"] = millis() / 1000;
@@ -1509,9 +1512,10 @@ void connectNetwork() {
     }
     return;
   }
-  if (mqtt.connected() || now - lastMqttAttempt < 2000 || !clockReady) return;
-  lastMqttAttempt = now;
-  if (!mqtt.connect(MQTT_HOST, MQTT_PORT)) {
+  if (!mqttLink.connectDue(now, mqtt.connected(), clockReady, state == DeviceState::WAITING)) return;
+  const bool connected = mqtt.connect(MQTT_HOST, MQTT_PORT);
+  mqttLink.attemptFinished(millis());
+  if (!connected) {
     Serial.printf("MQTT connection failed: host=%s port=%u error=%d; retrying\n",
                   MQTT_HOST, static_cast<unsigned int>(MQTT_PORT), mqtt.connectError());
     return;
@@ -1581,11 +1585,14 @@ void setup() {
   WiFi.setAutoReconnect(false); // connectNetwork() owns the bounded retry schedule.
 #if MQTT_USE_TLS
   transport.setCACert(MQTT_ROOT_CA);
+  transport.setConnectionTimeout(MqttLink::TLS_CONNECT_MS);
+  transport.setHandshakeTimeout(MqttLink::TLS_HANDSHAKE_SEC);
 #endif
   mqtt.setId(String("machine-") + MACHINE_SERIAL);
   mqtt.setUsernamePassword(MQTT_USERNAME, MQTT_PASSWORD);
   mqtt.setCleanSession(true); // Pending commands must not survive a device reboot.
-  mqtt.setConnectionTimeout(2000);
+  mqtt.setKeepAliveInterval(MqttLink::KEEPALIVE_MS);
+  mqtt.setConnectionTimeout(MqttLink::REPLY_TIMEOUT_MS);
   mqtt.onMessage(readIncoming);
   setenv("TZ", "UTC0", 1); tzset();
   configTime(0, 0, "pool.ntp.org", "time.google.com");

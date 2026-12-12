@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/photos.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/widgets/status_badge.dart';
 import 'decant_create_screen.dart';
@@ -192,32 +194,53 @@ class _BottlesTabState extends State<BottlesTab> {
 
   Future<void> _markDamaged(Map<String, dynamic> bottle) async {
     final reasonCtrl = TextEditingController();
+    final photos = <PendingPhoto>[];
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Báo hư hỏng chai ${bottle['identifier']}'),
-        content: TextField(
-          controller: reasonCtrl,
-          maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: 'Lý do hư hỏng *',
-            hintText: 'Ví dụ: Vỡ chai trong kho / Rò rỉ vòi',
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-          FilledButton(
-            style: AppTheme.dangerFilled,
-            onPressed: () {
-              if (reasonCtrl.text.trim().isEmpty) return;
-              Navigator.pop(ctx, reasonCtrl.text.trim());
-            },
-            child: const Text('Tiếp tục'),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final canContinue = reasonCtrl.text.trim().isNotEmpty && photos.isNotEmpty;
+          return AlertDialog(
+            title: Text('Báo hư hỏng chai ${bottle['identifier']}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: reasonCtrl,
+                    maxLines: 2,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Lý do hư hỏng *',
+                      hintText: 'Ví dụ: Vỡ chai trong kho / Rò rỉ vòi',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  PhotoPickerSection(
+                    label: 'Ảnh hư hỏng *',
+                    photos: photos,
+                    max: 3, // SHIPMENT_PHOTO_MAX_PER_KIND
+                    onChanged: () => setDialogState(() {}),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+              FilledButton(
+                style: AppTheme.dangerFilled,
+                onPressed: canContinue
+                    ? () => Navigator.pop(ctx, reasonCtrl.text.trim())
+                    : null,
+                child: const Text('Tiếp tục'),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (reason == null || !mounted) return;
+    if (reason == null || photos.isEmpty || !mounted) return;
     final reauth = await promptReauthToken(
       context,
       actionDescription: 'Nhập mật khẩu để ghi nhận chai hư hỏng.',
@@ -225,9 +248,11 @@ class _BottlesTabState extends State<BottlesTab> {
     if (reauth == null || !mounted) return;
 
     try {
-      await AuthScope.of(context).api.post(
+      await AuthScope.of(context).api.uploadForm(
             '/bottles/${bottle['id']}/mark-damaged',
-            body: {'reason': reason},
+            fileField: 'photos',
+            files: [for (final p in photos) (name: p.name, bytes: p.bytes)],
+            fields: {'payload': jsonEncode({'reason': reason})},
             reauthToken: reauth,
           );
       if (!mounted) return;

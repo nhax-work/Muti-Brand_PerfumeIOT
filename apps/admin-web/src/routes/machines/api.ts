@@ -376,6 +376,8 @@ export function useSetMachineMode() {
     onSuccess: (_, { id }) => {
       void queryClient.invalidateQueries({ queryKey: ['machine', id] });
       void queryClient.invalidateQueries({ queryKey: ['machines'] });
+      // Chuyển bảo trì có thể tự tạo phiếu, rút yêu cầu có thể đóng phiếu (ADR-0050).
+      void queryClient.invalidateQueries({ queryKey: ['maintenance-tickets'] });
     },
   });
 }
@@ -421,6 +423,22 @@ export function useDiagnosticCommand(machineId: string, commandId: string | unde
       ),
     refetchInterval: (query) =>
       query.state.data && DIAGNOSTIC_TERMINAL_STATUSES.has(query.state.data.status) ? false : 2000,
+  });
+}
+
+/** Thủ công nhắc Brand Admin gửi thêm nước hoa về kho cho một slot. */
+export function useNotifySlotRestock() {
+  return useMutation({
+    mutationFn: async (slotId: string) => {
+      return unwrap(
+        api.POST(
+          '/slots/{id}/notify-restock' as never,
+          {
+            params: { path: { id: slotId } },
+          } as never,
+        ),
+      );
+    },
   });
 }
 

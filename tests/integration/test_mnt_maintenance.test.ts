@@ -195,6 +195,29 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
     });
   });
 
+  it('test_FR_MNT_06_kiosk_out_of_service_after_start — mở phiếu tại máy thì danh mục kiosk báo tạm ngưng ngay', async () => {
+    const kioskMode = async () =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/kiosk/machines/${fx.machineSerial}/catalog`,
+        })
+      ).json<{ operatingMode: string }>().operatingMode;
+
+    // Mới tạo phiếu thì máy vẫn bán (ADR-0037 mục 1.1).
+    const id = await createTicket();
+    expect(await kioskMode()).toBe('NORMAL');
+    await start(id);
+    expect(await kioskMode()).toBe('MAINTENANCE');
+    await finish(id);
+    expect(await kioskMode()).toBe('NORMAL');
+
+    // Còn khách chờ xịt: DRAINING cũng phải che danh mục với khách mới.
+    await flow.paidOrder(0);
+    await start(await createTicket());
+    expect(await kioskMode()).toBe('DRAINING');
+  });
+
   it('test_FR_MNT_05_start_ticket_idle — máy rảnh vào MAINTENANCE ngay, PASS tự về NORMAL, lịch sử đúng contract', async () => {
     const id = await createTicket();
     await start(id);
@@ -279,15 +302,6 @@ describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 m
     expect((await setMode({ operatingMode: 'NORMAL' })).statusCode).toBe(200);
   });
 
-  it('test_FR_MNT_12_operator_mode_not_auto_restored — máy đã bảo trì bằng nút thì phiếu mở sau không tự mở bán', async () => {
-    await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra' });
-    const id = await createTicket();
-    await start(id);
-    expect((await machine()).maintenance_ticket_id).toBeNull();
-    await finish(id);
-    expect((await machine()).operating_mode).toBe('MAINTENANCE');
-  });
-
   it('test_FR_MNT_12_other_unfinished_ticket — còn phiếu khác chưa xong thì không tự mở bán', async () => {
     const first = await createTicket();
     const second = await createTicket();
@@ -361,10 +375,163 @@ describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 m
   });
 });
 
+describe('Tự tạo phiếu khi nhân viên tự chuyển máy sang bảo trì (FR-MNT-05 AC7, ADR-0050)', () => {
+  async function tickets() {
+    const { rows } = await client.query<{
+      id: string;
+      category: string;
+      status: string;
+      priority: string;
+      description: string | null;
+      assigned_to: string | null;
+    }>(
+      `SELECT id, category, status, priority, diagnosis AS description, assigned_to FROM maintenance_tickets
+        WHERE machine_id = $1 ORDER BY created_at`,
+      [fx.machineId],
+    );
+    return rows;
+  }
+  const activities = async (id: string) =>
+    (
+      await client.query<{ activity_type: string; to_status: string; actor_id: string }>(
+        `SELECT activity_type, to_status, actor_id FROM maintenance_activities
+          WHERE ticket_id = $1 ORDER BY created_at, activity_type`,
+        [id],
+      )
+    ).rows;
+
+  it('test_FR_MNT_05_operator_mode_creates_ticket — chuyển bằng nút tự tạo phiếu, PASS thì máy tự mở bán lại', async () => {
+    const res = await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra vòi' });
+    expect(res.statusCode, res.body).toBe(200);
+    const [ticket, ...rest] = await tickets();
+    expect(rest).toEqual([]);
+    expect(ticket).toMatchObject({
+      category: 'OPERATOR_MAINTENANCE',
+      status: 'OPEN',
+      priority: 'MEDIUM',
+      description: 'Kiểm tra vòi',
+      assigned_to: null,
+    });
+    expect(await machine()).toMatchObject({
+      operating_mode: 'MAINTENANCE',
+      maintenance_ticket_id: ticket!.id,
+    });
+    expect(await activities(ticket!.id)).toEqual([
+      { activity_type: 'CREATED', to_status: 'OPEN', actor_id: opsStaff.userId },
+    ]);
+    const audit = await client.query(
+      `SELECT actor_id FROM audit_logs WHERE action = 'mnt.ticket.created' AND target_id = $1`,
+      [ticket!.id],
+    );
+    expect(audit.rows).toEqual([{ actor_id: opsStaff.userId }]);
+
+    expect((await setMode({ operatingMode: 'NORMAL' })).statusCode).toBe(409);
+    expect((await start(ticket!.id)).statusCode).toBe(200);
+    await finish(ticket!.id);
+    expect(await machine()).toMatchObject({
+      operating_mode: 'NORMAL',
+      maintenance_ticket_id: null,
+    });
+  });
+
+  it('test_FR_MNT_17_force_creates_ticket — ép bảo trì tạo phiếu ưu tiên cao, giao và báo người phụ trách máy', async () => {
+    await client.query(`UPDATE machines SET periodic_maintenance_staff_id = $2 WHERE id = $1`, [
+      fx.machineId,
+      inventoryStaff.userId,
+    ]);
+    const res = await setMode({ operatingMode: 'MAINTENANCE', force: true, reason: 'Chai vỡ' });
+    expect(res.statusCode, res.body).toBe(200);
+    const [ticket, ...rest] = await tickets();
+    expect(rest).toEqual([]);
+    expect(ticket).toMatchObject({
+      category: 'OPERATOR_MAINTENANCE',
+      status: 'ASSIGNED',
+      priority: 'HIGH',
+      description: 'Chai vỡ',
+      assigned_to: inventoryStaff.userId,
+    });
+    expect((await machine()).maintenance_ticket_id).toBe(ticket!.id);
+    const notified = await client.query(
+      `SELECT recipient_user_id FROM notifications
+        WHERE type = 'MAINTENANCE_TICKET_ASSIGNED' AND reference_id = $1`,
+      [ticket!.id],
+    );
+    expect(notified.rows).toEqual([{ recipient_user_id: inventoryStaff.userId }]);
+  });
+
+  it('test_FR_MNT_05_no_duplicate_ticket — bấm lại hoặc ép sau khi đã yêu cầu vẫn dùng phiếu cũ', async () => {
+    await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra' });
+    const [ticket] = await tickets();
+    await setMode({ operatingMode: 'MAINTENANCE', reason: 'Bấm lại' });
+    await setMode({ operatingMode: 'MAINTENANCE', force: true, reason: 'Ép' });
+    expect((await tickets()).map((row) => row.id)).toEqual([ticket!.id]);
+    expect((await machine()).maintenance_ticket_id).toBe(ticket!.id);
+  });
+
+  it('test_FR_MNT_05_open_ticket_reused — máy đã có phiếu khác chưa xong thì không tạo thêm', async () => {
+    const id = await createTicket();
+    await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra' });
+    expect((await tickets()).map((row) => row.id)).toEqual([id]);
+    expect((await machine()).maintenance_ticket_id).toBeNull();
+  });
+
+  it('test_FR_MNT_05_stuck_machine_gets_ticket — máy đang bảo trì mà không có phiếu: bấm bảo trì lần nữa thì có phiếu', async () => {
+    await client.query(`UPDATE machines SET operating_mode = 'MAINTENANCE' WHERE id = $1`, [
+      fx.machineId,
+    ]);
+    const res = await setMode({ operatingMode: 'MAINTENANCE', reason: 'Gỡ kẹt' });
+    expect(res.statusCode, res.body).toBe(200);
+    const [ticket] = await tickets();
+    expect(await machine()).toMatchObject({
+      operating_mode: 'MAINTENANCE',
+      maintenance_ticket_id: ticket!.id,
+    });
+    await finish(ticket!.id);
+    expect((await machine()).operating_mode).toBe('NORMAL');
+  });
+
+  it('test_FR_MNT_05_cancel_draining_closes_ticket — rút yêu cầu khi máy còn DRAINING thì phiếu tự đóng', async () => {
+    await flow.paidOrder(0);
+    await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra' });
+    expect((await machine()).operating_mode).toBe('DRAINING');
+    const res = await setMode({ operatingMode: 'NORMAL' });
+    expect(res.statusCode, res.body).toBe(200);
+    const [ticket] = await tickets();
+    expect(ticket).toMatchObject({ category: 'OPERATOR_MAINTENANCE', status: 'CLOSED' });
+    expect((await activities(ticket!.id)).map((row) => row.activity_type).sort()).toEqual([
+      'CANCELLED',
+      'CREATED',
+    ]);
+    expect(await machine()).toMatchObject({
+      operating_mode: 'NORMAL',
+      maintenance_ticket_id: null,
+    });
+  });
+
+  it('test_FR_MNT_05_cancel_draining_keeps_started — phiếu đã có người làm thì không tự đóng, vẫn chặn mở bán', async () => {
+    await flow.paidOrder(0);
+    await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra' });
+    const [ticket] = await tickets();
+    expect((await start(ticket!.id)).statusCode).toBe(200);
+    expect((await setMode({ operatingMode: 'NORMAL' })).statusCode).toBe(409);
+    expect((await tickets())[0]!.status).toBe('IN_PROGRESS');
+  });
+});
+
 describe('Về NORMAL cần PASS sau lần vào MAINTENANCE gần nhất (FR-MNT-12, ADR-0037 mục 1.3)', () => {
   it('test_FR_MNT_12_restore_normal — không có phiếu nào thì bị chặn, kể cả khi đi vòng qua DISABLED', async () => {
     await setMode({ operatingMode: 'MAINTENANCE', reason: 'Kiểm tra' });
     expect((await machine()).operating_mode).toBe('MAINTENANCE');
+    // Bỏ phiếu tự tạo (ADR-0050) để chỉ còn điều kiện "đã vào bảo trì mà chưa có PASS", như dữ liệu cũ.
+    await client.query(`UPDATE machines SET maintenance_ticket_id = NULL WHERE id = $1`, [
+      fx.machineId,
+    ]);
+    await client.query(
+      `DELETE FROM maintenance_activities
+        WHERE ticket_id IN (SELECT id FROM maintenance_tickets WHERE machine_id = $1)`,
+      [fx.machineId],
+    );
+    await client.query(`DELETE FROM maintenance_tickets WHERE machine_id = $1`, [fx.machineId]);
 
     const direct = await setMode({ operatingMode: 'NORMAL' });
     expect(direct.statusCode).toBe(409);

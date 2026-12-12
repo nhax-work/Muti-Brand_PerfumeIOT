@@ -34,6 +34,8 @@ import {
 } from '../api';
 
 const LIVE = new Set(['PREPARING', 'STARTING', 'ACTIVE', 'STOPPING']);
+// Dài hơn một lượt, ngắn hơn khoảng nghỉ 500 ms của ESP: không tới lượt thứ hai.
+const SINGLE_SPRAY_MARGIN_MS = 250;
 const parseSeconds = (value: string | undefined) => {
   const text = value?.replace(',', '.') ?? '';
   return /^\d*(?:\.\d*)?$/.test(text) ? text.replace(/(\.\d)\d+$/, '$1') : '';
@@ -81,6 +83,7 @@ export function DeviceTestDrawer({
   const renew = useRenewDeviceTest(machineId);
   const finish = useStopDeviceTest(machineId);
   const [slot, setSlot] = useState(initialSlot);
+  const [spraySeconds, setSpraySeconds] = useState(0);
   const [primeSeconds, setPrimeSeconds] = useState(0);
   const [repeatSeconds, setRepeatSeconds] = useState<number | null>(0);
   const [repeatPulseSeconds, setRepeatPulseSeconds] = useState<number | null>(0);
@@ -165,6 +168,7 @@ export function DeviceTestDrawer({
     repeatPulseSeconds < 0.1 ||
     repeatPulseSeconds > 3.4;
   const primeInvalid = !Number.isFinite(primeSeconds) || primeSeconds < 0.1 || primeSeconds > 60;
+  const sprayInvalid = !Number.isFinite(spraySeconds) || spraySeconds < 0.1 || spraySeconds > 3.4;
   const repeatTotalInvalid =
     !repeatForever &&
     (repeatSeconds === null ||
@@ -295,13 +299,37 @@ export function DeviceTestDrawer({
             }))}
         />
         <Typography.Text>
-          {t('ui.testSingleDuration', { seconds: (selected?.actuatorRunMs ?? 100) / 1000 })}
+          {t('ui.testButtonSlotDuration', { seconds: (selected?.actuatorRunMs ?? 100) / 1000 })}
         </Typography.Text>
+        <Space wrap>
+          <InputNumber<number | string>
+            aria-label={t('ui.testSpraySeconds')}
+            min={0}
+            max={3.4}
+            precision={1}
+            step={0.1}
+            parser={parseSeconds}
+            formatter={formatSeconds}
+            value={spraySeconds}
+            disabled={!!disabled}
+            onChange={(value) => setSpraySeconds(value === null ? 0 : Number(value))}
+          />
+          <Typography.Text>{t('ui.testSpraySeconds')}</Typography.Text>
+        </Space>
+        <Typography.Text type="secondary">{t('ui.testSprayHelp')}</Typography.Text>
         <Space wrap>
           <Button
             type="primary"
-            disabled={!!disabled}
-            onClick={() => run({ action: 'SPRAY', slot: selectedSlot })}
+            disabled={!!disabled || sprayInvalid}
+            onClick={() => {
+              const durationMs = Math.round(spraySeconds * 1000);
+              run({
+                action: 'REPEAT',
+                slot: selectedSlot,
+                durationMs,
+                runForMs: durationMs + SINGLE_SPRAY_MARGIN_MS,
+              });
+            }}
           >
             {t('ui.testOneSpray')}
           </Button>

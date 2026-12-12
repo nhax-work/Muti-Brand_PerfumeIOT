@@ -68,17 +68,20 @@ export function useBottles(search: BottleSearch, enabled: boolean) {
   });
 }
 
-/** FR-SLT-44, ADR-0018: chai sang DAMAGED, khoản bồi thường (nếu có) sinh cùng lúc — cần xác thực lại. */
+/** FR-SLT-44, ADR-0018, ADR-0049: chai sang DAMAGED kèm ảnh bằng chứng, khoản bồi thường sinh cùng lúc — cần xác thực lại. */
 export function useMarkBottleDamaged() {
   const requestReauth = useReauth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { id: string; reason: string }) => {
+    mutationFn: async (input: { id: string; reason: string; photos: File[] }) => {
       const reauthToken = await requestReauth();
+      const form = new FormData();
+      form.append('payload', JSON.stringify({ reason: input.reason }));
+      for (const photo of input.photos) form.append('photos', photo);
       return unwrap(
         api.POST('/bottles/{id}/mark-damaged', {
           params: { path: { id: input.id }, header: { 'X-Reauth-Token': reauthToken } },
-          body: { reason: input.reason },
+          body: form as unknown as { payload: string; photos: string[] },
         }),
       );
     },

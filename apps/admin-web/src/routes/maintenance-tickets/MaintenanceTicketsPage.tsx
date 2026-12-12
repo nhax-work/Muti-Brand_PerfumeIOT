@@ -118,6 +118,7 @@ const CATEGORY_LABELS: Partial<Record<string, MessageKey>> = {
   CONSECUTIVE_DISPENSE_FAILURES: 'ticketCategory.CONSECUTIVE_DISPENSE_FAILURES',
   ACTUATOR_FAULT: 'ticketCategory.ACTUATOR_FAULT',
   MACHINE_OFFLINE: 'ticketCategory.MACHINE_OFFLINE',
+  OPERATOR_MAINTENANCE: 'ticketCategory.OPERATOR_MAINTENANCE',
 };
 
 /** Còn gửi bảo hành được: chưa ghi kết quả, chưa PASS, chưa đóng (khớp API). */
@@ -138,6 +139,7 @@ const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
   POST_TEST: 'maintenanceActivity.POST_TEST',
   EVIDENCE_UPLOADED: 'maintenanceActivity.EVIDENCE_UPLOADED',
   WARRANTY_SENT: 'maintenanceActivity.WARRANTY_SENT',
+  CANCELLED: 'maintenanceActivity.CANCELLED',
 };
 
 export default function MaintenanceTicketsPage() {

@@ -2,7 +2,7 @@
 
 ## TEST từ web (ADR-0047)
 
-Bản `scentstation-fp2-service-test-5` nhận các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm và thời gian mỗi lượt tùy chỉnh, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. **Trong TEST USB/web được chạy khi cửa mở và còi tạm tắt**, trạng thái cảm biến vẫn báo thật; ngoài TEST, luồng khách/DIAGNOSTIC vẫn kiểm tra cửa đóng. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này để dùng hành vi mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; service liên tục dùng ISR lease 8 giây được gia hạn, giữ watchdog và lỗi driver.
+Bản `scentstation-fp2-service-test-6` nhận các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm và thời gian mỗi lượt tùy chỉnh, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. **Trong TEST USB/web được chạy khi cửa mở và còi tạm tắt**, trạng thái cảm biến vẫn báo thật; ngoài TEST, luồng khách/DIAGNOSTIC vẫn kiểm tra cửa đóng. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này để dùng hành vi mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; service liên tục dùng ISR lease 8 giây được gia hạn, giữ watchdog và lỗi driver.
 
 Từ bản `service-test-2`, lịch sử 500 mã lệnh chống phát lại được nạp từ LittleFS vào RAM một lần lúc khởi động (Serial in `Replay history: ... tokens loaded in ... ms`), nên TEST ON và lệnh xịt không phải quét flash mỗi lần. Lịch sử cũ trên bo vẫn được giữ; không cần xóa bộ nhớ khi nạp.
 
@@ -59,6 +59,16 @@ Gửi `WIFI` trong Serial Monitor **115200 baud, Newline** để xem trạng th�
 Nếu `NOT FOUND`, kiểm tra tên mạng phân biệt hoa/thường, bật 2,4 GHz và thử để ESP gần router/hotspot; SSID ẩn cũng có thể làm việc đối chiếu tên trong kết quả quét không thành công. Nếu `FOUND` mà chưa kết nối, RSSI chứng minh ESP nhận được AP tại thời điểm quét, chưa xác minh mật khẩu, chế độ bảo mật hoặc cấp IP. Gửi lại log `WIFI` và `WIFISCAN` để khoanh vùng tiếp.
 
 Kiểm tra hành vi lịch thử lại nằm trong `tests/firmware/wifi_retry_test.cpp`: lần khởi tạo duy nhất, không thử lại sớm, khôi phục sau mất mạng và tràn bộ đếm `millis()`. Các `static_assert` được kiểm chứng bằng trình biên dịch C++ ESP32, không cần nạp bo.
+
+## Mất kết nối MQTT khi Wi-Fi vẫn còn
+
+Từ bản `service-test-6`, ESP gửi ping mỗi 15 giây và coi là mất kết nối khi máy chủ im lặng 30 giây (trước đây 60 và 120 giây), rồi thử nối lại, mỗi lần cách nhau 2 giây tính từ lúc lần trước kết thúc. Với TLS, kết nối TCP và bắt tay mỗi bước chờ tối đa 10 giây.
+
+Mỗi lần nối lại có thể chặn vòng lặp vài giây, nên firmware **không nối lại và không gửi bù sự kiện trong lúc khách đang chờ bấm nút** (tối đa 60 giây): nút vẫn nhận bình thường. Lúc đó máy chủ đã có ACK; kết quả xịt được lưu trên bo và gửi ngay khi nối lại được, sau khi khách bấm hoặc hết giờ.
+
+Các chế độ TEST cục bộ qua USB không phục vụ mạng khi đang lặp, mồi hoặc chờ nút. Quá khoảng 22 giây thì broker có thể ngắt kết nối; ESP tự nối lại khi xong.
+
+`tests/firmware/mqtt_link_test.cpp` kiểm tra lịch này khi biên dịch; chưa thay cho thử rút mạng trên máy thật.
 
 ## Test và mồi
 

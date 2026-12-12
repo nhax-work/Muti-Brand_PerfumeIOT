@@ -29,7 +29,7 @@ describe('phaseOf', () => {
       'PRESS',
     );
     expect(phaseOf(view({ status: 'DISPENSE_REQUESTED', dispenseStatus: 'UNKNOWN' }))).toBe(
-      'CHECKING',
+      'PROBLEM',
     );
     expect(phaseOf(view({ status: 'DISPENSED' }))).toBe('DISPENSED');
     expect(phaseOf(view({ status: 'REFUND_PENDING' }))).toBe('PROBLEM');

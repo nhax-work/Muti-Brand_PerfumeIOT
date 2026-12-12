@@ -2183,6 +2183,15 @@ components:
         invoiceNumber: { type: [string, 'null'] }
         storagePlanName: { type: string }
         damagedAt: { type: [string, 'null'], format: date-time }
+        damageReason:
+          type: [string, 'null']
+          description: Lý do kho nhập lúc ghi nhận hư hỏng — căn cứ của khoản bồi thường.
+        damagePhotoUrls:
+          type: array
+          items: { type: string, format: uri }
+          description: >-
+            Ảnh hư hỏng kho chụp (ADR-0049). Thương hiệu theo dõi được; Super Admin dùng làm căn cứ trước khi
+            chi trả. Rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng.
         bottleRetailPrice: { $ref: '#/components/schemas/Money' }
         coveragePercent: { type: number, minimum: 0, maximum: 100 }
         amount: { $ref: '#/components/schemas/Money' }
@@ -2605,6 +2614,10 @@ components:
           description: Phiếu trả hàng chứa chai (FR-EXP-26). Có giá trị khi status = RETURNED_TO_BRAND.
         damagedAt: { type: [string, 'null'], format: date-time }
         damageReason: { type: [string, 'null'] }
+        damagePhotoUrls:
+          type: array
+          items: { type: string, format: uri }
+          description: Ảnh hư hỏng kho chụp lúc ghi nhận (ADR-0049). Rỗng khi chai chưa hỏng.
         kind: { $ref: '#/components/schemas/BottleKind' }
         decantSessionId:
           type: [string, 'null']
@@ -2622,7 +2635,8 @@ components:
       required: [reason]
       description: >-
         Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi
-        thường.
+        thường. Gửi dạng JSON trong trường `payload` của multipart/form-data, kèm ảnh ở trường `photos`
+        (ADR-0049).
       properties:
         reason: { type: string, minLength: 1, maxLength: 2000 }
     BottleDamageResult:
@@ -3130,7 +3144,7 @@ components:
         sealCode phải đúng mã tem của chai (SEAL_CODE_INVALID) — FR-INV-41, ADR-0038 mục 5.4.
       properties:
         newBottleId: { type: string, format: uuid }
-        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0049). }
+        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0051). }
         checklistCompleted: { type: boolean, const: true }
         notes: { type: string }
         sealCode:
@@ -3907,8 +3921,8 @@ components:
       required: [machineId, category, severity, priority]
       description: >-
         `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`,
-        `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì
-        trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi
+        `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ
+        hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi
         `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20).
       properties:
         machineId: { type: string, format: uuid }
@@ -3944,7 +3958,7 @@ components:
       required: [machineTestConfirmed, checklistCompleted, result]
       description: Checklist kiểm tra sau bảo trì (FR-MNT-11, FR-MNT-12).
       properties:
-        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0049). }
+        machineTestConfirmed: { type: boolean, const: true, description: Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0051). }
         checklistCompleted: { type: boolean, const: true }
         result: { type: string, enum: [PASS, FAIL] }
         notes: { type: string }
@@ -5314,6 +5328,10 @@ paths:
         đơn PAID đang chờ lượt → FAILED mã FORCED_MAINTENANCE kèm kiểm tra thủ công; đơn chờ thanh
         toán bị hủy link ở cổng rồi chuyển EXPIRED; đơn đang có lệnh xịt đi theo FR-ORD-19 khi thiết
         bị từ chối; sinh cảnh báo mức máy (ADR-0017). Gửi DRAINING trực tiếp trả VALIDATION_ERROR.
+
+        Yêu cầu hoặc ép bảo trì khi máy không có phiếu chưa xong thì hệ thống tự tạo phiếu
+        `OPERATOR_MAINTENANCE`; phiếu đạt PASS và máy không còn phiếu chưa xong thì máy tự về NORMAL. Rút
+        yêu cầu lúc máy còn DRAINING thì phiếu chưa ai bắt đầu được đóng (ADR-0050).
 
         Vào MAINTENANCE thì thông báo cho mọi Brand Admin có slot trên máy (FR-MNT-07). Thao tác nhạy
         cảm — cần xác thực lại (FR-AUTH-09). Ghi lịch sử mọi lần chuyển, kể cả DRAINING → MAINTENANCE
@@ -7289,12 +7307,23 @@ paths:
         FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi
         thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot
         được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác
-        nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+        nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký. ADR-0049: bắt
+        buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng, cùng cách kiểm và giới hạn với ảnh gửi hàng;
+        thương hiệu và Super Admin xem ảnh trên khoản bồi thường.
       requestBody:
         required: true
         content:
-          application/json:
-            schema: { $ref: '#/components/schemas/BottleDamageReport' }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload, photos]
+              properties:
+                payload:
+                  type: string
+                  description: JSON của BottleDamageReport.
+                photos:
+                  type: array
+                  items: { type: string, format: binary }
       responses:
         '200':
           description: Đã ghi nhận
@@ -7305,6 +7334,16 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /bottles/{id}/history:
     parameters:

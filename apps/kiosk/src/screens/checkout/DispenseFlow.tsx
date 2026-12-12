@@ -15,6 +15,8 @@ export interface DispenseFlowProps {
   view?: OrderStatusView;
   phase: CheckoutPhase;
   now: number;
+  /** Kiosk không hỏi được máy chủ; màn danh mục đã hiện dải báo mất kết nối. */
+  connectionLost?: boolean;
   goHome: () => void;
 }
 
@@ -27,7 +29,8 @@ export interface DispenseFlowProps {
  *   nút, chuyển động chờ nhẹ — không báo lỗi, không nút thử lại.
  * - Đèn đã sáng (lệnh ACKNOWLEDGED): đổi nền, âm báo, số nút lớn, đồng hồ theo `pressDeadline`
  *   máy chủ trả (acknowledgedAt + DISPENSE_PRESS_WINDOW_SEC). Hết giờ mà máy chủ chưa báo kết quả
- *   thì chỉ hiện "đang xác nhận" — ghi nhận bỏ lượt là việc của thiết bị và máy chủ.
+ *   thì chỉ hiện "đang xác nhận" — ghi nhận bỏ lượt là việc của thiết bị và máy chủ. Máy im lặng quá
+ *   DISPENSE_RESULT_TIMEOUT_SEC thì máy chủ báo UNKNOWN và khách sang màn sự cố.
  * - Kết quả: đã xịt, bỏ lượt, hoặc sự cố kèm QR khiếu nại (ADR-0012). Tự về trang chủ là việc của
  *   useKioskOrderFlow (KIOSK_IDLE_TIMEOUT_SEC, FR-ORD-26 AC3).
  */
@@ -38,6 +41,7 @@ export default function DispenseFlow({
   view,
   phase,
   now,
+  connectionLost = false,
   goHome,
 }: DispenseFlowProps) {
   const { t } = useI18n();
@@ -100,6 +104,14 @@ export default function DispenseFlow({
             <p className={styles.note}>{t('kiosk.afterPayLookUp', { slot: slotNo })}</p>
           </>
         )}
+        {checking && !connectionLost && (
+          <p className={styles.hint} role="status">
+            {t('kiosk.checkingResultHint', {
+              seconds: config.resultTimeoutSec,
+              reference: order.paymentReference,
+            })}
+          </p>
+        )}
       </section>
     );
   }
@@ -135,7 +147,7 @@ export default function DispenseFlow({
     );
   }
 
-  // Sự cố sau thanh toán (FAILED, REFUND_PENDING…): lịch sự, không đổ lỗi, đưa đường khiếu nại.
+  // Sự cố sau thanh toán (FAILED, REFUND_PENDING, máy không phản hồi…): lịch sự, không đổ lỗi, đưa đường khiếu nại.
   const reference = view?.supportReference ?? order.paymentReference;
   // Tiền về sau khi mã hết hạn/bị hủy: đơn REFUND_PENDING mà chưa từng có lệnh xịt (FR-ORD-16 AC3).
   const latePayment = view?.status === 'REFUND_PENDING' && !view.dispenseStatus;

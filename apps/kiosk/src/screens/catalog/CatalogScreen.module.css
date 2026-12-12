@@ -7,6 +7,16 @@
   position: relative;
 }
 
+.connectionLost {
+  flex: none;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+
 .emptyState {
   margin: auto;
   padding: var(--sp-6) var(--gutter);

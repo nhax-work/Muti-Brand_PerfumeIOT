@@ -535,7 +535,8 @@ export async function seedPlatformStaff(
 
 /**
  * Phiếu bảo trì đạt PASS ngay lúc này trên máy của fixture — điều kiện để máy đã vào MAINTENANCE được
- * về NORMAL (FR-MNT-12, ADR-0037 mục 1.3). Dùng cho test không kiểm chính checklist.
+ * về NORMAL (FR-MNT-12, ADR-0037 mục 1.3). Phiếu tự tạo khi chuyển bảo trì bằng nút (ADR-0050) cũng được
+ * ghi PASS. Dùng cho test không kiểm chính checklist.
  */
 export async function passMaintenance(client: pg.Client, fx: IsolationFixture): Promise<void> {
   await client.query(
@@ -543,6 +544,14 @@ export async function passMaintenance(client: pg.Client, fx: IsolationFixture): 
                                       corrective_action, post_test_result, post_tested_at, closed_at)
      VALUES ($1, $2, 'OTHER', 'INFO', 'LOW', 'RESOLVED', 'Đã kiểm tra', 'PASS', $3, $3)`,
     [fx.machineId, `TEST-${randomUUID()}`, new Date()],
+  );
+  await client.query(
+    `UPDATE maintenance_tickets
+        SET status = 'RESOLVED', corrective_action = 'Đã kiểm tra', post_test_result = 'PASS',
+            post_tested_at = $2, closed_at = $2
+      WHERE machine_id = $1 AND category = 'OPERATOR_MAINTENANCE' AND status <> 'CLOSED'
+        AND post_test_result IS DISTINCT FROM 'PASS'`,
+    [fx.machineId, new Date()],
   );
 }
 

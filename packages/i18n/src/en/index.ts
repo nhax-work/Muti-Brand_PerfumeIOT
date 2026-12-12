@@ -957,6 +957,11 @@ export const en: SameKeysAs<typeof vi> = {
     testStop: 'STOP LOADS',
     testSlot: 'Slot to test',
     testOneSpray: 'One spray',
+    testSpraySeconds: 'Single spray duration (seconds)',
+    testSprayHelp:
+      'Enter 0.1–3.4 seconds to test one spray. Applies to this test only; does not change slot configuration.',
+    testButtonSlotDuration:
+      'Physical button test uses the slot duration: {seconds} seconds; a blank web configuration uses the board default of 0.1 seconds.',
     testButton: 'Full test: button → valve → pump',
     testButtonFlowHelp:
       'Select a slot and arm the full test: the button lamp lights → release and press that button → valve opens and pump runs for the slot duration → pump stops, valve closes and lamp turns off. Each armed test accepts one press only.',
@@ -1252,7 +1257,7 @@ export const en: SameKeysAs<typeof vi> = {
     modeMaintDesc:
       'Kiosk displays maintenance screen, safely suspending dispensing for technicians.',
     modeMaintDescSoft:
-      'Kiosk stops accepting new orders. If there are pending orders, the machine will drain first then switch to Maintenance.',
+      'Kiosk stops accepting new orders. If there are pending orders, the machine will drain first then switch to Maintenance. A maintenance ticket is created automatically if the machine has no open ticket.',
     modeDrainingTitle: 'Draining before maintenance',
     modeDrainingBadge: 'Serving remaining orders',
     modeDrainingDesc:
@@ -1930,6 +1935,11 @@ export const en: SameKeysAs<typeof vi> = {
     volumeDecanted: 'Decanted: {ml} ml (loss {loss} ml)',
     bottleKindOriginal: 'Original',
     bottleKindPlatform: 'Platform bottle',
+    bottleKindLoaded: 'Loaded bottle',
+    warehouseStockLabel: 'Warehouse stock',
+    warehouseStockCounts: '{{original}} original · {{platform}} platform',
+    notifyRestockButton: 'Request restock',
+    notifyRestockSuccess: 'Restock reminder sent to brand',
     sealCodeValue: 'Seal: {code}',
     bottleKindAll: 'All bottle types',
     bottleKindFilter: 'Bottle type',
@@ -2304,12 +2314,17 @@ export const en: SameKeysAs<typeof vi> = {
     compensationPayoutHint:
       'Record only after the compensation has actually been transferred to the brand. You will be asked for your password again.',
     compensationPaidDone: 'Compensation payout recorded',
+    compensationRecipientInfo: 'Recipient bank details',
+    compensationNoBankAccount: 'This brand has not configured a payout bank account yet.',
     damageHint:
       'Record bottles damaged while held by the platform (in stock, installed, awaiting return). The compensation is computed from the storage plan; an installed bottle is removed from its slot.',
     markDamaged: 'Record damage',
     markDamagedTitle: 'Record bottle {bottle} as damaged',
     markDamagedHint:
-      'This cannot be undone. The reason supports the compensation. You will be asked for your password again.',
+      'This cannot be undone. The reason and damage photos support the compensation. You will be asked for your password again.',
+    damageReason: 'Damage reason',
+    damagePhotos: 'Damage photos',
+    damagePhotosHelp: 'Upload 1 to {max} photos showing the damaged bottle.',
     damageReasonPlaceholder: 'Describe the damage',
     damageRecordedWithCompensation: 'Damage recorded — compensation of {amount} awaiting payout',
     damageRecordedNoCompensation:
@@ -3057,6 +3072,8 @@ export const en: SameKeysAs<typeof vi> = {
     latePaymentHint:
       'The machine will not spray for this payment. You will be refunded — scan the code below to send your refund details.',
     checkingResult: 'Confirming the result with the machine…',
+    checkingResultHint:
+      'If the machine does not respond, a refund QR code will appear in about {seconds} seconds. Your order code: {reference}',
     supportHint: 'Please keep code {reference} and contact {contact} for help.',
     claimQrTitle: 'Scan to request a refund',
     claimQrHint:
@@ -3198,6 +3215,9 @@ export const en: SameKeysAs<typeof vi> = {
     refillSessionNotOpen: 'The refill session is already closed or cancelled',
     refillSessionNotFound: 'Refill session not found',
     damageReasonRequired: 'A damage reason is required',
+    damagePhotoRequired: 'Upload at least one photo of the damaged bottle',
+    damagePhotoLimit: 'At most {max} photos per damage record',
+    damagePhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
     bottleAlreadyDamaged: 'This bottle has already been recorded as damaged',
     bottleHandedOver:
       'The bottle has been handed back to the brand; the platform no longer holds it, so it cannot be recorded as damaged',
@@ -3379,6 +3399,9 @@ export const en: SameKeysAs<typeof vi> = {
     activityEvidence: 'Maintenance evidence photo uploaded',
     modeReasonStarted: 'Maintenance ticket {ticket} started',
     modeReasonPassed: 'Maintenance ticket {ticket} passed the checklist',
+    operatorTicketDescription: 'Staff switched the machine to maintenance',
+    activityCancelled:
+      'The machine resumed operation before entering maintenance, so the ticket is no longer needed',
     periodicDescription: 'Periodic inspection: check for faults and clean the machine',
     periodicReminderSubject: 'Periodic inspection due soon: {machine}',
     periodicOverdueSubject: 'Periodic inspection overdue: {machine}',
@@ -3412,6 +3435,7 @@ export const en: SameKeysAs<typeof vi> = {
     POST_TEST: 'Post-maintenance check',
     EVIDENCE_UPLOADED: 'Evidence photo uploaded',
     WARRANTY_SENT: 'Sent for warranty',
+    CANCELLED: 'Ticket cancelled',
   },
 
   ticketCategory: {
@@ -3419,6 +3443,7 @@ export const en: SameKeysAs<typeof vi> = {
     WARRANTY: 'Warranty',
     OTHER: 'Other',
     PERIODIC_INSPECTION: 'Periodic inspection',
+    OPERATOR_MAINTENANCE: 'Manual maintenance switch',
     CONSECUTIVE_DISPENSE_FAILURES: 'Consecutive dispense failures',
     ACTUATOR_FAULT: 'The pump failed',
     MACHINE_OFFLINE: 'Machine offline',

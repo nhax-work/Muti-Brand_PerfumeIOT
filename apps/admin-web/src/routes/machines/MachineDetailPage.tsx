@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useOutletContext, useParams } from 'react-router';
+import { useBottles } from '../shipments/api';
 import {
   Alert,
   Button,
@@ -79,7 +80,24 @@ export default function MachineDetailPage() {
   // FR-IOT-06: đẩy lại cấu hình cần `machine.operate` + xác thực lại (Super Admin, Operations Staff).
   const canPushConfig = user?.permissions?.includes('machine.operate') ?? false;
   const canTest = user?.permissions?.includes('machine.test') ?? false;
+  const canNotifyRestock = user?.permissions?.includes('inventory.manage') ?? false;
   const canManageMachine = user?.permissions?.includes('machine.manage') ?? false;
+  const { data: inStockBottles } = useBottles({
+    page: 1,
+    pageSize: 200,
+    status: 'IN_STOCK',
+  });
+  const warehouseStockByProductId = useMemo(() => {
+    const map = new Map<string, { original: number; platform: number }>();
+    for (const b of inStockBottles?.items ?? []) {
+      if (b.currentEstimatedMl <= 0 || !b.fragranceProductId) continue;
+      const cur = map.get(b.fragranceProductId) ?? { original: 0, platform: 0 };
+      if (b.kind === 'ORIGINAL') cur.original += 1;
+      else if (b.kind === 'PLATFORM') cur.platform += 1;
+      map.set(b.fragranceProductId, cur);
+    }
+    return map;
+  }, [inStockBottles?.items]);
   const pushConfig = usePushMachineConfig();
   /** Slot chọn sẵn khi mở form cấu hình; null là đang đóng. */
   const [configSlotIds, setConfigSlotIds] = useState<readonly string[] | null>(null);
@@ -89,6 +107,14 @@ export default function MachineDetailPage() {
   );
 
   const { data: machine, isLoading: loadingMachine, error: machineError } = useMachine(machineId);
+  const outletContext = useOutletContext<{
+    setDetailCrumb?: (label: string | null) => void;
+  } | null>();
+
+  useEffect(() => {
+    outletContext?.setDetailCrumb?.(machine?.displayName ?? null);
+    return () => outletContext?.setDetailCrumb?.(null);
+  }, [machine?.displayName, outletContext]);
   const { data: slots, isLoading: loadingSlots } = useMachineSlots(machineId);
   const { data: locationsData } = useLocations();
   const { data: rentalsData } = useMachineRentals(machineId);
@@ -125,11 +151,10 @@ export default function MachineDetailPage() {
     return map;
   }, [productsData]);
 
-  const rentalsBySlotId = useMemo(() => {
+  const rentalsById = useMemo(() => {
     const map = new Map<string, SlotRental>();
     if (rentalsData?.items) {
       for (const r of rentalsData.items) {
-        map.set(r.slotId, r);
         if (r.id) {
           map.set(r.id, r);
         }
@@ -146,7 +171,7 @@ export default function MachineDetailPage() {
     let totalSprays = 0;
 
     for (const s of slots) {
-      if (s.currentRentalId || rentalsBySlotId.has(s.id)) {
+      if (s.currentRentalId) {
         rented++;
       }
       totalMl += s.estimatedRemainingMl ?? 0;
@@ -159,17 +184,15 @@ export default function MachineDetailPage() {
       totalMl: formatMl(totalMl),
       totalSprays,
     };
-  }, [slots, rentalsBySlotId]);
+  }, [slots]);
 
   // Ghép nối slot với thông tin thương hiệu thuê và loại nước hoa đang lắp
   const slotsWithRentals = useMemo(() => {
     if (!slots) return [];
     return slots.map((slot) => {
-      // Chỉ hiển thị dữ liệu thật: slot không có hóa đơn đang giữ là slot trống, không suy đoán
-      // thương hiệu hay sản phẩm theo số slot.
-      const rental =
-        (slot.currentRentalId ? rentalsBySlotId.get(slot.currentRentalId) : undefined) ??
-        rentalsBySlotId.get(slot.id);
+      // Chỉ hiển thị dữ liệu thật: slot không có hóa đơn đang giữ là slot trống, không lấy lại
+      // đơn đã hủy hoặc đã kết thúc theo slotId.
+      const rental = slot.currentRentalId ? rentalsById.get(slot.currentRentalId) : undefined;
       const brand = rental ? brandsMap.get(rental.brandId) : undefined;
       const assigned = rental?.fragranceProductId
         ? productsMap.get(rental.fragranceProductId)
@@ -185,7 +208,7 @@ export default function MachineDetailPage() {
 
       return { slot, rental, brand, product };
     });
-  }, [slots, brandsMap, rentalsBySlotId, productsMap]);
+  }, [slots, brandsMap, rentalsById, productsMap]);
 
   if (loadingMachine) {
     return (
@@ -539,6 +562,12 @@ export default function MachineDetailPage() {
                 rental={rental}
                 brand={brand}
                 product={product}
+                warehouseStock={
+                  product?.id
+                    ? (warehouseStockByProductId.get(product.id) ?? { original: 0, platform: 0 })
+                    : undefined
+                }
+                canNotifyRestock={canNotifyRestock}
                 onOpenConfig={
                   isSuperAdmin ? (targetSlot) => setConfigSlotIds([targetSlot.id]) : undefined
                 }

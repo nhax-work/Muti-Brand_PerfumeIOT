@@ -1,6 +1,6 @@
 /**
  * Phiếu bảo hành trên PostgreSQL thật (FR-MNT-20, ADR-0038 mục 2):
- *   - phiếu WARRANTY có thể tạo không cần nhà cung cấp; phiếu khác không có trường bảo hành (ADR-0050);
+ *   - phiếu WARRANTY có thể tạo không cần nhà cung cấp; phiếu khác không có trường bảo hành (ADR-0052);
  *   - nhóm phiếu của hệ thống không tạo tay được;
  *   - gửi bảo hành chuyển phiếu sang WAITING_PART, không đổi chế độ máy;
  *   - vòng đời, checklist và chặn về NORMAL như phiếu thường.

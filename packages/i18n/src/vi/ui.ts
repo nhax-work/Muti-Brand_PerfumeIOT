@@ -31,6 +31,11 @@ export const ui = {
   testStop: 'DỪNG TẢI',
   testSlot: 'Slot cần thử',
   testOneSpray: 'Xịt một lượt',
+  testSpraySeconds: 'Thời gian xịt một lượt (giây)',
+  testSprayHelp:
+    'Nhập 0,1–3,4 giây để thử đúng một lượt. Chỉ dùng cho lượt thử này, không đổi cấu hình slot.',
+  testButtonSlotDuration:
+    'Thử nút nhấn dùng thời gian slot: {seconds} giây; để trống cấu hình trên web dùng 0,1 giây trên bo.',
   testButton: 'Thử trọn luồng: nút → van → bơm',
   testButtonFlowHelp:
     'Chọn slot rồi bật thử trọn luồng: đèn nút sáng chờ → nhả và nhấn nút đó → van mở, bơm chạy theo thời gian của slot → bơm dừng, van đóng, đèn tắt. Mỗi lần bật thử chỉ nhận một lượt nhấn.',
@@ -312,7 +317,7 @@ export const ui = {
   modeMaintDesc:
     'Màn hình Kiosk chuyển sang giao diện bảo trì buồng chứa, kỹ thuật viên thao tác an toàn.',
   modeMaintDescSoft:
-    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì.',
+    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì. Máy chưa có phiếu bảo trì đang mở thì hệ thống tự tạo phiếu.',
   modeDrainingTitle: 'Dừng bán chờ bảo trì',
   modeDrainingBadge: 'Phục vụ nốt đơn',
   modeDrainingDesc:
@@ -995,6 +1000,11 @@ export const ui = {
   volumeDecanted: 'Đã chiết: {ml} ml (hao hụt {loss} ml)',
   bottleKindOriginal: 'Chai gốc',
   bottleKindPlatform: 'Chai nền tảng',
+  bottleKindLoaded: 'Chai đã nạp',
+  warehouseStockLabel: 'Tồn kho',
+  warehouseStockCounts: '{{original}} chai gốc · {{platform}} chai nền tảng',
+  notifyRestockButton: 'Nhắc gửi hàng',
+  notifyRestockSuccess: 'Đã gửi thông báo bổ sung nước hoa đến thương hiệu',
   sealCodeValue: 'Tem: {code}',
   bottleKindAll: 'Tất cả loại chai',
   bottleKindFilter: 'Loại chai',
@@ -1366,12 +1376,17 @@ export const ui = {
   compensationPayoutHint:
     'Chỉ ghi nhận sau khi đã chuyển tiền bồi thường thật cho thương hiệu. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
   compensationPaidDone: 'Đã ghi nhận chi trả bồi thường',
+  compensationRecipientInfo: 'Thông tin ngân hàng nhận tiền',
+  compensationNoBankAccount: 'Thương hiệu chưa khai báo tài khoản ngân hàng nhận tiền.',
   damageHint:
     'Ghi nhận chai hư hỏng khi nền tảng đang giữ (trong kho, đang lắp, chờ trả thương hiệu). Hệ thống tự tính khoản bồi thường theo gói bảo quản; chai đang lắp sẽ được gỡ khỏi slot.',
   markDamaged: 'Ghi nhận hư hỏng',
   markDamagedTitle: 'Ghi nhận chai {bottle} hư hỏng',
   markDamagedHint:
-    'Thao tác không hoàn tác được. Lý do là căn cứ của khoản bồi thường. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
+    'Thao tác không hoàn tác được. Lý do và ảnh hư hỏng là căn cứ của khoản bồi thường. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
+  damageReason: 'Lý do hư hỏng',
+  damagePhotos: 'Ảnh hư hỏng',
+  damagePhotosHelp: 'Tải lên từ 1 đến {max} ảnh hiện trạng chai hư hỏng.',
   damageReasonPlaceholder: 'Mô tả tình trạng hư hỏng',
   damageRecordedWithCompensation: 'Đã ghi nhận hư hỏng — khoản bồi thường {amount} chờ chi trả',
   damageRecordedNoCompensation:

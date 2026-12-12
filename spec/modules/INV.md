@@ -410,6 +410,7 @@
 - AC2: Cho máy `M` không có phiếu nạp nào đang mở và không ở chế độ MAINTENANCE, Khi cửa mở quá `DOOR_OPEN_ALERT_MIN`, Thì hệ thống sinh cảnh báo bình thường.
 - AC3 (Từ chối tạo đơn mới - ADR-0015): Cho máy `M` đang có phiếu nạp trạng thái `STARTED`, Khi kiosk gửi yêu cầu tạo đơn mới (`POST /kiosk/machines/{serialNumber}/orders`), Thì hệ thống từ chối với HTTP 409 `MACHINE_IN_MAINTENANCE` (hoặc `MACHINE_BUSY`).
 - AC4 (Không tạo lệnh xịt đơn chờ lượt - ADR-0015): Cho đơn hàng đã thanh toán `PAID` đang chờ lượt trên máy `M`, Khi máy có phiếu nạp mở, Thì hệ thống tạm giữ đơn trong hàng đợi, tuyệt đối không tạo và gửi lệnh xịt xuống máy cho tới khi phiếu nạp được đóng.
+- AC5 (Kiosk báo trước cho khách): Cho máy `M` đang có phiếu nạp trạng thái `STARTED`, Khi kiosk hỏi danh mục, Thì danh mục trả `operatingMode = MAINTENANCE` và kiosk hiện màn tạm ngưng trong `KIOSK_CATALOG_POLL_SEC`, không đợi khách đặt đơn; đóng hoặc hủy phiếu thì trở lại `NORMAL`.
 
 > Ngoại lệ thứ hai của FR-ALR-03, bổ sung cho ngoại lệ chế độ MAINTENANCE.
 

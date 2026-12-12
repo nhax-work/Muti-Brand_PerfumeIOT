@@ -129,6 +129,56 @@ void main() {
       await unmount(tester);
     },
   );
+  testWidgets(
+    'xịt một lượt: mặc định 0, tự nhập một chữ số thập phân và chỉ chạy một lượt',
+    (tester) async {
+      final b = TestBackend();
+      await mountTest(tester, b);
+      FilledButton button() => tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Xịt một lượt'),
+      );
+      Future<void> enter(String value) async {
+        await reveal(tester, 'Thời gian xịt một lượt (giây)');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Thời gian xịt một lượt (giây)'),
+          value,
+        );
+        await reveal(tester, 'Xịt một lượt');
+      }
+
+      await reveal(tester, 'Xịt một lượt');
+      expect(button().onPressed, isNull);
+      expect(b.commands, isEmpty);
+      for (final (value, ms) in [
+        ('0,3', 300),
+        ('1.19', 1100),
+        ('1.000', 1000),
+        ('3,499', 3400),
+      ]) {
+        await enter(value);
+        await tester.tap(find.text('Xịt một lượt'));
+        await tester.pumpAndSettle();
+        final body = jsonDecode(b.commands.last.body) as Map;
+        expect(body, {
+          'action': 'REPEAT',
+          'slot': 1,
+          'durationMs': ms,
+          'runForMs': ms + 250,
+        });
+        // Hết lượt đầu, trước khi qua khoảng nghỉ 500 ms của firmware: không có lượt thứ hai.
+        expect(body['runForMs'], greaterThan(ms));
+        expect(body['runForMs'], lessThan(ms + 500));
+      }
+      for (final value in ['0', '0.001', '3,5', 'abc']) {
+        await enter(value);
+        expect(button().onPressed, isNull);
+      }
+      expect(b.commands, hasLength(4));
+      await enter('');
+      expect(button().onPressed, isNull);
+      await unmount(tester);
+    },
+  );
   testWidgets('TEST còn mở sau hết lease, nút tiếp tục không tự chạy bơm', (
     tester,
   ) async {
@@ -285,6 +335,7 @@ void main() {
       final b = TestBackend();
       await mountTest(tester, b);
       for (final label in [
+        'Thời gian xịt một lượt (giây)',
         'Thời gian một lượt REPEAT (giây)',
         'Tổng thời gian REPEAT (giây)',
         'Thời gian PRIME liên tục (giây)',

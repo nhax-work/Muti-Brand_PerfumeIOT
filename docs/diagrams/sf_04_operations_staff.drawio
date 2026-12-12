@@ -1,0 +1,63 @@
+<mxfile host="drawio">
+  <diagram id="sf-ops" name="Operations Staff Web &amp; Mobile App">
+    <mxGraphModel dx="1340" dy="930" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1340" pageHeight="930" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="frame" value="&lt;b style=&quot;font-size:16px&quot;&gt;Operations Staff Web &amp; Mobile App&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;spacingTop=12;" vertex="1" parent="1"><mxGeometry x="20" y="20" width="1300" height="890" as="geometry" /></mxCell>
+        <mxCell id="odash" value="Ops Dashboard (Web)
+(/)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="55" y="290" width="185" height="52" as="geometry" /></mxCell>
+        <mxCell id="omch" value="Machines List
+(/machines)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="75" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow0" value="Click tab 'Machines'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="omch"><mxGeometry x="0.536" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="99" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="odcmd" value="Dispense Commands
+(/dispense-commands)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="139" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow1" value="Click tab 'Dispense Commands'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="odcmd"><mxGeometry x="0.458" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="163" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="oalr" value="Alerts Management
+(/alerts)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="203" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow2" value="Click tab 'Alerts'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="oalr"><mxGeometry x="0.347" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="227" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="omnt" value="Maintenance Tickets
+(/maintenance-tickets)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="267" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow3" value="Click tab 'Maintenance Tickets'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="omnt"><mxGeometry x="0.180" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="291" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="oord" value="Orders Management
+(/orders)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="331" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow4" value="Click tab 'Orders'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="oord"><mxGeometry x="0.223" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="355" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="oclm" value="Refund Claims
+(/refund-claims)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="395" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow5" value="Click tab 'Refund Claims'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="oclm"><mxGeometry x="0.375" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="419" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="oship" value="Inventory &amp; Shipments
+(/shipments)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="459" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow6" value="Click tab 'Shipments'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="oship"><mxGeometry x="0.477" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="483" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="onoti" value="Notifications
+(/notifications)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="523" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow7" value="Click tab 'Notifications'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="odash" target="onoti"><mxGeometry x="0.550" relative="1" as="geometry"><Array as="points"><mxPoint x="260" y="316" /><mxPoint x="260" y="547" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="omdet" value="Machine Details
+(/machines/:id)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="785" y="75" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="ow_md" value="View Machine" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="omch" target="omdet"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="mlog" value="Staff Mobile Login
+(login_screen)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="55" y="720" width="185" height="52" as="geometry" /></mxCell>
+        <mxCell id="mhome" value="Operations Home
+(ops_home_screen)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="360" y="720" width="195" height="52" as="geometry" /></mxCell>
+        <mxCell id="om_0" value="Sign In" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mlog" target="mhome"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="mmch" value="Machines Tab
+(machines_tab)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="735" y="630" width="210" height="48" as="geometry" /></mxCell>
+        <mxCell id="om_1" value="Tap tab 'Machines'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mhome" target="mmch"><mxGeometry x="0.412" relative="1" as="geometry"><Array as="points"><mxPoint x="575" y="746" /><mxPoint x="575" y="654" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="mmdet" value="Machine Detail Screen
+(machine_detail_screen)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1055" y="630" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="omc_0" value="Select Machine" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mmch" target="mmdet"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="malr" value="Alerts Tab
+(alerts_tab)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="735" y="694" width="210" height="48" as="geometry" /></mxCell>
+        <mxCell id="om_2" value="Tap tab 'Alerts'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mhome" target="malr"><mxGeometry x="0.231" relative="1" as="geometry"><Array as="points"><mxPoint x="575" y="746" /><mxPoint x="575" y="718" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="mtkt" value="Tickets Tab
+(tickets_tab)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="735" y="758" width="210" height="48" as="geometry" /></mxCell>
+        <mxCell id="om_3" value="Tap tab 'Tickets'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mhome" target="mtkt"><mxGeometry x="0.259" relative="1" as="geometry"><Array as="points"><mxPoint x="575" y="746" /><mxPoint x="575" y="782" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="mtdet" value="Ticket Detail Screen
+(ticket_detail_screen)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1055" y="758" width="220" height="48" as="geometry" /></mxCell>
+        <mxCell id="omc_2" value="Select Ticket" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mtkt" target="mtdet"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="mprof" value="Profile Tab
+(profile_tab)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="735" y="822" width="210" height="48" as="geometry" /></mxCell>
+        <mxCell id="om_4" value="Tap tab 'Profile'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="mhome" target="mprof"><mxGeometry x="0.429" relative="1" as="geometry"><Array as="points"><mxPoint x="575" y="746" /><mxPoint x="575" y="846" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

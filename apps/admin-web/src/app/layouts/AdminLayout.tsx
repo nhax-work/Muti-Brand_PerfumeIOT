@@ -82,6 +82,13 @@ export function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+
+  const [detailCrumb, setDetailCrumb] = useState<string | null>(null);
+
+  useEffect(() => {
+    const selected = document.querySelector('.admin-sider-nav .ant-menu-item-selected');
+    selected?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [pathname]);
   const isMobile = useIsMobile();
   const isBrandAdmin = user?.roles.includes('BRAND_ADMIN') ?? false;
   // Brand Admin mới: tự bật hướng dẫn ở lần đầu, và mở rộng menu để có chỗ trỏ vào.
@@ -288,7 +295,24 @@ export function AdminLayout() {
               <div className="admin-crumb">
                 <span className="admin-crumb-group">{t(located.group.label)}</span>
                 <RightOutlined className="admin-crumb-sep" aria-hidden="true" />
-                <span className="admin-crumb-page">{t(located.item.label)}</span>
+                {detailCrumb ? (
+                  <>
+                    <a
+                      href={located.item.path}
+                      className="admin-crumb-group"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        go(located.item.path);
+                      }}
+                    >
+                      {t(located.item.label)}
+                    </a>
+                    <RightOutlined className="admin-crumb-sep" aria-hidden="true" />
+                    <span className="admin-crumb-page">{detailCrumb}</span>
+                  </>
+                ) : (
+                  <span className="admin-crumb-page">{t(located.item.label)}</span>
+                )}
               </div>
             )}
           </div>
@@ -327,7 +351,7 @@ export function AdminLayout() {
 
         {/* NỘI DUNG CUỘN CHUỘT (BODY) */}
         <Layout.Content className="admin-content">
-          <Outlet />
+          <Outlet context={{ setDetailCrumb }} />
         </Layout.Content>
       </Layout>
 
