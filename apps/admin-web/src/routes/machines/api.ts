@@ -403,6 +403,19 @@ export function useDiagnosticCommand(machineId: string, commandId: string | unde
   });
 }
 
+/** Thủ công nhắc Brand Admin gửi thêm nước hoa về kho cho một slot. */
+export function useNotifySlotRestock() {
+  return useMutation({
+    mutationFn: async (slotId: string) => {
+      return unwrap(
+        api.POST('/slots/{id}/notify-restock' as never, {
+          params: { path: { id: slotId } },
+        } as never),
+      );
+    },
+  });
+}
+
 /** Bật / tắt slot từ xa (FR-MCH-12). */
 export function useSetSlotEnabled() {
   const queryClient = useQueryClient();

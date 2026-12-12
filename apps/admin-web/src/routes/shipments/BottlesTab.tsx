@@ -236,8 +236,22 @@ export function BottlesTab({
         <div style={{ whiteSpace: 'nowrap' }}>
           <Space size={6}>
             <Typography.Text strong>{value}</Typography.Text>
-            <Tag color={record.kind === 'PLATFORM' ? 'geekblue' : 'default'}>
-              {t(record.kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal')}
+            <Tag
+              color={
+                record.status === 'INSTALLED'
+                  ? 'green'
+                  : record.kind === 'PLATFORM'
+                    ? 'geekblue'
+                    : 'default'
+              }
+            >
+              {t(
+                record.status === 'INSTALLED'
+                  ? 'ui.bottleKindLoaded'
+                  : record.kind === 'PLATFORM'
+                    ? 'ui.bottleKindPlatform'
+                    : 'ui.bottleKindOriginal',
+              )}
             </Tag>
           </Space>
           {record.sealCode && (

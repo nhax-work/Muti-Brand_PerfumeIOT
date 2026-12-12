@@ -850,6 +850,49 @@ export class InvService {
   }
 
   /**
+   * Thủ công nhắc Brand Admin gửi thêm nước hoa về kho cho một slot sắp hết hoặc kho đang thiếu chai.
+   */
+  async notifySlotRestock(
+    _actor: AuthenticatedUser,
+    slotId: string,
+  ): Promise<{ notified: boolean }> {
+    return this.queries.transaction(async (tx) => {
+      const slotRow = await tx
+        .selectFrom('machine_slots as ms')
+        .innerJoin('machines as m', 'm.id', 'ms.machine_id')
+        .innerJoin('slot_rentals as sr', (join) =>
+          join.onRef('sr.slot_id', '=', 'ms.id').on('sr.status', '=', 'ACTIVE'),
+        )
+        .leftJoin('fragrance_products as fp', 'fp.id', 'sr.fragrance_product_id')
+        .select([
+          'ms.id as slotId',
+          'ms.slot_number as slotNumber',
+          'm.display_name as machineName',
+          'sr.brand_id as brandId',
+          'fp.name as productName',
+        ])
+        .where('ms.id', '=', slotId)
+        .executeTakeFirst();
+
+      if (!slotRow) {
+        throw new AppError('NOT_FOUND', 'common.notFound');
+      }
+
+      const productLabel = slotRow.productName ? ` (${slotRow.productName})` : '';
+      await this.alr.notifyBrandAdmins(tx, {
+        brandId: slotRow.brandId,
+        type: 'WAREHOUSE_OUT_OF_STOCK',
+        subject: 'Nhắc bổ sung nước hoa về kho',
+        content: `Slot ${slotRow.slotNumber} tại máy ${slotRow.machineName}${productLabel} sắp hết nước hoa hoặc kho đang thiếu chai dự trữ. Vui lòng gửi thêm nước hoa về kho.`,
+        referenceId: slotRow.slotId,
+        at: new Date(),
+      });
+
+      return { notified: true };
+    });
+  }
+
+  /**
    * FR-INV-31, 35 (FR-INV-06, 07, 08, 13, 14): đóng phiếu, lắp chai mới. Checklist đã được tầng HTTP
    * buộc là `true` (openapi `RefillSessionClose`).
    */
