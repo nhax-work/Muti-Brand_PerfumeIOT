@@ -173,6 +173,7 @@ const RefillOpenBody = z.object({
 
 /** openapi `RefillSessionClose` — checklist phải hoàn tất (FR-INV-14), tem còn nguyên (FR-INV-41). */
 const RefillCloseBody = z.object({
+  machineTestConfirmed: z.literal(true),
   newBottleId: z.string().uuid(),
   checklistCompleted: z.literal(true),
   notes: z.string().max(2000).optional(),

@@ -107,6 +107,7 @@ async function close(
   return staff('POST', `/refill-sessions/${sessionId}/close`, {
     payload: {
       newBottleId,
+      machineTestConfirmed: true,
       checklistCompleted,
       notes: 'Thay chai',
       sealCode: sealCode ?? (await sealCodeOf(client, newBottleId)),
@@ -188,6 +189,23 @@ describe('Mở phiếu nạp (FR-INV-29, 30, 32)', () => {
     const res = await open(0, brandA);
     expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+  });
+  it('checklist không thay cho xác nhận đã test máy trước khi đóng phiếu nạp', async () => {
+    const session = await openOk(0);
+    for (const confirmation of [{}, { machineTestConfirmed: false }]) {
+      const result = await staff('POST', `/refill-sessions/${session.id}/close`, {
+        payload: {
+          ...confirmation,
+          newBottleId: fx.bottles[0],
+          checklistCompleted: true,
+          sealCode: 'ab3k7-9xq2m',
+          sealIntact: true,
+        },
+      });
+      expect(result.statusCode).toBe(400);
+    }
+    const row = await client.query('SELECT status FROM refill_sessions WHERE id=$1', [session.id]);
+    expect(row.rows[0].status).toBe('STARTED');
   });
 
   it('test_FR_INV_29_concurrent_open — hai người mở cùng một slot cùng lúc chỉ một phiếu', async () => {
@@ -381,7 +399,13 @@ describe('Đóng phiếu nạp (FR-INV-31, 35; FR-INV-06, 07, 08)', () => {
     // Tem rách → nhân viên không tích "tem còn nguyên" → API từ chối.
     const code = await sealCodeOf(client, bottle);
     const torn = await staff('POST', `/refill-sessions/${session.id}/close`, {
-      payload: { newBottleId: bottle, checklistCompleted: true, sealCode: code, sealIntact: false },
+      payload: {
+        newBottleId: bottle,
+        machineTestConfirmed: true,
+        checklistCompleted: true,
+        sealCode: code,
+        sealIntact: false,
+      },
     });
     expect(torn.statusCode).toBe(400);
 

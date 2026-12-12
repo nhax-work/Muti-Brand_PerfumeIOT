@@ -81,6 +81,7 @@ export default function MachineDetailPage() {
   const canPushConfig = user?.permissions?.includes('machine.operate') ?? false;
   const canTest = user?.permissions?.includes('machine.test') ?? false;
   const canNotifyRestock = user?.permissions?.includes('inventory.manage') ?? false;
+  const canManageMachine = user?.permissions?.includes('machine.manage') ?? false;
   const { data: inStockBottles } = useBottles({
     page: 1,
     pageSize: 200,
@@ -315,15 +316,6 @@ export default function MachineDetailPage() {
             </div>
 
             <Space wrap>
-              {user?.permissions?.includes('machine.manage') && (
-                <Button
-                  size="large"
-                  icon={<EnvironmentOutlined />}
-                  onClick={() => setLocationModalOpen(true)}
-                >
-                  {t('ui.machineLocationEdit')}
-                </Button>
-              )}
               {isSuperAdmin && !machine.decommissionedAt && (
                 <Button danger size="large" onClick={() => setDecommissionOpen(true)}>
                   {t('ui.decommission')}
@@ -464,27 +456,34 @@ export default function MachineDetailPage() {
           }
           style={{ marginBottom: 24 }}
           extra={
-            canPushConfig && (
-              <Button
-                icon={<CloudUploadOutlined />}
-                loading={pushConfig.isPending}
-                onClick={() =>
-                  pushConfig
-                    .mutateAsync(machine.id)
-                    .then((updated) =>
-                      message.success(
-                        t('ui.configPushed', { version: updated.configurationVersion ?? '' }),
-                      ),
-                    )
-                    .catch((error: unknown) => {
-                      if (!(error instanceof ReauthCancelled))
-                        message.error(errorMessage(error, t));
-                    })
-                }
-              >
-                {t('ui.pushConfig')}
-              </Button>
-            )
+            <Space wrap>
+              {canManageMachine && (
+                <Button icon={<EnvironmentOutlined />} onClick={() => setLocationModalOpen(true)}>
+                  {t('ui.machineLocationEdit')}
+                </Button>
+              )}
+              {canPushConfig && (
+                <Button
+                  icon={<CloudUploadOutlined />}
+                  loading={pushConfig.isPending}
+                  onClick={() =>
+                    pushConfig
+                      .mutateAsync(machine.id)
+                      .then((updated) =>
+                        message.success(
+                          t('ui.configPushed', { version: updated.configurationVersion ?? '' }),
+                        ),
+                      )
+                      .catch((error: unknown) => {
+                        if (!(error instanceof ReauthCancelled))
+                          message.error(errorMessage(error, t));
+                      })
+                  }
+                >
+                  {t('ui.pushConfig')}
+                </Button>
+              )}
+            </Space>
           }
         >
           <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
@@ -609,8 +608,12 @@ export default function MachineDetailPage() {
         <TelemetryCard machineId={machine.id} slots={slots ?? []} />
 
         {/* MODALS */}
-        {locationModalOpen && user?.permissions.includes('machine.manage') && (
-          <MachineLocationModal machine={machine} onClose={() => setLocationModalOpen(false)} />
+        {locationModalOpen && canManageMachine && (
+          <MachineLocationModal
+            key={machine.id}
+            machine={machine}
+            onClose={() => setLocationModalOpen(false)}
+          />
         )}
         <MachineModeModal
           machine={machine}

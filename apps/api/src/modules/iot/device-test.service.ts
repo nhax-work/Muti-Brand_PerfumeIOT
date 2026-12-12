@@ -297,11 +297,7 @@ export class DeviceTestService {
         (!slot || slot.status === 'DISABLED')
       )
         throw new AppError('VALIDATION_ERROR', 'mch.testInvalidAction');
-      if (
-        slot &&
-        row.context_kind === 'REFILL' &&
-        !(await this.accessProfile(tx, actor.userId, machineId)).operator
-      ) {
+      if (slot && row.context_kind === 'REFILL') {
         const refill = await tx
           .selectFrom('refill_sessions')
           .select('slot_id')
@@ -883,8 +879,7 @@ export class DeviceTestService {
   }
   private async dto(row: Session, actor: AuthenticatedUser): Promise<Schema<'DeviceTestSession'>> {
     const restriction =
-      row.context_kind === 'REFILL' &&
-      !(await this.accessProfile(this.db, actor.userId, row.machine_id)).operator
+      row.context_kind === 'REFILL'
         ? await this.db
             .selectFrom('refill_sessions as r')
             .innerJoin('machine_slots as s', 's.id', 'r.slot_id')

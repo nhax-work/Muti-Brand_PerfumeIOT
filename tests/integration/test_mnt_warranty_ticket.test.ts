@@ -97,7 +97,7 @@ const resolve = (id: string) =>
   });
 const postTest = (id: string) =>
   ops('POST', `/maintenance-tickets/${id}/post-test`, {
-    payload: { checklistCompleted: true, result: 'PASS' },
+    payload: { machineTestConfirmed: true, checklistCompleted: true, result: 'PASS' },
   });
 
 async function setNormal() {

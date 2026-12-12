@@ -6,7 +6,16 @@
  * dù giao diện đang ở tiếng Việt.
  */
 export const ui = {
-  machineLocationEdit: 'Đổi địa điểm',
+  serviceTestTitle: 'Test máy trước checklist',
+  serviceTestContinue: 'Đã test — Tiếp tục checklist',
+  serviceWorkDone: 'Xử lý / nạp xong',
+  serviceChecklist: 'Checklist & hoàn tất',
+  serviceTestHelp:
+    'Sau khi xử lý hoặc nạp xong, chạy thử máy và quan sát bơm, van, tia xịt. Thoát TEST rồi tự xác nhận bên dưới để mở checklist. Có thể test qua web/app hoặc trực tiếp tại máy.',
+  serviceTestConfirmed: 'Tôi xác nhận đã test máy thực tế và đã dừng tải, thoát TEST.',
+  serviceTestRequired: 'Cần xác nhận đã test máy trước khi hoàn tất checklist.',
+  serviceTestAndChecklist: 'Test máy & checklist',
+  machineLocationEdit: 'Sửa địa điểm',
   machineLocationSaved: 'Đã cập nhật địa điểm của máy',
   machineLocationHint:
     'Chọn địa điểm mới cho máy {serial}. Mã máy, các slot và cấu hình ESP được giữ nguyên.',

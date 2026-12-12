@@ -42,6 +42,7 @@ import { useMemo, useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useMachines } from '@/routes/machines/api';
 import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
+import { MachineTestConfirmation } from '@/routes/machines/components/MachineTestConfirmation';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
@@ -141,6 +142,7 @@ const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
 
 export default function MaintenanceTicketsPage() {
   const [testFor, setTestFor] = useState<MaintenanceTicket | null>(null);
+  const [checklistTestFor, setChecklistTestFor] = useState<MaintenanceTicket | null>(null);
   const { t } = useI18n();
 
   // Filters
@@ -343,6 +345,8 @@ export default function MaintenanceTicketsPage() {
         },
       });
       await uploadEvidenceList(resolveTicketId, resolvePhotos, t('ui.ticketEvidenceResolveNote'));
+      const resolvedTicket = ticketsRes?.items.find((ticket) => ticket.id === resolveTicketId);
+      if (resolvedTicket) setChecklistTestFor(resolvedTicket);
       setResolveTicketId(null);
       setResolvePhotos([]);
       resolveForm.resetFields();
@@ -358,6 +362,7 @@ export default function MaintenanceTicketsPage() {
       await postTestMutation.mutateAsync({
         id: postTestTicketId,
         body: {
+          machineTestConfirmed: true,
           checklistCompleted: true,
           result: values.result,
           notes: values.notes,
@@ -495,15 +500,14 @@ export default function MaintenanceTicketsPage() {
             },
             {
               key: 'postTest',
-              label: t('ui.ticketPostTest'),
+              label: t('ui.serviceTestAndChecklist'),
               icon: <CheckCircleOutlined />,
               // API chuyển phiếu sang POST_TEST sau khi ghi kết quả (FR-MNT-11).
               visible:
                 record.status === 'POST_TEST' ||
                 (record.status === 'RESOLVED' && record.postTestResult !== 'PASS'),
               onClick: () => {
-                setPostTestTicketId(record.id);
-                postTestForm.resetFields();
+                setChecklistTestFor(record);
               },
             },
             {
@@ -1125,6 +1129,20 @@ export default function MaintenanceTicketsPage() {
           )}
         </Drawer>
       </Space>
+      {checklistTestFor && (
+        <MachineTestConfirmation
+          key={checklistTestFor.id}
+          machineId={checklistTestFor.machineId}
+          contextKind="MAINTENANCE"
+          contextId={checklistTestFor.id}
+          onCancel={() => setChecklistTestFor(null)}
+          onContinue={() => {
+            setPostTestTicketId(checklistTestFor.id);
+            postTestForm.resetFields();
+            setChecklistTestFor(null);
+          }}
+        />
+      )}
       {testFor && (
         <DeviceTestDrawer
           machineId={testFor.machineId}

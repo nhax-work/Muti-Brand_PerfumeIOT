@@ -199,12 +199,18 @@ export function ShipmentsTab({
   // Ảnh lô hàng và ghi chú chênh lệch không còn là cột riêng: bảng chín cột không vừa khung 1280px,
   // cột ngày gửi bị cột thao tác che. Ghi chú nằm dưới trạng thái, ảnh vào cột thao tác.
   const columns: ColumnsType<ShipmentDeclaration> = [
-    { title: t('ui.invProduct'), dataIndex: 'productName', key: 'productName' },
+    {
+      title: t('ui.invProduct'),
+      dataIndex: 'productName',
+      key: 'productName',
+      width: 160,
+      fixed: 'left',
+    },
     {
       title: t('ui.invStatus'),
       dataIndex: 'status',
       key: 'status',
-      width: 200,
+      width: 210,
       render: (status: ShipmentStatus, record: ShipmentDeclaration) => {
         const missing = status === 'DECLARED' && !hasAllPhotoKinds(record);
         return (
@@ -224,12 +230,14 @@ export function ShipmentsTab({
       title: t('ui.declaredQuantity'),
       dataIndex: 'declaredQuantity',
       key: 'declaredQuantity',
+      width: 90,
       align: 'right',
     },
     {
       title: t('ui.receivedQuantity'),
       dataIndex: 'receivedQuantity',
       key: 'receivedQuantity',
+      width: 100,
       align: 'right',
       render: (value: number | null) => value ?? '—',
     },
@@ -237,6 +245,7 @@ export function ShipmentsTab({
       title: t('ui.bottleVolume'),
       dataIndex: 'declaredBottleVolumeMl',
       key: 'declaredBottleVolumeMl',
+      width: 145,
       align: 'right',
       // Khai → thực nhận khi kho ghi dung tích khác (ADR-0038 mục 4.2).
       render: (declared: number, record: ShipmentDeclaration) =>
@@ -252,6 +261,7 @@ export function ShipmentsTab({
       title: t('ui.expectedShipDate'),
       dataIndex: 'expectedShipDate',
       key: 'expectedShipDate',
+      width: 145,
       className: 'text-nowrap',
       render: (value: string | null) => formatDate(value),
     },
@@ -259,6 +269,7 @@ export function ShipmentsTab({
       title: t('ui.bottleExpiresAt'),
       dataIndex: 'expiryDate',
       key: 'expiryDate',
+      width: 125,
       className: 'text-nowrap',
       render: (value: string | null) => formatDate(value),
     },
@@ -266,7 +277,7 @@ export function ShipmentsTab({
       title: t('ui.actions'),
       key: 'actions',
       fixed: 'right' as const,
-      width: 170,
+      width: 280,
       render: (_: unknown, record: ShipmentDeclaration) => {
         const missing = record.status === 'DECLARED' && !hasAllPhotoKinds(record);
         const photos: RowAction = {
@@ -315,7 +326,8 @@ export function ShipmentsTab({
         rowKey="id"
         loading={shipments.isLoading}
         pagination={{ pageSize: 10 }}
-        scroll={{ x: 'max-content' }}
+        tableLayout="fixed"
+        scroll={{ x: 1255 }}
       />
 
       <Modal

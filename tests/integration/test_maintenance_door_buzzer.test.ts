@@ -147,7 +147,7 @@ describe('Phiếu bảo trì → quyền mở chung → trạng thái còi P10',
     // Ghi kết quả chưa đưa máy ra khỏi bảo trì: vẫn cần quyền mở trong bước kiểm tra cuối.
     await configuration(true);
     const passed = await user('POST', `/maintenance-tickets/${ticketId}/post-test`, {
-      payload: { checklistCompleted: true, result: 'PASS' },
+      payload: { machineTestConfirmed: true, checklistCompleted: true, result: 'PASS' },
     });
     expect(passed.statusCode, passed.body).toBe(200);
     expect(await app.get(IotService).doorAccessState(fx.machineId)).toMatchObject({

@@ -438,6 +438,7 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
     const closed = await staff('POST', `/refill-sessions/${sessionId}/close`, {
       payload: {
         newBottleId: bottle,
+        machineTestConfirmed: true,
         checklistCompleted: true,
         sealCode: await sealCodeOf(client, bottle),
         sealIntact: true,
@@ -478,6 +479,7 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
       {
         payload: {
           newBottleId: randomUUID(),
+          machineTestConfirmed: true,
           checklistCompleted: true,
           sealCode: '0000000000',
           sealIntact: true,

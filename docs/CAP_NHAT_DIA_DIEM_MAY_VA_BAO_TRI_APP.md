@@ -2,7 +2,7 @@
 
 ## Đổi vị trí của cùng máy
 
-Super Admin vào **Quản lý máy → chọn M001 → Đổi địa điểm**.
+Super Admin vào **Quản lý máy → chọn M001 → Thông tin máy → Sửa địa điểm**, ngay cạnh **Đẩy lại cấu hình**. Nút áp dụng cho đúng máy đang xem; mỗi máy giữ riêng địa điểm được gán.
 
 1. Chọn một địa điểm đang hoạt động trong danh sách; tên, mã và địa chỉ được hiển thị để phân biệt.
 2. Nếu chưa có, bấm **Thêm địa điểm**, nhập mã/tên/địa chỉ. Có thể tìm trên bản đồ hoặc chọn tọa độ như trang Địa điểm. Lưu để tạo; địa điểm mới sẽ được chọn sẵn trong form đổi vị trí máy.
@@ -17,7 +17,7 @@ API có sẵn `PUT /machines/{id}` với `locationId`; tạo mới qua `POST /lo
 App **ScentStation Staff**, đăng nhập Operations Staff:
 
 - **Máy & Slot → chọn máy → Đổi chế độ → Bảo trì (qua DRAINING)**. Nhập lại mật khẩu; backend chờ phục vụ nốt đơn đã thanh toán rồi vào MAINTENANCE. Có thao tác ép bảo trì khẩn cấp, cần lý do.
-- Tab **Bảo trì**: tạo/nhận phiếu, mở phiếu, ghi kết quả xử lý và ảnh bằng chứng, checklist kiểm tra sau bảo trì.
+- Tab **Bảo trì**: tạo/nhận phiếu, mở phiếu, ghi kết quả xử lý và ảnh bằng chứng → test máy → tự xác nhận đã test và thoát TEST → checklist kiểm tra sau bảo trì.
 - Chi tiết máy có xịt chẩn đoán từng slot và đẩy cấu hình. Xịt chẩn đoán ngoài TEST vẫn áp dụng điều kiện cửa đóng của chế độ thường.
 
 App Inventory có các luồng kho/nạp chai và nút TEST trên phiếu nạp đang STARTED, không có màn đổi chế độ máy độc lập như Operations. Bảng TEST đã được bổ sung vào mã app Staff; cần cài bản app được build từ mã mới.
@@ -26,7 +26,9 @@ App Inventory có các luồng kho/nạp chai và nút TEST trên phiếu nạp 
 
 - Operations/Super Admin: **Máy & Slot → chọn máy → TEST thiết bị**, hoặc **Đổi chế độ → Thử thiết bị (TEST)**.
 - Phiếu bảo trì IN_PROGRESS/POST_TEST: **TEST thiết bị**, gắn phiên với phiếu đó.
-- Inventory: phiếu nạp STARTED → **TEST thiết bị**. Backend giới hạn về slot của phiếu và quyền nhân viên đang xử lý; không cho dùng phiên của người khác để chạy tải.
+- Inventory: phiếu nạp STARTED → **TEST thiết bị**. Backend giới hạn về slot của phiếu cho mọi vai trò, kể cả Super Admin; không cho dùng phiên của người khác để chạy tải. Máy/slot được giữ cố định khi mở từ dòng việc cần nạp.
+
+Khi đã nạp xong, chọn **Đã nạp xong — Test máy**. Test và quan sát thực tế, dừng tải/thoát TEST, tích xác nhận rồi mới mở phần chọn chai, tem và checklist. Bảo trì cũng dùng bước xác nhận này sau khi lưu kết quả xử lý. Mở bảng TEST không tự đánh dấu đã kiểm tra. API mới yêu cầu xác nhận nên cần cập nhật cả backend, web và app Staff; không cần nạp lại ESP cho bước này.
 
 Chọn **Bắt đầu phiên TEST**, nhập lại mật khẩu, chờ ESP xác nhận phiên ACTIVE/driver khỏe. Có đủ xịt một lượt, thử trọn luồng nút → van → bơm, thử đèn, REPEAT (thời gian mỗi lượt/tổng thời gian hoặc đến Dừng và bộ đếm tự cập nhật), PRIME tối đa 60 giây ON không nghỉ, và giữ bơm/van ON đến Dừng có xác nhận. Thời gian mặc định theo slot, NULL là 0,1 giây. REPEAT có nghỉ giữa lượt; PRIME/chạy liên tục không có khoảng nghỉ.
 

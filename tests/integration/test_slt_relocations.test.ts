@@ -316,6 +316,7 @@ async function installAt(slotId: string, bottleIndex: number, productRental: str
     {
       payload: {
         newBottleId: fx.bottles[bottleIndex],
+        machineTestConfirmed: true,
         checklistCompleted: true,
         sealCode: fx.sealCodes[bottleIndex],
         sealIntact: true,
