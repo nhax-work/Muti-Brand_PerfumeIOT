@@ -2,6 +2,9 @@
 
 **Ngày:** 2026-12-11 · **Trạng thái:** đã chọn phương án 2026-12-11, chờ TV1 xác nhận · **Người quyết:** TV1
 
+> ADR-0050 (2026-12-12) thay phần "máy vào bảo trì bằng nút hay bị ép bảo trì thì Operations Staff tự chuyển về
+> `NORMAL`": hệ thống tự tạo phiếu cho lần bảo trì đó, nên máy tự mở bán theo quy tắc dưới đây.
+
 ## Bối cảnh
 
 ADR-0037 mục 1.1 và FR-MNT-12 AC4 chốt: checklist `PASS` chỉ tự đưa máy về `NORMAL` khi

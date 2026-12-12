@@ -1,5 +1,9 @@
 export { MchModule } from './mch.module.js';
-export { MachineModeService, type MaintenanceTicketRef } from './machine-mode.service.js';
+export {
+  MachineModeService,
+  type MaintenanceTicketRef,
+  type OperatorMaintenanceTickets,
+} from './machine-mode.service.js';
 export { MchService } from './mch.service.js';
 export {
   MchQueries,

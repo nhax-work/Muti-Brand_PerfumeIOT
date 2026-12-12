@@ -9,7 +9,7 @@
 `spec/decisions/0015-dung-ban-an-toan-va-bao-ve-khach-tai-may.md`,
 `spec/decisions/0037-hoan-thien-theo-nhan-xet-review-1.md` (mục 1),
 `spec/decisions/0038-hoan-thien-theo-nhan-xet-review-2.md` (mục 1, 2),
-`spec/decisions/0042-phieu-cuoi-cung-pass-mo-ban-lai.md`
+`spec/decisions/0042-phieu-cuoi-cung-pass-mo-ban-lai.md`, `spec/decisions/0050-tu-tao-phieu-khi-chuyen-bao-tri.md`
 
 ## FR-MNT-01 — Tạo phiếu bảo trì thủ công
 
@@ -79,9 +79,11 @@
 - AC3 (Chuyển thẳng nếu máy rảnh): Cho máy `M` đang không có đơn hàng dở dang hay lệnh xịt nào, Khi yêu cầu đưa vào bảo trì, Thì máy có thể tự động chuyển ngay từ `DRAINING` sang `MAINTENANCE`.
 - AC4 (Mở phiếu tại máy, ADR-0037): Cho máy `NORMAL`, Khi mở phiếu qua `POST /maintenance-tickets/{id}/start`, Thì máy đi theo đúng luồng DRAINING ở trên và hệ thống ghi nhớ phiếu này (`machines.maintenance_ticket_id`). Máy ở chế độ khác thì giữ nguyên và không ghi nhớ phiếu.
 - AC5 (Phiếu không mở được): Cho phiếu đã ghi kết quả xử lý, đã đạt `PASS` hoặc đã đóng, Khi mở phiếu, Thì hệ thống từ chối (409).
-- AC6 (Đường khác): Cho máy đang giữ một phiếu, Khi Operations Staff đổi chế độ máy hoặc ép bảo trì, Thì hệ thống bỏ ghi nhớ phiếu đó.
+- AC6 (Đường khác): Cho máy đang giữ một phiếu, Khi Operations Staff đổi chế độ máy hoặc ép bảo trì, Thì hệ thống bỏ ghi nhớ phiếu đó, trừ phiếu tự tạo ở AC7 khi yêu cầu vẫn là bảo trì.
+- AC7 (Tự tạo phiếu, ADR-0050): Cho máy chưa báo gỡ và không có phiếu chưa xong, Khi Operations Staff yêu cầu bảo trì hoặc ép bảo trì (kể cả khi máy đang ở `MAINTENANCE`), Thì trong cùng transaction hệ thống tạo một phiếu nhóm `OPERATOR_MAINTENANCE` với mô tả là lý do đã nhập, giao cho người phụ trách máy nếu có, và ghi nhớ phiếu đó. Yêu cầu lại khi phiếu này chưa xong thì không tạo thêm. Máy đã có phiếu khác chưa xong thì không tạo và không ghi nhớ phiếu nào.
+- AC8 (Rút yêu cầu, ADR-0050): Cho máy còn `DRAINING`, Khi Operations Staff đưa máy về `NORMAL`, Thì phiếu `OPERATOR_MAINTENANCE` chưa ai bắt đầu được đóng (`CLOSED`) và ghi nhật ký.
 
-**Kiểm tra:** `test_FR_MNT_05_enter_maintenance`
+**Kiểm tra:** `test_FR_MNT_05_enter_maintenance`, `test_FR_MNT_05_operator_mode_creates_ticket`, `test_FR_MNT_05_no_duplicate_ticket`, `test_FR_MNT_05_open_ticket_reused`, `test_FR_MNT_05_stuck_machine_gets_ticket`, `test_FR_MNT_05_cancel_draining_closes_ticket`, `test_FR_MNT_05_cancel_draining_keeps_started`
 
 ---
 
@@ -175,7 +177,7 @@
 - AC1: Cho máy còn phiếu chưa đóng và chưa đạt `PASS` (ở bất kỳ trạng thái nào), Khi Operations Staff yêu cầu đưa máy về NORMAL, Thì hệ thống từ chối với 409 `MACHINE_IN_MAINTENANCE`.
 - AC2: Cho máy đã vào MAINTENANCE kể từ lần về NORMAL gần nhất và chưa có phiếu nào đạt `PASS` sau lần vào MAINTENANCE gần nhất, Khi yêu cầu đưa máy về NORMAL, kể cả khi máy đã đi vòng qua DISABLED, Thì hệ thống từ chối với 409 `MACHINE_IN_MAINTENANCE`.
 - AC3: Cho máy mới chỉ DRAINING, hoặc có phiếu đạt `PASS` sau lần vào MAINTENANCE gần nhất và không còn phiếu chưa xong, Khi yêu cầu đưa máy về NORMAL, Thì hệ thống không từ chối vì lý do checklist.
-- AC4 (ADR-0042): Cho máy đã vào bảo trì nhờ một phiếu, Khi một phiếu của máy đạt `PASS`, phiếu đã đưa máy vào bảo trì cũng đã `PASS` (chính phiếu này hoặc trước đó) và máy không còn phiếu chưa xong, Thì máy tự về NORMAL trong cùng transaction. Máy vào bảo trì bằng nút đổi chế độ hoặc ép bảo trì thì không tự về NORMAL.
+- AC4 (ADR-0042, ADR-0050): Cho máy đã vào bảo trì nhờ một phiếu, Khi một phiếu của máy đạt `PASS`, phiếu đã đưa máy vào bảo trì cũng đã `PASS` (chính phiếu này hoặc trước đó) và máy không còn phiếu chưa xong, Thì máy tự về NORMAL trong cùng transaction. Máy vào bảo trì bằng nút đổi chế độ hoặc ép bảo trì cũng theo quy tắc này nhờ phiếu tự tạo (FR-MNT-05 AC7); nếu lúc đó máy đã có phiếu khác chưa xong thì Operations Staff tự đưa máy về NORMAL.
 - AC5: Cho phiếu đã đạt `PASS`, Khi gửi lại checklist hoặc ghi lại kết quả xử lý, Thì hệ thống từ chối và không đổi thời điểm `PASS`.
 
 **Kiểm tra:** `test_FR_MNT_12_restore_normal`
@@ -246,8 +248,9 @@
 - AC2 (Đơn hàng bị ảnh hưởng xử lý theo FR-ORD-19): Cho máy bị ép sang `MAINTENANCE` khi đang có đơn `PAID` chờ xịt hoặc lệnh xịt đang gửi dở dang, Khi lệnh bị hủy hoặc thiết bị từ chối, Thì toàn bộ các đơn hàng đó chuyển sang `FAILED`, đánh dấu `needs_manual_review = TRUE` và tạo Alert để hỗ trợ hoàn tiền cho khách hàng.
 - AC3 (Bắt buộc lý do): Cho yêu cầu ép bảo trì nhưng không cung cấp `reason`, Khi gửi yêu cầu, Thì hệ thống từ chối với HTTP 400 `REASON_REQUIRED`.
 - AC4 (Bắt buộc xác thực lại): Cho yêu cầu thiếu `X-Reauth-Token` hợp lệ, Khi gửi yêu cầu, Thì hệ thống từ chối với HTTP 403 `REAUTH_REQUIRED` (FR-AUTH-09).
+- AC5 (Phiếu, ADR-0050): Khi ép bảo trì, Thì hệ thống tạo phiếu theo FR-MNT-05 AC7 với mức ưu tiên `HIGH`.
 
-**Kiểm tra:** `test_FR_MNT_17_force_emergency_maintenance`
+**Kiểm tra:** `test_FR_MNT_17_force_emergency_maintenance`, `test_FR_MNT_17_force_creates_ticket`
 
 ---
 
@@ -291,7 +294,7 @@
 
 - AC1: Cho phiếu nhóm `WARRANTY`, Khi tạo phiếu mà thiếu nhà cung cấp, Thì hệ thống từ chối với `VALIDATION_ERROR`. Mã phiếu bảo hành nhập sau được.
 - AC2: Cho phiếu nhóm khác, Khi tạo phiếu kèm nhà cung cấp hoặc mã phiếu bảo hành, Thì hệ thống từ chối với `VALIDATION_ERROR`.
-- AC3: Cho người dùng tạo phiếu, Khi chọn nhóm chỉ hệ thống tạo (`PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE`), Thì hệ thống từ chối với `VALIDATION_ERROR`.
+- AC3: Cho người dùng tạo phiếu, Khi chọn nhóm chỉ hệ thống tạo (`PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE`, `OPERATOR_MAINTENANCE`), Thì hệ thống từ chối với `VALIDATION_ERROR`.
 - AC4: Cho phiếu bảo hành chưa ghi kết quả, Khi Operations Staff gửi bảo hành, Thì phiếu sang `WAITING_PART`, lưu nhà cung cấp và mã phiếu bảo hành, ghi nhật ký phiếu và AuditLog; chế độ máy không đổi. Gọi lại khi đang `WAITING_PART` thì sửa thông tin.
 - AC5: Cho phiếu không phải bảo hành, Khi gửi bảo hành, Thì hệ thống từ chối với `VALIDATION_ERROR`. Cho phiếu đã ghi kết quả, đã đạt `PASS` hoặc đã đóng, Thì hệ thống từ chối với 409.
 - AC6: Cho phiếu bảo hành, Khi nhận hàng về, Thì nhân viên mở phiếu tại máy hoặc ghi kết quả xử lý; checklist (FR-MNT-11) và chặn về `NORMAL` (FR-MNT-12) áp như phiếu thường.

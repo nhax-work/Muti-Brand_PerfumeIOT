@@ -731,7 +731,7 @@ export class MchQueries {
    * khóa khi tạo đơn, nên không đơn nào chen vào giữa lúc đổi chế độ (ADR-0015).
    *
    * Luôn ghi lại phiếu đang giữ máy trong bảo trì, kể cả khi chế độ không đổi: người vận hành đổi chế
-   * độ thì không còn phiếu nào được tự đưa máy về NORMAL (ADR-0037 mục 1.1).
+   * độ thì phiếu cũ không còn được tự đưa máy về NORMAL (ADR-0037 mục 1.1, ADR-0050).
    *
    * @param next chế độ đích, tính từ chế độ hiện tại đọc SAU khi khóa
    * @param change.at lấy từ CLOCK sau khi khóa dòng máy, cùng đồng hồ với mốc PASS (FR-MNT-12)

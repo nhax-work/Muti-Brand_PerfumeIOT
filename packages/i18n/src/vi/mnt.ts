@@ -45,6 +45,9 @@ export const mnt = {
   autoTicketSubject: 'Phiếu bảo trì {ticket} tự tạo tại máy {machine}',
   autoTicketContent:
     'Hệ thống tự tạo phiếu {ticket} tại máy {machine} từ cảnh báo "{title}". Hạn xử lý: {deadline}.',
+  // ADR-0050: phiếu tự tạo khi nhân viên tự chuyển máy sang bảo trì
+  operatorTicketDescription: 'Nhân viên chuyển máy sang bảo trì',
+  activityCancelled: 'Máy về hoạt động trước khi vào bảo trì, phiếu không còn cần xử lý',
   // ADR-0029: phân công phiếu bảo trì
   ticketAssignedSubject: 'Bạn được giao phiếu bảo trì {ticket}',
   ticketAssignedContent:
@@ -71,6 +74,7 @@ export const maintenanceActivity = {
   POST_TEST: 'Kiểm tra sau bảo trì',
   EVIDENCE_UPLOADED: 'Tải ảnh bằng chứng',
   WARRANTY_SENT: 'Gửi bảo hành',
+  CANCELLED: 'Hủy phiếu',
 } as const;
 
 /**
@@ -85,6 +89,7 @@ export const ticketCategory = {
   CONSECUTIVE_DISPENSE_FAILURES: 'Xịt lỗi liên tiếp',
   ACTUATOR_FAULT: 'Bơm xịt gặp sự cố',
   MACHINE_OFFLINE: 'Máy mất kết nối',
+  OPERATOR_MAINTENANCE: 'Chuyển bảo trì thủ công',
 } as const;
 
 export const ticketPriority = {

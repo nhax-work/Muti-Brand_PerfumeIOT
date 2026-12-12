@@ -376,6 +376,8 @@ export function useSetMachineMode() {
     onSuccess: (_, { id }) => {
       void queryClient.invalidateQueries({ queryKey: ['machine', id] });
       void queryClient.invalidateQueries({ queryKey: ['machines'] });
+      // Chuyển bảo trì có thể tự tạo phiếu, rút yêu cầu có thể đóng phiếu (ADR-0050).
+      void queryClient.invalidateQueries({ queryKey: ['maintenance-tickets'] });
     },
   });
 }
