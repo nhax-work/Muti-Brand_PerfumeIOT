@@ -109,9 +109,6 @@ export class MachineModeService {
         },
         tx,
       );
-      if (requested === 'MAINTENANCE') {
-        await this.ensureMaintenanceTicket(tx, actor.userId, id, reason, this.clock.now());
-      }
       return changed;
     });
 
@@ -347,7 +344,6 @@ export class MachineModeService {
       const failed = await this.orders.failQueuedOrdersOnMachine(tx, id);
       const machine = await this.machines.getMachine(id);
       const now = this.clock.now();
-      await this.ensureMaintenanceTicket(tx, actor.userId, id, reason, now);
       // FR-MNT-17 AC2: mỗi lần ép là một cảnh báo riêng — khóa chống trùng mang thời điểm ép.
       await this.alr.raiseAlert(
         {

@@ -703,22 +703,14 @@ export class AlrService implements BrandSignupListener {
           .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', now)]))
           .executeTakeFirst();
         if (Number(stockRow?.count ?? 0) === 0) {
-          await this.queries.insertOrUpdateAlert(
-            {
-              brandId: s.brandId,
-              machineId: s.machineId,
-              slotId: s.slotId,
-              type: 'WAREHOUSE_OUT_OF_STOCK',
-              severity: 'HIGH',
-              deduplicationKey: `WAREHOUSE_OUT_OF_STOCK:${s.slotId}`,
-              title: 'Hết nước hoa trong kho để thay vào máy',
-              description: `Slot ${s.slotNumber} sắp hết/đã hết nước hoa và trong kho không còn chai dự trữ. Vui lòng gửi hàng bổ sung về kho.`,
-              firstOccurredAt: now,
-              lastOccurredAt: now,
-            },
-            this.queries.database,
-            'IGNORE',
-          );
+          await this.notifyBrandAdmins(this.queries.database, {
+            brandId: s.brandId,
+            type: 'WAREHOUSE_OUT_OF_STOCK',
+            subject: 'Hết nước hoa trong kho để thay vào máy',
+            content: `Slot ${s.slotNumber} sắp hết/đã hết nước hoa và trong kho không còn chai dự trữ. Vui lòng gửi hàng bổ sung về kho.`,
+            referenceId: s.slotId,
+            at: now,
+          });
         }
       }
     }
