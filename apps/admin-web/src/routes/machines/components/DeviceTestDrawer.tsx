@@ -35,6 +35,7 @@ import {
 } from '../api';
 
 const LIVE = new Set(['PREPARING', 'STARTING', 'ACTIVE', 'STOPPING']);
+const parseSeconds = (value: string | undefined) => value?.replace(',', '.') ?? '';
 const STAGE = {
   PREPARING: 'ui.testPreparing',
   STARTING: 'ui.testStarting',
@@ -75,7 +76,7 @@ export function DeviceTestDrawer({
   const finish = useStopDeviceTest(machineId);
   const [slot, setSlot] = useState(initialSlot);
   const [primeSeconds, setPrimeSeconds] = useState(10);
-  const [repeatSeconds, setRepeatSeconds] = useState(10);
+  const [repeatSeconds, setRepeatSeconds] = useState<number | null>(10);
   const [repeatPulseSeconds, setRepeatPulseSeconds] = useState<number | null>(null);
   const [repeatForever, setRepeatForever] = useState(false);
   const [reason, setReason] = useState('');
@@ -127,7 +128,8 @@ export function DeviceTestDrawer({
     if (closing && session?.status === 'ENDED') onClose();
   }, [closing, session?.status, onClose]);
 
-  const selectedSlot = session?.restrictedSlot ?? slot;
+  const restrictedSlot = session?.restrictedSlot ?? (contextKind === 'REFILL' ? initialSlot : null);
+  const selectedSlot = restrictedSlot ?? slot;
   const selected = slots.data?.find((item) => item.slotNumber === selectedSlot);
   const pending = session?.commands.some(
     (item) => item.status === 'QUEUED' || item.status === 'SENT',
@@ -156,6 +158,12 @@ export function DeviceTestDrawer({
     (!Number.isFinite(repeatPulseSeconds) ||
       repeatPulseSeconds < 0.001 ||
       repeatPulseSeconds > (SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000);
+  const repeatTotalInvalid =
+    !repeatForever &&
+    (repeatSeconds === null ||
+      !Number.isFinite(repeatSeconds) ||
+      repeatSeconds < 0.001 ||
+      repeatSeconds > 3600);
   const run = (body: DeviceTestAction) => {
     if (session) command.mutate({ sessionId: session.id, ...body }, { onError: report });
   };
@@ -270,11 +278,9 @@ export function DeviceTestDrawer({
           value={selectedSlot}
           onChange={setSlot}
           style={{ minWidth: 220 }}
-          disabled={!!busy || !!pending}
+          disabled={!!busy || !!pending || restrictedSlot !== null}
           options={(slots.data ?? [])
-            .filter(
-              (item) => !session?.restrictedSlot || item.slotNumber === session.restrictedSlot,
-            )
+            .filter((item) => restrictedSlot === null || item.slotNumber === restrictedSlot)
             .map((item) => ({
               label: `Slot ${item.slotNumber}`,
               value: item.slotNumber,
@@ -316,32 +322,35 @@ export function DeviceTestDrawer({
           }
         />
         <Space wrap>
-          <InputNumber
+          <InputNumber<number | string>
             aria-label={t('ui.testRepeatPulseSeconds')}
             min={0.001}
             max={(SPEC_CONSTRAINTS.ACTUATOR_MAX_MS - 1) / 1000}
             precision={3}
             step={0.001}
+            parser={parseSeconds}
             value={repeatPulseSeconds}
             placeholder={t('ui.testRepeatPulsePlaceholder', {
               seconds: (selected?.actuatorRunMs ?? 100) / 1000,
             })}
             disabled={!!disabled}
-            onChange={setRepeatPulseSeconds}
+            onChange={(value) => setRepeatPulseSeconds(value === null ? null : Number(value))}
             style={{ minWidth: 180 }}
           />
           <Typography.Text>{t('ui.testRepeatPulseSeconds')}</Typography.Text>
         </Space>
         <Typography.Text type="secondary">{t('ui.testRepeatPulseHelp')}</Typography.Text>
         <Space wrap>
-          <InputNumber
+          <InputNumber<number | string>
             aria-label={t('ui.testRepeatSeconds')}
-            min={1}
+            min={0.001}
             max={3600}
-            precision={0}
+            precision={3}
+            step={0.001}
+            parser={parseSeconds}
             value={repeatSeconds}
             disabled={repeatForever || !!disabled}
-            onChange={(value) => setRepeatSeconds(value ?? 10)}
+            onChange={(value) => setRepeatSeconds(value === null ? null : Number(value))}
           />
           <Typography.Text>{t('ui.testRepeatSeconds')}</Typography.Text>
           <Checkbox
@@ -352,7 +361,7 @@ export function DeviceTestDrawer({
             {t('ui.testRepeatForever')}
           </Checkbox>
           <Button
-            disabled={!!disabled || repeatPulseInvalid}
+            disabled={!!disabled || repeatPulseInvalid || repeatTotalInvalid}
             onClick={() =>
               run({
                 action: 'REPEAT',
@@ -360,7 +369,7 @@ export function DeviceTestDrawer({
                 ...(repeatPulseSeconds === null
                   ? {}
                   : { durationMs: Math.round(repeatPulseSeconds * 1000) }),
-                runForMs: repeatForever ? 0 : Math.round(repeatSeconds * 1000),
+                runForMs: repeatForever ? 0 : Math.round(repeatSeconds! * 1000),
               })
             }
           >
@@ -368,13 +377,15 @@ export function DeviceTestDrawer({
           </Button>
         </Space>
         <Space wrap>
-          <InputNumber
+          <InputNumber<number | string>
             aria-label={t('ui.testPrimeSeconds')}
-            min={0.001}
+            min={0.1}
             max={60}
-            precision={3}
+            precision={1}
+            step={0.1}
+            parser={parseSeconds}
             value={primeSeconds}
-            onChange={(value) => setPrimeSeconds(value ?? 10)}
+            onChange={(value) => setPrimeSeconds(value === null ? 10 : Number(value))}
             disabled={!!disabled}
           />
           <Typography.Text>{t('ui.testPrimeSeconds')}</Typography.Text>

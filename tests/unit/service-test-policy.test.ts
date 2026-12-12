@@ -39,6 +39,11 @@ describe('Lệnh TEST từ web (ADR-0047)', () => {
     expect(command({ action: 'STOP' })).toEqual({ wire: 'STOP', runForMs: 0 });
   });
   it('lặp tối đa 1 giờ hoặc đến STOP; đèn tối đa 3 giây, xịt thường dưới 3,5 giây', () => {
+    expect(command({ action: 'REPEAT', slot: 1, durationMs: 100, runForMs: 100 })).toEqual({
+      wire: 'REPEAT 1 100',
+      runForMs: 100,
+    });
+    expect(command({ action: 'REPEAT', slot: 1, runForMs: 1 })?.runForMs).toBe(1);
     expect(command({ action: 'REPEAT', slot: 1, runForMs: 3600000 })?.runForMs).toBe(3600000);
     expect(command({ action: 'REPEAT', slot: 1, runForMs: 0 })?.runForMs).toBe(0);
     expect(command({ action: 'REPEAT', slot: 1, runForMs: 3600001 })).toBeNull();

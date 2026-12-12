@@ -931,6 +931,15 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    serviceTestTitle: 'Test machine before checklist',
+    serviceTestContinue: 'Test confirmed — Continue to checklist',
+    serviceWorkDone: 'Repair / refill done',
+    serviceChecklist: 'Checklist & finish',
+    serviceTestHelp:
+      'After repair or refill, run the machine and observe the pump, valve and spray. Stop loads and exit TEST, then confirm below to open the checklist. Testing may be done from web/app or at the machine.',
+    serviceTestConfirmed: 'I confirm I tested the machine, stopped loads and exited TEST.',
+    serviceTestRequired: 'Confirm machine testing before completing the checklist.',
+    serviceTestAndChecklist: 'Test machine & checklist',
     machineLocationEdit: 'Change location',
     machineLocationSaved: 'Machine location updated',
     machineLocationHint:

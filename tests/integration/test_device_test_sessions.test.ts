@@ -322,6 +322,16 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
     ]);
     expect((await tick())!.payload.action).toBe('STOP');
   });
+  it('phiếu nạp khóa đúng slot cả khi người mở TEST là Super Admin', async () => {
+    const refill = await db.query(
+      "INSERT INTO refill_sessions (brand_id,machine_id,slot_id,performed_by,status) VALUES ($1,$2,$3,$4,'STARTED') RETURNING id",
+      [fx.brandA, fx.machineId, fx.slots[1], fx.superAdminId],
+    );
+    const id = await active(owner, token, { contextKind: 'REFILL', contextId: refill.rows[0].id });
+    expect((await view()).session.restrictedSlot).toBe(2);
+    expect((await action(id, { action: 'SPRAY', slot: 1 })).statusCode).toBe(403);
+    expect((await action(id, { action: 'SPRAY', slot: 2 })).statusCode).toBe(202);
+  });
   it('hết lease web dừng tải nhưng giữ TEST tới khi thoát, gia hạn không phát lại lệnh bơm', async () => {
     const id = await active();
     now = new Date(now.getTime() + 40001);

@@ -217,6 +217,7 @@ describe('Thao tác khi thương hiệu bị giữ (FR-BND-11 AC1)', () => {
     const closed = await inventory('POST', `/refill-sessions/${id}/close`, {
       payload: {
         newBottleId: fx.bottles[0],
+        machineTestConfirmed: true,
         checklistCompleted: true,
         sealCode: fx.sealCodes[0],
         sealIntact: true,

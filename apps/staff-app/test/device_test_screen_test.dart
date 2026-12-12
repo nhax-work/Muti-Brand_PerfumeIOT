@@ -71,6 +71,56 @@ Future<void> unmount(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'REPEAT nhận tổng dưới một giây và dấu phẩy; để trống chỉ cho chạy đến Dừng',
+    (tester) async {
+      final b = TestBackend();
+      await mountTest(tester, b);
+      await reveal(tester, 'Thời gian một lượt REPEAT (giây)');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Thời gian một lượt REPEAT (giây)'),
+        '0,1',
+      );
+      await reveal(tester, 'Tổng thời gian REPEAT (giây)');
+      final total = find.widgetWithText(
+        TextField,
+        'Tổng thời gian REPEAT (giây)',
+      );
+      await tester.enterText(total, '0,1');
+      await reveal(tester, 'Lặp xịt và đếm lượt');
+      await tester.tap(find.text('Lặp xịt và đếm lượt'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(b.commands.last.body), {
+        'action': 'REPEAT',
+        'slot': 1,
+        'durationMs': 100,
+        'runForMs': 100,
+      });
+      await reveal(tester, 'Tổng thời gian REPEAT (giây)');
+      await tester.enterText(total, '0.001');
+      await reveal(tester, 'Lặp xịt và đếm lượt');
+      await tester.tap(find.text('Lặp xịt và đếm lượt'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(b.commands.last.body)['runForMs'], 1);
+      await reveal(tester, 'Tổng thời gian REPEAT (giây)');
+      await tester.enterText(total, '');
+      await reveal(tester, 'Lặp xịt và đếm lượt');
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Lặp xịt và đếm lượt'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Lặp xịt đến khi bấm Dừng'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lặp xịt và đếm lượt'));
+      await tester.pumpAndSettle();
+      expect(jsonDecode(b.commands.last.body)['runForMs'], 0);
+      await unmount(tester);
+    },
+  );
   testWidgets('TEST còn mở sau hết lease, nút tiếp tục không tự chạy bơm', (
     tester,
   ) async {
@@ -272,6 +322,39 @@ void main() {
     expect(screen.initialSlot, 2);
     await unmount(tester);
   });
+  for (final active in [false, true]) {
+    testWidgets('phiếu nạp khóa slot trước và sau khi mở TEST ($active)', (
+      tester,
+    ) async {
+      final b = TestBackend();
+      if (active) {
+        b.session['contextKind'] = 'REFILL';
+        b.session['contextId'] = 'r1';
+        b.session['restrictedSlot'] = 2;
+      } else {
+        b.view['session'] = null;
+        b.view['canStart'] = true;
+      }
+      await mountTest(
+        tester,
+        b,
+        home: const DeviceTestScreen(
+          machineId: 'm1',
+          title: 'Máy thử',
+          contextKind: 'REFILL',
+          contextId: 'r1',
+          initialSlot: 2,
+        ),
+      );
+      final picker = tester.widget<DropdownButtonFormField<int>>(
+        find.byType(DropdownButtonFormField<int>),
+      );
+      expect(picker.onChanged, isNull);
+      expect(find.text('Slot 2'), findsWidgets);
+      expect(find.text('Slot 1'), findsNothing);
+      await unmount(tester);
+    });
+  }
   testWidgets(
     'xuất ảnh giao diện thật, dữ liệu kiểm thử, không gửi lệnh tới ESP',
     (tester) async {

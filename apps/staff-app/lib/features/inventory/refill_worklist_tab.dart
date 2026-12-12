@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../device_test/device_test_screen.dart';
+import '../device_test/machine_test_confirmation.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
@@ -75,6 +76,17 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
   }
 
   Future<void> _closeSessionDialog(Map<String, dynamic> session) async {
+    final machineId = session['machineId'] as String?;
+    if (machineId == null) return;
+    final tested = await confirmMachineTest(
+      context,
+      machineId: machineId,
+      contextKind: 'REFILL',
+      contextId: session['id'] as String,
+      title: session['machineName'] as String? ?? 'Máy nạp',
+      initialSlot: session['slotNumber'] as int?,
+    );
+    if (!mounted || !tested) return;
     final api = AuthScope.of(context).api;
     final sessionId = session['id'] as String;
     final slotId = session['slotId'] as String?;
@@ -280,6 +292,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                               body: {
                                 'newBottleId': selectedBottleId,
                                 'checklistCompleted': true,
+                                'machineTestConfirmed': true,
                                 'sealCode': sealCtrl.text.trim(),
                                 'sealIntact': true,
                                 if (notesCtrl.text.trim().isNotEmpty) 'notes': notesCtrl.text.trim(),
@@ -441,7 +454,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: FilledButton(onPressed: () => _closeSessionDialog(s), child: const Text('Lắp chai mới')),
+              child: FilledButton(onPressed: () => _closeSessionDialog(s), child: const Text('Đã nạp xong — Test máy')),
             ),
           ],
         ),

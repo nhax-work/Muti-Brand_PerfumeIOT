@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import MachineDetailPage from './MachineDetailPage';
@@ -122,12 +122,17 @@ afterEach(() => {
 describe('MachineDetailPage (FR-MCH-09)', () => {
   it('chỉ người có machine.manage thấy thao tác đổi địa điểm', () => {
     renderScreen(<MachineDetailPage />);
-    expect(screen.queryByRole('button', { name: /Đổi địa điểm/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sửa địa điểm/ })).toBeNull();
   });
   it('mở form đổi địa điểm của đúng máy đang xem', () => {
     canManage = true;
     renderScreen(<MachineDetailPage />);
-    fireEvent.click(screen.getByRole('button', { name: /Đổi địa điểm/ }));
+    const card = screen.getByText('Thông tin máy').closest('.ant-card') as HTMLElement;
+    const actions = card.querySelector('.ant-card-extra') as HTMLElement;
+    const editLocation = within(actions).getByRole('button', { name: /Sửa địa điểm/ });
+    expect(within(actions).getByRole('button', { name: /Đẩy lại cấu hình/ })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Sửa địa điểm/ })).toHaveLength(1);
+    fireEvent.click(editLocation);
     expect(screen.getByText('Đổi vị trí cho M001')).toBeTruthy();
   });
   it('test_FR_MCH_09_rented_slot_shows_real_brand_and_product', () => {

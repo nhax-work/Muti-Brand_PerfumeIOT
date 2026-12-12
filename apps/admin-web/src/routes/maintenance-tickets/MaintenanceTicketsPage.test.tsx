@@ -146,7 +146,15 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
 
   it('test_FR_MNT_11_post_maintenance_checklist: phiếu POST_TEST phải tích đủ 4 bước mới gửi được', async () => {
     renderScreen(<MaintenanceTicketsPage />);
-    await clickRowAction('MNT-20261026-0002', 'Checklist sau bảo trì');
+    await clickRowAction('MNT-20261026-0002', 'Test máy & checklist');
+    const confirm = await screen.findByRole('dialog');
+    const next = within(confirm).getByRole('button', {
+      name: 'Đã test — Tiếp tục checklist',
+    }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    expect(screen.queryByText('Cần hoàn thành và tích đủ các bước kiểm tra')).toBeNull();
+    fireEvent.click(within(confirm).getByRole('checkbox'));
+    fireEvent.click(next);
 
     const dialog = await screen.findByRole('dialog');
     const steps = within(dialog).getAllByRole('checkbox');
@@ -166,7 +174,12 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
     await waitFor(() =>
       expect(mockPostTest).toHaveBeenCalledWith({
         id: 'ticket-2',
-        body: { checklistCompleted: true, result: 'PASS', notes: undefined },
+        body: {
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          result: 'PASS',
+          notes: undefined,
+        },
       }),
     );
   });

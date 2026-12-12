@@ -206,6 +206,7 @@ describe('Việc cần nạp (ADR-0026)', () => {
     const closed = await staff('POST', `/refill-sessions/${session.id}/close`, {
       payload: {
         newBottleId: item!.suggestedBottle!.id,
+        machineTestConfirmed: true,
         checklistCompleted: true,
         sealCode: await sealCodeOf(client, item!.suggestedBottle!.id),
         sealIntact: true,

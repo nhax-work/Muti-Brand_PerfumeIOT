@@ -6818,6 +6818,11 @@ export interface components {
         RefillSessionClose: {
             /** Format: uuid */
             newBottleId: string;
+            /**
+             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0049).
+             * @constant
+             */
+            machineTestConfirmed: true;
             /** @constant */
             checklistCompleted: true;
             notes?: string;
@@ -7510,6 +7515,11 @@ export interface components {
         };
         /** @description Checklist kiểm tra sau bảo trì (FR-MNT-11, FR-MNT-12). */
         PostTestSubmit: {
+            /**
+             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0049).
+             * @constant
+             */
+            machineTestConfirmed: true;
             /** @constant */
             checklistCompleted: true;
             /** @enum {string} */

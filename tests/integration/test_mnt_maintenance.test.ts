@@ -153,7 +153,7 @@ const resolve = (id: string) =>
   });
 const postTest = (id: string, result: 'PASS' | 'FAIL' = 'PASS') =>
   ops('POST', `/maintenance-tickets/${id}/post-test`, {
-    payload: { checklistCompleted: true, result },
+    payload: { machineTestConfirmed: true, checklistCompleted: true, result },
   });
 
 async function finish(id: string): Promise<void> {
@@ -346,6 +346,18 @@ describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 m
     });
     await finish(id);
     expect((await machine()).operating_mode).toBe('NORMAL');
+  });
+  it('không hoàn tất checklist nếu chưa tự xác nhận đã test máy sau xử lý', async () => {
+    const id = await createTicket();
+    await start(id);
+    await resolve(id);
+    for (const confirmation of [{}, { machineTestConfirmed: false }]) {
+      const result = await ops('POST', `/maintenance-tickets/${id}/post-test`, {
+        payload: { ...confirmation, checklistCompleted: true, result: 'PASS' },
+      });
+      expect(result.statusCode).toBe(400);
+    }
+    expect((await postTest(id)).statusCode).toBe(200);
   });
 });
 

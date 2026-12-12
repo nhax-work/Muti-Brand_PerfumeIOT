@@ -226,6 +226,7 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
       sessionId = session.id;
 
       await inv.closeRefillSession(staffActor, session.id, {
+        machineTestConfirmed: true,
         newBottleId: bottleId,
         sealCode: sealCode!,
       });

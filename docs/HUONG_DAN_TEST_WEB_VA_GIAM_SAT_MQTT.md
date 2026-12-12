@@ -34,7 +34,16 @@ Có ba đường vào cùng bảng điều khiển:
 
 Chọn **Bắt đầu phiên TEST**, nhập lại mật khẩu khi web yêu cầu. Bảng lần lượt hiện kiểm tra firmware, bật TEST, rồi **Phiên TEST đang mở**. Khi TEST đang mở, máy dừng nhận đơn mới. Không đóng phiếu nạp/bảo trì hoặc đổi chế độ khác trước khi thoát TEST.
 
-Operations/Super Admin có thể mở phiên độc lập khi máy rảnh. Inventory cần phiếu nạp đang mở của mình hoặc phiếu bảo trì được giao; khi thử từ phiếu nạp, chỉ điều khiển slot của phiếu. Một máy có một phiên hoạt động; chỉ chủ phiên chạy/gia hạn, nhân sự có quyền TEST khác vẫn có thể DỪNG TẢI.
+Operations/Super Admin có thể mở phiên độc lập khi máy rảnh. Inventory cần phiếu nạp đang mở của mình hoặc phiếu bảo trì được giao. Khi mở phiếu từ một dòng việc cần nạp, máy và slot được khóa theo dòng đó. TEST từ phiếu nạp chỉ điều khiển slot của phiếu, áp dụng cả Super Admin; web/app không cho chọn slot khác và API cũng kiểm tra giới hạn này. Một máy có một phiên hoạt động; chỉ chủ phiên chạy/gia hạn, nhân sự có quyền TEST khác vẫn có thể DỪNG TẢI.
+
+## Test trước checklist bảo trì / nạp
+
+1. Bảo trì: lưu kết quả xử lý và bằng chứng. Phiếu nạp: lắp/nạp xong, chọn **Hoàn tất nạp** trên web hoặc **Đã nạp xong — Test máy** trên app.
+2. Màn **Test máy trước checklist** mở trước. Chọn **TEST thiết bị** để thử đúng máy (phiếu nạp khóa đúng slot), hoặc kiểm tra trực tiếp tại máy.
+3. Quan sát bơm, van và tia xịt. Dừng tải, **Dừng và thoát TEST**, rồi tích **Tôi xác nhận đã test máy thực tế và đã dừng tải, thoát TEST**.
+4. Bấm **Đã test — Tiếp tục checklist**. Hoàn thành checklist, thông tin chai/tem nếu là phiếu nạp, rồi gửi kết quả.
+
+Việc mở bảng TEST hoặc nhận ACK từ ESP không tự xác nhận đã test. Người xử lý tự xác nhận theo quan sát thực tế. API yêu cầu `machineTestConfirmed: true`, lưu vào audit và vẫn chặn hoàn tất khi máy còn ở TEST. Triển khai API, admin web và app Staff cùng phiên bản; thay đổi bước xác nhận này không cần nạp lại ESP.
 
 ## Các thao tác
 
@@ -47,7 +56,7 @@ Chọn slot trước, sau đó dùng một thao tác tại một thời điểm:
 | **Xịt một lượt** | Chạy ngay bơm + van đúng một lượt, rồi tắt. Dùng thời gian riêng của slot; web để trống/NULL thì bo dùng **0,1 giây**. Vẫn được giữ riêng trong TEST mode. |
 | **Thử trọn luồng: nút → van → bơm** | Đèn slot sáng chờ. Nhả rồi nhấn đúng nút trong 60 giây → van mở và bơm chạy theo thời gian slot (NULL: 0,1 giây) → bơm dừng, van đóng, đèn tắt. Chỉ một lượt; nút khác không kích lượt này. Web báo chờ/đang chạy/kết thúc theo phản hồi ESP. DỪNG TẢI hủy cả lượt đang chờ. |
 | **Thử đèn 1 giây** | Chỉ thử đèn slot; bơm và van không chạy. |
-| **Lặp xịt và đếm lượt** | Ô **Thời gian một lượt REPEAT**: nhập 0,001–3,499 giây, hoặc để trống dùng thời gian slot (NULL dùng 0,1 giây). Ô **Tổng thời gian chạy REPEAT**: 1–3600 giây hoặc chọn đến khi Dừng. Nghỉ **500 ms** giữa lượt. Bộ đếm tự cập nhật theo ESP, không cần bấm SHOW. Lượt bị ngắt giữa chừng không được tính hoàn tất. |
+| **Lặp xịt và đếm lượt** | Ô **Thời gian một lượt REPEAT**: nhập 0,001–3,499 giây, hoặc để trống dùng thời gian slot (NULL dùng 0,1 giây). Ô **Tổng thời gian chạy REPEAT**: 0,001–3600 giây hoặc chọn đến khi Dừng; nhận cả dấu chấm và dấu phẩy thập phân. Nghỉ **500 ms** giữa lượt. Bộ đếm tự cập nhật theo ESP, không cần bấm SHOW. Tổng thời gian là giới hạn cả vòng lặp, không phải thời gian bơm ON mỗi lượt; lượt bị ngắt giữa chừng không được tính hoàn tất. |
 | **PRIME liên tục theo thời gian** | Nhập số giây, tối đa **60 giây/lần**. Bơm giữ ON, van mở liên tục suốt thời gian, **không chia thành nhịp có nghỉ**. Ví dụ nhập 10 để mồi 10 giây. |
 | **Giữ bơm chạy đến Dừng** | Xác nhận để bơm + van ON liên tục, không nghỉ và không đặt tổng thời gian. Dùng **DỪNG TẢI** để kết thúc. Không phải chế độ lặp xịt. |
 | **DỪNG TẢI** | Ưu tiên dừng bơm, van, đèn và hủy thao tác đang chờ. Giữ phiên TEST mở để chọn thao tác tiếp. |

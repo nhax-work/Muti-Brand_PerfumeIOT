@@ -179,7 +179,12 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     final c = _controller!;
     final session = c.session;
     final device = c.device;
-    final available = c.allowedSlots;
+    final fixedSlot =
+        session?['restrictedSlot'] as int? ??
+        (widget.contextKind == 'REFILL' ? widget.initialSlot : null);
+    final available = c.allowedSlots
+        .where((slot) => fixedSlot == null || slot['slotNumber'] == fixedSlot)
+        .toList();
     if (available.isNotEmpty &&
         !available.any((s) => s['slotNumber'] == _slot)) {
       _slot = available.first['slotNumber'] as int;
@@ -193,11 +198,7 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
         ? null
         : testSeconds(_repeatPulse.text, maxMs: 3499);
     final badPulse = _repeatPulse.text.trim().isNotEmpty && pulseMs == null;
-    final repeatMs = testSeconds(
-      _repeatTotal.text,
-      maxMs: 3600000,
-      minMs: 1000,
-    );
+    final repeatMs = testSeconds(_repeatTotal.text, maxMs: 3600000, minMs: 1);
     final primeMs = testSeconds(_prime.text, maxMs: 60000);
     final duration =
         ((selected?['actuatorRunMs'] as num?)?.toInt() ?? 100) / 1000;
@@ -389,7 +390,12 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                               ),
                             )
                             .toList(),
-                        onChanged: c.busy || c.pending || c.sending || _leaving
+                        onChanged:
+                            c.busy ||
+                                c.pending ||
+                                c.sending ||
+                                _leaving ||
+                                fixedSlot != null
                             ? null
                             : (value) {
                                 if (value != null) {
@@ -473,9 +479,9 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                       _number(
                         _repeatTotal,
                         'Tổng thời gian REPEAT (giây)',
-                        hint: '1–3600 giây.',
+                        hint: '0,001–3600 giây. Ví dụ: 0,1 giây.',
                         error: !_forever && repeatMs == null
-                            ? 'Nhập từ 1 đến 3600 giây.'
+                            ? 'Nhập từ 0,001 đến 3600 giây.'
                             : null,
                         enabled: enabled && !_forever,
                       ),

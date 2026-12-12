@@ -81,6 +81,7 @@ const ResolveTicketBody = z
 
 const PostTestBody = z
   .object({
+    machineTestConfirmed: z.literal(true),
     checklistCompleted: z.literal(true),
     result: z.enum(['PASS', 'FAIL']),
     notes: z.string().optional(),

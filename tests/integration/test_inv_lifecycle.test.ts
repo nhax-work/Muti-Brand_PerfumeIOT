@@ -572,6 +572,7 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     const closeRefill = await invStaff('POST', `/refill-sessions/${refillId}/close`, {
       payload: {
         newBottleId: b1Id,
+        machineTestConfirmed: true,
         checklistCompleted: true,
         notes: 'Lắp mới cho kiểm thử',
         sealCode: b1Seal,
@@ -601,7 +602,13 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     expect(open2.statusCode, open2.body).toBe(201);
     const refill2Id = open2.json<{ id: string }>().id;
     const close2 = await invStaff('POST', `/refill-sessions/${refill2Id}/close`, {
-      payload: { newBottleId: b1Id, checklistCompleted: true, sealCode: b1Seal, sealIntact: true },
+      payload: {
+        newBottleId: b1Id,
+        machineTestConfirmed: true,
+        checklistCompleted: true,
+        sealCode: b1Seal,
+        sealIntact: true,
+      },
     });
     expect(close2.statusCode, close2.body).toBe(200);
 
@@ -622,6 +629,7 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
       {
         payload: {
           newBottleId: b2Id,
+          machineTestConfirmed: true,
           checklistCompleted: true,
           sealCode: b2Seal,
           sealIntact: true,
