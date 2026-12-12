@@ -1050,20 +1050,8 @@ export class MchQueries {
   }
 
   /** Cùng khóa dòng máy với ORD/DSP để thời gian không đổi giữa lượt khách. */
-  async hasActiveDispenseWork(machineId: string, executor: Executor): Promise<boolean> {
-    const order = await executor
-      .selectFrom('orders')
-      .select('id')
-      .where('machine_id', '=', machineId)
-      .where('status', 'in', ['CREATED', 'PENDING_PAYMENT', 'PAID', 'DISPENSE_REQUESTED'])
-      .executeTakeFirst();
-    const command = await executor
-      .selectFrom('dispense_commands')
-      .select('id')
-      .where('machine_id', '=', machineId)
-      .where('status', 'in', ['CREATED', 'SENT', 'ACKNOWLEDGED', 'UNKNOWN'])
-      .executeTakeFirst();
-    return Boolean(order || command);
+  hasActiveDispenseWork(machineId: string, executor: Executor): Promise<boolean> {
+    return machineHasActiveDispenseWork(machineId, executor);
   }
 
   /**
@@ -1349,4 +1337,31 @@ function toCredentialRecord(row: {
     revokedAt: row.revoked_at,
     lastAuthenticatedAt: row.last_authenticated_at,
   };
+}
+
+/**
+ * Máy đang có lượt dở: đơn chưa xịt xong hoặc lệnh còn hiệu lực trên thiết bị.
+ *
+ * Lệnh `UNKNOWN` KHÔNG tính (FR-DSP-19): nó chỉ thành `UNKNOWN` sau khi đã quá hạn bấm và hạn phản hồi,
+ * còn đơn của nó giữ `DISPENSE_REQUESTED` chờ kiểm tra thủ công, có khi nhiều ngày. Vì vậy đơn
+ * `DISPENSE_REQUESTED` xét qua lệnh của nó, không xét qua trạng thái đơn.
+ */
+export async function machineHasActiveDispenseWork(
+  machineId: string,
+  executor: Executor,
+): Promise<boolean> {
+  const order = await executor
+    .selectFrom('orders')
+    .select('id')
+    .where('machine_id', '=', machineId)
+    .where('status', 'in', ['CREATED', 'PENDING_PAYMENT', 'PAID'])
+    .executeTakeFirst();
+  if (order) return true;
+  const command = await executor
+    .selectFrom('dispense_commands')
+    .select('id')
+    .where('machine_id', '=', machineId)
+    .where('status', 'in', ['CREATED', 'SENT', 'ACKNOWLEDGED'])
+    .executeTakeFirst();
+  return command !== undefined;
 }

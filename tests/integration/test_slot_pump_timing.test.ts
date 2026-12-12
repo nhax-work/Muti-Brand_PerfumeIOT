@@ -190,4 +190,15 @@ describe('Cấu hình thời gian bơm riêng từng slot (ADR-0045)', () => {
     expect(res.json().code).toBe('MACHINE_BUSY');
     expect((await readSlot()).actuatorRunMs).toBeNull();
   });
+  it('test_FR_DSP_19_unknown_command_does_not_block_operations — lệnh mất phản hồi không khóa cấu hình', async () => {
+    const { id: orderId } = await flow.createOrder(0);
+    await db.query("UPDATE orders SET status='DISPENSE_REQUESTED' WHERE id=$1", [orderId]);
+    await db.query(
+      "INSERT INTO dispense_commands (machine_id,slot_id,order_id,command_type,command_token,signature,status,expires_at) VALUES ($1,$2,$3,'CUSTOMER',$4,'test','UNKNOWN',now()-interval '16 days')",
+      [fx.machineId, fx.slots[0], orderId, randomUUID()],
+    );
+    const res = await setTiming(250);
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await readSlot()).actuatorRunMs).toBe(250);
+  });
 });

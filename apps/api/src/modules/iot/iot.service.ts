@@ -15,6 +15,7 @@ import type {
 } from '../../shared/db/types.generated.js';
 import type { Transaction } from 'kysely';
 import { AlrService } from '../alr/index.js';
+import { machineHasActiveDispenseWork } from '../mch/index.js';
 import type { DeviceEvent, Heartbeat, Telemetry } from './iot.messages.js';
 import { telemetrySlots } from './iot.messages.js';
 
@@ -477,19 +478,8 @@ export class IotService {
       if (seconds > 0) {
         if (machine.status !== 'ONLINE')
           throw new AppError('MACHINE_OFFLINE', 'ord.machineOffline');
-        const order = await tx
-          .selectFrom('orders')
-          .select('id')
-          .where('machine_id', '=', machineId)
-          .where('status', 'in', ['CREATED', 'PENDING_PAYMENT', 'PAID', 'DISPENSE_REQUESTED'])
-          .executeTakeFirst();
-        const command = await tx
-          .selectFrom('dispense_commands')
-          .select('id')
-          .where('machine_id', '=', machineId)
-          .where('status', 'in', ['CREATED', 'SENT', 'ACKNOWLEDGED', 'UNKNOWN'])
-          .executeTakeFirst();
-        if (order || command) throw new AppError('MACHINE_BUSY', 'ord.machineBusy');
+        if (await machineHasActiveDispenseWork(machineId, tx))
+          throw new AppError('MACHINE_BUSY', 'ord.machineBusy');
       }
       this.doorAccess.set(machineId, seconds);
       this.published.delete(machineId);

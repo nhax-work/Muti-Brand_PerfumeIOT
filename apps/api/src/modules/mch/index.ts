@@ -1,7 +1,11 @@
 export { MchModule } from './mch.module.js';
 export { MachineModeService, type MaintenanceTicketRef } from './machine-mode.service.js';
 export { MchService } from './mch.service.js';
-export { MchQueries, type PeriodicDueMachine } from './mch.queries.js';
+export {
+  MchQueries,
+  machineHasActiveDispenseWork,
+  type PeriodicDueMachine,
+} from './mch.queries.js';
 export type {
   LocationDto,
   LocationCreateInput,

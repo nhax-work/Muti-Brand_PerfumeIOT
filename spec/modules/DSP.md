@@ -61,7 +61,10 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
   * **AC2:** Given máy có lệnh `UNKNOWN` của đơn khác,  
     When có đơn `PAID` mới chờ lượt trên cùng máy,  
     Then lệnh `UNKNOWN` không còn tính là lệnh `CUSTOMER` hiệu lực (`uq_machine_active_customer_command`), nên đơn mới vẫn được ghi lệnh.
-* **Test:** `test_FR_DSP_19_unknown_command_never_triggers_new_command`
+  * **AC3 (Không khóa thao tác vận hành):** Given máy chỉ còn lệnh `UNKNOWN` và đơn `DISPENSE_REQUESTED` chờ kiểm tra thủ công của nó,  
+    When nhân sự đổi thời gian bơm của slot (ADR-0045), mở phiên TEST (ADR-0047) hoặc cấp quyền mở cửa (ADR-0043),  
+    Then hệ thống không từ chối bằng `MACHINE_BUSY`.
+* **Test:** `test_FR_DSP_19_unknown_command_never_triggers_new_command`, `test_FR_DSP_19_unknown_command_does_not_block_operations`
 
 ---
 
