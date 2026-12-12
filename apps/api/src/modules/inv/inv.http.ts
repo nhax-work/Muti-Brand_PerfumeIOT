@@ -554,6 +554,14 @@ export class SlotBottleController {
     const { notes } = parseBody(BottleRemovalBody, body ?? {});
     return this.inv.removeBottleFromSlot(actor, parseBody(IdParam, params).id, notes);
   }
+
+  /** Thủ công nhắc Brand Admin gửi thêm nước hoa về kho cho slot. */
+  @Post(':id/notify-restock')
+  @RequirePermissions(INVENTORY_MANAGE)
+  @HttpCode(200)
+  notifyRestock(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    return this.inv.notifySlotRestock(actor, parseBody(IdParam, params).id);
+  }
 }
 
 @Controller('inventory-adjustments')

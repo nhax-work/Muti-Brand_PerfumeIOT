@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useOutletContext, useParams } from 'react-router';
+import { useBottles } from '../shipments/api';
 import {
   Alert,
   Button,
@@ -79,7 +80,24 @@ export default function MachineDetailPage() {
   // FR-IOT-06: đẩy lại cấu hình cần `machine.operate` + xác thực lại (Super Admin, Operations Staff).
   const canPushConfig = user?.permissions?.includes('machine.operate') ?? false;
   const canTest = user?.permissions?.includes('machine.test') ?? false;
+  const canNotifyRestock = user?.permissions?.includes('inventory.manage') ?? false;
   const canManageMachine = user?.permissions?.includes('machine.manage') ?? false;
+  const { data: inStockBottles } = useBottles({
+    page: 1,
+    pageSize: 200,
+    status: 'IN_STOCK',
+  });
+  const warehouseStockByProductId = useMemo(() => {
+    const map = new Map<string, { original: number; platform: number }>();
+    for (const b of inStockBottles?.items ?? []) {
+      if (b.currentEstimatedMl <= 0 || !b.fragranceProductId) continue;
+      const cur = map.get(b.fragranceProductId) ?? { original: 0, platform: 0 };
+      if (b.kind === 'ORIGINAL') cur.original += 1;
+      else if (b.kind === 'PLATFORM') cur.platform += 1;
+      map.set(b.fragranceProductId, cur);
+    }
+    return map;
+  }, [inStockBottles?.items]);
   const pushConfig = usePushMachineConfig();
   /** Slot chọn sẵn khi mở form cấu hình; null là đang đóng. */
   const [configSlotIds, setConfigSlotIds] = useState<readonly string[] | null>(null);
@@ -89,6 +107,14 @@ export default function MachineDetailPage() {
   );
 
   const { data: machine, isLoading: loadingMachine, error: machineError } = useMachine(machineId);
+  const outletContext = useOutletContext<{
+    setDetailCrumb?: (label: string | null) => void;
+  } | null>();
+
+  useEffect(() => {
+    outletContext?.setDetailCrumb?.(machine?.displayName ?? null);
+    return () => outletContext?.setDetailCrumb?.(null);
+  }, [machine?.displayName, outletContext]);
   const { data: slots, isLoading: loadingSlots } = useMachineSlots(machineId);
   const { data: locationsData } = useLocations();
   const { data: rentalsData } = useMachineRentals(machineId);
@@ -539,6 +565,12 @@ export default function MachineDetailPage() {
                 rental={rental}
                 brand={brand}
                 product={product}
+                warehouseStock={
+                  product?.id
+                    ? (warehouseStockByProductId.get(product.id) ?? { original: 0, platform: 0 })
+                    : undefined
+                }
+                canNotifyRestock={canNotifyRestock}
                 onOpenConfig={
                   isSuperAdmin ? (targetSlot) => setConfigSlotIds([targetSlot.id]) : undefined
                 }

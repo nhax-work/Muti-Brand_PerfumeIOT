@@ -16,7 +16,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import type { DB } from '../../shared/db/index.js';
@@ -266,6 +266,63 @@ export class MachineModeService {
   /** Xóa mềm máy (FR-MCH-11): chuyển DISABLED. */
   softDelete(actor: AuthenticatedUser, id: string, reason?: string): Promise<MachineDto> {
     return this.setMode(actor, id, { operatingMode: 'DISABLED', reason: reason ?? 'Xóa mềm máy' });
+  }
+
+  /** Tự động tạo phiếu bảo trì nếu máy chưa có phiếu đang mở khi chuyển sang Bảo trì. */
+  private async ensureMaintenanceTicket(
+    tx: Transaction<DB>,
+    actorId: string,
+    machineId: string,
+    reason: string | null,
+    now: Date,
+  ): Promise<void> {
+    const existing = await tx
+      .selectFrom('maintenance_tickets')
+      .select('id')
+      .where('machine_id', '=', machineId)
+      .where('status', 'in', ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PART', 'POST_TEST'])
+      .executeTakeFirst();
+    if (existing) return;
+
+    const m = await tx
+      .selectFrom('machines')
+      .select('periodic_maintenance_staff_id')
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+
+    const staffId = m?.periodic_maintenance_staff_id ?? null;
+    const status = staffId ? 'ASSIGNED' : 'OPEN';
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const ticketNumber = `MNT-${dateStr}-${rand}`;
+    const desc = reason || 'Chuyển máy sang chế độ bảo trì';
+
+    const inserted = await tx
+      .insertInto('maintenance_tickets')
+      .values({
+        machine_id: machineId,
+        ticket_number: ticketNumber,
+        category: 'HARDWARE',
+        severity: 'WARNING',
+        priority: 'MEDIUM',
+        status,
+        assigned_to: staffId,
+        diagnosis: desc,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    await tx
+      .insertInto('maintenance_activities')
+      .values({
+        ticket_id: inserted.id,
+        actor_id: actorId,
+        activity_type: 'CREATED',
+        from_status: null,
+        to_status: status,
+        notes: desc,
+      })
+      .execute();
   }
 
   /** FR-MNT-17: chuyển MAINTENANCE ngay, không chờ phục vụ nốt. */

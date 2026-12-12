@@ -1,4 +1,9 @@
-import { ArrowLeftOutlined, PictureOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  PictureOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -98,26 +103,48 @@ export default function ProductsPage() {
   // SKU tự sinh theo tên khi tạo mới; người dùng sửa tay ô SKU thì thôi không ghi đè nữa.
   const [skuSeed, setSkuSeed] = useState(skuSuffix);
   const [skuTouched, setSkuTouched] = useState(false);
+  const [hasNewDraft, setHasNewDraft] = useState(false);
 
   const open = (product: Product | 'new') => {
     setEditing(product);
+    if (product === 'new') {
+      if (!hasNewDraft) {
+        setImageChange({ kind: 'keep' });
+        setSkuSeed(skuSuffix());
+        setSkuTouched(false);
+        form.resetFields();
+        setHasNewDraft(true);
+      }
+      return;
+    }
+    setHasNewDraft(false);
     setImageChange({ kind: 'keep' });
     setSkuSeed(skuSuffix());
     setSkuTouched(false);
     form.resetFields();
-    if (product !== 'new') {
-      form.setFieldsValue({
-        sku: product.sku,
-        name: product.name,
-        description: product.description ?? undefined,
-        defaultPrice: Number(product.defaultPrice),
-        fullBottleRetailPrice: product.fullBottleRetailPrice
-          ? Number(product.fullBottleRetailPrice)
-          : null,
-        fullBottleVolumeMl: product.fullBottleVolumeMl ?? undefined,
-        allergenCodes: product.allergenCodes,
-        otherAllergens: product.otherAllergens,
-      });
+    form.setFieldsValue({
+      sku: product.sku,
+      name: product.name,
+      description: product.description ?? undefined,
+      defaultPrice: Number(product.defaultPrice),
+      fullBottleRetailPrice: product.fullBottleRetailPrice
+        ? Number(product.fullBottleRetailPrice)
+        : null,
+      fullBottleVolumeMl: product.fullBottleVolumeMl ?? undefined,
+      allergenCodes: product.allergenCodes,
+      otherAllergens: product.otherAllergens,
+    });
+  };
+
+  const handleResetForm = () => {
+    setImageChange({ kind: 'keep' });
+    setSkuSeed(skuSuffix());
+    setSkuTouched(false);
+    if (editing === 'new') {
+      form.resetFields();
+      setHasNewDraft(false);
+    } else if (editing) {
+      open(editing);
     }
   };
 
@@ -307,15 +334,26 @@ export default function ProductsPage() {
         <Modal
           open={editing !== null}
           title={editing === 'new' ? t('ui.productAdd') : t('ui.productEdit')}
-          okText={t('ui.save')}
-          cancelText={t('ui.cancel')}
-          confirmLoading={save.isPending || uploadImage.isPending || deleteImage.isPending}
-          onOk={() => void submit()}
           onCancel={() => setEditing(null)}
           centered
           width={640}
-          destroyOnHidden
           className="product-form-modal"
+          footer={[
+            <Button key="cancel" onClick={() => setEditing(null)}>
+              {t('ui.cancel')}
+            </Button>,
+            <Button key="reset" icon={<ReloadOutlined />} onClick={handleResetForm}>
+              {t('ui.refresh')}
+            </Button>,
+            <Button
+              key="submit"
+              type="primary"
+              loading={save.isPending || uploadImage.isPending || deleteImage.isPending}
+              onClick={() => void submit()}
+            >
+              {t('ui.save')}
+            </Button>,
+          ]}
           styles={{
             header: {
               paddingBottom: 16,

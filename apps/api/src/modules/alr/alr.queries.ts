@@ -137,6 +137,7 @@ export interface LowStockSlot {
   readonly slotNumber: number;
   readonly machineId: string;
   readonly brandId: string;
+  readonly productId: string;
   readonly remainingMl: number;
   readonly thresholdMl: number;
   readonly dosageMl: number | null;
@@ -1090,6 +1091,7 @@ export class AlrQueries {
         'ms.calibrated_dosage_ml',
         'ms.low_stock_threshold_ml',
         'b.brand_id',
+        'b.fragrance_product_id',
         'b.current_estimated_ml',
       ])
       .select(
@@ -1111,6 +1113,7 @@ export class AlrQueries {
       slotNumber: r.slot_number,
       machineId: r.machine_id,
       brandId: r.brand_id,
+      productId: r.fragrance_product_id,
       remainingMl: Number(r.current_estimated_ml),
       thresholdMl: Number(r.low_stock_threshold_ml ?? 0),
       dosageMl: Number(r.calibrated_dosage_ml ?? 0) || null,

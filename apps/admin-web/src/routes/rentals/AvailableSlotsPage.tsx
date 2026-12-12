@@ -399,7 +399,7 @@ export default function AvailableSlotsPage() {
               </Space>
             </Col>
 
-            <Col xs={24} xl={8}>
+            <Col xs={24} xl={8} style={{ position: 'sticky', top: 76 }}>
               <Card
                 className="rent-cart"
                 title={

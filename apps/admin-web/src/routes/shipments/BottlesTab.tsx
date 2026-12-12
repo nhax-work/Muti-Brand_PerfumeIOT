@@ -228,8 +228,22 @@ export function BottlesTab({
         <div style={{ whiteSpace: 'nowrap' }}>
           <Space size={6}>
             <Typography.Text strong>{value}</Typography.Text>
-            <Tag color={record.kind === 'PLATFORM' ? 'geekblue' : 'default'}>
-              {t(record.kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal')}
+            <Tag
+              color={
+                record.status === 'INSTALLED'
+                  ? 'green'
+                  : record.kind === 'PLATFORM'
+                    ? 'geekblue'
+                    : 'default'
+              }
+            >
+              {t(
+                record.status === 'INSTALLED'
+                  ? 'ui.bottleKindLoaded'
+                  : record.kind === 'PLATFORM'
+                    ? 'ui.bottleKindPlatform'
+                    : 'ui.bottleKindOriginal',
+              )}
             </Tag>
           </Space>
           {record.sealCode && (
@@ -459,7 +473,15 @@ export function BottlesTab({
 
       <Table
         columns={columns}
-        dataSource={bottles.data ? [...bottles.data.items] : []}
+        dataSource={
+          bottles.data
+            ? [...bottles.data.items].sort((a, b) => {
+                const aEmpty = Number(a.currentEstimatedMl) <= 0 ? 1 : 0;
+                const bEmpty = Number(b.currentEstimatedMl) <= 0 ? 1 : 0;
+                return aEmpty - bEmpty;
+              })
+            : []
+        }
         rowKey="id"
         size="middle"
         scroll={{ x: 'max-content' }}

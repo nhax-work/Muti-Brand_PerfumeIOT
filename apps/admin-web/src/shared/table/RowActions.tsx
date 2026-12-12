@@ -57,7 +57,7 @@ export function RowActions({
     <span className="row-actions" onClick={(e) => e.stopPropagation()}>
       {showPrimary && (
         <Button
-          type="link"
+          type="default"
           size="small"
           icon={primary.icon}
           danger={primary.danger}

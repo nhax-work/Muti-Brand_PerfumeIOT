@@ -14,7 +14,13 @@ import { ShopOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
-import { useSetSlotEnabled, type Brand, type MachineSlot, type SlotRental } from '../api';
+import {
+  useNotifySlotRestock,
+  useSetSlotEnabled,
+  type Brand,
+  type MachineSlot,
+  type SlotRental,
+} from '../api';
 import { formatMl, formatNumber, formatVnd } from '@/shared/format';
 import { SLOT_RENTAL_STATUS_COLOR, SLOT_STATUS_COLOR } from '@/shared/status-colors';
 
@@ -35,6 +41,8 @@ interface SlotCardProps {
   readonly canOperate?: boolean;
   /** Có khi người xem được xịt chẩn đoán (FR-MNT-09); bỏ trống thì không hiện nút. */
   readonly onDiagnosticDispense?: ((slot: MachineSlot) => void) | undefined;
+  readonly warehouseStock?: { readonly original: number; readonly platform: number } | undefined;
+  readonly canNotifyRestock?: boolean | undefined;
 }
 
 export function SlotCard({
@@ -45,9 +53,12 @@ export function SlotCard({
   onOpenConfig,
   onDiagnosticDispense,
   canOperate = true,
+  warehouseStock,
+  canNotifyRestock = false,
 }: SlotCardProps) {
   const { t } = useI18n();
   const setSlotEnabled = useSetSlotEnabled();
+  const notifyRestock = useNotifySlotRestock();
   const [toggleModalOpen, setToggleModalOpen] = useState(false);
 
   const remainingMl = slot.estimatedRemainingMl ?? 0;
@@ -189,7 +200,49 @@ export function SlotCard({
           </div>
         </dl>
 
-        {(onOpenConfig || onDiagnosticDispense || canOperate) && (
+        {rental && product && warehouseStock && (
+          <div
+            style={{
+              marginTop: 8,
+              padding: '8px 10px',
+              borderRadius: 6,
+              border:
+                warehouseStock.original + warehouseStock.platform === 0
+                  ? '1px solid #ff4d4f'
+                  : '1px solid #e2e8f0',
+              background:
+                warehouseStock.original + warehouseStock.platform === 0 ? '#fff2f0' : '#f8fafc',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: 12,
+            }}
+          >
+            <Typography.Text
+              strong
+              type={warehouseStock.original + warehouseStock.platform === 0 ? 'danger' : undefined}
+              style={{ fontSize: 12 }}
+            >
+              {t('ui.warehouseStockLabel')}
+            </Typography.Text>
+            <Typography.Text
+              type={
+                warehouseStock.original + warehouseStock.platform === 0 ? 'danger' : 'secondary'
+              }
+              style={{ fontSize: 12 }}
+            >
+              {t('ui.warehouseStockCounts', {
+                original: warehouseStock.original,
+                platform: warehouseStock.platform,
+              })}
+            </Typography.Text>
+          </div>
+        )}
+
+        {(onOpenConfig ||
+          onDiagnosticDispense ||
+          canOperate ||
+          (canNotifyRestock && rental && product)) && (
           <div className="slot-bay-actions">
             {onOpenConfig && (
               <Button size="small" onClick={() => onOpenConfig(slot)}>
@@ -221,6 +274,30 @@ export function SlotCard({
                   {isUnavailable ? t('ui.enableSlot') : t('ui.disableSlot')}
                 </Button>
               </Tooltip>
+            )}
+            {canNotifyRestock && rental && product && (
+              <Button
+                size="small"
+                loading={notifyRestock.isPending}
+                onClick={() => {
+                  void notifyRestock
+                    .mutateAsync(slot.id)
+                    .then(() => {
+                      notification.success({
+                        message: t('ui.notifyRestockSuccess'),
+                        placement: 'topRight',
+                      });
+                    })
+                    .catch((err) => {
+                      notification.error({
+                        message: errorMessage(err, t),
+                        placement: 'topRight',
+                      });
+                    });
+                }}
+              >
+                {t('ui.notifyRestockButton')}
+              </Button>
             )}
           </div>
         )}
