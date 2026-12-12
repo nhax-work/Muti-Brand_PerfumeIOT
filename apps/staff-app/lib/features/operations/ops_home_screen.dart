@@ -15,9 +15,9 @@ class _OpsHomeScreenState extends State<OpsHomeScreen> {
   int _index = 0;
 
   static const _titles = [
-    'Cảnh báo vận hành',
+    'Cảnh báo',
     'Phiếu bảo trì',
-    'Máy & Chẩn đoán',
+    'Quản lý máy',
     'Tài khoản',
   ];
 
@@ -41,8 +41,8 @@ class _OpsHomeScreenState extends State<OpsHomeScreen> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.notifications_active_outlined),
-            selectedIcon: Icon(Icons.notifications_active),
+            icon: Icon(Icons.notifications_outlined),
+            selectedIcon: Icon(Icons.notifications),
             label: 'Cảnh báo',
           ),
           NavigationDestination(
@@ -53,7 +53,7 @@ class _OpsHomeScreenState extends State<OpsHomeScreen> {
           NavigationDestination(
             icon: Icon(Icons.precision_manufacturing_outlined),
             selectedIcon: Icon(Icons.precision_manufacturing),
-            label: 'Máy & Slot',
+            label: 'Máy',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

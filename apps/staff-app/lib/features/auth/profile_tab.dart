@@ -3,6 +3,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -29,7 +30,7 @@ class ProfileTab extends StatelessWidget {
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                      child: NoticeBox.text(error!),
                     ),
                   TextFormField(
                     controller: currentCtrl,
@@ -41,7 +42,7 @@ class ProfileTab extends StatelessWidget {
                   TextFormField(
                     controller: newCtrl,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Mật khẩu mới (tối thiểu 8 ký tự)'),
+                    decoration: const InputDecoration(labelText: 'Mật khẩu mới'),
                     validator: (v) => (v == null || v.length < 8) ? 'Tối thiểu 8 ký tự' : null,
                   ),
                   const SizedBox(height: 10),
@@ -72,9 +73,7 @@ class ProfileTab extends StatelessWidget {
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Đã đổi mật khẩu thành công')),
-                            );
+                            showMessage(context, 'Đã đổi mật khẩu');
                           }
                         } on ApiException catch (e) {
                           setState(() {
@@ -83,35 +82,13 @@ class ProfileTab extends StatelessWidget {
                           });
                         }
                       },
-                child: const Text('Lưu'),
+                child: const Text('Đổi mật khẩu'),
               ),
             ],
           ),
         );
       },
     );
-  }
-
-  Future<void> _editServerUrl(BuildContext context) async {
-    final auth = AuthScope.of(context);
-    final ctrl = TextEditingController(text: auth.baseUrl);
-    final next = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Địa chỉ máy chủ API'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(labelText: 'API Base URL'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Lưu')),
-        ],
-      ),
-    );
-    if (next != null && next.trim().isNotEmpty) {
-      await auth.setBaseUrl(next);
-    }
   }
 
   @override
@@ -124,19 +101,22 @@ class ProfileTab extends StatelessWidget {
         user.isSuperAdmin || (user.isOperationsStaff && user.isInventoryStaff);
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppTheme.pagePad),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
+        AppCard(
+          children: [
+            Row(
               children: [
                 CircleAvatar(
-                  radius: 28,
-                  backgroundColor: AppTheme.primary,
+                  radius: 26,
+                  backgroundColor: AppTheme.ink,
                   child: Text(
                     user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : 'S',
-                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: AppTheme.onInk,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -146,105 +126,51 @@ class ProfileTab extends StatelessWidget {
                     children: [
                       Text(
                         user.fullName,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontSize: 16, height: 1.4, fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(height: 2),
-                      Text(user.email, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: user.roles
-                            .map(
-                              (r) => Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.accent.withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  roleLabel(r),
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.primary,
-                                  ),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                      ),
+                      Text(user.roles.map(roleLabel).join(', '), style: AppTheme.secondary),
+                      Text(user.email, style: AppTheme.secondary),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
+          ],
         ),
-        if (canSwitchWorkspace) ...[
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Chuyển không gian làm việc',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                  const SizedBox(height: 10),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                        value: 'OPERATIONS_STAFF',
-                        icon: Icon(Icons.build_outlined),
-                        label: Text('Vận hành & Bảo trì'),
-                      ),
-                      ButtonSegment(
-                        value: 'INVENTORY_STAFF',
-                        icon: Icon(Icons.inventory_2_outlined),
-                        label: Text('Kho & Nạp nước hoa'),
-                      ),
-                    ],
-                    selected: {auth.activeRoleMode},
-                    onSelectionChanged: (set) => auth.setActiveRoleMode(set.first),
-                  ),
+        if (canSwitchWorkspace)
+          AppCard(
+            align: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Công việc', style: AppTheme.cardTitle),
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'OPERATIONS_STAFF', label: Text('Vận hành máy')),
+                  ButtonSegment(value: 'INVENTORY_STAFF', label: Text('Kho vận')),
                 ],
+                selected: {auth.activeRoleMode},
+                onSelectionChanged: (set) => auth.setActiveRoleMode(set.first),
               ),
-            ),
+            ],
           ),
-        ],
-        const SizedBox(height: 14),
         Card(
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.lock_reset_outlined),
+                leading: const Icon(Icons.lock_outline),
                 title: const Text('Đổi mật khẩu'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
                 onTap: () => _showChangePassword(context),
               ),
-              const Divider(height: 1),
+              const Divider(),
               ListTile(
-                leading: const Icon(Icons.dns_outlined),
-                title: const Text('Địa chỉ máy chủ API'),
-                subtitle: Text(auth.baseUrl, style: const TextStyle(fontSize: 12)),
-                trailing: const Icon(Icons.edit_outlined, size: 18),
-                onTap: () => _editServerUrl(context),
+                leading: const Icon(Icons.logout),
+                title: const Text('Đăng xuất'),
+                onTap: () => auth.logout(),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 20),
-        OutlinedButton.icon(
-          onPressed: () => auth.logout(),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFFB91C1C),
-            side: const BorderSide(color: Color(0xFFFCA5A5)),
-          ),
-          icon: const Icon(Icons.logout),
-          label: const Text('Đăng xuất'),
         ),
       ],
     );

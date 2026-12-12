@@ -3,6 +3,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/sales_stops_banner.dart';
 import '../../core/widgets/status_badge.dart';
 
@@ -65,7 +66,7 @@ class _AlertsTabState extends State<AlertsTab> {
       final mMap = <String, String>{};
       for (final m in (machinesRes['items'] as List? ?? [])) {
         final mm = m as Map<String, dynamic>;
-        mMap[mm['id'] as String] = '${mm['displayName']} (${mm['serialNumber']})';
+        mMap[mm['id'] as String] = machineName(mm);
       }
 
       // Máy chủ tự tạo phiếu kiểm tra định kỳ trước hạn (FR-MNT-19), app chỉ hiện phiếu chưa xong.
@@ -113,9 +114,7 @@ class _AlertsTabState extends State<AlertsTab> {
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -124,15 +123,11 @@ class _AlertsTabState extends State<AlertsTab> {
     try {
       await api.post('/alerts/$id/$action', body: body);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cập nhật cảnh báo')),
-      );
+      showMessage(context, 'Đã cập nhật cảnh báo');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
@@ -141,13 +136,13 @@ class _AlertsTabState extends State<AlertsTab> {
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận đã xử lý cảnh báo'),
+        title: const Text('Xử lý xong cảnh báo'),
         content: TextField(
           controller: ctrl,
           maxLines: 3,
           decoration: const InputDecoration(
-            labelText: 'Biện pháp / kết quả xử lý *',
-            hintText: 'Ví dụ: Đã kiểm tra và khởi động lại bơm xịt...',
+            labelText: 'Đã xử lý thế nào *',
+            hintText: 'Ví dụ: đã khởi động lại bơm xịt',
           ),
         ),
         actions: [
@@ -157,7 +152,7 @@ class _AlertsTabState extends State<AlertsTab> {
               if (ctrl.text.trim().isEmpty) return;
               Navigator.pop(ctx, ctrl.text.trim());
             },
-            child: const Text('Xác nhận'),
+            child: const Text('Xử lý xong'),
           ),
         ],
       ),
@@ -169,238 +164,134 @@ class _AlertsTabState extends State<AlertsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final user = AuthScope.of(context).user;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AppTheme.pagePad),
         children: [
           SalesStopsBanner(items: _salesStops),
-          if (_periodicReminders.isNotEmpty || _periodicTickets.isNotEmpty) ...[
-            Card(
-              color: const Color(0xFFEFF6FF),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFF93C5FD)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.event_repeat, color: Color(0xFF1D4ED8), size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Nhắc nhở bảo trì định kỳ',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14.5,
-                            color: Color(0xFF1E3A8A),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    for (final n in _periodicReminders)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    n['subject'] as String? ?? 'Nhắc nhở bảo trì định kỳ',
-                                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                  ),
-                                  if (n['content'] != null)
-                                    Text(
-                                      n['content'] as String,
-                                      style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () => _markReminderRead(n['id'] as String),
-                              child: const Text('Đã xem'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    for (final t in _periodicTickets)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.precision_manufacturing_outlined, size: 16, color: Color(0xFF1D4ED8)),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '${t['ticketNumber']} · ${_machineNames[t['machineId']] ?? t['machineId']} · Hạn: ${formatDateTime(t['dueAt'] as String?)}',
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-          ],
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          if (_periodicReminders.isNotEmpty || _periodicTickets.isNotEmpty) _buildPeriodicCard(),
+          FilterChips(
+            options: const [
+              ('OPEN', 'Đang mở'),
+              ('ACKNOWLEDGED', 'Đã tiếp nhận'),
+              ('IN_PROGRESS', 'Đang xử lý'),
+              ('RESOLVED', 'Đã xử lý'),
+              ('ALL', 'Tất cả'),
+            ],
+            value: _statusFilter,
+            onChanged: (v) {
+              setState(() => _statusFilter = v);
+              _load();
+            },
+          ),
+          if (_loading)
+            const LoadingBlock()
+          else if (_error != null)
+            ErrorBlock(message: _error!, onRetry: _load)
+          else if (_alerts.isEmpty)
+            const EmptyBlock('Không có cảnh báo nào ở trạng thái này')
+          else
+            ..._alerts.map(_buildAlertCard),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPeriodicCard() {
+    return AppCard(
+      children: [
+        const Text('Bảo trì định kỳ', style: AppTheme.cardTitle),
+        for (final n in _periodicReminders)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Row(
               children: [
-                for (final entry in const [
-                  ('OPEN', 'Đang mở'),
-                  ('ACKNOWLEDGED', 'Đã tiếp nhận'),
-                  ('IN_PROGRESS', 'Đang xử lý'),
-                  ('RESOLVED', 'Đã xử lý'),
-                  ('ALL', 'Tất cả'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(entry.$2),
-                      selected: _statusFilter == entry.$1,
-                      onSelected: (_) {
-                        setState(() => _statusFilter = entry.$1);
-                        _load();
-                      },
-                    ),
+                Expanded(
+                  child: Text(
+                    n['content'] as String? ?? n['subject'] as String? ?? 'Sắp tới hạn kiểm tra máy',
+                    style: AppTheme.secondary,
                   ),
+                ),
+                TextButton(
+                  onPressed: () => _markReminderRead(n['id'] as String),
+                  child: const Text('Đã xem'),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(36),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_error != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
-                    const SizedBox(height: 10),
-                    FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                  ],
-                ),
-              ),
-            )
-          else if (_alerts.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(
-                  child: Text(
-                    'Không có cảnh báo nào ở trạng thái này',
-                    style: TextStyle(color: AppTheme.textSecondary),
-                  ),
-                ),
-              ),
-            )
-          else
-            ..._alerts.map((a) {
-              final id = a['id'] as String;
-              final status = a['status'] as String?;
-              final severity = a['severity'] as String?;
-              final machineId = a['machineId'] as String?;
-              final title = a['title'] as String? ?? a['type'] as String? ?? 'Cảnh báo';
-              final desc = a['description'] as String?;
+        for (final t in _periodicTickets)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${_machineNames[t['machineId']] ?? 'Máy'} · hạn ${formatDateTime(t['dueAt'] as String?)}'
+              '\n${t['ticketNumber']}',
+              style: AppTheme.secondary,
+            ),
+          ),
+      ],
+    );
+  }
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            StatusBadge.fromCode(severity, severityLabel(severity)),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        if (machineId != null)
-                          Text(
-                            'Máy: ${_machineNames[machineId] ?? machineId}',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-                          ),
-                        if (desc != null && desc.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            desc,
-                            style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            StatusBadge.fromCode(status, alertStatusLabel(status)),
-                            Text(
-                              formatDateTime(a['triggeredAt'] as String? ?? a['createdAt'] as String?),
-                              style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
-                            ),
-                          ],
-                        ),
-                        if (status == 'OPEN' || status == 'ACKNOWLEDGED' || status == 'IN_PROGRESS' || status == 'RESOLVED') ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (status == 'OPEN')
-                                OutlinedButton(
-                                  onPressed: () => _runAction(id, 'acknowledge'),
-                                  child: const Text('Tiếp nhận'),
-                                ),
-                              if ((status == 'OPEN' || status == 'ACKNOWLEDGED') && user != null)
-                                OutlinedButton(
-                                  onPressed: () => _runAction(id, 'assign', body: {'assignedTo': user.id}),
-                                  child: const Text('Nhận xử lý'),
-                                ),
-                              if (status == 'OPEN' || status == 'ACKNOWLEDGED' || status == 'IN_PROGRESS')
-                                FilledButton(
-                                  onPressed: () => _resolveDialog(id),
-                                  child: const Text('Xử lý xong'),
-                                ),
-                              if (status == 'RESOLVED')
-                                FilledButton(
-                                  onPressed: () => _runAction(id, 'close'),
-                                  child: const Text('Đóng cảnh báo'),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+  Widget _buildAlertCard(Map<String, dynamic> a) {
+    final user = AuthScope.of(context).user;
+    final id = a['id'] as String;
+    final status = a['status'] as String?;
+    final desc = a['description'] as String?;
+    final repeat = a['occurrenceCount'] as int? ?? 1;
+    final isNew = status == 'OPEN' || status == 'ACKNOWLEDGED';
+
+    return AppCard(
+      children: [
+        CardHeader(
+          a['title'] as String? ?? 'Cảnh báo',
+          trailing: StatusBadge.alertSeverity(a['severity'] as String?),
+        ),
+        const SizedBox(height: 6),
+        Text(_machineNames[a['machineId']] ?? 'Máy không còn trong danh sách', style: AppTheme.secondary),
+        if (desc != null && desc.isNotEmpty) Text(desc, style: AppTheme.secondary),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            StatusBadge.alertStatus(status),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${formatDateTime(a['lastOccurredAt'] as String?)}${repeat > 1 ? ' · $repeat lần' : ''}',
+                textAlign: TextAlign.right,
+                style: AppTheme.secondary,
+              ),
+            ),
+          ],
+        ),
+        if (isNew || status == 'IN_PROGRESS' || status == 'RESOLVED') ...[
+          const SizedBox(height: 14),
+          ButtonGroup(
+            children: [
+              if (status == 'RESOLVED')
+                FilledButton(
+                  onPressed: () => _runAction(id, 'close'),
+                  child: const Text('Đóng cảnh báo'),
+                )
+              else
+                FilledButton(
+                  onPressed: () => _resolveDialog(id),
+                  child: const Text('Xử lý xong'),
                 ),
-              );
-            }),
+              if (isNew && user != null)
+                OutlinedButton(
+                  onPressed: () => _runAction(id, 'assign', body: {'assignedTo': user.id}),
+                  child: const Text('Nhận xử lý'),
+                ),
+              if (status == 'OPEN')
+                OutlinedButton(
+                  onPressed: () => _runAction(id, 'acknowledge'),
+                  child: const Text('Tiếp nhận'),
+                ),
+            ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

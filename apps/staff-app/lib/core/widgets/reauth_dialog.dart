@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../api/api_exception.dart';
 import '../auth/auth_scope.dart';
+import '../theme/app_theme.dart';
+import 'common.dart';
 
 /// Hộp thoại xác thực lại mật khẩu theo FR-AUTH-09 để lấy `X-Reauth-Token` cho thao tác nhạy cảm.
 Future<String?> promptReauthToken(BuildContext context, {String? actionDescription}) {
@@ -35,7 +37,7 @@ class _ReauthDialogState extends State<_ReauthDialog> {
   Future<void> _submit() async {
     final pwd = _controller.text;
     if (pwd.isEmpty) {
-      setState(() => _error = 'Vui lòng nhập mật khẩu');
+      setState(() => _error = 'Bắt buộc nhập mật khẩu');
       return;
     }
     setState(() {
@@ -52,11 +54,11 @@ class _ReauthDialogState extends State<_ReauthDialog> {
           _error = e.message;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _submitting = false;
-          _error = e.toString();
+          _error = 'Đã có lỗi. Thử lại sau ít phút.';
         });
       }
     }
@@ -65,21 +67,14 @@ class _ReauthDialogState extends State<_ReauthDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Row(
-        children: [
-          Icon(Icons.verified_user_outlined, color: Color(0xFFB45309)),
-          SizedBox(width: 8),
-          Expanded(child: Text('Xác thực lại (FR-AUTH-09)')),
-        ],
-      ),
+      title: const Text('Xác thực lại mật khẩu'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            widget.actionDescription ??
-                'Thao tác nhạy cảm yêu cầu nhập lại mật khẩu tài khoản hiện tại để tiếp tục.',
-            style: const TextStyle(fontSize: 13.5, color: Color(0xFF475569)),
+            widget.actionDescription ?? 'Thao tác này cần nhập lại mật khẩu để tiếp tục.',
+            style: AppTheme.secondary,
           ),
           const SizedBox(height: 14),
           TextField(
@@ -88,10 +83,10 @@ class _ReauthDialogState extends State<_ReauthDialog> {
             autofocus: true,
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
-              labelText: 'Mật khẩu của bạn',
+              labelText: 'Mật khẩu',
               errorText: _error,
               suffixIcon: IconButton(
-                icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility),
+                icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),
@@ -106,11 +101,7 @@ class _ReauthDialogState extends State<_ReauthDialog> {
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
+              ? const ButtonSpinner()
               : const Text('Xác nhận'),
         ),
       ],

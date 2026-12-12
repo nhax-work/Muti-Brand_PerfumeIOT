@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -5,8 +6,10 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:scentstation_staff/app.dart';
 import 'package:scentstation_staff/core/auth/auth_controller.dart';
+import 'package:scentstation_staff/core/auth/auth_scope.dart';
 import 'package:scentstation_staff/core/utils/formatters.dart';
 import 'package:scentstation_staff/core/widgets/sales_stops_banner.dart';
+import 'package:scentstation_staff/features/operations/machine_detail_screen.dart';
 
 void main() {
   setUp(() {
@@ -20,9 +23,12 @@ void main() {
     await tester.pumpWidget(ScentStationStaffApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('ScentStation Staff'), findsOneWidget);
+    expect(find.text('SCENTSTATION'), findsOneWidget);
     expect(find.text('Đăng nhập nhân viên'), findsOneWidget);
     expect(find.text('Đăng nhập'), findsOneWidget);
+    // Địa chỉ máy chủ chốt lúc build, không hiện cho người dùng.
+    expect(find.textContaining('API'), findsNothing);
+    expect(find.textContaining('http'), findsNothing);
   });
 
   testWidgets('Đăng nhập Operations Staff chuyển sang OpsHomeScreen', (tester) async {
@@ -58,9 +64,15 @@ void main() {
     await tester.pumpWidget(ScentStationStaffApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cảnh báo vận hành'), findsOneWidget);
+    expect(find.text('Cảnh báo'), findsNWidgets(2));
     expect(find.text('Bảo trì'), findsOneWidget);
-    expect(find.text('Máy & Slot'), findsOneWidget);
+    expect(find.text('Máy'), findsOneWidget);
+
+    await tester.tap(find.text('Tài khoản'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhân viên vận hành'), findsOneWidget);
+    expect(find.textContaining('API'), findsNothing);
+    expect(find.textContaining('http'), findsNothing);
   });
 
   testWidgets('Đăng nhập Inventory Staff chuyển sang InvHomeScreen', (tester) async {
@@ -100,10 +112,70 @@ void main() {
     await tester.pumpWidget(ScentStationStaffApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Việc cần nạp & Phiếu nạp'), findsOneWidget);
+    expect(find.text('Không có slot nào cần nạp'), findsOneWidget);
     expect(find.text('Yêu cầu'), findsOneWidget);
-    expect(find.text('Tiếp nhận'), findsOneWidget);
+    expect(find.text('Lô hàng'), findsOneWidget);
     expect(find.text('Kho chai'), findsOneWidget);
+
+    // Mở lại app bằng phiên đã lưu thì nhân viên kho vẫn vào màn kho.
+    final reopened = AuthController(httpClient: mockHttp);
+    await reopened.init();
+    expect(reopened.isAuthenticated, isTrue);
+    expect(reopened.activeRoleMode, 'INVENTORY_STAFF');
+  });
+
+  test('Mất mạng lúc mở app không làm mất phiên đăng nhập', () async {
+    SharedPreferences.setMockInitialValues({'scent_access_token': 'acc'});
+    final offline = AuthController(
+      httpClient: MockClient((_) async => throw http.ClientException('offline')),
+    );
+    await offline.init();
+    expect(offline.isAuthenticated, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('scent_access_token'), 'acc');
+  });
+
+  testWidgets('Slot đang tạm ngưng thì bật lại được', (tester) async {
+    Object? sent;
+    final controller = AuthController(
+      httpClient: MockClient((req) async {
+        final path = req.url.path;
+        Object body = {'items': []};
+        if (path.endsWith('/slots/s1/enabled')) {
+          sent = jsonDecode(req.body);
+          body = {};
+        } else if (path.endsWith('/machines/m1/slots')) {
+          body = [
+            {'id': 's1', 'slotNumber': 1, 'status': 'UNAVAILABLE', 'calibratedDosageMl': 0.1705},
+          ];
+        } else if (path.endsWith('/machines/m1')) {
+          body = {
+            'id': 'm1',
+            'displayName': 'Máy 1',
+            'serialNumber': 'M001',
+            'status': 'ONLINE',
+            'operatingMode': 'TEST',
+          };
+        }
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      }),
+    );
+    await tester.pumpWidget(
+      AuthScope(
+        controller: controller,
+        child: const MaterialApp(
+          home: MachineDetailScreen(machineId: 'm1', initialTitle: 'Máy 1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tạm ngưng'), findsOneWidget);
+    await tester.tap(find.text('Bật slot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bật slot').last);
+    await tester.pumpAndSettle();
+    expect(sent, {'enabled': true});
   });
 
   testWidgets('SalesStopsBanner hiển thị thông tin máy dừng bán', (tester) async {
@@ -128,14 +200,22 @@ void main() {
     );
 
     expect(find.textContaining('1 máy đang dừng bán'), findsOneWidget);
-    expect(find.textContaining('Slot #2'), findsOneWidget);
+    expect(find.textContaining('đang nạp hàng slot 2'), findsOneWidget);
   });
 
   test('Formatters trả về nhãn tiếng Việt chuẩn', () {
     expect(formatMl(50), '50 ml');
-    expect(formatMl(12.5), '12.5 ml');
-    expect(roleLabel('OPERATIONS_STAFF'), 'Nhân viên Vận hành & Bảo trì');
-    expect(roleLabel('INVENTORY_STAFF'), 'Nhân viên Kho & Nạp nước hoa');
+    expect(formatMl(12.5), '12,5 ml');
+    expect(formatMl('1234.567'), '1.234,57 ml');
+    expect(formatMl(null), '—');
+    expect(formatNumber(2933), '2.933');
+    expect(roleLabel('OPERATIONS_STAFF'), 'Nhân viên vận hành');
+    expect(roleLabel('INVENTORY_STAFF'), 'Nhân viên kho');
     expect(refillBlockerLabel('DOCS_NOT_APPROVED'), 'Lô hàng chưa được duyệt giấy tờ chính hãng');
+    expect(slotStatusLabel('MA_MOI'), 'Không rõ');
+    expect(
+      sensorReadingText({'readingType': 'DOOR_1_OPEN', 'numericValue': 1}),
+      ('Cửa 1', 'Đang mở'),
+    );
   });
 }

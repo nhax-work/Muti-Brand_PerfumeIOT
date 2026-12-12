@@ -3,8 +3,10 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/sales_stops_banner.dart';
 import '../../core/widgets/status_badge.dart';
+import 'open_refill_screen.dart';
 
 class RefillWorklistTab extends StatefulWidget {
   const RefillWorklistTab({super.key});
@@ -61,145 +63,14 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
     }
   }
 
-  Future<void> _openSession(String slotId, {String? refillRequestId}) async {
-    final api = AuthScope.of(context).api;
-    try {
-      await api.post('/refill-sessions', body: {
-        'slotId': slotId,
-        'refillRequestId': ?refillRequestId,
-      });
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã mở phiếu nạp. Kiosk tạm dừng bán trên máy này.')),
-      );
-      await _load();
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
-    }
-  }
-
-  Future<void> _openManualDialog() async {
-    if (_machines.isEmpty) return;
-    final api = AuthScope.of(context).api;
-    String selectedMachineId = _machines.first['id'] as String;
-    List<Map<String, dynamic>> slots = [];
-    String? selectedSlotId;
-    bool loadingSlots = true;
-
-    Future<void> loadSlots(StateSetter setDialogState, String machineId) async {
-      setDialogState(() => loadingSlots = true);
-      try {
-        final res = await api.get('/machines/$machineId/slots') as List;
-        final list = List<Map<String, dynamic>>.from(res);
-        setDialogState(() {
-          slots = list;
-          selectedSlotId = list.isNotEmpty ? list.first['id'] as String : null;
-          loadingSlots = false;
-        });
-      } catch (_) {
-        setDialogState(() => loadingSlots = false);
-      }
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) {
-        bool initialized = false;
-        bool saving = false;
-        String? error;
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            if (!initialized) {
-              initialized = true;
-              Future.microtask(() => loadSlots(setDialogState, selectedMachineId));
-            }
-            return AlertDialog(
-              title: const Text('Mở phiếu nạp thủ công'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedMachineId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Chọn máy'),
-                    items: _machines
-                        .map(
-                          (m) => DropdownMenuItem<String>(
-                            value: m['id'] as String,
-                            child: Text('${m['displayName']} (${m['serialNumber']})'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setDialogState(() => selectedMachineId = v);
-                      loadSlots(setDialogState, v);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  if (loadingSlots)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: CircularProgressIndicator(),
-                    )
-                  else
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedSlotId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Chọn Slot'),
-                      items: slots
-                          .map(
-                            (s) => DropdownMenuItem<String>(
-                              value: s['id'] as String,
-                              child: Text('Slot #${s['slotNumber']} (${s['status']})'),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) => setDialogState(() => selectedSlotId = v),
-                    ),
-                  if (error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-                FilledButton(
-                  onPressed: (selectedSlotId == null || saving)
-                      ? null
-                      : () async {
-                          setDialogState(() {
-                            saving = true;
-                            error = null;
-                          });
-                          try {
-                            await api.post('/refill-sessions', body: {'slotId': selectedSlotId});
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Đã mở phiếu nạp')),
-                              );
-                              await _load();
-                            }
-                          } on ApiException catch (e) {
-                            setDialogState(() {
-                              saving = false;
-                              error = e.message;
-                            });
-                          }
-                        },
-                  child: const Text('Mở phiếu'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  /// [work] là việc vừa bấm; không có thì nhân viên tự chọn máy và slot.
+  Future<void> _openTicket([Map<String, dynamic>? work]) async {
+    final opened = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => OpenRefillScreen(machines: _machines, worklist: _worklist, work: work),
+      ),
     );
+    if (opened == true && mounted) await _load();
   }
 
   Future<void> _closeSessionDialog(Map<String, dynamic> session) async {
@@ -225,10 +96,10 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
 
     final checks = [false, false, false, false];
     const checklistItems = [
-      '1. Đã mở cửa máy an toàn, ngắt thao tác khách hàng',
-      '2. Đã tháo chai cũ (nếu có) và đối chiếu mã định danh',
-      '3. Đã lắp chai mới đúng khớp nối, kiểm tra không rò rỉ',
-      '4. Đã đóng kín cửa máy và kiểm tra đèn sẵn sàng',
+      'Đã mở cửa máy an toàn, không còn khách đang dùng',
+      'Đã tháo chai cũ (nếu có) và đối chiếu mã chai',
+      'Đã lắp chai mới đúng khớp nối, kiểm tra không rò rỉ',
+      'Đã đóng kín cửa máy và kiểm tra đèn sẵn sàng',
     ];
     final notesCtrl = TextEditingController();
     // ADR-0038 mục 5.5: gõ mã trên tem niêm phong của chai sắp lắp và xác nhận tem còn nguyên vẹn.
@@ -314,7 +185,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
             final allChecked =
                 checks.every((c) => c) && sealIntact && sealCtrl.text.trim().isNotEmpty;
             return AlertDialog(
-              title: const Text('Đóng phiếu nạp & Lắp chai mới'),
+              title: const Text('Lắp chai mới'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -323,30 +194,23 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                     if (loadingBottles)
                       const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
                     else if (loadError != null)
-                      Text(loadError!, style: const TextStyle(color: Colors.red))
+                      NoticeBox.text(loadError!)
                     else if (eligibleBottles.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF2F2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Text(
-                          'Không có chai nền tảng hợp lệ trong kho (cần chai nền tảng đã chiết và dán tem, chưa qua sử dụng, còn hạn, lô đã duyệt giấy tờ chính hãng - FR-INV-35, FR-INV-41).',
-                          style: TextStyle(fontSize: 12.5, color: Color(0xFFB91C1C)),
-                        ),
+                      NoticeBox.text(
+                        'Kho chưa có chai lắp được. Cần chai nền tảng đã chiết, dán tem, còn hạn và thuộc lô đã duyệt giấy tờ.',
+                        icon: Icons.error_outline,
                       )
                     else
                       DropdownButtonFormField<String>(
                         initialValue: selectedBottleId,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Chọn chai mới lắp vào slot *'),
+                        decoration: const InputDecoration(labelText: 'Chai mới *'),
                         items: eligibleBottles.map((b) {
                           final exp = b['expiresAt'] as String?;
                           return DropdownMenuItem<String>(
                             value: b['id'] as String,
                             child: Text(
-                              '${b['identifier']} · ${formatMl(b['currentEstimatedMl'])}${exp != null ? ' · HSD ${formatDate(exp)}' : ''}',
+                              '${b['identifier']} · ${formatMl(b['currentEstimatedMl'])}${exp != null ? ' · hạn ${formatDate(exp)}' : ''}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           );
@@ -355,15 +219,16 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                       ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Checklist nạp nước hoa (FR-INV-14):',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      'Các bước đã làm',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                     ),
                     for (int i = 0; i < checklistItems.length; i++)
                       CheckboxListTile(
+                        controlAffinity: ListTileControlAffinity.leading,
                         contentPadding: EdgeInsets.zero,
                         dense: true,
                         value: checks[i],
-                        title: Text(checklistItems[i], style: const TextStyle(fontSize: 12.5)),
+                        title: Text(checklistItems[i], style: const TextStyle(fontSize: 13)),
                         onChanged: (v) => setDialogState(() => checks[i] = v ?? false),
                       ),
                     const SizedBox(height: 8),
@@ -376,21 +241,21 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                       decoration: const InputDecoration(
                         labelText: 'Mã tem trên nắp chai *',
                         hintText: 'XXXXX-XXXXX',
-                        helperText: 'Gõ mã in trên tem niêm phong của chai sắp lắp.',
-                        counterText: '',
+                                                counterText: '',
                       ),
                     ),
                     CheckboxListTile(
+                      controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       value: sealIntact,
                       title: const Text(
                         'Tem còn nguyên vẹn, không có chữ VOID',
-                        style: TextStyle(fontSize: 12.5),
+                        style: TextStyle(fontSize: 13),
                       ),
                       subtitle: const Text(
-                        'Tem rách hoặc hiện VOID thì không lắp — báo hư hỏng chai.',
-                        style: TextStyle(fontSize: 11.5),
+                        'Tem rách hoặc hiện VOID thì không lắp, báo hỏng chai đó.',
+                        style: AppTheme.secondary,
                       ),
                       onChanged: (v) => setDialogState(() => sealIntact = v ?? false),
                     ),
@@ -398,11 +263,11 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                     TextField(
                       controller: notesCtrl,
                       maxLines: 2,
-                      decoration: const InputDecoration(labelText: 'Ghi chú (tùy chọn)'),
+                      decoration: const InputDecoration(labelText: 'Ghi chú (không bắt buộc)'),
                     ),
                     if (submitError != null) ...[
                       const SizedBox(height: 8),
-                      Text(submitError!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                      NoticeBox.text(submitError!),
                     ],
                   ],
                 ),
@@ -433,7 +298,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
                             });
                           }
                         },
-                  child: const Text('Hoàn tất & Mở bán'),
+                  child: const Text('Lắp chai và mở bán'),
                 ),
               ],
             );
@@ -444,9 +309,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
 
     if (ok == true) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã hoàn tất nạp chai và khôi phục bán hàng!')),
-        );
+        showMessage(context, 'Đã lắp chai mới. Máy bán trở lại.');
       }
       await _load();
     }
@@ -457,13 +320,13 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
     final reason = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hủy phiếu nạp (FR-INV-37)'),
+        title: const Text('Hủy phiếu nạp'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Hủy phiếu sẽ giữ nguyên chai cũ và cho phép máy nhận đơn hàng trở lại ngay.',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+              'Chai cũ giữ nguyên trên máy và máy nhận đơn trở lại ngay.',
+              style: AppTheme.secondary,
             ),
             const SizedBox(height: 10),
             TextField(
@@ -471,7 +334,7 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
               maxLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Lý do hủy *',
-                hintText: 'VD: Quên mang chai thay thế / Chờ kiểm tra lại',
+                hintText: 'Ví dụ: quên mang chai thay thế',
               ),
             ),
           ],
@@ -479,12 +342,12 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB91C1C)),
+            style: AppTheme.dangerFilled,
             onPressed: () {
               if (ctrl.text.trim().isEmpty) return;
               Navigator.pop(ctx, ctrl.text.trim());
             },
-            child: const Text('Xác nhận hủy'),
+            child: const Text('Hủy phiếu nạp'),
           ),
         ],
       ),
@@ -496,277 +359,152 @@ class _RefillWorklistTabState extends State<RefillWorklistTab> {
             body: {'reason': reason},
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã hủy phiếu nạp và mở bán lại máy')),
-      );
+      showMessage(context, 'Đã hủy phiếu nạp. Máy bán trở lại.');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700),
-      );
+      showMessage(context, e.message, error: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final openSessions = _sessions.where((s) => s['status'] == 'STARTED').toList();
-    final historySessions = _sessions.where((s) => s['status'] != 'STARTED').take(10).toList();
-    final machineNames = <String, String>{
-      for (final m in _machines) m['id'] as String: '${m['displayName']} (${m['serialNumber']})',
-    };
+    final history = _sessions.where((s) => s['status'] != 'STARTED').take(10).toList();
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openManualDialog,
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Mở phiếu nạp'),
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
-          children: [
-            SalesStopsBanner(items: _salesStops),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(36),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    children: [
-                      Text(_error!, style: const TextStyle(color: Colors.red)),
-                      const SizedBox(height: 10),
-                      FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                    ],
-                  ),
-                ),
-              )
-            else ...[
-              if (openSessions.isNotEmpty) ...[
-                const Text(
-                  'Phiếu nạp đang mở (Cần hoàn tất hoặc hủy)',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
-                ),
-                const SizedBox(height: 8),
-                ...openSessions.map((s) {
-                  final id = s['id'] as String;
-                  final mId = s['machineId'] as String?;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Card(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: const BorderSide(color: Color(0xFF3B82F6), width: 1.4),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    machineNames[mId] ?? mId ?? '—',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                  ),
-                                ),
-                                StatusBadge.fromCode('STARTED', 'Đang nạp'),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Mở lúc: ${formatDateTime(s['startedAt'] as String?)}',
-                              style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () => _cancelSessionDialog(id),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFFB91C1C),
-                                      side: const BorderSide(color: Color(0xFFFCA5A5)),
-                                    ),
-                                    child: const Text('Hủy phiếu'),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  flex: 2,
-                                  child: FilledButton.icon(
-                                    onPressed: () => _closeSessionDialog(s),
-                                    icon: const Icon(Icons.check_circle_outline),
-                                    label: const Text('Đóng & Lắp chai'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-                const SizedBox(height: 12),
-              ],
-              const Text(
-                'Việc cần nạp (ADR-0026)',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(AppTheme.pagePad),
+        children: [
+          SalesStopsBanner(items: _salesStops),
+          if (_loading)
+            const LoadingBlock()
+          else if (_error != null)
+            ErrorBlock(message: _error!, onRetry: _load)
+          else ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _openTicket(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Mở phiếu nạp'),
               ),
-              const SizedBox(height: 8),
-              if (_worklist.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        'Hiện không có slot nào cần nạp nước hoa',
-                        style: TextStyle(color: AppTheme.textSecondary),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                ..._worklist.map((w) {
-                  final kind = w['kind'] as String?;
-                  final blocker = w['blocker'] as String?;
-                  final openId = w['openRefillSessionId'] as String?;
-                  final suggested = w['suggestedBottle'] as Map<String, dynamic>?;
-                  final reqId = w['refillRequestId'] as String?;
-                  final reqStatus = w['refillRequestStatus'] as String?;
-                  final linkableReq = (reqStatus == 'ACCEPTED' || reqStatus == 'SCHEDULED') ? reqId : null;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${w['machineName']} (${w['machineSerial']}) · Slot #${w['slotNumber']}',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-                                  ),
-                                ),
-                                StatusBadge.fromCode(kind, refillWorkKindLabel(kind)),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${w['locationName'] ?? ''} · ${w['brandName'] ?? ''}',
-                              style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Sản phẩm: ${w['productName'] ?? 'Chưa gán sản phẩm'}',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                            ),
-                            if (w['estimatedRemainingSprays'] != null)
-                              Text(
-                                'Còn lại trên máy: ~${w['estimatedRemainingSprays']} lượt xịt',
-                                style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
-                              ),
-                            if (w['scheduledAt'] != null)
-                              Text(
-                                'Lịch hẹn: ${formatDateTime(w['scheduledAt'] as String?)}',
-                                style: const TextStyle(fontSize: 12.5, color: Color(0xFF6D28D9)),
-                              ),
-                            if (suggested != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  'Chai gợi ý (FEFO): ${suggested['identifier']} (${formatMl(suggested['currentEstimatedMl'])}) · Kho còn ${w['availableBottleCount'] ?? 0} chai',
-                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF15803D)),
-                                ),
-                              ),
-                            if (blocker != null)
-                              Container(
-                                margin: const EdgeInsets.only(top: 8),
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF2F2),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.block, size: 16, color: Color(0xFFB91C1C)),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        refillBlockerLabel(blocker),
-                                        style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            if (openId == null && blocker == null) ...[
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.icon(
-                                  onPressed: () => _openSession(
-                                    w['slotId'] as String,
-                                    refillRequestId: linkableReq,
-                                  ),
-                                  icon: const Icon(Icons.play_arrow_outlined),
-                                  label: const Text('Mở phiếu nạp'),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              if (historySessions.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'Lịch sử phiếu nạp gần đây',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                ...historySessions.map((s) {
-                  final status = s['status'] as String?;
-                  final mId = s['machineId'] as String?;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Card(
-                      child: ListTile(
-                        title: Text(
-                          machineNames[mId] ?? mId ?? '—',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          'Mở: ${formatDateTime(s['startedAt'] as String?)}${s['notes'] != null ? '\nGhi chú: ${s['notes']}' : ''}${s['sameDecanterAndInstaller'] == true ? '\nCùng người chiết và lắp' : ''}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: StatusBadge.fromCode(status, refillSessionStatusLabel(status)),
-                      ),
-                    ),
-                  );
-                }),
-              ],
+            ),
+            const SizedBox(height: 16),
+            if (openSessions.isNotEmpty) ...[
+              const SectionTitle('Phiếu đang mở'),
+              ...openSessions.map(_buildOpenSessionCard),
+            ],
+            const SectionTitle('Việc cần nạp'),
+            if (_worklist.isEmpty)
+              const EmptyBlock('Không có slot nào cần nạp')
+            else
+              ..._worklist.map(_buildWorkCard),
+            if (history.isNotEmpty) ...[
+              const SectionTitle('Phiếu gần đây'),
+              ...history.map(_buildHistoryCard),
             ],
           ],
-        ),
+        ],
       ),
+    );
+  }
+
+  /// Tiêu đề phiếu nạp: tên máy và số slot.
+  String _sessionTitle(Map<String, dynamic> session) {
+    var name = 'Máy';
+    for (final m in _machines) {
+      if (m['id'] == session['machineId']) name = machineName(m);
+    }
+    final slotNumber = session['slotNumber'];
+    return slotNumber == null ? name : '$name · Slot $slotNumber';
+  }
+
+  Widget _buildOpenSessionCard(Map<String, dynamic> s) {
+    return AppCard(
+      children: [
+        CardHeader(_sessionTitle(s), trailing: StatusBadge.refillSession('STARTED')),
+        const SizedBox(height: 4),
+        if (s['productName'] != null) InfoRow('Sản phẩm', s['productName'] as String),
+        InfoRow('Mở lúc', formatDateTime(s['startedAt'] as String?)),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _cancelSessionDialog(s['id'] as String),
+                style: AppTheme.dangerOutlined,
+                child: const Text('Hủy phiếu'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => _closeSessionDialog(s),
+                child: const Text('Lắp chai mới'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWorkCard(Map<String, dynamic> w) {
+    final blocker = w['blocker'] as String?;
+    final suggested = w['suggestedBottle'] as Map<String, dynamic>?;
+    final sprays = w['estimatedRemainingSprays'];
+    // Slot đã có phiếu mở thì bấm vào là làm tiếp phiếu đó.
+    final openSession = _sessions.where((s) => s['id'] == w['openRefillSessionId']).firstOrNull;
+
+    return AppCard(
+      onTap: () => openSession == null ? _openTicket(w) : _closeSessionDialog(openSession),
+      children: [
+        CardHeader(
+          '${w['machineName']} · Slot ${w['slotNumber']}',
+          trailing: StatusBadge.refillWork(w['kind'] as String?),
+          chevron: true,
+        ),
+        const SizedBox(height: 4),
+        InfoRow('Địa điểm', '${w['locationName'] ?? '—'} (${w['machineSerial'] ?? '—'})'),
+        InfoRow('Thương hiệu', w['brandName'] as String? ?? '—'),
+        InfoRow('Sản phẩm', w['productName'] as String? ?? 'Chưa gán sản phẩm'),
+        if (sprays != null) InfoRow('Còn trên máy', '${formatNumber(sprays)} lượt xịt'),
+        if (w['scheduledAt'] != null) InfoRow('Lịch hẹn', formatDateTime(w['scheduledAt'] as String?)),
+        if (suggested != null)
+          InfoRow(
+            'Chai gợi ý',
+            '${suggested['identifier']} · ${formatMl(suggested['currentEstimatedMl'])}'
+            '\nKho có ${w['availableBottleCount'] ?? 0} chai lắp được',
+          ),
+        if (blocker != null) ...[
+          const SizedBox(height: 12),
+          NoticeBox.text(refillBlockerLabel(blocker), tone: Tone.gold, icon: Icons.error_outline),
+        ] else if (openSession != null) ...[
+          const SizedBox(height: 12),
+          NoticeBox.text(
+            'Đang có phiếu mở. Bấm để lắp chai mới.',
+            tone: Tone.blue,
+            icon: Icons.info_outline,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildHistoryCard(Map<String, dynamic> s) {
+    return AppCard(
+      children: [
+        CardHeader(_sessionTitle(s), trailing: StatusBadge.refillSession(s['status'] as String?)),
+        const SizedBox(height: 4),
+        Text('Mở lúc ${formatDateTime(s['startedAt'] as String?)}', style: AppTheme.secondary),
+        if (s['notes'] != null) Text('${s['notes']}', style: AppTheme.secondary),
+        if (s['sameDecanterAndInstaller'] == true) ...[
+          const SizedBox(height: 8),
+          const StatusBadge('Cùng người chiết và lắp', tone: Tone.orange),
+        ],
+      ],
     );
   }
 }

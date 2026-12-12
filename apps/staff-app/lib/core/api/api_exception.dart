@@ -16,5 +16,5 @@ class ApiException implements Exception {
   bool get isUnauthorized => statusCode == 401;
 
   @override
-  String toString() => message.isNotEmpty ? message : 'Lỗi API ($statusCode: $code)';
+  String toString() => message.isNotEmpty ? message : 'Đã có lỗi. Thử lại sau ít phút.';
 }

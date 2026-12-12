@@ -3,6 +3,7 @@ import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/status_badge.dart';
 import 'ticket_detail_screen.dart';
 
@@ -50,7 +51,7 @@ class _TicketsTabState extends State<TicketsTab> {
       final mRes = results[1] as Map<String, dynamic>;
       final mList = List<Map<String, dynamic>>.from(mRes['items'] as List? ?? []);
       final mMap = <String, String>{
-        for (final m in mList) m['id'] as String: '${m['displayName']} (${m['serialNumber']})',
+        for (final m in mList) m['id'] as String: machineName(m),
       };
 
       if (!mounted) return;
@@ -72,10 +73,11 @@ class _TicketsTabState extends State<TicketsTab> {
   Future<void> _createTicketDialog() async {
     if (_machines.isEmpty) return;
     String selectedMachineId = _machines.first['id'] as String;
-    String category = 'DISPENSER';
+    String category = 'REPAIR';
     String severity = 'HIGH';
     String priority = 'HIGH';
     final descCtrl = TextEditingController();
+    final warrantyCtrl = TextEditingController();
 
     final created = await showDialog<bool>(
       context: context,
@@ -84,7 +86,7 @@ class _TicketsTabState extends State<TicketsTab> {
         String? error;
         return StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('Tạo phiếu bảo trì mới'),
+            title: const Text('Tạo phiếu bảo trì'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -92,7 +94,7 @@ class _TicketsTabState extends State<TicketsTab> {
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                      child: NoticeBox.text(error!),
                     ),
                   DropdownButtonFormField<String>(
                     initialValue: selectedMachineId,
@@ -102,7 +104,7 @@ class _TicketsTabState extends State<TicketsTab> {
                         .map(
                           (m) => DropdownMenuItem<String>(
                             value: m['id'] as String,
-                            child: Text('${m['displayName']} (${m['serialNumber']})'),
+                            child: Text(machineName(m), overflow: TextOverflow.ellipsis),
                           ),
                         )
                         .toList(),
@@ -114,15 +116,19 @@ class _TicketsTabState extends State<TicketsTab> {
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Nhóm sự cố'),
                     items: const [
-                      DropdownMenuItem(value: 'DISPENSER', child: Text('Bộ xịt / Van phun')),
-                      DropdownMenuItem(value: 'HARDWARE', child: Text('Phần cứng chung')),
-                      DropdownMenuItem(value: 'SENSOR', child: Text('Cảm biến / Đèn nút')),
-                      DropdownMenuItem(value: 'NETWORK', child: Text('Mạng / MQTT')),
-                      DropdownMenuItem(value: 'POWER', child: Text('Nguồn điện')),
+                      DropdownMenuItem(value: 'REPAIR', child: Text('Sửa chữa')),
+                      DropdownMenuItem(value: 'WARRANTY', child: Text('Bảo hành')),
                       DropdownMenuItem(value: 'OTHER', child: Text('Khác')),
                     ],
                     onChanged: (v) => setDialogState(() => category = v ?? category),
                   ),
+                  if (category == 'WARRANTY') ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: warrantyCtrl,
+                      decoration: const InputDecoration(labelText: 'Nhà cung cấp bảo hành *'),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -163,7 +169,6 @@ class _TicketsTabState extends State<TicketsTab> {
                     maxLines: 3,
                     decoration: const InputDecoration(
                       labelText: 'Mô tả sự cố',
-                      hintText: 'Mô tả chi tiết tình trạng máy...',
                     ),
                   ),
                 ],
@@ -175,6 +180,10 @@ class _TicketsTabState extends State<TicketsTab> {
                 onPressed: saving
                     ? null
                     : () async {
+                        if (category == 'WARRANTY' && warrantyCtrl.text.trim().isEmpty) {
+                          setDialogState(() => error = 'Nhập nhà cung cấp bảo hành');
+                          return;
+                        }
                         setDialogState(() {
                           saving = true;
                           error = null;
@@ -185,6 +194,7 @@ class _TicketsTabState extends State<TicketsTab> {
                             'category': category,
                             'severity': severity,
                             'priority': priority,
+                            if (category == 'WARRANTY') 'warrantyProvider': warrantyCtrl.text.trim(),
                             if (descCtrl.text.trim().isNotEmpty) 'description': descCtrl.text.trim(),
                           });
                           if (ctx.mounted) Navigator.pop(ctx, true);
@@ -205,9 +215,7 @@ class _TicketsTabState extends State<TicketsTab> {
 
     if (created == true) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã tạo phiếu bảo trì mới')),
-        );
+        showMessage(context, 'Đã tạo phiếu bảo trì');
       }
       await _load();
     }
@@ -219,169 +227,92 @@ class _TicketsTabState extends State<TicketsTab> {
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _createTicketDialog,
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('Tạo phiếu'),
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 88),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final entry in const [
-                          ('ALL', 'Tất cả'),
-                          ('OPEN', 'Mới mở'),
-                          ('ASSIGNED', 'Đã phân công'),
-                          ('IN_PROGRESS', 'Đang xử lý'),
-                          ('RESOLVED', 'Đã khắc phục'),
-                          ('CLOSED', 'Đã đóng'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(entry.$2),
-                              selected: _statusFilter == entry.$1,
-                              onSelected: (_) {
-                                setState(() => _statusFilter = entry.$1);
-                                _load();
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+            FilterChips(
+              options: const [
+                ('ALL', 'Tất cả'),
+                ('OPEN', 'Mới tạo'),
+                ('ASSIGNED', 'Đã phân công'),
+                ('IN_PROGRESS', 'Đang xử lý'),
+                ('RESOLVED', 'Đã xử lý'),
+                ('CLOSED', 'Đã đóng'),
               ],
+              value: _statusFilter,
+              onChanged: (v) {
+                setState(() => _statusFilter = v);
+                _load();
+              },
             ),
-            const SizedBox(height: 6),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Chỉ hiển thị phiếu được giao cho tôi', style: TextStyle(fontSize: 13.5)),
+              title: const Text(
+                'Chỉ phiếu giao cho tôi',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+              ),
               value: _onlyMine,
               onChanged: (v) {
                 setState(() => _onlyMine = v);
                 _load();
               },
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(36),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const LoadingBlock()
             else if (_error != null)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    children: [
-                      Text(_error!, style: const TextStyle(color: Colors.red)),
-                      const SizedBox(height: 10),
-                      FilledButton(onPressed: _load, child: const Text('Thử lại')),
-                    ],
-                  ),
-                ),
-              )
+              ErrorBlock(message: _error!, onRetry: _load)
             else if (_tickets.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(28),
-                  child: Center(
-                    child: Text(
-                      'Không có phiếu bảo trì nào',
-                      style: TextStyle(color: AppTheme.textSecondary),
-                    ),
-                  ),
-                ),
-              )
+              const EmptyBlock('Không có phiếu bảo trì nào')
             else
-              ..._tickets.map((t) {
-                final id = t['id'] as String;
-                final ticketNumber = t['ticketNumber'] as String? ?? id.substring(0, 8);
-                final machineId = t['machineId'] as String?;
-                final status = t['status'] as String?;
-                final priority = t['priority'] as String?;
-                final postTestResult = t['postTestResult'] as String?;
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TicketDetailScreen(
-                              ticketId: id,
-                              machineName: _machineNames[machineId] ?? machineId ?? '',
-                            ),
-                          ),
-                        );
-                        await _load();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    ticketNumber,
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                  ),
-                                ),
-                                StatusBadge.fromCode(status, ticketStatusLabel(status)),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Máy: ${_machineNames[machineId] ?? machineId ?? '—'}',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                StatusBadge.fromCode(priority, 'Ưu tiên: ${priorityLabel(priority)}'),
-                                if (postTestResult != null)
-                                  StatusBadge.fromCode(postTestResult, 'Post-test: $postTestResult'),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Nhóm: ${t['category'] ?? '—'}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                ),
-                                Text(
-                                  formatDateTime(t['createdAt'] as String?),
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
+              ..._tickets.map(_buildTicketCard),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildTicketCard(Map<String, dynamic> t) {
+    final postTestResult = t['postTestResult'] as String?;
+    final name = _machineNames[t['machineId']] ?? 'Máy không còn trong danh sách';
+    return AppCard(
+      onTap: () async {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TicketDetailScreen(ticketId: t['id'] as String, machineName: name),
+          ),
+        );
+        await _load();
+      },
+      children: [
+        CardHeader(
+          t['ticketNumber'] as String? ?? 'Phiếu bảo trì',
+          trailing: StatusBadge.ticketStatus(t['status'] as String?),
+          chevron: true,
+        ),
+        const SizedBox(height: 4),
+        Text('$name\n${ticketCategoryLabel(t['category'] as String?)}', style: AppTheme.secondary),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            StatusBadge.ticketPriority(t['priority'] as String?),
+            if (postTestResult != null)
+              StatusBadge(
+                'Kiểm tra: ${postTestResultLabel(postTestResult).toLowerCase()}',
+                tone: postTestResult == 'PASS' ? Tone.green : Tone.red,
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text('Tạo lúc ${formatDateTime(t['createdAt'] as String?)}', style: AppTheme.secondary),
+      ],
     );
   }
 }

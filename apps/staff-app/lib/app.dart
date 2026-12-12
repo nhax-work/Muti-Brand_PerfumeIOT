@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_scope.dart';
 import 'core/theme/app_theme.dart';
@@ -48,9 +49,12 @@ class _ScentStationStaffAppState extends State<ScentStationStaffApp> {
           }
 
           return MaterialApp(
-            title: 'ScentStation Staff',
+            title: 'ScentStation',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
+            locale: const Locale('vi'),
+            supportedLocales: const [Locale('vi')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             home: home,
           );
         },
