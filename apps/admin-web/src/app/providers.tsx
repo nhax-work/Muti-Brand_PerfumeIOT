@@ -28,6 +28,10 @@ function withDayFirstDates(locale: Locale): Locale {
   };
 }
 
+// `Modal.confirm`, `notification` gọi tĩnh nằm ngoài cây React nên không đọc được theme ở ConfigProvider
+// bên dưới — không khai ở đây thì nút chính của chúng về xanh dương mặc định của antd.
+ConfigProvider.config({ theme: ADMIN_THEME });
+
 const ANTD_LOCALES = { vi: withDayFirstDates(viVN), en: withDayFirstDates(enUS) } as const;
 
 function createQueryClient(): QueryClient {

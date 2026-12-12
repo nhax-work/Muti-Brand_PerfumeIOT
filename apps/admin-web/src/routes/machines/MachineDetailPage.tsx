@@ -16,6 +16,7 @@ import {
 import {
   ArrowLeftOutlined,
   CloudUploadOutlined,
+  ControlOutlined,
   EditOutlined,
   EnvironmentOutlined,
   ThunderboltOutlined,
@@ -77,7 +78,8 @@ export default function MachineDetailPage() {
   const canPushConfig = user?.permissions?.includes('machine.operate') ?? false;
   const canTest = user?.permissions?.includes('machine.test') ?? false;
   const pushConfig = usePushMachineConfig();
-  const [selectedSlotForConfig, setSelectedSlotForConfig] = useState<MachineSlot | null>(null);
+  /** Slot chọn sẵn khi mở form cấu hình; null là đang đóng. */
+  const [configSlotIds, setConfigSlotIds] = useState<readonly string[] | null>(null);
   // Màn này chỉ Super Admin và Operations Staff vào được — cả hai có quyền xịt chẩn đoán (FR-MNT-09).
   const [selectedSlotForDiagnostic, setSelectedSlotForDiagnostic] = useState<MachineSlot | null>(
     null,
@@ -170,7 +172,12 @@ export default function MachineDetailPage() {
         ? productsMap.get(rental.fragranceProductId)
         : undefined;
       const product = assigned
-        ? { id: assigned.id, name: assigned.name, sku: assigned.sku }
+        ? {
+            id: assigned.id,
+            name: assigned.name,
+            sku: assigned.sku,
+            fullBottleMl: assigned.fullBottleVolumeMl,
+          }
         : undefined;
 
       return { slot, rental, brand, product };
@@ -295,10 +302,6 @@ export default function MachineDetailPage() {
                 onClick={() => {
                   setModeModalInitialForce(false);
                   setModeModalOpen(true);
-                }}
-                style={{
-                  borderRadius: 8,
-                  boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)',
                 }}
               >
                 {t('ui.changeMode')}
@@ -491,12 +494,22 @@ export default function MachineDetailPage() {
               {t('ui.slotsSubtitle')}
             </Typography.Text>
           </div>
-          <Button
-            icon={<ThunderboltOutlined />}
-            onClick={() => void navigate(`/dispense-commands?machineId=${machine.id}`)}
-          >
-            {t('ui.viewDispenseCommands')}
-          </Button>
+          <Space>
+            <Button
+              icon={<ThunderboltOutlined />}
+              onClick={() => void navigate(`/dispense-commands?machineId=${machine.id}`)}
+            >
+              {t('ui.viewDispenseCommands')}
+            </Button>
+            {isSuperAdmin && !machine.decommissionedAt && slots && slots.length > 1 && (
+              <Button
+                icon={<ControlOutlined />}
+                onClick={() => setConfigSlotIds(slots.map((s) => s.id))}
+              >
+                {t('ui.configSlotsTitle')}
+              </Button>
+            )}
+          </Space>
         </div>
 
         {loadingSlots ? (
@@ -517,7 +530,7 @@ export default function MachineDetailPage() {
                 brand={brand}
                 product={product}
                 onOpenConfig={
-                  isSuperAdmin ? (targetSlot) => setSelectedSlotForConfig(targetSlot) : undefined
+                  isSuperAdmin ? (targetSlot) => setConfigSlotIds([targetSlot.id]) : undefined
                 }
                 onDiagnosticDispense={
                   user?.permissions.includes('dispense.diagnostic')
@@ -571,11 +584,13 @@ export default function MachineDetailPage() {
           onClose={() => setSelectedSlotForDiagnostic(null)}
         />
 
-        <SlotConfigModal
-          slot={selectedSlotForConfig}
-          open={Boolean(selectedSlotForConfig)}
-          onClose={() => setSelectedSlotForConfig(null)}
-        />
+        {configSlotIds && slots && (
+          <SlotConfigModal
+            slots={slots}
+            initialSlotIds={configSlotIds}
+            onClose={() => setConfigSlotIds(null)}
+          />
+        )}
       </div>
     </RequireRole>
   );

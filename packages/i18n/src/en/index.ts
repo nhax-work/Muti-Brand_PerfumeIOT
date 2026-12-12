@@ -1259,16 +1259,31 @@ export const en: SameKeysAs<typeof vi> = {
     dosageUnit: 'Unit: ml / spray',
     thresholdUnit: 'Unit: ml',
     quickPresets: 'Quick Presets',
+    presetMeasured: '{dosage} ml, {seconds} s pump (Measured: {bottle} ml = {total} sprays)',
     presetEconomy: '0.10 ml (Economy)',
     presetStandard: '0.12 ml (Recommended)',
     presetIntense: '0.15 ml (Intense)',
-    calcTitle: 'Estimated capacity (standard 50 ml bottle):',
-    calcTotalSprays: 'Total sprays / full bottle',
+    calcBottleMl: 'Bottle volume (ml)',
+    calcTotalSprays: 'Total sprays per bottle',
+    calcHint:
+      'Enter the measured number of sprays for the bottle and the dosage is calculated. Changing the dosage updates the total.',
     calcAlertSprays: 'Low stock alert at',
     calcSpraysUnit: '~{count} sprays',
     configReauthNotice:
       'Dosage calibration directly affects dispensing accuracy and requires password re-authentication.',
     configSavedSuccess: 'Slot {slotNumber} configuration saved',
+    configSlotsTitle: 'Configure multiple slots',
+    configApplyTo: 'Apply to',
+    configAllSlots: 'Select all',
+    configSlotOption: 'Slot {slotNumber} ({seconds} s, {dosage} ml)',
+    configSlotOptionEmpty: 'Slot {slotNumber} (not configured)',
+    configPickSlot: 'Select at least one slot.',
+    configOverwriteNote:
+      'The pump time, dosage and alert threshold of every selected slot will be overwritten.',
+    configSaveFailed: 'Could not save slot {slotNumber}',
+    configSavedPart: 'Saved slot {slotNumber}.',
+    dosageSuspicious:
+      'A {seconds} s pump gives roughly {expected} ml/spray, not {dosage} ml (measured {bottle} ml = {total} sprays at {measuredSeconds} s). Check the pump time and the decimal point.',
     configSavedDesc: 'New dosage: {dosage} ml/spray • Alert threshold: {threshold} ml.',
     // Rentals & brand invoices (TV3 week 5)
     rentals: 'Rentals & Invoices',

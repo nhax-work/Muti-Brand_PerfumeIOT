@@ -98,7 +98,8 @@ describe('SlotCard Component', () => {
     expect(screen.getByText('Slot 1')).toBeDefined();
     // Kiểm tra tên thương hiệu
     expect(screen.getByText('Maison Aurore')).toBeDefined();
-    expect(screen.getByText('MAISON_AURORE')).toBeDefined();
+    // Mã kỹ thuật của thương hiệu không hiện cho người dùng
+    expect(screen.queryByText('MAISON_AURORE')).toBeNull();
     // Kiểm tra dung tích còn lại
     expect(screen.getByText(/45 ml/)).toBeDefined();
     expect(screen.getByText(/375 lượt/)).toBeDefined();
@@ -196,8 +197,26 @@ describe('SlotCard Component', () => {
     // Kiểm tra tên loại nước hoa và mã SKU được hiển thị
     expect(screen.getByText('Aurore Matinale')).toBeDefined();
     expect(screen.getByText('MA-001')).toBeDefined();
-    expect(screen.getByText('BTL #1')).toBeDefined();
+    expect(screen.queryByText(/bottle-001/)).toBeNull();
   });
+  it('thanh mức còn lại tính theo dung tích chai thật, không biết dung tích thì không vẽ', () => {
+    const card = (fullBottleMl: number | null) => (
+      <TestWrapper>
+        <SlotCard
+          slot={mockSlot}
+          rental={mockRental}
+          brand={mockBrand}
+          product={{ name: 'Aurore Matinale', fullBottleMl }}
+        />
+      </TestWrapper>
+    );
+    const { rerender } = render(card(500));
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('9');
+
+    rerender(card(null));
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
   it('FR-MNT-09: nút xịt chẩn đoán chỉ hiện khi được phép, và khóa khi slot chưa hiệu chuẩn', () => {
     const onDiagnosticDispense = vi.fn();
     const { rerender } = render(

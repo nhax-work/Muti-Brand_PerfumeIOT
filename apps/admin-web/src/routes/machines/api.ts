@@ -430,33 +430,51 @@ export function useSetSlotEnabled() {
   });
 }
 
-/** Cấu hình liều lượng và ngưỡng cảnh báo slot — thao tác nhạy cảm (FR-MCH-06, FR-AUTH-09). */
+/** Kết quả lưu cấu hình nhiều slot: slot nào lỗi thì giữ lại lỗi để báo và cho lưu lại. */
+export interface SlotConfigResult {
+  readonly savedIds: readonly string[];
+  readonly failures: readonly { readonly id: string; readonly error: unknown }[];
+}
+
+/**
+ * Cấu hình thời gian bơm, liều lượng và ngưỡng cảnh báo cho một hoặc nhiều slot — thao tác nhạy cảm (FR-MCH-06,
+ * FR-AUTH-09). Nhập mật khẩu một lần, dùng chung token cho cả lượt; lưu lần lượt từng slot vì mỗi lần
+ * lưu đều tăng phiên bản cấu hình của cùng một máy.
+ */
 export function useUpdateSlotConfig() {
   const queryClient = useQueryClient();
   const requestReauth = useReauth();
 
   return useMutation({
     mutationFn: async ({
-      id,
+      ids,
       calibratedDosageMl,
       actuatorRunMs,
       lowStockThresholdMl,
     }: {
-      id: string;
-      calibratedDosageMl?: number;
-      actuatorRunMs?: number | null;
-      lowStockThresholdMl?: number;
-    }) => {
+      ids: readonly string[];
+      calibratedDosageMl: number;
+      /** `null`: dùng thời gian mặc định trên bo (ADR-0045). */
+      actuatorRunMs: number | null;
+      lowStockThresholdMl: number;
+    }): Promise<SlotConfigResult> => {
       const reauthToken = await requestReauth();
-      return unwrap(
-        api.PUT('/slots/{id}/config', {
-          params: {
-            path: { id },
-            header: { 'X-Reauth-Token': reauthToken },
-          },
-          body: { calibratedDosageMl, actuatorRunMs, lowStockThresholdMl },
-        }),
-      );
+      const savedIds: string[] = [];
+      const failures: { id: string; error: unknown }[] = [];
+      for (const id of ids) {
+        try {
+          await unwrap(
+            api.PUT('/slots/{id}/config', {
+              params: { path: { id }, header: { 'X-Reauth-Token': reauthToken } },
+              body: { calibratedDosageMl, actuatorRunMs, lowStockThresholdMl },
+            }),
+          );
+          savedIds.push(id);
+        } catch (error) {
+          failures.push({ id, error });
+        }
+      }
+      return { savedIds, failures };
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['machine-slots'] });
