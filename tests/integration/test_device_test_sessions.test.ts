@@ -364,6 +364,39 @@ describe('TEST trên web: quyền, giao thức và dừng an toàn (ADR-0047)', 
     expect((await tick())!.payload.action).toBe('STOP');
     expect(sent.map((x) => x.payload.action)).not.toContain('CONTINUOUS 1');
   });
+  it('ESP xác nhận TEST ON chậm hơn hạn khung lệnh vẫn mở được phiên', async () => {
+    expect((await open()).statusCode).toBe(202);
+    await reply((await tick())!, { test_mode: false });
+    const enter = (await tick())!;
+    expect(enter.payload.action).toBe('TEST ON');
+    // Khung đã ký vẫn chỉ có hạn 5 giây: firmware từ chối hạn dài hơn 10 giây.
+    expect(Date.parse(String(enter.payload.expires_at)) - now.getTime()).toBe(5000);
+    now = new Date(now.getTime() + 14000);
+    expect(await tick()).toBeNull();
+    expect((await view()).session.status).toBe('STARTING');
+    expect(await reply(enter)).toBe(true);
+    expect((await view()).session.status).toBe('ACTIVE');
+    expect((await tick())!.payload.action).toBe('KEEPALIVE');
+  });
+  it('TEST ON không có phản hồi sau 15 giây thì dừng phiên, phản hồi muộn bị bỏ qua', async () => {
+    expect((await open()).statusCode).toBe(202);
+    await reply((await tick())!, { test_mode: false });
+    const enter = (await tick())!;
+    now = new Date(now.getTime() + 15000);
+    expect(await tick()).toBeNull();
+    expect(await reply(enter)).toBe('IGNORED');
+    expect((await view()).session.status).toBe('STOPPING');
+    expect((await tick())!.payload.action).toBe('STOP');
+  });
+  it('lệnh bơm không phản hồi vẫn chỉ được chờ 5 giây', async () => {
+    const id = await active();
+    await action(id, { action: 'CONTINUOUS', slot: 1 });
+    expect((await tick())!.payload.action).toBe('CONTINUOUS 1');
+    now = new Date(now.getTime() + 5000);
+    expect(await tick()).toBeNull();
+    expect((await view()).session.status).toBe('STOPPING');
+    expect((await tick())!.payload.action).toBe('STOP');
+  });
   it('gateway không nhận sai serial/sequence và ghi bản tin TEST vào monitor', async () => {
     const id = await active();
     await action(id, { action: 'SPRAY', slot: 1 });

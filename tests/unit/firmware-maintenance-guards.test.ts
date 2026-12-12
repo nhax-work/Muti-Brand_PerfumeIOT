@@ -40,6 +40,24 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     expect(branch).toContain('publishHealth()');
     expect(branch).not.toMatch(/connectNetwork|flushOutbox|preferences\.|LittleFS/);
   });
+  it('chống phát lại tra trong RAM khi xử lý lệnh, chỉ đọc flash lúc khởi động', () => {
+    expect(source).toMatch(
+      /^bool tokenSeen\(const String& token\) \{ return tokenHistory\.contains\(token\.c_str\(\)\); \}$/m,
+    );
+    const remember = body('rememberToken');
+    expect(remember.indexOf('if (written != token.length()) return false')).toBeLessThan(
+      remember.indexOf('tokenHistory.set(historyNext, token.c_str())'),
+    );
+    // Phải ghi đúng ô vòng của file vừa lưu, trước khi con trỏ chuyển sang ô kế tiếp.
+    expect(remember.indexOf('tokenHistory.set(')).toBeLessThan(
+      remember.indexOf('historyNext = (historyNext + 1)'),
+    );
+    expect(body('setup')).toContain('if (storageReady) storageReady = loadTokenHistory();');
+    expect(source.match(/loadTokenHistory\(\)/g)).toHaveLength(2);
+    // Đọc thiếu lịch sử phải khóa bơm, không được coi như đã đọc hết.
+    const load = body('loadTokenHistory');
+    expect(load).toContain('if (!file) return false;');
+  });
   it('REPEAT chỉ chạy tại USB, dùng thời gian slot và không lấy SET hoặc PRIME', () => {
     const action = body('processTestCommand');
     const repeat = action.slice(

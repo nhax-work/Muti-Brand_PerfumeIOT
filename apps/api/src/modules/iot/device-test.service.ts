@@ -10,6 +10,8 @@ import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { AppError, notFoundFor } from '../../shared/errors/index.js';
 import {
   SERVICE_TEST_CLIENT_LEASE_MS,
+  SERVICE_TEST_ENTER_WAIT_MS,
+  SERVICE_TEST_FRAME_TTL_MS,
   SERVICE_TEST_PING_MS,
   serviceTestAction,
 } from '../../shared/device/service-test-policy.js';
@@ -21,7 +23,6 @@ type Executor = Kysely<DB>;
 type Open = Schema<'DeviceTestOpen'>;
 type Action = Schema<'DeviceTestAction'>;
 const LIVE = ['PREPARING', 'STARTING', 'ACTIVE', 'STOPPING'];
-const FRAME_TTL_MS = 5000;
 export interface ServiceTestReply {
   machine_serial: string;
   command_token: string;
@@ -558,7 +559,7 @@ export class DeviceTestService {
             .orderBy('id')
             .limit(1)
             .executeTakeFirst();
-          if (queued && now.getTime() - queued.created_at.getTime() >= FRAME_TTL_MS) {
+          if (queued && now.getTime() - queued.created_at.getTime() >= SERVICE_TEST_FRAME_TTL_MS) {
             await tx
               .updateTable('device_test_commands')
               .set({ status: 'EXPIRED' })
@@ -575,7 +576,7 @@ export class DeviceTestService {
           if (!queued && !ping) return null;
           const sequence = row.next_sequence + 1;
           const token = queued?.command_token ?? `web-ping-${randomUUID()}`;
-          const expires = new Date(now.getTime() + FRAME_TTL_MS);
+          const expires = new Date(now.getTime() + SERVICE_TEST_FRAME_TTL_MS);
           const args = queued ? object(queued.arguments) : {};
           const payload = {
             schema_version: 1,
@@ -598,12 +599,18 @@ export class DeviceTestService {
             })
             .where('id', '=', row.id)
             .execute();
-          if (queued)
+          if (queued) {
+            // Hạn chờ phản hồi của server, không phải hạn khung đã ký: ESP vẫn bỏ khung quá 5 giây.
+            const replyDeadline =
+              queued.action === 'ENTER'
+                ? new Date(now.getTime() + SERVICE_TEST_ENTER_WAIT_MS)
+                : expires;
             await tx
               .updateTable('device_test_commands')
-              .set({ status: 'SENT', sequence, expires_at: expires })
+              .set({ status: 'SENT', sequence, expires_at: replyDeadline })
               .where('id', '=', queued.id)
               .execute();
+          }
           return {
             serial: mode.serial_number,
             payload: {

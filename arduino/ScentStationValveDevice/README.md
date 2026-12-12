@@ -2,7 +2,9 @@
 
 ## TEST từ web (ADR-0047)
 
-Bản `scentstation-fp2-service-test-1` nhận các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này một lần trước khi dùng các chức năng mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; chỉ liên tục service dùng ISR lease 8 giây được gia hạn, không bỏ watchdog/driver/cửa.
+Bản `scentstation-fp2-service-test-2` nhận các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này một lần trước khi dùng các chức năng mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; chỉ liên tục service dùng ISR lease 8 giây được gia hạn, không bỏ watchdog/driver/cửa.
+
+Từ bản `service-test-2`, lịch sử 500 mã lệnh chống phát lại được nạp từ LittleFS vào RAM một lần lúc khởi động (Serial in `Replay history: ... tokens loaded in ... ms`), nên TEST ON và lệnh xịt không phải quét flash mỗi lần. Lịch sử cũ trên bo vẫn được giữ; không cần xóa bộ nhớ khi nạp.
 
 Với bo **USB20-HCT-FP2** đã đặt gia công, vẫn dùng sketch này. FP2 dùng SN74HCT245NSR ở U1/U2 và 74HCT04D ở U5 thay tầng AHCT của bản gốc; GPIO và mức kích hoạt giữ nguyên. Kiểm tra chân theo đúng file PCB FP2 bằng `python tests/firmware/test_revc_pinmap.py`. Các tên AHCT541 bên dưới mô tả bản gốc, không phải mã IC cần mua lại cho FP2.
 
