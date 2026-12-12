@@ -65,6 +65,7 @@ export function SlotCard({
   const remainingSprays = slot.estimatedRemainingSprays ?? 0;
 
   const isLowStock =
+    Boolean(slot.activeBottleId) &&
     slot.lowStockThresholdMl !== null &&
     slot.lowStockThresholdMl !== undefined &&
     remainingMl <= slot.lowStockThresholdMl;
