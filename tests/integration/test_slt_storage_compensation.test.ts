@@ -43,6 +43,7 @@ interface Compensation {
   payoutReference: string | null;
   paidAt: string | null;
   damagedAt: string | null;
+  damagePhotoUrls: string[];
 }
 
 interface DamageResult {
@@ -51,6 +52,7 @@ interface DamageResult {
     status: string;
     damageReason: string | null;
     installedSlotId: string | null;
+    damagePhotoUrls: string[];
   };
   compensation: Compensation | null;
 }
@@ -62,6 +64,7 @@ let flow: ReturnType<typeof kioskFlow>;
 let inventoryStaff: PlatformStaff;
 let staffToken: string;
 let superAdminToken: string;
+let brandAToken: string;
 let superAdmin: ReturnType<typeof asUser>;
 let brandA: ReturnType<typeof asUser>;
 let brandB: ReturnType<typeof asUser>;
@@ -79,7 +82,8 @@ beforeAll(async () => {
   staffToken = (await login(app, inventoryStaff.email, TEST_PASSWORD)).accessToken;
   superAdminToken = (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken;
   superAdmin = asUser(app, superAdminToken);
-  brandA = asUser(app, (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken);
+  brandAToken = (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken;
+  brandA = asUser(app, brandAToken);
   brandB = asUser(app, (await login(app, fx.brandAdminBEmail, TEST_PASSWORD)).accessToken);
   const batch = await client.query<{ id: string }>(
     `SELECT id FROM inventory_batches WHERE brand_id = $1 AND fragrance_product_id = $2`,
@@ -158,7 +162,10 @@ async function damagePhoto(seed = 100): Promise<Buffer> {
     .toBuffer();
 }
 
-function buildDamageMultipart(payload: Record<string, unknown>, files: Buffer[]): {
+function buildDamageMultipart(
+  payload: Record<string, unknown>,
+  files: Buffer[],
+): {
   contentType: string;
   body: Buffer;
 } {
@@ -225,10 +232,7 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
       damageReason: 'Vỡ nắp khi vận chuyển trong kho',
       installedSlotId: null,
     });
-    expect(Array.isArray((result.bottle as { damagePhotoUrls?: string[] }).damagePhotoUrls)).toBe(
-      true,
-    );
-    expect((result.bottle as { damagePhotoUrls: string[] }).damagePhotoUrls).toHaveLength(1);
+    expect(result.bottle.damagePhotoUrls).toHaveLength(1);
     expect(result.compensation).toMatchObject({
       brandId: fx.brandA,
       bottleId,
@@ -241,9 +245,7 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
       payoutReference: null,
       damageReason: 'Vỡ nắp khi vận chuyển trong kho',
     });
-    expect(
-      (result.compensation as unknown as { damagePhotoUrls: string[] }).damagePhotoUrls,
-    ).toHaveLength(1);
+    expect(result.compensation!.damagePhotoUrls).toHaveLength(1);
     expect(result.compensation!.damagedAt).not.toBeNull();
 
     // Slot không còn bán chai hỏng.

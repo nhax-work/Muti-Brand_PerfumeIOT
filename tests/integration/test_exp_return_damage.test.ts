@@ -516,7 +516,7 @@ describe('FR-EXP-31 — báo hỏng', () => {
           `--${boundary}\r\nContent-Disposition: form-data; name="photos"; filename="dmg.jpg"\r\n` +
           'Content-Type: image/jpeg\r\n\r\n',
       ),
-      await sampleJpeg(42),
+      await photo(42),
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
     const res = await app.inject({
