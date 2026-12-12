@@ -2269,6 +2269,7 @@ export class SltQueries {
         bottleReturnId: r.bottle_return_id,
         damagedAt: r.damaged_at,
         damageReason: r.damage_reason,
+        damagePhotoUrls: Array.isArray(r.damage_photos) ? (r.damage_photos as string[]) : [],
         kind: r.kind,
         decantSessionId: r.decant_session_id,
         sealCode: r.seal_code,

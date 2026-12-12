@@ -1366,12 +1366,17 @@ export const ui = {
   compensationPayoutHint:
     'Chỉ ghi nhận sau khi đã chuyển tiền bồi thường thật cho thương hiệu. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
   compensationPaidDone: 'Đã ghi nhận chi trả bồi thường',
+  compensationRecipientInfo: 'Thông tin ngân hàng nhận tiền',
+  compensationNoBankAccount: 'Thương hiệu chưa khai báo tài khoản ngân hàng nhận tiền.',
   damageHint:
     'Ghi nhận chai hư hỏng khi nền tảng đang giữ (trong kho, đang lắp, chờ trả thương hiệu). Hệ thống tự tính khoản bồi thường theo gói bảo quản; chai đang lắp sẽ được gỡ khỏi slot.',
   markDamaged: 'Ghi nhận hư hỏng',
   markDamagedTitle: 'Ghi nhận chai {bottle} hư hỏng',
   markDamagedHint:
-    'Thao tác không hoàn tác được. Lý do là căn cứ của khoản bồi thường. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
+    'Thao tác không hoàn tác được. Lý do và ảnh hư hỏng là căn cứ của khoản bồi thường. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
+  damageReason: 'Lý do hư hỏng',
+  damagePhotos: 'Ảnh hư hỏng',
+  damagePhotosHelp: 'Tải lên từ 1 đến {max} ảnh hiện trạng chai hư hỏng.',
   damageReasonPlaceholder: 'Mô tả tình trạng hư hỏng',
   damageRecordedWithCompensation: 'Đã ghi nhận hư hỏng — khoản bồi thường {amount} chờ chi trả',
   damageRecordedNoCompensation:

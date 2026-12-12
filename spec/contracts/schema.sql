@@ -67,6 +67,8 @@
 --                  migrations/1791801140000_*.
 --                  ADR-0048 (hạn sử dụng do thương hiệu khai) — cột
 --                  brand_shipment_declarations.expiry_date; áp bằng migrations/1791801230000_*.
+--                  ADR-0049 (ảnh chai hư hỏng) — cột bottles.damage_photos,
+--                  chk_bottle_damage_photos; áp bằng migrations/1791801240000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -1007,6 +1009,10 @@ CREATE TABLE bottles (
     -- ADR-0018: ghi nhận chai hư hỏng — căn cứ khoản bồi thường (FR-SLT-44).
     damaged_at                timestamptz,
     damage_reason             text,
+    -- ADR-0049: ảnh bằng chứng hư hỏng do kho chụp.
+    damage_photos             jsonb              NOT NULL DEFAULT '[]',
+    CONSTRAINT chk_bottle_damage_photos
+        CHECK (jsonb_typeof(damage_photos) = 'array'),
 
     -- ADR-0038 mục 5: chai gốc / chai nền tảng, phiếu chiết, tem niêm phong. Khóa ngoại kép tới
     -- decant_sessions khai ngay sau bảng đó.
@@ -1048,6 +1054,10 @@ COMMENT ON COLUMN bottles.damaged_at IS
     'Thời điểm Inventory Staff ghi nhận chai hư hỏng (POST /bottles/{id}/mark-damaged, ADR-0018).';
 COMMENT ON COLUMN bottles.damage_reason IS
     'Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44).';
+COMMENT ON COLUMN bottles.damage_photos IS
+    'Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua '
+    'POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng '
+    'khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu).';
 COMMENT ON COLUMN bottles.kind IS
     'ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra; chỉ chai này lắp được '
     'vào máy (FR-INV-41, ADR-0038 mục 5).';

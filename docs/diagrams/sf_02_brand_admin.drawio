@@ -1,0 +1,67 @@
+<mxfile host="drawio">
+  <diagram id="sf-brand" name="Brand Admin Web">
+    <mxGraphModel dx="1400" dy="1140" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1140" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="frame" value="&lt;b style=&quot;font-size:16px&quot;&gt;Brand Admin Web&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;spacingTop=12;" vertex="1" parent="1"><mxGeometry x="20" y="20" width="1360" height="1100" as="geometry" /></mxCell>
+        <mxCell id="hub" value="Brand Dashboard
+(/)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="55" y="542" width="175" height="52" as="geometry" /></mxCell>
+        <mxCell id="myslots" value="My Slots
+(/my-slots)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="80" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e1" value="Click tab 'My Slots'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="myslots"><mxGeometry x="0.700" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="104" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="avail" value="Available Slots
+(/rentals/available)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="790" y="80" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e2" value="Click 'Rent New Slot'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="myslots" target="avail"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="chk" value="Rental Checkout Details
+(/rentals/checkouts/:id)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1115" y="80" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e3" value="Hold &amp; Checkout" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="avail" target="chk"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="rlist" value="Slot Rentals List
+(/rentals)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="146" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e4" value="Click tab 'Rentals'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="rlist"><mxGeometry x="0.668" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="170" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="rdet" value="Slot Rental Details
+(/rentals/:id)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="790" y="146" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e5" value="View Details" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="rlist" target="rdet"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="reloc" value="Rental Relocations
+(/rental-relocations)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="212" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e6" value="Click tab 'Relocations'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="reloc"><mxGeometry x="0.630" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="236" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="prod" value="Fragrance Products
+(/products)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="278" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e7" value="Click tab 'Products'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="prod"><mxGeometry x="0.581" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="302" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="ship" value="Inventory &amp; Shipments
+(/shipments)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="344" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e8" value="Click tab 'Shipments'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="ship"><mxGeometry x="0.517" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="368" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="rfq" value="Refill Requests
+(/refill-requests)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="410" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e9" value="Click tab 'Refill Requests'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="rfq"><mxGeometry x="0.431" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="434" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="ret" value="Bottle Returns
+(/bottle-returns)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="476" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e10" value="Click tab 'Bottle Returns'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="ret"><mxGeometry x="0.307" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="500" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="ord" value="Orders Management
+(/orders)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="542" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e11" value="Click tab 'Orders'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="ord"><mxGeometry x="0.114" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="566" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="alr" value="Alerts Management
+(/alerts)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="608" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e12" value="Click tab 'Alerts'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="alr"><mxGeometry x="0.298" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="632" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="pay" value="Brand Payouts
+(/brand-payouts)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="674" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e13" value="Click tab 'Payouts'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="pay"><mxGeometry x="0.425" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="698" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="comp" value="Storage Compensations
+(/storage-compensations)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="740" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e14" value="Click tab 'Compensations'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="comp"><mxGeometry x="0.513" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="764" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="rpt" value="Reports
+(/reports)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="806" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e15" value="Click tab 'Reports'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="rpt"><mxGeometry x="0.577" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="830" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="prof" value="Brand Profile
+(/brand-profile)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="872" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e16" value="Click tab 'Brand Profile'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="prof"><mxGeometry x="0.627" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="896" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="cmp" value="Brand Complaints
+(/brand-complaints)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="938" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e17" value="Click tab 'Complaints'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="cmp"><mxGeometry x="0.666" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="962" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="noti" value="Notifications
+(/notifications)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="465" y="1004" width="225" height="48" as="geometry" /></mxCell>
+        <mxCell id="e18" value="Click tab 'Notifications'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub" target="noti"><mxGeometry x="0.698" relative="1" as="geometry"><Array as="points"><mxPoint x="255" y="568" /><mxPoint x="255" y="1028" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

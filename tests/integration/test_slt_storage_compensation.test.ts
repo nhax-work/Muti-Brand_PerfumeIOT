@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
+import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login, reauth } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
@@ -42,6 +43,7 @@ interface Compensation {
   payoutReference: string | null;
   paidAt: string | null;
   damagedAt: string | null;
+  damagePhotoUrls: string[];
 }
 
 interface DamageResult {
@@ -50,6 +52,7 @@ interface DamageResult {
     status: string;
     damageReason: string | null;
     installedSlotId: string | null;
+    damagePhotoUrls: string[];
   };
   compensation: Compensation | null;
 }
@@ -61,7 +64,7 @@ let flow: ReturnType<typeof kioskFlow>;
 let inventoryStaff: PlatformStaff;
 let staffToken: string;
 let superAdminToken: string;
-let staff: ReturnType<typeof asUser>;
+let brandAToken: string;
 let superAdmin: ReturnType<typeof asUser>;
 let brandA: ReturnType<typeof asUser>;
 let brandB: ReturnType<typeof asUser>;
@@ -78,9 +81,9 @@ beforeAll(async () => {
   flow = kioskFlow(app, client, fx);
   staffToken = (await login(app, inventoryStaff.email, TEST_PASSWORD)).accessToken;
   superAdminToken = (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken;
-  staff = asUser(app, staffToken);
   superAdmin = asUser(app, superAdminToken);
-  brandA = asUser(app, (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken);
+  brandAToken = (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken;
+  brandA = asUser(app, brandAToken);
   brandB = asUser(app, (await login(app, fx.brandAdminBEmail, TEST_PASSWORD)).accessToken);
   const batch = await client.query<{ id: string }>(
     `SELECT id FROM inventory_batches WHERE brand_id = $1 AND fragrance_product_id = $2`,
@@ -151,11 +154,62 @@ async function installedBottle(slotIndex: number): Promise<string> {
   return id;
 }
 
-async function markDamaged(bottleId: string, reason = 'Vỡ nắp khi vận chuyển trong kho') {
+async function damagePhoto(seed = 100): Promise<Buffer> {
+  return sharp({
+    create: { width: 32, height: 32, channels: 3, background: { r: seed, g: 60, b: 60 } },
+  })
+    .jpeg({ quality: 80 })
+    .toBuffer();
+}
+
+function buildDamageMultipart(
+  payload: Record<string, unknown>,
+  files: Buffer[],
+): {
+  contentType: string;
+  body: Buffer;
+} {
+  const boundary = '----scentstation-damage-boundary';
+  const parts: Buffer[] = [
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n` +
+        `${JSON.stringify(payload)}\r\n`,
+    ),
+  ];
+  files.forEach((file, i) => {
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="photos"; filename="dmg${i}.jpg"\r\n` +
+          'Content-Type: image/jpeg\r\n\r\n',
+      ),
+      file,
+      Buffer.from('\r\n'),
+    );
+  });
+  parts.push(Buffer.from(`--${boundary}--\r\n`));
+  return {
+    contentType: `multipart/form-data; boundary=${boundary}`,
+    body: Buffer.concat(parts),
+  };
+}
+
+async function markDamaged(
+  bottleId: string,
+  reason = 'Vỡ nắp khi vận chuyển trong kho',
+  photos?: Buffer[],
+) {
   const token = await reauth(app, staffToken, TEST_PASSWORD);
-  return staff('POST', `/bottles/${bottleId}/mark-damaged`, {
-    payload: { reason },
-    headers: { 'x-reauth-token': token },
+  const files = photos ?? [await damagePhoto()];
+  const { contentType, body } = buildDamageMultipart({ reason }, files);
+  return app.inject({
+    method: 'POST',
+    url: `/api/v1/bottles/${bottleId}/mark-damaged`,
+    headers: {
+      authorization: `Bearer ${staffToken}`,
+      'x-reauth-token': token,
+      'content-type': contentType,
+    },
+    payload: body,
   });
 }
 
@@ -178,6 +232,7 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
       damageReason: 'Vỡ nắp khi vận chuyển trong kho',
       installedSlotId: null,
     });
+    expect(result.bottle.damagePhotoUrls).toHaveLength(1);
     expect(result.compensation).toMatchObject({
       brandId: fx.brandA,
       bottleId,
@@ -188,7 +243,9 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
       amount: '1382400.0000',
       status: 'PENDING',
       payoutReference: null,
+      damageReason: 'Vỡ nắp khi vận chuyển trong kho',
     });
+    expect(result.compensation!.damagePhotoUrls).toHaveLength(1);
     expect(result.compensation!.damagedAt).not.toBeNull();
 
     // Slot không còn bán chai hỏng.
@@ -333,11 +390,15 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
     expect(bottle.rows[0]).toMatchObject({ status: 'INSTALLED' });
   });
 
-  it('test_FR_SLT_44_compute_storage_compensation — cần xác thực lại, thiếu lý do bị từ chối, Brand Admin không được gọi', async () => {
+  it('test_FR_SLT_44_compute_storage_compensation — cần xác thực lại, thiếu lý do hoặc thiếu ảnh bị từ chối, Brand Admin không được gọi', async () => {
     const bottleId = await stockBottle();
 
-    const noReauth = await staff('POST', `/bottles/${bottleId}/mark-damaged`, {
-      payload: { reason: 'Vỡ' },
+    const { contentType, body } = buildDamageMultipart({ reason: 'Vỡ' }, [await damagePhoto()]);
+    const noReauth = await app.inject({
+      method: 'POST',
+      url: `/api/v1/bottles/${bottleId}/mark-damaged`,
+      headers: { authorization: `Bearer ${staffToken}`, 'content-type': contentType },
+      payload: body,
     });
     expect(noReauth.statusCode).toBe(403);
     expect(noReauth.json()).toMatchObject({ code: 'REAUTH_REQUIRED' });
@@ -346,8 +407,15 @@ describe('Tính bồi thường khi chai hư hỏng (FR-SLT-44)', () => {
     expect(blank.statusCode).toBe(400);
     expect(blank.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
 
-    const byBrand = await brandA('POST', `/bottles/${bottleId}/mark-damaged`, {
-      payload: { reason: 'Vỡ' },
+    const noPhotos = await markDamaged(bottleId, 'Vỡ nắp', []);
+    expect(noPhotos.statusCode).toBe(400);
+    expect(noPhotos.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    const byBrand = await app.inject({
+      method: 'POST',
+      url: `/api/v1/bottles/${bottleId}/mark-damaged`,
+      headers: { authorization: `Bearer ${brandAToken}`, 'content-type': contentType },
+      payload: body,
     });
     expect(byBrand.statusCode).toBe(403);
     expect(byBrand.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });

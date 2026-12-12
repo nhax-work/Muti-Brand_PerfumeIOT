@@ -1,0 +1,123 @@
+<mxfile host="drawio">
+  <diagram id="usecase-diagram-v2" name="ScentStation Platform Use Case Diagram">
+    <mxGraphModel dx="1450" dy="1180" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="1140" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- System Boundary -->
+        <mxCell id="boundary" value="&lt;b style=&quot;font-size:14px&quot;&gt;ScentStation: A Multi-Brand IoT Perfume Experience and Management Platform&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="280" y="55" width="790" height="1050" as="geometry" />
+        </mxCell>
+
+        <!-- Actors Left -->
+        <mxCell id="act_user" value="User" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="95" y="75" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_cust" value="Customer" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="95" y="250" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_payos" value="Payment&#xa;Gateway&#xa;(PayOS)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="95" y="425" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_ba" value="Brand Admin" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="95" y="670" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_smtp" value="Email Server" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="95" y="965" width="35" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- Actors Right -->
+        <mxCell id="act_mch" value="Perfume&#xa;Machine&#xa;(IoT Device)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1215" y="210" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_ops" value="Operations Staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1215" y="410" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_psa" value="Platform&#xa;Super Admin" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1215" y="680" width="35" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="act_inv" value="Inventory Staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1215" y="965" width="35" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- UML Generalization (Inheritance) to User -->
+        <mxCell id="inh_ba" edge="1" parent="1" source="act_ba" target="act_user" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=0;strokeColor=#000000;exitX=0;exitY=0.5;entryX=0;entryY=0.5;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="40" y="702" /><mxPoint x="40" y="107" /></Array></mxGeometry></mxCell>
+        <mxCell id="inh_ops" edge="1" parent="1" source="act_ops" target="act_user" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=0;strokeColor=#000000;exitX=1;exitY=0.5;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1310" y="442" /><mxPoint x="1310" y="30" /><mxPoint x="145" y="30" /><mxPoint x="145" y="75" /></Array></mxGeometry></mxCell>
+        <mxCell id="inh_psa" edge="1" parent="1" source="act_psa" target="act_user" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=0;strokeColor=#000000;exitX=1;exitY=0.5;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1325" y="712" /><mxPoint x="1325" y="20" /><mxPoint x="130" y="20" /><mxPoint x="130" y="75" /></Array></mxGeometry></mxCell>
+        <mxCell id="inh_inv" edge="1" parent="1" source="act_inv" target="act_user" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;endFill=0;strokeColor=#000000;exitX=1;exitY=0.5;entryX=0.5;entryY=0;"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1340" y="997" /><mxPoint x="1340" y="10" /><mxPoint x="112" y="10" /></Array></mxGeometry></mxCell>
+
+        <!-- Use Cases (Clean UML Ovals, no UC-xx prefix, white fill) -->
+        <mxCell id="uc1" value="Sign In, Change &amp; Reset Password" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="105" width="240" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc2" value="Browse Perfume Catalog &amp; Allergens" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="170" width="240" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc4" value="Trigger Dispense via Illuminated Button" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="540" y="235" width="260" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc7" value="Report Device Status &amp; Telemetry" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="740" y="170" width="240" height="46" as="geometry" /></mxCell>
+
+        <mxCell id="uc5" value="Submit &amp; Track Refund Claim" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="300" width="230" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc3" value="Purchase Perfume Trial via QR" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="365" width="230" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc6" value="Confirm Payment via Webhook" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="430" width="230" height="46" as="geometry" /></mxCell>
+
+        <mxCell id="uc13" value="Monitor, Door Access &amp; Control Machines" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="305" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc14" value="Handle Alerts, Periodic &amp; Warranty Tickets" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="370" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc15" value="Process Refund Claims &amp; Camera Evidence" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="435" width="270" height="46" as="geometry" /></mxCell>
+
+        <mxCell id="uc10" value="Rent, Map, Renew, Swap &amp; Relocate Slots" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="510" width="260" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc12" value="View Reports, Payouts &amp; Export CSV" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="575" width="260" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc9" value="Manage Products, Allergens &amp; Spray Price" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="640" width="260" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc11" value="Ship Stock (Photos) &amp; Request Refill" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="705" width="260" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc8" value="Register &amp; Verify Brand via OTP" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="340" y="770" width="250" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc23" value="Submit &amp; Resolve Brand Complaints" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="510" y="840" width="260" height="46" as="geometry" /></mxCell>
+
+        <mxCell id="uc20" value="View Dashboard, Uptime, Trace &amp; Audit" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="510" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc17" value="Configure Machines, Plans &amp; Grace Fees" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="575" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc18" value="Approve Refills &amp; Stock Documents" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="640" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc19" value="Manage Payouts, Outages &amp; Decommission" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="705" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc16" value="Manage Accounts, Brands &amp; Agreements" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="770" width="270" height="46" as="geometry" /></mxCell>
+
+        <mxCell id="uc21" value="Receive, Decant, Print Seals &amp; Refill" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="925" width="270" height="46" as="geometry" /></mxCell>
+        <mxCell id="uc22" value="Return Packing, Damage &amp; Adjust Stock" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1"><mxGeometry x="720" y="1005" width="270" height="46" as="geometry" /></mxCell>
+
+        <!-- Associations -->
+        <mxCell id="a1" edge="1" parent="1" source="act_user" target="uc1" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a2" edge="1" parent="1" source="act_cust" target="uc2" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a3" edge="1" parent="1" source="act_cust" target="uc4" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a4" edge="1" parent="1" source="act_cust" target="uc5" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a5" edge="1" parent="1" source="act_cust" target="uc3" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a6" edge="1" parent="1" source="act_payos" target="uc3" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a7" edge="1" parent="1" source="act_payos" target="uc6" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a8" edge="1" parent="1" source="act_payos" target="uc10" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a9" edge="1" parent="1" source="act_ba" target="uc10" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a10" edge="1" parent="1" source="act_ba" target="uc12" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a11" edge="1" parent="1" source="act_ba" target="uc9" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a12" edge="1" parent="1" source="act_ba" target="uc11" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a13" edge="1" parent="1" source="act_ba" target="uc8" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a14" edge="1" parent="1" source="act_ba" target="uc23" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a15" edge="1" parent="1" source="act_ba" target="uc22" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a16" edge="1" parent="1" source="act_smtp" target="uc1" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a17" edge="1" parent="1" source="act_smtp" target="uc5" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a18" edge="1" parent="1" source="act_smtp" target="uc8" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a19" edge="1" parent="1" source="act_smtp" target="uc16" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a20" edge="1" parent="1" source="act_mch" target="uc7" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a21" edge="1" parent="1" source="act_mch" target="uc4" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a22" edge="1" parent="1" source="act_mch" target="uc13" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a23" edge="1" parent="1" source="act_ops" target="uc13" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a24" edge="1" parent="1" source="act_ops" target="uc14" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a25" edge="1" parent="1" source="act_ops" target="uc15" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a26" edge="1" parent="1" source="act_psa" target="uc20" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a27" edge="1" parent="1" source="act_psa" target="uc17" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a28" edge="1" parent="1" source="act_psa" target="uc18" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a29" edge="1" parent="1" source="act_psa" target="uc19" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a30" edge="1" parent="1" source="act_psa" target="uc16" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a31" edge="1" parent="1" source="act_psa" target="uc23" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="a32" edge="1" parent="1" source="act_inv" target="uc21" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a33" edge="1" parent="1" source="act_inv" target="uc22" style="endArrow=none;html=1;strokeColor=#000000;"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

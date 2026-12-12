@@ -1036,10 +1036,12 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `decant_session_id` | `uuid` | có |  | Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó. |
 | `seal_code` | `character varying(16)` | có |  | Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3). |
 | `pre_decant_ml` | `numeric(14,4)` | có |  | Chai gốc đã chiết: current_estimated_ml ngay trước khi chiết, để hủy phiếu chiết trả lại đúng số ml (ADR-0041). NULL với chai chưa chiết và chai nền tảng. |
+| `damage_photos` | `jsonb` | — | `'[]'::jsonb` | Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_bottle_current_nonnegative` — `CHECK ((current_estimated_ml >= (0)::numeric))`
+- `chk_bottle_damage_photos` — `CHECK ((jsonb_typeof(damage_photos) = 'array'::text))`
 - `chk_bottle_initial_nonnegative` — `CHECK ((initial_volume_ml >= (0)::numeric))`
 - `chk_bottle_original_decanted` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((seal_code IS NULL) AND ((decant_session_id IS NOT NULL) = ((status)::text = 'DECANTED'::text)))))`
 - `chk_bottle_platform_sealed` — `CHECK (((kind = 'ORIGINAL'::bottle_kind) OR ((decant_session_id IS NOT NULL) AND (seal_code IS NOT NULL) AND ((status)::text <> 'DECANTED'::text))))`

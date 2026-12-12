@@ -2304,12 +2304,17 @@ export const en: SameKeysAs<typeof vi> = {
     compensationPayoutHint:
       'Record only after the compensation has actually been transferred to the brand. You will be asked for your password again.',
     compensationPaidDone: 'Compensation payout recorded',
+    compensationRecipientInfo: 'Recipient bank details',
+    compensationNoBankAccount: 'This brand has not configured a payout bank account yet.',
     damageHint:
       'Record bottles damaged while held by the platform (in stock, installed, awaiting return). The compensation is computed from the storage plan; an installed bottle is removed from its slot.',
     markDamaged: 'Record damage',
     markDamagedTitle: 'Record bottle {bottle} as damaged',
     markDamagedHint:
-      'This cannot be undone. The reason supports the compensation. You will be asked for your password again.',
+      'This cannot be undone. The reason and damage photos support the compensation. You will be asked for your password again.',
+    damageReason: 'Damage reason',
+    damagePhotos: 'Damage photos',
+    damagePhotosHelp: 'Upload 1 to {max} photos showing the damaged bottle.',
     damageReasonPlaceholder: 'Describe the damage',
     damageRecordedWithCompensation: 'Damage recorded — compensation of {amount} awaiting payout',
     damageRecordedNoCompensation:
@@ -3191,6 +3196,9 @@ export const en: SameKeysAs<typeof vi> = {
     refillSessionNotOpen: 'The refill session is already closed or cancelled',
     refillSessionNotFound: 'Refill session not found',
     damageReasonRequired: 'A damage reason is required',
+    damagePhotoRequired: 'Upload at least one photo of the damaged bottle',
+    damagePhotoLimit: 'At most {max} photos per damage record',
+    damagePhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
     bottleAlreadyDamaged: 'This bottle has already been recorded as damaged',
     bottleHandedOver:
       'The bottle has been handed back to the brand; the platform no longer holds it, so it cannot be recorded as damaged',

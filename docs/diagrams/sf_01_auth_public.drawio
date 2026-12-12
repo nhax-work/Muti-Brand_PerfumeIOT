@@ -1,0 +1,43 @@
+<mxfile host="drawio">
+  <diagram id="sf-auth" name="Authentication, Brand Onboarding &amp; Public Web">
+    <mxGraphModel dx="1260" dy="680" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="680" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="frame" value="&lt;b style=&quot;font-size:16px&quot;&gt;Authentication, Brand Onboarding &amp; Public Web&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;spacingTop=12;" vertex="1" parent="1"><mxGeometry x="20" y="20" width="1220" height="640" as="geometry" /></mxCell>
+        <mxCell id="land" value="Landing Page
+(apps/landing)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="60" y="95" width="175" height="50" as="geometry" /></mxCell>
+        <mxCell id="reg" value="Brand Registration
+(/register)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="360" y="95" width="185" height="50" as="geometry" /></mxCell>
+        <mxCell id="otp" value="Verify Email (6-Digit OTP)
+(/verify-email)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="680" y="95" width="200" height="50" as="geometry" /></mxCell>
+        <mxCell id="login" value="Login
+(/login)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="360" y="250" width="185" height="50" as="geometry" /></mxCell>
+        <mxCell id="forgot" value="Forgot Password
+(/forgot-password)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="680" y="250" width="200" height="50" as="geometry" /></mxCell>
+        <mxCell id="reset" value="Reset Password
+(/reset-password)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1000" y="250" width="195" height="50" as="geometry" /></mxCell>
+        <mxCell id="chg" value="Change Password
+(/change-password)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="360" y="410" width="185" height="50" as="geometry" /></mxCell>
+        <mxCell id="dash" value="Role Dashboard
+(/)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="680" y="410" width="200" height="50" as="geometry" /></mxCell>
+        <mxCell id="nf" value="Not Found (404)
+(*)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1000" y="410" width="195" height="50" as="geometry" /></mxCell>
+        <mxCell id="claim" value="Public Refund Claim
+(/claim)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="360" y="560" width="200" height="50" as="geometry" /></mxCell>
+        <mxCell id="cstat" value="Public Refund Claim Status
+(/claim/status)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11;" vertex="1" parent="1"><mxGeometry x="680" y="560" width="215" height="50" as="geometry" /></mxCell>
+        <mxCell id="e1" value="Click 'Register'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="land" target="reg"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e2" value="Click 'Sign In'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="land" target="login"><mxGeometry x="0.00" relative="1" as="geometry"><Array as="points"><mxPoint x="147" y="275" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e3" value="Submit Form" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="reg" target="otp"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e4" value="OTP Verified" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="otp" target="login"><mxGeometry x="0.00" relative="1" as="geometry"><Array as="points"><mxPoint x="780" y="190" /><mxPoint x="452" y="190" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e5" value="Click 'Forgot password'" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="login" target="forgot"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e6" value="Open Email Link" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="forgot" target="reset"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e7" value="Must Change Password" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="login" target="chg"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e8" value="Authenticated" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="login" target="dash"><mxGeometry x="0.00" relative="1" as="geometry"><Array as="points"><mxPoint x="600" y="275" /><mxPoint x="600" y="435" /></Array><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e9" value="Invalid / Forbidden URL" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dash" target="nf"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+        <mxCell id="e10" value="Submit Claim (KN-Code)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="claim" target="cstat"><mxGeometry x="0.00" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
