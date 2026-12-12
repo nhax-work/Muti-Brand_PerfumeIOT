@@ -692,7 +692,35 @@ export class AlrService implements BrandSignupListener {
         this.queries.database,
         'IGNORE',
       );
-      if (isNew) created++;
+      if (isNew) {
+        created++;
+        const stockRow = await this.queries.database
+          .selectFrom('bottles')
+          .select((eb) => eb.fn.count<string>('id').as('count'))
+          .where('fragrance_product_id', '=', s.productId)
+          .where('status', '=', 'IN_STOCK')
+          .where('kind', '=', 'PLATFORM')
+          .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', now)]))
+          .executeTakeFirst();
+        if (Number(stockRow?.count ?? 0) === 0) {
+          await this.queries.insertOrUpdateAlert(
+            {
+              brandId: s.brandId,
+              machineId: s.machineId,
+              slotId: s.slotId,
+              type: 'WAREHOUSE_OUT_OF_STOCK',
+              severity: 'HIGH',
+              deduplicationKey: `WAREHOUSE_OUT_OF_STOCK:${s.slotId}`,
+              title: 'Hết nước hoa trong kho để thay vào máy',
+              description: `Slot ${s.slotNumber} sắp hết/đã hết nước hoa và trong kho không còn chai dự trữ. Vui lòng gửi hàng bổ sung về kho.`,
+              firstOccurredAt: now,
+              lastOccurredAt: now,
+            },
+            this.queries.database,
+            'IGNORE',
+          );
+        }
+      }
     }
     return created;
   }
