@@ -13,6 +13,7 @@ let mockCreated: unknown = undefined;
 type CancelCallbacks = { onSuccess?: () => void; onError?: (error: unknown) => void };
 let mockCancelError: unknown = null;
 let mockStatus: unknown = undefined;
+let mockStatusFailures = 0;
 let mockCreateError: unknown = null;
 const mockRemember = vi.fn();
 const mockForget = vi.fn();
@@ -60,7 +61,7 @@ vi.mock('@/shared/api', async (importOriginal) => {
     rememberPendingOrder: (id: string) => mockRemember(id),
     forgetPendingOrder: () => mockForget(),
     cancelOrphanedOrder: () => mockCancelOrphaned(),
-    useOrderStatus: () => ({ data: mockStatus }),
+    useOrderStatus: () => ({ data: mockStatus, failureCount: mockStatusFailures }),
     useCancelOrder: () => ({
       mutate: mockCancel,
       reset: vi.fn(),
@@ -145,6 +146,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
     mockCreated = undefined;
     mockCancelError = null;
     mockStatus = undefined;
+    mockStatusFailures = 0;
     mockCreateError = null;
     vi.mocked(useKioskCatalog).mockReturnValue({
       data: mockCatalogData,
@@ -447,6 +449,44 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
     expect(screen.getByText(/Máy không xịt cho giao dịch này/)).toBeTruthy();
   });
 
+  it('test_FR_IOT_13_connection_lost_banner_during_order — kiosk mất mạng khi có đơn: báo đang thử lại kèm mã đơn, có mạng thì tự ẩn', () => {
+    const view = renderCatalog();
+    openDetail('Chanel No 5');
+    fireEvent.click(screen.getByRole('button', { name: /^Thanh toán 35\.000/ }));
+    mockCreated = {
+      order: {
+        id: 'order-1',
+        paymentReference: 'ORD-20261021-SAG9YC',
+        amount: '35000.0000',
+        currency: 'VND',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      qrPayload: '00020101021238570010A000000727',
+    };
+    const show = (status: string, failures: number) => {
+      mockStatus = { orderId: 'order-1', status, revenueOwner: 'BRAND' };
+      mockStatusFailures = failures;
+      view.rerender(
+        <I18nProvider>
+          <KioskSessionProvider>
+            <CatalogScreen />
+          </KioskSessionProvider>
+        </I18nProvider>,
+      );
+    };
+    const banner = () => screen.queryByText(/Mất kết nối với hệ thống/);
+
+    show('PAID', 1);
+    expect(banner()).toBeNull();
+    show('PAID', 2);
+    expect(banner()?.textContent).toContain('ORD-20261021-SAG9YC');
+    show('PAID', 0);
+    expect(banner()).toBeNull();
+    // Đã có kết quả thì không cần hỏi nữa.
+    show('DISPENSED', 2);
+    expect(banner()).toBeNull();
+  });
+
   it('test_FR_ORD_26_result_returns_home_after_idle_timeout — có kết quả rồi về màn chờ sau KIOSK_IDLE_TIMEOUT_SEC', () => {
     vi.useFakeTimers();
     try {
@@ -515,7 +555,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
     expect(mockReset).toHaveBeenCalled();
   });
 
-  it('test_FR_ORD_35_machine_busy_retries_on_poll_interval — máy bận thì tự thử lại theo chu kỳ hỏi máy chủ; "Chọn hương khác" về danh mục', () => {
+  it('test_FR_ORD_35_machine_busy_retries_on_poll_interval — máy bận thì tự thử lại sau một chu kỳ chờ; "Chọn hương khác" về danh mục', () => {
     vi.useFakeTimers();
     try {
       mockCreateError = new ApiRequestError(409, { code: 'MACHINE_BUSY', message: 'busy' });
@@ -525,7 +565,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
       mockReset.mockClear();
 
       act(() => {
-        vi.advanceTimersByTime(config.catalogPollMs - 1);
+        vi.advanceTimersByTime(config.busyRetryMs - 1);
       });
       expect(mockReset).not.toHaveBeenCalled();
       act(() => {

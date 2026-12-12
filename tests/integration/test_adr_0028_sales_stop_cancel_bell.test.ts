@@ -102,7 +102,29 @@ async function openRefill(slotIndex: number): Promise<string> {
   return res.json<{ id: string }>().id;
 }
 
+/** Chế độ kiosk đọc để chọn giữa danh mục và màn tạm ngưng. */
+async function kioskMode(): Promise<string> {
+  const res = await app.inject({
+    method: 'GET',
+    url: `/api/v1/kiosk/machines/${fx.machineSerial}/catalog`,
+  });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json<{ operatingMode: string }>().operatingMode;
+}
+
 describe('Máy đang dừng bán (FR-MCH-19, ADR-0028)', () => {
+  it('test_FR_INV_30_kiosk_out_of_service_while_refilling — có phiếu nạp thì kiosk hiện màn tạm ngưng, không đợi khách đặt đơn', async () => {
+    expect(await kioskMode()).toBe('NORMAL');
+    const sessionId = await openRefill(0);
+    expect(await kioskMode()).toBe('MAINTENANCE');
+
+    const res = await staff('POST', `/refill-sessions/${sessionId}/cancel`, {
+      payload: { reason: 'Mở nhầm slot' },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await kioskMode()).toBe('NORMAL');
+  });
+
   it('test_FR_MCH_19_normal_machine_not_listed — máy đang bán không có trong danh sách', async () => {
     expect(await fixtureStop(staff)).toBeUndefined();
     const order = await kioskOrder(0);

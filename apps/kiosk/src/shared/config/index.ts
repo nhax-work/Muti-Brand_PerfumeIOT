@@ -15,15 +15,24 @@ export const config = {
     import.meta.env.VITE_MACHINE_SERIAL ??
     'M001',
 
+  /** Quá hạn bấm nút, máy chủ chờ kết quả của máy thêm tối đa chừng này rồi báo sự cố (FR-DSP-18). */
+  resultTimeoutSec: SPEC_CONSTRAINTS.DISPENSE_RESULT_TIMEOUT_SEC,
+
   /** NFR-USA-02: không thao tác quá chừng này thì về màn hình chính. */
   idleTimeoutMs: SPEC_CONSTRAINTS.KIOSK_IDLE_TIMEOUT_SEC * 1000,
 
   /**
    * Chu kỳ kiosk hỏi lại danh mục — cũng là cách nó phát hiện mất liên lạc với hệ thống
-   * (FR-IOT-13). Đặc tả chưa có hằng riêng cho việc này nên dùng chu kỳ heartbeat của chính thiết
-   * bị (FR-IOT-01); cần giá trị khác thì thêm hằng vào `spec/constraints.md`.
+   * (FR-IOT-13) và biết máy vừa ngừng bán để hiện màn tạm ngưng trước khi khách chọn hàng
+   * (FR-INV-30, FR-MNT-06).
    */
-  catalogPollMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
+  catalogPollMs: SPEC_CONSTRAINTS.KIOSK_CATALOG_POLL_SEC * 1000,
+
+  /** Máy bận với khách khác thì tự thử tạo đơn lại sau chừng này (FR-ORD-35). */
+  busyRetryMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
+
+  /** Một lời hỏi trạng thái đơn quá thời gian này thì coi như mất mạng và hỏi lại. */
+  requestTimeoutMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
 
   /**
    * FR-ORD-11: trạng thái đơn phải hiện trên kiosk trong ORDER_STATUS_POLL_MAX_SEC. Poll dày gấp ba

@@ -177,6 +177,7 @@ là `machine_slots.calibrated_dosage_ml` do kỹ thuật hiệu chuẩn theo t�
 | Hằng | Giá trị | FR |
 |---|---|---|
 | `KIOSK_IDLE_TIMEOUT_SEC` | 60 | NFR-USA-02 |
+| `KIOSK_CATALOG_POLL_SEC` | 5 | FR-IOT-13, FR-INV-30, FR-MNT-06 |
 | `KIOSK_MIN_FONT_PX` | 18 | NFR-USA-04 |
 | `ORDER_RATE_LIMIT_PER_MIN` | 10 | NFR-SEC-06 |
 | `KIOSK_SELECT_RESPONSE_MAX_MS` | 500 | NFR-PER-01 |

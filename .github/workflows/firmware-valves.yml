@@ -25,8 +25,8 @@ jobs:
           /tmp/valve-driver-test
       - name: Kiểm thử lặp bơm, bộ đếm và STOP
         run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/repeat_cycle_test.cpp
-      - name: Kiểm thử thời gian mặc định, cảm biến cửa, lease TEST và lịch sử chống phát lại
-        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/pump_timing_test.cpp tests/firmware/door_alarm_test.cpp tests/firmware/service_test_policy_test.cpp tests/firmware/token_history_test.cpp tests/firmware/device_policy_test.cpp tests/firmware/slot_cycle_test.cpp
+      - name: Kiểm thử thời gian mặc định, cảm biến cửa, lease TEST, lịch sử chống phát lại và lịch nối lại MQTT
+        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/pump_timing_test.cpp tests/firmware/door_alarm_test.cpp tests/firmware/service_test_policy_test.cpp tests/firmware/token_history_test.cpp tests/firmware/device_policy_test.cpp tests/firmware/slot_cycle_test.cpp tests/firmware/mqtt_link_test.cpp
 
   esp32-build:
     runs-on: ubuntu-latest

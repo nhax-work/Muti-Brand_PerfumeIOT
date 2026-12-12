@@ -141,9 +141,11 @@ export class OrdService {
       doors,
       machineSerial: machine.serialNumber,
       machineStatus: machine.status,
+      // Kiosk chọn màn tạm ngưng theo trường này, nên mọi lý do `createNew` từ chối đơn mới phải hiện
+      // ở đây — nếu không khách chỉ biết máy ngừng bán sau khi đã bấm thanh toán (FR-INV-30).
       operatingMode:
         machine.operatingMode === 'NORMAL' &&
-        (this.doorAccess?.until(machine.id) || machine.doorOpen)
+        (machine.hasOpenRefillSession || this.doorAccess?.until(machine.id) || machine.doorOpen)
           ? 'MAINTENANCE'
           : machine.operatingMode,
       items: offers.map((offer) =>

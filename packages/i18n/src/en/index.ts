@@ -3039,6 +3039,8 @@ export const en: SameKeysAs<typeof vi> = {
     latePaymentHint:
       'The machine will not spray for this payment. You will be refunded — scan the code below to send your refund details.',
     checkingResult: 'Confirming the result with the machine…',
+    checkingResultHint:
+      'If the machine does not respond, a refund QR code will appear in about {seconds} seconds. Your order code: {reference}',
     supportHint: 'Please keep code {reference} and contact {contact} for help.',
     claimQrTitle: 'Scan to request a refund',
     claimQrHint:

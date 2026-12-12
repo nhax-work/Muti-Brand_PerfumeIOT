@@ -114,7 +114,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
     }
   }, [item, paymentOpen, created, createOrder, kioskSessionId, idempotencyKey]);
 
-  // Máy đang bận với khách khác (chưa tạo được đơn): tự thử lại theo chu kỳ kiosk hỏi lại máy chủ
+  // Máy đang bận với khách khác (chưa tạo được đơn): tự thử lại sau `busyRetryMs`
   // (HEARTBEAT_INTERVAL_SEC — thưa hơn hẳn ORDER_RATE_LIMIT_PER_MIN), được thì tự sang mã QR. Không
   // thử dồn dập: lỗi 409 lặp ở mọi lần render từng dội máy chủ (FR-ORD-35).
   const machineBusy = paymentOpen && isMachineBusy(createOrder.error);
@@ -129,7 +129,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
   });
   useEffect(() => {
     if (!machineBusy) return;
-    const timer = setTimeout(() => retryRef.current(), config.catalogPollMs);
+    const timer = setTimeout(() => retryRef.current(), config.busyRetryMs);
     return () => clearTimeout(timer);
   }, [machineBusy]);
 
@@ -199,6 +199,13 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
   const settled =
     created !== undefined && ['DISPENSED', 'FORFEITED', 'EXPIRED', 'PROBLEM'].includes(phase);
 
+  // Không hỏi được trạng thái đơn (FR-IOT-13, FR-ORD-21): khách đang chờ phải biết vì sao màn đứng yên.
+  // Trượt một lần là chuyện thường, từ lần thứ hai mới báo. `paused`: trình duyệt biết đã mất mạng.
+  const connectionLost =
+    created !== undefined &&
+    !settled &&
+    (statusQuery.failureCount >= 2 || statusQuery.fetchStatus === 'paused');
+
   // Luôn trỏ tới bản mới nhất để hẹn giờ không gọi closure cũ.
   const exitRef = useRef(exit);
   useEffect(() => {
@@ -220,6 +227,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
     now,
     paymentOpen,
     isPostPayment,
+    connectionLost,
     qrSecondsLeft,
     qrExpired,
     confirmingCancel,

@@ -13,8 +13,11 @@ import 'package:scentstation_kiosk/flow/catalog_controller.dart';
 import 'package:scentstation_kiosk/flow/session.dart';
 import 'package:scentstation_kiosk/ui/theme.dart';
 
-KioskConfig testConfig() =>
-    KioskConfig(apiBaseUrl: 'http://api.test/api/v1', machineSerial: 'M001');
+KioskConfig testConfig({String? claimPageUrl}) => KioskConfig(
+  apiBaseUrl: 'http://api.test/api/v1',
+  machineSerial: 'M001',
+  claimPageUrl: claimPageUrl,
+);
 
 const chanel = KioskCatalogItem(
   slotId: 'slot-1',
@@ -65,8 +68,12 @@ MockClient fakeServer({String status = 'PENDING_PAYMENT'}) =>
     });
 
 /// [i18n] nạp sẵn ở `setUpAll` — đọc asset trong vùng thời gian giả của `testWidgets` sẽ treo.
-AppServices testServices(I18n i18n, {http.Client? client}) {
-  final config = testConfig();
+AppServices testServices(
+  I18n i18n, {
+  http.Client? client,
+  String? claimPageUrl,
+}) {
+  final config = testConfig(claimPageUrl: claimPageUrl);
   final api = KioskApi(config, client: client ?? fakeServer());
   return AppServices(
     config: config,
@@ -78,15 +85,19 @@ AppServices testServices(I18n i18n, {http.Client? client}) {
   );
 }
 
-/// Bọc [child] đủ AppScope, I18nScope, theme, ở màn 1280×800.
-Widget harness(AppServices s, Widget child) => AppScope(
+/// Bọc [child] đủ AppScope, I18nScope, theme, ở màn [size].
+Widget harness(
+  AppServices s,
+  Widget child, {
+  Size size = const Size(1280, 800),
+}) => AppScope(
   services: s,
   child: I18nScope(
     i18n: s.i18n,
     child: MaterialApp(
       theme: K.theme(),
       home: MediaQuery(
-        data: const MediaQueryData(size: Size(1280, 800)),
+        data: MediaQueryData(size: size),
         child: Scaffold(body: child),
       ),
     ),

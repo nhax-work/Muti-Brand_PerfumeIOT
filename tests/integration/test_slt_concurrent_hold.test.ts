@@ -50,7 +50,7 @@ beforeAll(async () => {
      VALUES ($1, $2, 100000.0000, 30.00, 3000000.0000, true)`,
     [storagePlanId, `Bảo quản chuẩn ${fx.runId}`],
   );
-  vacant = Array.from({ length: 8 }, () => randomUUID());
+  vacant = Array.from({ length: 10 }, () => randomUUID());
   for (const [i, slotId] of vacant.entries()) {
     await client.query(
       `INSERT INTO machine_slots (id, machine_id, slot_number, status, monthly_rent_price,
@@ -169,4 +169,45 @@ describe('Giữ chỗ slot đồng thời (FR-SLT-35)', () => {
     expect(holds).toHaveLength(2);
     expect(new Set(holds.map((h) => h.brand_id)).size).toBe(1);
   });
+
+  // D-10: một lượt tranh chấp chỉ lộ deadlock thỉnh thoảng (ràng buộc loại trừ ghi chỉ mục trước rồi mới
+  // kiểm tra). Trước khi khóa slot, khoảng 8/120 lượt trả 500 "deadlock detected" — lặp nhiều lượt để
+  // test đỏ ổn định nếu khóa slot bị bỏ.
+  it('test_FR_SLT_35_repeated_concurrent_holds_never_deadlock', async () => {
+    const [x, y] = [vacant[8]!, vacant[9]!];
+    const failures: string[] = [];
+
+    for (let round = 0; round < 25; round++) {
+      await releaseAllHolds();
+      const [one, two] = await Promise.all([checkout(brandA, [x]), checkout(brandB, [x])]);
+      const sameSlot = [one.statusCode, two.statusCode].sort();
+      if (sameSlot[0] !== 201 || sameSlot[1] !== 409) {
+        failures.push(`same slot, round ${round}: ${one.body} | ${two.body}`);
+      }
+
+      await releaseAllHolds();
+      const [ab, ba] = await Promise.all([checkout(brandA, [x, y]), checkout(brandB, [y, x])]);
+      const reverse = [ab.statusCode, ba.statusCode].sort();
+      if (reverse[0] !== 201 || reverse[1] !== 409) {
+        failures.push(`reverse order, round ${round}: ${ab.body} | ${ba.body}`);
+      }
+    }
+
+    expect(failures).toEqual([]);
+  }, 120_000);
 });
+
+/** Xóa mọi phiên của hai thương hiệu, để mỗi lượt bắt đầu từ slot trống và dưới BRAND_MAX_HELD_SLOTS. */
+async function releaseAllHolds() {
+  const checkouts = await client.query<{ id: string }>(
+    `SELECT id FROM rental_checkouts WHERE brand_id = ANY($1::uuid[])`,
+    [[fx.brandA, fx.brandB]],
+  );
+  const ids = checkouts.rows.map((r) => r.id);
+  if (ids.length === 0) return;
+  // Bất biến phiên ↔ hóa đơn kiểm lúc COMMIT (ADR-0008) — xóa chung một transaction.
+  await client.query('BEGIN');
+  await client.query(`DELETE FROM slot_rentals WHERE checkout_id = ANY($1::uuid[])`, [ids]);
+  await client.query(`DELETE FROM rental_checkouts WHERE id = ANY($1::uuid[])`, [ids]);
+  await client.query('COMMIT');
+}
