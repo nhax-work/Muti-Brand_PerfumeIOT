@@ -888,6 +888,7 @@ export const ui = {
   returnAddress: 'Địa chỉ nhận hàng',
   noAddressConfigured:
     'Chưa có địa chỉ trong hồ sơ thương hiệu (vui lòng cập nhật trong Hồ sơ thương hiệu)',
+  updateBrandAddress: 'Cập nhật địa chỉ',
   nonRenewalSuccess: 'Đã ghi nhận yêu cầu không gia hạn',
   withdrawNonRenewalConfirmTitle: 'Xác nhận rút lại yêu cầu không gia hạn?',
   withdrawNonRenewalConfirmDesc:

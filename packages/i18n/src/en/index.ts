@@ -1826,6 +1826,7 @@ export const en: SameKeysAs<typeof vi> = {
     shipToBrand: 'Platform ships to brand address (brand pays shipping)',
     returnAddress: 'Delivery address',
     noAddressConfigured: 'No address configured in brand profile (please update in Brand Profile)',
+    updateBrandAddress: 'Update address',
     nonRenewalSuccess: 'Non-renewal requested successfully',
     withdrawNonRenewalConfirmTitle: 'Confirm withdraw non-renewal request?',
     withdrawNonRenewalConfirmDesc:

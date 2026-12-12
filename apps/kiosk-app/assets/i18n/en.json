@@ -1466,6 +1466,7 @@
   "ui.shipToBrand": "Platform ships to brand address (brand pays shipping)",
   "ui.returnAddress": "Delivery address",
   "ui.noAddressConfigured": "No address configured in brand profile (please update in Brand Profile)",
+  "ui.updateBrandAddress": "Update address",
   "ui.nonRenewalSuccess": "Non-renewal requested successfully",
   "ui.withdrawNonRenewalConfirmTitle": "Confirm withdraw non-renewal request?",
   "ui.withdrawNonRenewalConfirmDesc": "After withdrawal, the rental can be renewed normally before expiration.",

@@ -1453,6 +1453,7 @@
   "ui.shipToBrand": "Nền tảng gửi về địa chỉ thương hiệu (thương hiệu chịu phí ship)",
   "ui.returnAddress": "Địa chỉ nhận hàng",
   "ui.noAddressConfigured": "Chưa có địa chỉ trong hồ sơ thương hiệu (vui lòng cập nhật trong Hồ sơ thương hiệu)",
+  "ui.updateBrandAddress": "Cập nhật địa chỉ",
   "ui.nonRenewalSuccess": "Đã ghi nhận yêu cầu không gia hạn",
   "ui.withdrawNonRenewalConfirmTitle": "Xác nhận rút lại yêu cầu không gia hạn?",
   "ui.withdrawNonRenewalConfirmDesc": "Sau khi rút lại, hóa đơn có thể gia hạn bình thường trước khi hết hạn.",
