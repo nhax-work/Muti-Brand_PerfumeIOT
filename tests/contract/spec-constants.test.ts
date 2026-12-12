@@ -38,6 +38,15 @@ describe('mã đã sinh khớp đặc tả', () => {
     expect(ERROR_CODES).toEqual(fromSpec);
   });
 
+  it('thời gian xịt mặc định và cutoff firmware khớp cấu hình backend', () => {
+    const firmware = readFileSync('arduino/ScentStationValveDevice/PumpTiming.h', 'utf8');
+    const duration = firmware.match(/constexpr uint32_t DEFAULT_RUN_MS = (\d+);/);
+    expect(duration).not.toBeNull();
+    expect(Number(duration?.[1])).toBe(SPEC_CONSTRAINTS.ACTUATOR_RUN_MS);
+    const cutoff = firmware.match(/constexpr uint32_t MAX_CYCLE_MS = (\d+);/);
+    expect(Number(cutoff?.[1])).toBe(SPEC_CONSTRAINTS.ACTUATOR_MAX_MS);
+  });
+
   it('các ngưỡng mà module xác thực phụ thuộc đều có mặt', () => {
     for (const name of [
       'ACCESS_TOKEN_TTL_MIN',

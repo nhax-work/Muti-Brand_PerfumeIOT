@@ -198,6 +198,9 @@ class FakeInvQueries {
   async lockSlotAndMachine(slotId: string): Promise<SlotForRefill | null> {
     return this.slots.get(slotId) ?? null;
   }
+  async machineInTest(): Promise<boolean> {
+    return false;
+  }
 
   async machineIsBusy(machineId: string): Promise<boolean> {
     return this.busyMachines.has(machineId);

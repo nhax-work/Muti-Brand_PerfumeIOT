@@ -88,7 +88,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'ui.navGroupOperations',
     icon: <ControlOutlined />,
     children: [
-      { path: '/machines', label: 'ui.machines', icon: <AppstoreOutlined />, roles: PLATFORM_OPS },
+      {
+        path: '/machines',
+        label: 'ui.machines',
+        icon: <AppstoreOutlined />,
+        roles: [...PLATFORM_OPS, 'INVENTORY_STAFF'],
+      },
       {
         path: '/maintenance-tickets',
         label: 'ui.maintenanceTickets',

@@ -1,0 +1,193 @@
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MqttMonitor } from '../../apps/api/src/adapters/mqtt/mqtt.monitor.js';
+import { MqttClientAdapter } from '../../apps/api/src/adapters/mqtt/mqtt.client.js';
+import { buildMqttMonitor } from '../../apps/api/src/modules/iot/iot.monitor.js';
+
+const mock = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => void>(),
+  connected: true,
+  publishAsync: vi.fn(),
+}));
+vi.mock('mqtt', () => ({
+  connect: () => ({
+    get connected() {
+      return mock.connected;
+    },
+    on: (event: string, handler: (...args: unknown[]) => void) => {
+      mock.handlers.set(event, handler);
+    },
+    publishAsync: mock.publishAsync,
+  }),
+}));
+afterEach(() => {
+  vi.restoreAllMocks();
+  mock.handlers.clear();
+  mock.publishAsync.mockReset();
+  mock.connected = true;
+});
+
+function fixture() {
+  let now = new Date('2026-12-11T00:00:00Z');
+  const monitor = new MqttMonitor({ now: () => now });
+  return {
+    monitor,
+    advance: (ms: number) => {
+      now = new Date(now.getTime() + ms);
+    },
+  };
+}
+const heartbeat = {
+  firmware_version: 'esp-test',
+  configuration_version: 12,
+  operating_mode: 'NORMAL',
+  uptime_sec: 120,
+};
+describe('Bộ đệm giám sát MQTT', () => {
+  it('giới hạn 100 bản tin mỗi máy, mới nhất trước, bộ đếm và dữ liệu máy khác độc lập', () => {
+    const { monitor } = fixture();
+    for (let i = 0; i < 105; ++i)
+      monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', heartbeat);
+    monitor.record('scentstation/M002/event', 'IN', 'REJECTED');
+    const view = monitor.snapshot('M001', false);
+    expect(view.messages).toHaveLength(100);
+    expect(view.messages[0]!.id).toBe('105');
+    expect(view.messages.at(-1)!.id).toBe('6');
+    expect(view.counters).toEqual({ received: 105, sent: 0, rejected: 0, failed: 0 });
+    expect(monitor.snapshot('M002', false).counters.rejected).toBe(1);
+  });
+  it('thu hồi theo TTL và giới hạn số máy; GET không kéo dài TTL', () => {
+    const { monitor, advance } = fixture();
+    for (let i = 0; i <= MqttMonitor.MAX_MACHINES; ++i)
+      monitor.record(`scentstation/M${i}/event`, 'IN', 'ACCEPTED', { event_type: 'BOOT' });
+    expect(monitor.snapshot('M0', false).messages).toHaveLength(0);
+    expect(monitor.snapshot('M200', false).messages).toHaveLength(1);
+    advance(MqttMonitor.TTL_MS);
+    expect(monitor.snapshot('M200', false).messages).toHaveLength(0);
+  });
+  it('chỉ giữ thông số cho phép và hash đối chiếu; không giữ token/chữ ký/credential/payload lồng', () => {
+    const { monitor } = fixture();
+    const secret = 'DO-NOT-EXPOSE';
+    const raw = {
+      command_token: secret,
+      signature: secret,
+      password: secret,
+      payload: { secret },
+      slot_number: 1,
+      command_type: 'DIAGNOSTIC',
+      stage: 'ACK',
+    };
+    monitor.record('scentstation/M001/command', 'OUT', 'SENT', raw);
+    monitor.record('scentstation/M001/command/result', 'IN', 'ACCEPTED', raw);
+    monitor.record('scentstation/M001/event', 'IN', 'REJECTED', raw);
+    const snapshot = monitor.snapshot('M001', true);
+    expect(JSON.stringify(snapshot)).not.toContain(secret);
+    expect(snapshot.messages[0]!.fields).toEqual({});
+    expect(snapshot.messages[1]!.fields.command_ref).toMatch(/^[a-f0-9]{12}$/);
+    expect(snapshot.messages[1]!.fields.command_ref).toBe(snapshot.messages[2]!.fields.command_ref);
+  });
+  it('không nhận topic ngoài phạm vi hoặc serial chứa wildcard', () => {
+    const { monitor } = fixture();
+    for (const topic of [
+      'other/M001/heartbeat',
+      'scentstation/+/heartbeat',
+      'scentstation/M001/debug/raw',
+    ])
+      monitor.record(topic, 'IN', 'ACCEPTED', heartbeat);
+    expect(monitor.snapshot('M001', false).messages).toHaveLength(0);
+    expect(monitor.snapshot('+', false).messages).toHaveLength(0);
+  });
+});
+
+describe('Xác nhận cấu hình và độ mới tín hiệu ESP', () => {
+  function setup() {
+    const fx = fixture();
+    const machine = {
+      id: 'machine',
+      serial_number: 'M001',
+      last_seen_at: new Date('2026-12-11T00:00:00Z') as Date | null,
+      firmware_version: 'esp-test',
+      configuration_version: 12,
+      simulator_enabled: false,
+    };
+    fx.monitor.configure();
+    const view = (connected = true) =>
+      buildMqttMonitor(machine, fx.monitor.snapshot('M001', connected), 60, 90);
+    return { ...fx, machine, view };
+  }
+  it('publish thành công không phải xác nhận ESP nhận; heartbeat sai version còn chờ', () => {
+    const { monitor, view } = setup();
+    monitor.record('scentstation/M001/config', 'OUT', 'SENT', { configuration_version: 12 });
+    expect(view().configuration).toMatchObject({
+      state: 'UNKNOWN',
+      publishedVersion: 12,
+      reportedVersion: null,
+    });
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', {
+      ...heartbeat,
+      configuration_version: 11,
+    });
+    expect(view().configuration.state).toBe('PENDING');
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', heartbeat);
+    expect(view().configuration.state).toBe('SYNCED');
+    expect(view(false).configuration.state).toBe('UNKNOWN');
+  });
+  it('heartbeat cũ không xác nhận đồng bộ và không phụ thuộc giờ thiết bị', () => {
+    const { monitor, view, advance } = setup();
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', {
+      ...heartbeat,
+      ts: '2099-01-01T00:00:00Z',
+    });
+    advance(60000);
+    expect(view().heartbeat.state).toBe('UNSTABLE');
+    expect(view().configuration.state).toBe('UNKNOWN');
+    advance(30000);
+    expect(view().heartbeat.state).toBe('OFFLINE');
+  });
+  it('không có heartbeat là UNKNOWN; ESP version cao hơn server được cảnh báo', () => {
+    const { monitor, view, machine } = setup();
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', {
+      ...heartbeat,
+      configuration_version: 13,
+    });
+    expect(view().configuration.state).toBe('AHEAD');
+    machine.last_seen_at = null;
+    expect(view().heartbeat.state).toBe('UNKNOWN');
+    expect(view().configuration.state).toBe('UNKNOWN');
+  });
+});
+
+describe('Adapter giám sát cùng luồng MQTT thật', () => {
+  it('ghi SENT sau publish hoàn tất; lỗi publish được ghi FAILED và vẫn throw cho retry', async () => {
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const adapter = new MqttClientAdapter();
+    adapter.connect('mqtt://user:private-password@broker', 'monitor-test');
+    mock.handlers.get('connect')!();
+    await adapter.publish(
+      'scentstation/M001/config',
+      { configuration_version: 12, signature: 'secret' },
+      { qos: 1, retain: true },
+    );
+    expect(adapter.diagnostics('M001').messages[0]!.status).toBe('SENT');
+    mock.publishAsync.mockRejectedValueOnce(new Error('private-publish-error'));
+    await expect(adapter.publish('scentstation/M001/config', {}, { qos: 1 })).rejects.toThrow();
+    const snapshot = adapter.diagnostics('M001');
+    expect(snapshot.counters).toEqual({ received: 0, sent: 1, rejected: 0, failed: 1 });
+    expect(JSON.stringify(snapshot)).not.toMatch(/private-password|private-publish-error|secret/);
+  });
+  it('schema/serial/nghiệp vụ bị từ chối không thay heartbeat; lỗi handler vẫn được ném để MQTT không ACK', async () => {
+    const adapter = new MqttClientAdapter();
+    const topic = 'scentstation/M001/heartbeat';
+    const raw = Buffer.from(JSON.stringify(heartbeat));
+    await adapter.observeInbound(topic, raw, async () => false);
+    expect(adapter.diagnostics('M001').latestHeartbeat).toBeNull();
+    await adapter.observeInbound(topic, raw, async () => true);
+    expect(adapter.diagnostics('M001').latestHeartbeat).not.toBeNull();
+    await expect(
+      adapter.observeInbound(topic, raw, async () => {
+        throw new Error('db-failed');
+      }),
+    ).rejects.toThrow('db-failed');
+    expect(adapter.diagnostics('M001').messages[0]!.status).toBe('FAILED');
+  });
+});

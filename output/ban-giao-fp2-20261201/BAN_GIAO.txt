@@ -1,0 +1,73 @@
+﻿BÀN GIAO FIRMWARE VÀ KIỂM TRA BO SCENTSTATION USB20-HCT-FP2
+Ngày: 01/12/2026
+
+1. PHẠM VI VÀ BẢO MẬT
+Gói gồm sketch .ino, ValveDriver.h, config.h đang dùng, cấu hình mẫu, tài liệu firmware, terminal Serial PowerShell và hình đầu nối FP2. Không gồm backend/web, PCB/Gerber hoặc bộ thư viện Arduino bên ngoài.
+config.h là bản cấu hình thật của chủ dự án, có thể chứa thông tin Wi-Fi/MQTT và khóa cấu hình. Giữ kín toàn bộ ZIP, không đăng công khai. Không chép nội dung config.h vào báo lỗi/chụp màn hình. Chỉ dùng config.example.h khi cần chia sẻ bản mẫu.
+
+2. FILE NẠP
+Mở ScentStationValveDevice/ScentStationValveDevice.ino bằng Arduino IDE. Giữ config.h và ValveDriver.h cùng thư mục với .ino; không chỉ sao chép riêng file .ino.
+Board: ESP32 Dev Module (esp32:esp32:esp32).
+ESP32 Arduino core: 3.3.12.
+Thư viện: ArduinoJson 7.4.3; ArduinoMqttClient 0.1.8; Crypto 0.4.0; Wire, WiFi, LittleFS và Preferences đi kèm core.
+Không tự xóa toàn bộ flash/format LittleFS nếu đang có dữ liệu cần giữ. INITIALIZE_DEVICE_STORAGE hiện để false; thiết bị mới có thể cần quy trình khởi tạo bộ nhớ trước khi dùng luồng đơn khách.
+Đã biên dịch bản chẩn đoán: 1.238.201 / 1.310.720 byte flash (94%); RAM tĩnh 54.400 / 327.680 byte (16%). Đã đạt 11 kiểm tra mã nguồn, 4 kiểm tra chân PCB FP2 và ESLint cho test liên quan. Đây không phải kết quả nghiệm thu phần cứng.
+
+3. TÌNH TRẠNG THỰC TẾ - CHƯA NGHIỆM THU
+ESP32 khởi động và đã có log MQTT connected. I2CSCAN đã tìm thấy ACK 0x20 sau khi sửa phần nguồn/kết nối module. Người dùng đã đo nguồn module khoảng 3,3 V.
+Driver vẫn khóa do READ_MISMATCH. Log đã nhận: expected=0xFFDF, actual=0xC004; trước đó có expected=0xFFFF, actual=0xF03F. Người dùng xác nhận thử module tách khỏi các chân P, nối trực tiếp bốn dây sang ESP32 mà vẫn lỗi. Có ACK không chứng minh đọc/ghi đúng hoặc IC tốt.
+Chưa xác định nguyên nhân cuối cùng: module/cầu hàn/tiếp xúc/tính toàn vẹn tín hiệu/phía ESP32. Không bỏ so sánh đọc lại, không nối tắt tầng khóa để ép chạy, chưa kết luận phải thay PCB hoặc IC.
+Nút 1/2/5 có phản hồi Serial; người dùng báo nút 3/4 không có phản hồi. Chưa hoàn tất đổi chéo để khoanh vùng. Log BUTTON raw cả năm bằng 0 cần diễn giải theo tình trạng ESP đang cắm bo hay tháo rời; GPIO34/35/36/39 cần điện trở kéo lên bên ngoài.
+Ảnh IC: U1/U2/U6 có vẻ đúng chiều theo dấu nhìn thấy. U5 chưa xác nhận dấu chân 1. Ảnh không xác nhận được chập/hở chân hàn. Chưa có kết quả chạy tải đạt cho năm kênh.
+
+4. CHÂN ĐIỀU KHIỂN
+Bơm 1..5: GPIO25,18,19,21,22; đèn: GPIO26,23,32,33,13.
+Nút 1..5: GPIO27,34,35,36,39. JBTN chân 1=GND/COM, chân 2=tín hiệu/NO. Nút 3 có RBTN3 kéo lên 3V3; nút 4 có RBTN4 kéo lên 3V3.
+I2C: SDA=GPIO16, SCL=GPIO17, địa chỉ cấu hình 7-bit=0x20.
+RUN_REQUEST=GPIO14; watchdog=GPIO4. PCF P00..P04 điều khiển van qua tầng đảo/buffer; P05 là EXP_READY.
+JPCF1 chân 1..10: 3V3, GND, SDA16, SCL17, P00, P01, P02, P03, P04, P05. Không cắm module thẳng vào hàng này theo thứ tự hình học; nối đúng tên chân.
+Module ngoài thực tế có VCC/VDD và ổn áp: đã hướng dẫn kiểm tra cầu nối VCC-VDD khi chỉ cấp 3,3 V. Tình trạng thông mạch của cầu chưa được xác nhận bằng đo điện trở. Sau khi nối cầu không cấp thử 5 V khi nối trực tiếp ESP32. INT để trống.
+
+5. NGUỒN VÀ CHUẨN BỊ
+Ngắt nguồn chính và USB trước khi cắm/rút ESP, sửa dây hoặc hàn. Đo đầu ra buck đúng 5,0 V trước khi nối J5.
+J12: chân 1=+12V, chân 2=GND. JBUCKIN1: chân 1 đến IN+ buck, chân 2 đến IN-. J5: chân 1 từ OUT+ 5V, chân 2 từ OUT-.
+JP5: tháo trước khi cắm USB. USB cấp logic; nếu cần chạy tải, nguồn 12V cấp phần tải trong khi JP5 vẫn tháo. Khi chạy nguồn ngoài không USB thì gắn JP5. Không cấp song song hai nguồn 5V chưa được cách ly.
+JSTOP1 nối qua tiếp điểm NC. Chưa có công tắc thì jumper chỉ dùng thử trên bàn, bỏ qua chức năng ngắt tại đầu này. Không nối +12V/GND vào JSTOP1.
+Lắp F1 Mini Blade 5A đúng loại; cầu chì không phân cực. Không nối tắt cầu chì.
+Bơm/van/đèn nút 12V: đầu ra tương ứng chân 1=dương, chân 2=âm tải qua MOSFET; không nối âm tải trực tiếp về nguồn. JBTN không nhận 12V. Đèn nút phải có điện trở phù hợp 12V.
+Chưa xác nhận an toàn phần đấu 220V qua ảnh; không thao tác phần AC đang có điện. Cố định buck và module bằng trụ cách điện, tránh mặt dưới chạm chân hàn bo.
+
+6. TERMINAL VÀ LỆNH
+Chỉ một ứng dụng mở cổng COM mỗi lần. Đóng terminal/Serial Monitor trước khi Upload. Lỗi Access to COM3 denied thường do ứng dụng khác giữ cổng.
+Trong repo có thể dùng: npm run device:test -- -List
+Sau đó: npm run device:test -- -Port COM3 (thay bằng cổng thực tế).
+Với gói độc lập, mở PowerShell tại thư mục gói:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\device-test.ps1 -List
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\device-test.ps1 -Port COM3
+Hoặc Arduino Serial Monitor: 115200 baud, Newline. Các lệnh sau nhập trong kết nối Serial, không gõ trực tiếp tại dấu nhắc PowerShell.
+
+I2CSCAN  : quét ACK khi tải tắt; không cần TEST ON; không xóa khóa lỗi.
+SHOW     : trạng thái driver, lỗi PCF đầu tiên, mức thô năm nút và thời gian test.
+TEST ON  : vào chế độ bảo trì; không tự chạy tải và chưa chứng minh driver khỏe.
+LIGHT 1 1000 : chỉ đèn kênh 1, 1000 ms; cần driver khỏe. Slot 1..5, thời gian 1..3000 ms.
+SET 1 500   : đặt nhịp thử kênh 1 là 500 ms, lưu NVS.
+RUN 1       : chạy bơm + van + đèn cùng kênh, chỉ thử sau khi lỗi driver đã giải quyết.
+PRIME 1 5000: mồi kênh theo nhiều nhịp, nghỉ giữa nhịp; chạy tải thật, không dùng để kiểm tra ban đầu.
+STOP        : dừng thử/mồi.
+TEST OFF    : dừng và thoát test.
+EXIT        : thoát công cụ terminal.
+Gửi từng lệnh và chờ phản hồi; chờ ít nhất 1 giây giữa hai lượt thử. Không phục vụ khách trong TEST. Chu kỳ khách bơm cố định 2000 ms; cutoff độc lập 3500 ms; lead/tail hiện bằng 0 vì chưa đo cơ khí.
+
+7. ĐỌC SHOW
+healthy=0: khóa driver; hardTimeout=1: bộ ngắt đã kích hoạt. Reset sau khi khắc phục, không tự thử bật lại.
+PCF firstFault=WRITE_ERROR: detail là trạng thái Wire.endTransmission.
+READ_SHORT: detail là số byte nhận, cần đủ 2 byte.
+READ_MISMATCH: expected là từ đã ghi, actual là từ đọc sai đầu tiên. Lỗi đầu tiên giữ tới reset.
+BUTTON raw: khi nối bo đúng và có pull-up, nhả=1, nhấn=0. ESP tháo rời thiếu pull-up có thể đọc trôi.
+
+8. VIỆC CÒN LẠI
+- Kiểm tra cầu hàn/nguồn VCC/VDD và thử đối chứng module PCF8575 tốt, dây ngắn tốt, ESP khác hoặc dụng cụ đo tín hiệu khi cần.
+- Khi module tách rời đọc/ghi ổn định mới ngắt điện và nối lại từng P00..P05, xác minh lỗi có đi theo đường nối nào không.
+- Đổi chéo riêng giắc COM/NO nút 2 tốt với nút 3, rồi nút 4. TEST OFF, nhả hết nút, kiểm tra log/raw. Không đổi dây đèn; kiểm tra JBTN3/4, RBTN3/4 và socket GPIO35/36 nếu lỗi ở phía bo.
+- Xác nhận chiều U5 và chập/hở mối hàn trước khi thử tải.
+- Chạy thử từng kênh, STOP, reset, mất I2C, timeout và mất nguồn; đo thời gian đóng van/watchdog và hiệu chuẩn lượng thực. Không có cảm biến xác nhận lưu lượng; log thành công chỉ phản ánh chu kỳ điều khiển.

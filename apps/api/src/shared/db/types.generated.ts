@@ -61,7 +61,7 @@ export type KioskInteractionType = "PRODUCT_IMPRESSION" | "PRODUCT_SELECTED";
 
 export type MachineConnectionStatus = "OFFLINE" | "ONLINE" | "UNSTABLE";
 
-export type MachineOperatingMode = "DISABLED" | "DRAINING" | "MAINTENANCE" | "NORMAL";
+export type MachineOperatingMode = "DISABLED" | "DRAINING" | "MAINTENANCE" | "NORMAL" | "TEST";
 
 export type MachineOutageStatus = "APPROVED" | "PENDING" | "REJECTED";
 
@@ -541,6 +541,43 @@ export interface DeviceEvents {
   received_at: Generated<Timestamp>;
 }
 
+export interface DeviceTestCommands {
+  action: string;
+  arguments: Generated<Json>;
+  command_token: string;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp | null;
+  id: Generated<string>;
+  responded_at: Timestamp | null;
+  sequence: number | null;
+  session_id: string;
+  status: Generated<string>;
+  wire_action: string;
+}
+
+export interface DeviceTestSessions {
+  capability_confirmed: Generated<boolean>;
+  context_id: string | null;
+  context_kind: string;
+  created_at: Generated<Timestamp>;
+  device_state: Json | null;
+  id: Generated<string>;
+  last_device_at: Timestamp | null;
+  last_keepalive_at: Timestamp | null;
+  last_keepalive_sequence: number | null;
+  last_keepalive_token: string | null;
+  lease_until: Timestamp;
+  machine_id: string;
+  next_sequence: Generated<number>;
+  owner_id: string;
+  previous_mode: MachineOperatingMode;
+  previous_ticket_id: string | null;
+  reason: string | null;
+  status: Generated<string>;
+  stop_requested_at: Timestamp | null;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface DispenseCommands {
   /**
    * Lệnh CUSTOMER: lúc đèn nút của slot đích sáng, bắt đầu chờ khách bấm (FR-DSP-11, FR-DSP-21). Lệnh DIAGNOSTIC: lúc thiết bị nhận lệnh, kích hoạt ngay sau đó (FR-DSP-27).
@@ -818,6 +855,10 @@ export interface MachineSlots {
    * Chai đang lắp ở slot. Một slot tối đa một chai do chính cardinality của cột; chiều ngược lại (một chai không lắp ở hai slot) do uq_slot_active_bottle chặn (FR-MCH-07, ADR-0002).
    */
   active_bottle_id: string | null;
+  /**
+   * ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms.
+   */
+  actuator_run_ms: number | null;
   calibrated_dosage_ml: Numeric | null;
   created_at: Generated<Timestamp>;
   estimated_remaining_ml: Generated<Numeric>;
@@ -1535,6 +1576,8 @@ export interface DB {
   decant_sessions: DecantSessions;
   device_credentials: DeviceCredentials;
   device_events: DeviceEvents;
+  device_test_commands: DeviceTestCommands;
+  device_test_sessions: DeviceTestSessions;
   dispense_commands: DispenseCommands;
   dispense_results: DispenseResults;
   email_verifications: EmailVerifications;

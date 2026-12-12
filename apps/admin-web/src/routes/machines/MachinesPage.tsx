@@ -115,7 +115,7 @@ export default function MachinesPage() {
   };
 
   return (
-    <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
+    <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'INVENTORY_STAFF']}>
       <div>
         {/* TIÊU ĐỀ TRANG */}
         <div

@@ -1,0 +1,127 @@
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installDomStubs, renderScreen } from '@/test-utils';
+import type { MachineMqttMonitor } from './api';
+import { MqttMonitorCard } from './components/MqttMonitorCard';
+
+const mocks = vi.hoisted(() => ({ hook: vi.fn(), refresh: vi.fn() }));
+let data: MachineMqttMonitor;
+let isError = false;
+vi.mock('./api', () => ({
+  useMqttMonitor: (...args: unknown[]) => {
+    mocks.hook(...args);
+    return {
+      data,
+      isLoading: false,
+      isFetching: false,
+      isError,
+      error: new Error('fetch-failed'),
+      refetch: mocks.refresh,
+    };
+  },
+}));
+beforeAll(installDomStubs);
+beforeEach(() => {
+  isError = false;
+  data = {
+    machineId: 'machine-1',
+    machineSerial: 'M001',
+    simulator: false,
+    observedAt: '2026-12-11T00:00:00Z',
+    windowStartedAt: null,
+    broker: {
+      state: 'DISABLED',
+      lastConnectedAt: null,
+      lastDisconnectedAt: null,
+      lastErrorAt: null,
+      reconnectCount: 0,
+    },
+    heartbeat: {
+      state: 'UNKNOWN',
+      lastReceivedAt: null,
+      ageSec: null,
+      firmwareVersion: null,
+      uptimeSec: null,
+    },
+    configuration: {
+      state: 'UNKNOWN',
+      serverVersion: 12,
+      publishedVersion: null,
+      reportedVersion: null,
+      publishedAt: null,
+      reportedAt: null,
+    },
+    counters: { received: 0, sent: 0, rejected: 0, failed: 0 },
+    latestTelemetry: null,
+    messages: [],
+  };
+});
+afterEach(() => {
+  cleanup();
+  mocks.hook.mockClear();
+  mocks.refresh.mockClear();
+});
+describe('Thẻ giám sát MQTT theo máy', () => {
+  it('chưa có dữ liệu hiển thị chưa xác nhận, không tự suy đoán ESP online', () => {
+    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    expect(mocks.hook).toHaveBeenCalledWith('machine-1', true);
+    expect(screen.getByText('Backend chưa bật MQTT')).toBeTruthy();
+    expect(screen.getAllByText('Chưa xác nhận').length).toBeGreaterThan(0);
+    expect(screen.getByText('Chưa có bản tin trong bộ đệm của máy này.')).toBeTruthy();
+    expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();
+  });
+  it('publish thành công còn chờ, bảng hiển thị chiều/topic/thông số và driver fault', () => {
+    data.broker.state = 'CONNECTED';
+    data.heartbeat.state = 'ONLINE';
+    data.configuration = {
+      ...data.configuration,
+      state: 'PENDING',
+      publishedVersion: 12,
+      reportedVersion: 11,
+    };
+    data.messages = [
+      {
+        id: '1',
+        at: data.observedAt,
+        direction: 'OUT',
+        kind: 'config',
+        topic: 'scentstation/M001/config',
+        status: 'SENT',
+        fields: { configuration_version: 12 },
+      },
+    ];
+    data.latestTelemetry = {
+      id: '2',
+      at: data.observedAt,
+      direction: 'IN',
+      kind: 'telemetry',
+      topic: 'scentstation/M001/telemetry',
+      status: 'ACCEPTED',
+      fields: { driver_healthy: false, fault_code: 'READ_MISMATCH' },
+    };
+    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    expect(screen.getByText('Chờ ESP nhận cấu hình')).toBeTruthy();
+    expect(screen.getByText('Backend → ESP')).toBeTruthy();
+    expect(screen.getByText('scentstation/M001/config')).toBeTruthy();
+    expect(screen.getByText('Đã gửi tới broker')).toBeTruthy();
+    expect(screen.getByText(/READ_MISMATCH/)).toBeTruthy();
+    expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();
+  });
+  it('tạm dừng cập nhật và làm mới thủ công không gửi lệnh thiết bị', () => {
+    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Tự cập nhật' }));
+    expect(mocks.hook).toHaveBeenLastCalledWith('machine-1', false);
+    fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+  it('hiện lỗi tải và cảnh báo mô phỏng cùng thời điểm dữ liệu cũ', () => {
+    data.simulator = true;
+    isError = true;
+    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getByText('Máy đang dùng bộ mô phỏng, không phải tín hiệu bo thật.'),
+    ).toBeTruthy();
+    expect(screen.getByText(/Dữ liệu lúc/)).toBeTruthy();
+  });
+});

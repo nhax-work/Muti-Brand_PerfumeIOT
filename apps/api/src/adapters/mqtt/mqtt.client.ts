@@ -11,6 +11,7 @@
 
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { connect, type MqttClient } from 'mqtt';
+import { MqttMonitor } from './mqtt.monitor.js';
 
 export type MqttMessageHandler = (topic: string, payload: Buffer) => Promise<void> | void;
 
@@ -44,9 +45,11 @@ export class MqttClientAdapter implements OnApplicationShutdown {
   private readonly logger = new Logger('MQTT');
   private client: MqttClient | null = null;
   private readonly subscriptions: Subscription[] = [];
+  private readonly monitor = new MqttMonitor();
 
   connect(url: string, clientId: string): void {
     if (this.client) return;
+    this.monitor.configure();
     const client = connect(url, {
       clientId,
       // Phiên bền: broker giữ bản tin QoS 1 của topic đã subscribe trong lúc API khởi động lại.
@@ -55,6 +58,7 @@ export class MqttClientAdapter implements OnApplicationShutdown {
       connectTimeout: 5000,
     });
     client.on('connect', () => {
+      this.monitor.connected();
       this.logger.log(`Đã kết nối broker ${redactBrokerUrl(url)} (clientId=${clientId})`);
       for (const s of this.subscriptions) this.sendSubscribe(s);
     });
@@ -69,10 +73,15 @@ export class MqttClientAdapter implements OnApplicationShutdown {
           callback(failure);
         });
     };
-    client.on('offline', () =>
-      this.logger.warn(`Mất kết nối broker ${redactBrokerUrl(url)}, đang thử lại…`),
-    );
-    client.on('error', (error) => this.logger.error(`Lỗi MQTT: ${error.message}`));
+    client.on('offline', () => {
+      this.monitor.disconnected();
+      this.logger.warn(`Mất kết nối broker ${redactBrokerUrl(url)}, đang thử lại…`);
+    });
+    client.on('close', () => this.monitor.disconnected());
+    client.on('error', (error) => {
+      this.monitor.error();
+      this.logger.error(`Lỗi MQTT: ${error.message}`);
+    });
     this.client = client;
   }
 
@@ -81,11 +90,43 @@ export class MqttClientAdapter implements OnApplicationShutdown {
   }
 
   async publish(topic: string, message: unknown, options: PublishOptions): Promise<void> {
-    if (!this.client?.connected) throw new Error('MQTT chưa kết nối');
-    await this.client.publishAsync(topic, JSON.stringify(message), {
-      qos: options.qos,
-      retain: options.retain ?? false,
-    });
+    try {
+      if (!this.client?.connected) throw new Error('MQTT chưa kết nối');
+      await this.client.publishAsync(topic, JSON.stringify(message), {
+        qos: options.qos,
+        retain: options.retain ?? false,
+      });
+      this.monitor.record(topic, 'OUT', 'SENT', message);
+    } catch (error) {
+      this.monitor.record(topic, 'OUT', 'FAILED');
+      throw error;
+    }
+  }
+
+  diagnostics(serial: string) {
+    return this.monitor.snapshot(serial, this.connected);
+  }
+
+  /** Chỉ đánh dấu ACCEPTED sau khi schema, serial và xử lý nghiệp vụ đều thành công. */
+  async observeInbound(
+    topic: string,
+    payload: Buffer,
+    handle: () => Promise<boolean | 'IGNORED'>,
+  ): Promise<void> {
+    try {
+      const accepted = await handle();
+      let raw: unknown;
+      if (accepted && payload.length <= 65536) raw = JSON.parse(payload.toString('utf8'));
+      this.monitor.record(
+        topic,
+        'IN',
+        accepted === 'IGNORED' ? 'IGNORED' : accepted ? 'ACCEPTED' : 'REJECTED',
+        raw,
+      );
+    } catch (error) {
+      this.monitor.record(topic, 'IN', 'FAILED');
+      throw error;
+    }
   }
 
   /** Đăng ký ngay nếu đang kết nối, và đăng ký lại sau mỗi lần kết nối lại. */

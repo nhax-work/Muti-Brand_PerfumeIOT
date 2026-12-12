@@ -53,6 +53,8 @@ import { SlotCard } from './components/SlotCard';
 import { SlotConfigModal } from './components/SlotConfigModal';
 import { StatusHistoryCard } from './components/StatusHistoryCard';
 import { TelemetryCard } from './components/TelemetryCard';
+import { MqttMonitorCard } from './components/MqttMonitorCard';
+import { DeviceTestDrawer } from './components/DeviceTestDrawer';
 import {
   MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
   MACHINE_MODE_COLOR as MODE_COLOR_MAP,
@@ -64,6 +66,7 @@ export default function MachineDetailPage() {
   const { id: machineId } = useParams<{ id: string }>();
 
   const [modeModalOpen, setModeModalOpen] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
   const [decommissionOpen, setDecommissionOpen] = useState(false);
   const [modeModalInitialForce, setModeModalInitialForce] = useState(false);
   const { user } = useAuth();
@@ -72,6 +75,7 @@ export default function MachineDetailPage() {
   const isSuperAdmin = user?.roles.includes('PLATFORM_SUPER_ADMIN') ?? false;
   // FR-IOT-06: đẩy lại cấu hình cần `machine.operate` + xác thực lại (Super Admin, Operations Staff).
   const canPushConfig = user?.permissions?.includes('machine.operate') ?? false;
+  const canTest = user?.permissions?.includes('machine.test') ?? false;
   const pushConfig = usePushMachineConfig();
   const [selectedSlotForConfig, setSelectedSlotForConfig] = useState<MachineSlot | null>(null);
   // Màn này chỉ Super Admin và Operations Staff vào được — cả hai có quyền xịt chẩn đoán (FR-MNT-09).
@@ -200,7 +204,7 @@ export default function MachineDetailPage() {
   const location = locationsMap.get(machine.locationId);
 
   return (
-    <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
+    <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'INVENTORY_STAFF']}>
       <div>
         {/* HERO BANNER TỔNG QUAN MÁY */}
         <div
@@ -286,6 +290,7 @@ export default function MachineDetailPage() {
               <Button
                 type="primary"
                 size="large"
+                disabled={!canPushConfig && !canTest}
                 icon={<EditOutlined />}
                 onClick={() => {
                   setModeModalInitialForce(false);
@@ -408,6 +413,7 @@ export default function MachineDetailPage() {
           </Col>
         </Row>
 
+        <MqttMonitorCard machineId={machine.id} />
         <DoorAccessCard machineId={machine.id} canOperate={canPushConfig} />
         {/* THÔNG TIN CHI TIẾT PHẦN CỨNG & TELEMETRY */}
         <Card
@@ -510,8 +516,15 @@ export default function MachineDetailPage() {
                 rental={rental}
                 brand={brand}
                 product={product}
-                onOpenConfig={(targetSlot) => setSelectedSlotForConfig(targetSlot)}
-                onDiagnosticDispense={(targetSlot) => setSelectedSlotForDiagnostic(targetSlot)}
+                onOpenConfig={
+                  isSuperAdmin ? (targetSlot) => setSelectedSlotForConfig(targetSlot) : undefined
+                }
+                onDiagnosticDispense={
+                  user?.permissions.includes('dispense.diagnostic')
+                    ? (targetSlot) => setSelectedSlotForDiagnostic(targetSlot)
+                    : undefined
+                }
+                canOperate={canPushConfig}
               />
             ))}
           </div>
@@ -547,7 +560,10 @@ export default function MachineDetailPage() {
           open={modeModalOpen}
           initialForce={modeModalInitialForce}
           onClose={() => setModeModalOpen(false)}
+          testOnly={canTest && !canPushConfig}
+          onTestRequested={canTest ? () => setTestOpen(true) : undefined}
         />
+        {testOpen && <DeviceTestDrawer machineId={machine.id} onClose={() => setTestOpen(false)} />}
 
         <DiagnosticDispenseModal
           machineId={machine.id}

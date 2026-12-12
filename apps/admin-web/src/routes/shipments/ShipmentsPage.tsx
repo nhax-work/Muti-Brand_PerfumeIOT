@@ -136,6 +136,7 @@ export default function ShipmentsPage() {
                 children: (
                   <RefillTab
                     canOperate={can('inventory.manage')}
+                    canTest={can('machine.test')}
                     canSeeMachines={can('machine.view')}
                     canHandleEvidence={can('machine.operate')}
                     isBrand={isBrand}

@@ -16,6 +16,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { SPEC_CONSTRAINTS } from '../../shared/config/constraints.generated.js';
 import { parseBody } from '../../shared/http/validation.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import {
@@ -162,7 +163,7 @@ const MachineModeBody = z.object({
 const MachineListQuery = PageQuery.extend({
   locationId: z.string().uuid().optional(),
   status: z.enum(['ONLINE', 'UNSTABLE', 'OFFLINE']).optional(),
-  operatingMode: z.enum(['NORMAL', 'DRAINING', 'MAINTENANCE', 'DISABLED']).optional(),
+  operatingMode: z.enum(['NORMAL', 'DRAINING', 'MAINTENANCE', 'DISABLED', 'TEST']).optional(),
 });
 
 @Controller('machines')
@@ -295,6 +296,13 @@ export class MachinesController {
 
 const SlotConfigBody = z.object({
   calibratedDosageMl: z.number().positive().optional(),
+  actuatorRunMs: z
+    .number()
+    .int()
+    .positive()
+    .lt(SPEC_CONSTRAINTS.ACTUATOR_MAX_MS)
+    .nullable()
+    .optional(),
   lowStockThresholdMl: z.number().nonnegative().optional(),
 });
 

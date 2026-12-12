@@ -1,3 +1,5 @@
+> **Firmware hiện tại:** dùng `arduino/ScentStationValveDevice` cho bo Rev B/Rev C. Các tên `ScentStationDevice`, `DeviceSimulator` và `Test5Buttons` bên dưới là hướng dẫn hệ cũ; sketch đã chuyển vào `AI gen/Archives/Firmware/` trên máy local. Không nạp firmware hệ cũ cho bo hiện tại.
+
 # Ghép nối lệnh xịt: kiosk → thanh toán → MQTT → ESP32
 
 Hướng dẫn chạy chuỗi "chọn slot trên kiosk → giả lập thanh toán → đèn nút sáng → bấm → bơm chạy"

@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildTestCommand, validateTestAction } from '../../scripts/lib/device-test-command.js';
 import { createCommandVerifier } from '../../scripts/lib/command-verifier.js';
@@ -19,6 +20,7 @@ describe('Lệnh test qua Wi-Fi', () => {
   ])('chấp nhận %s', (action) => expect(validateTestAction(action)).toBe(action));
   it.each([
     'FLOW 1 FOREVER',
+    'REPEAT 1',
     'FLOW 1 30',
     'CYCLE 0 2000',
     'CYCLE 6 2000',
@@ -60,4 +62,18 @@ describe('Lệnh test qua Wi-Fi', () => {
     expect(buildTestCommand('M001', 'STOP', pem, 0).command_token).not.toBe(command.command_token);
     expect(() => buildTestCommand('M001/other', 'STOP', pem)).toThrow();
   });
+});
+
+describe('Lệnh lặp tại terminal USB', () => {
+  const script = readFileSync('scripts/device-test.ps1', 'utf8');
+  const pattern = script.match(/\$command -match '([^']+)'/)?.[1];
+  it('script terminal cho phép REPEAT ở đúng năm slot', () => {
+    expect(pattern).toBeDefined();
+    for (let slot = 1; slot <= 5; ++slot)
+      expect(new RegExp(pattern!).test(`REPEAT ${slot}`)).toBe(true);
+  });
+  it.each(['REPEAT', 'REPEAT 0', 'REPEAT 6', 'REPEAT -1', 'REPEAT 1.5', 'REPEAT 1 100'])(
+    'từ chối lệnh sai %s',
+    (command) => expect(new RegExp(pattern!).test(command)).toBe(false),
+  );
 });

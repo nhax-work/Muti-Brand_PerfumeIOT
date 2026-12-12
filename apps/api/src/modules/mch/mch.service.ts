@@ -95,6 +95,7 @@ function toSlotDto(r: MachineSlotRecord): MachineSlotDto {
     slotNumber: r.slotNumber,
     status: r.status,
     calibratedDosageMl: r.calibratedDosageMl,
+    actuatorRunMs: r.actuatorRunMs,
     lowStockThresholdMl: r.lowStockThresholdMl,
     estimatedRemainingMl: r.estimatedRemainingMl,
     estimatedRemainingSprays: r.estimatedRemainingSprays,
@@ -535,8 +536,7 @@ export class MchService {
   }
 
   /**
-   * Cấu hình liều lượng và ngưỡng cảnh báo sắp hết (FR-MCH-06).
-   * TODO: đẩy cấu hình xuống thiết bị qua topic config khi có cửa vào MQTT (spec/contracts/mqtt.md).
+   * Cấu hình slot (FR-MCH-06, ADR-0045); IOT tự đồng bộ khi nội dung cấu hình thay đổi.
    */
   async updateSlotConfig(
     actor: AuthenticatedUser,
@@ -555,26 +555,67 @@ export class MchService {
       throw new AppError('VALIDATION_ERROR', 'mch.thresholdNonNegative');
     }
 
-    const updated = await this.queries.updateSlotConfig(id, input);
+    if (input.actuatorRunMs !== undefined) {
+      if (
+        input.actuatorRunMs !== null &&
+        (!Number.isInteger(input.actuatorRunMs) ||
+          input.actuatorRunMs <= 0 ||
+          input.actuatorRunMs >= this.config.constraint('ACTUATOR_MAX_MS'))
+      ) {
+        throw new AppError('VALIDATION_ERROR', 'mch.invalidPumpDuration');
+      }
+      return this.queries.transaction(async (tx) => {
+        const machineMode = await this.queries.lockMachineMode(slot.machineId, tx);
+        if (!machineMode) {
+          throw new AppError('NOT_FOUND', 'mch.machineNotFound');
+        }
+        if (machineMode.operatingMode === 'TEST')
+          throw new AppError('MACHINE_BUSY', 'mch.testExitFirst');
+        const current = await this.queries.findSlotById(id, tx);
+        if (!current) throw new AppError('NOT_FOUND', 'mch.slotNotFound');
+        if (
+          input.actuatorRunMs !== current.actuatorRunMs &&
+          (await this.queries.hasActiveDispenseWork(current.machineId, tx))
+        ) {
+          throw new AppError('MACHINE_BUSY', 'ord.machineBusy');
+        }
+        return this.saveSlotConfig(actor, current, input, tx);
+      });
+    }
+    return this.saveSlotConfig(actor, slot, input);
+  }
+
+  private async saveSlotConfig(
+    actor: AuthenticatedUser,
+    slot: MachineSlotRecord,
+    input: SlotConfigUpdateInput,
+    executor?: Kysely<DB>,
+  ): Promise<MachineSlotDto> {
+    const updated = await this.queries.updateSlotConfig(slot.id, input, executor);
     if (!updated) {
       throw new AppError('NOT_FOUND', 'mch.slotNotFound');
     }
 
-    await this.audit.log({
-      actorType: 'USER',
-      actorId: actor.userId,
-      action: 'mch.slot.config_updated',
-      targetType: 'machine_slot',
-      targetId: id,
-      before: {
-        calibratedDosageMl: slot.calibratedDosageMl,
-        lowStockThresholdMl: slot.lowStockThresholdMl,
+    await this.audit.log(
+      {
+        actorType: 'USER',
+        actorId: actor.userId,
+        action: 'mch.slot.config_updated',
+        targetType: 'machine_slot',
+        targetId: slot.id,
+        before: {
+          calibratedDosageMl: slot.calibratedDosageMl,
+          actuatorRunMs: slot.actuatorRunMs,
+          lowStockThresholdMl: slot.lowStockThresholdMl,
+        },
+        after: {
+          calibratedDosageMl: updated.calibratedDosageMl,
+          actuatorRunMs: updated.actuatorRunMs,
+          lowStockThresholdMl: updated.lowStockThresholdMl,
+        },
       },
-      after: {
-        calibratedDosageMl: updated.calibratedDosageMl,
-        lowStockThresholdMl: updated.lowStockThresholdMl,
-      },
-    });
+      executor,
+    );
     return toSlotDto(updated);
   }
 

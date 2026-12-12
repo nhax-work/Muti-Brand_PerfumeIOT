@@ -26,6 +26,7 @@ import { RefillEvidenceDrawer } from '@/shared/evidence';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
+import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
 import {
   type RefillSession,
   type RefillStatus,
@@ -77,12 +78,14 @@ interface CloseValues {
  */
 export function RefillTab({
   canOperate,
+  canTest = false,
   canSeeMachines,
   canHandleEvidence = false,
   isBrand = false,
   currentUserId = null,
 }: {
   readonly canOperate: boolean;
+  readonly canTest?: boolean;
   readonly canSeeMachines: boolean;
   /** `machine.operate`: gắn hình camera, đóng yêu cầu trích hình (ADR-0032). */
   readonly canHandleEvidence?: boolean;
@@ -92,6 +95,7 @@ export function RefillTab({
 }) {
   const { t } = useI18n();
   const [evidenceFor, setEvidenceFor] = useState<RefillSession | null>(null);
+  const [testFor, setTestFor] = useState<RefillSession | null>(null);
   const canSeeEvidence = canHandleEvidence || isBrand;
   const sessions = useRefillSessions();
   const worklist = useRefillWorklist(canOperate);
@@ -241,11 +245,20 @@ export function RefillTab({
         key: 'close',
         label: t('ui.closeRefillSession'),
         icon: <CheckCircleOutlined />,
+        visible: canOperate,
         onClick: () => startClose(session),
       }}
       actions={[
         {
+          key: 'testDevice',
+          label: t('ui.testTitle'),
+          icon: <ToolOutlined />,
+          visible: canTest && session.status === 'STARTED',
+          onClick: () => setTestFor(session),
+        },
+        {
           key: 'cancel',
+          visible: canOperate,
           label: t('ui.cancelRefillSession'),
           icon: <CloseCircleOutlined />,
           danger: true,
@@ -403,7 +416,7 @@ export function RefillTab({
       key: 'notes',
       render: (value: string | null) => value ?? '—',
     },
-    ...(canOperate
+    ...(canOperate || canTest
       ? [
           {
             title: t('ui.actions'),
@@ -678,6 +691,14 @@ export function RefillTab({
         currentUserId={currentUserId}
         onClose={() => setEvidenceFor(null)}
       />
+      {testFor && (
+        <DeviceTestDrawer
+          machineId={testFor.machineId}
+          contextKind="REFILL"
+          contextId={testFor.id}
+          onClose={() => setTestFor(null)}
+        />
+      )}
     </Space>
   );
 }

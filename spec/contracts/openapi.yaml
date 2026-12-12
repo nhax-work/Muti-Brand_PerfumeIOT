@@ -303,7 +303,7 @@ components:
       description: Trục kết nối, suy ra từ heartbeat (FR-MCH-08). Độc lập với chế độ hoạt động.
     MachineOperatingMode:
       type: string
-      enum: [NORMAL, DRAINING, MAINTENANCE, DISABLED]
+      enum: [NORMAL, DRAINING, MAINTENANCE, DISABLED, TEST]
       description: >-
         Trục chế độ, do người vận hành đặt (FR-MCH-09). Độc lập với trạng thái kết nối. DRAINING
         (ADR-0015): đã yêu cầu bảo trì — không nhận đơn mới, phục vụ nốt đơn đã trả tiền rồi tự sang
@@ -1013,6 +1013,146 @@ components:
           type: integer
           minimum: 1
           description: Số slot cần tạo (FR-MCH-05, NFR-SCA-04).
+    DeviceTestSession:
+      type: object
+      required: [id, machineId, ownerId, isOwner, contextKind, contextId, restrictedSlot, status, leaseUntil, createdAt, lastDeviceAt, device, failureReason, commands]
+      properties:
+        id: { type: string, format: uuid }
+        machineId: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        isOwner: { type: boolean }
+        contextKind: { type: string, enum: [MACHINE, REFILL, MAINTENANCE] }
+        contextId: { type: [string, 'null'], format: uuid }
+        restrictedSlot: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        status: { type: string, enum: [PREPARING, STARTING, ACTIVE, STOPPING, ENDED, FAILED] }
+        leaseUntil: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        lastDeviceAt: { type: [string, 'null'], format: date-time }
+        failureReason: { type: [string, 'null'] }
+        device:
+          type: [object, 'null']
+          required: [testMode, pumpRunning, continuousRunning, repeatActive, repeatCompleted, slot, targetMs, remainingMs, driverHealthy, faultCode, doorOpen, cycleState, cycleSlot]
+          properties:
+            testMode: { type: boolean }
+            pumpRunning: { type: boolean }
+            continuousRunning: { type: boolean }
+            repeatActive: { type: boolean }
+            repeatCompleted: { type: integer, minimum: 0 }
+            slot: { type: integer, minimum: 0, maximum: 5 }
+            targetMs: { type: integer, minimum: 0 }
+            remainingMs: { type: integer, minimum: 0 }
+            driverHealthy: { type: [boolean, 'null'] }
+            faultCode: { type: [string, 'null'] }
+            doorOpen: { type: [boolean, 'null'] }
+            cycleState: { type: string, enum: [OFF, WAITING, RUNNING, FINISHED] }
+            cycleSlot: { type: integer, minimum: 0, maximum: 5 }
+        commands:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [id, action, status, createdAt, respondedAt]
+            properties:
+              id: { type: string, format: uuid }
+              action: { type: string }
+              status: { type: string, enum: [QUEUED, SENT, ACCEPTED, REJECTED, EXPIRED, FAILED] }
+              createdAt: { type: string, format: date-time }
+              respondedAt: { type: [string, 'null'], format: date-time }
+    DeviceTestView:
+      type: object
+      required: [session, canStart, canStop]
+      properties:
+        session:
+          oneOf:
+            - $ref: '#/components/schemas/DeviceTestSession'
+            - { type: 'null' }
+        canStart: { type: boolean }
+        canStop: { type: boolean }
+    DeviceTestOpen:
+      type: object
+      additionalProperties: false
+      properties:
+        contextKind: { type: string, enum: [MACHINE, REFILL, MAINTENANCE], default: MACHINE }
+        contextId: { type: string, format: uuid }
+        reason: { type: string, maxLength: 255 }
+    DeviceTestAction:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: { type: string, enum: [SPRAY, BUTTON, LIGHT, REPEAT, PRIME, CONTINUOUS, STOP, STATUS] }
+        slot: { type: integer, minimum: 1, maximum: 5 }
+        durationMs: { type: integer, minimum: 1, maximum: 60000 }
+        runForMs: { type: integer, minimum: 0, maximum: 3600000 }
+
+    MqttTraceMessage:
+      type: object
+      required: [id, at, direction, topic, kind, status, fields]
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        direction: { type: string, enum: [IN, OUT] }
+        topic: { type: string }
+        kind: { type: string, enum: [heartbeat, telemetry, event, config, command, command/result, test/command, test/result] }
+        status: { type: string, enum: [ACCEPTED, IGNORED, REJECTED, SENT, FAILED] }
+        fields:
+          type: object
+          description: Chỉ thông số cho phép; command_ref là hash rút gọn để đối chiếu lệnh và phản hồi.
+          additionalProperties: { type: [string, number, boolean, 'null'] }
+    MachineMqttMonitor:
+      type: object
+      required: [machineId, machineSerial, simulator, observedAt, windowStartedAt, broker, heartbeat, configuration, counters, latestTelemetry, messages]
+      properties:
+        machineId: { type: string, format: uuid }
+        machineSerial: { type: string }
+        simulator: { type: boolean }
+        observedAt: { type: string, format: date-time }
+        windowStartedAt: { type: [string, 'null'], format: date-time }
+        broker:
+          type: object
+          required: [state, lastConnectedAt, lastDisconnectedAt, lastErrorAt, reconnectCount]
+          properties:
+            state: { type: string, enum: [DISABLED, CONNECTED, DISCONNECTED] }
+            lastConnectedAt: { type: [string, 'null'], format: date-time }
+            lastDisconnectedAt: { type: [string, 'null'], format: date-time }
+            lastErrorAt: { type: [string, 'null'], format: date-time }
+            reconnectCount: { type: integer, minimum: 0 }
+        heartbeat:
+          type: object
+          required: [state, lastReceivedAt, ageSec, firmwareVersion, uptimeSec]
+          properties:
+            state: { type: string, enum: [UNKNOWN, ONLINE, UNSTABLE, OFFLINE] }
+            lastReceivedAt: { type: [string, 'null'], format: date-time }
+            ageSec: { type: [integer, 'null'], minimum: 0 }
+            firmwareVersion: { type: [string, 'null'] }
+            uptimeSec: { type: [integer, 'null'], minimum: 0 }
+        configuration:
+          type: object
+          required: [state, serverVersion, publishedVersion, reportedVersion, publishedAt, reportedAt]
+          properties:
+            state: { type: string, enum: [UNKNOWN, PENDING, SYNCED, AHEAD] }
+            serverVersion: { type: integer, minimum: 0 }
+            publishedVersion: { type: [integer, 'null'], minimum: 0 }
+            reportedVersion: { type: [integer, 'null'], minimum: 0 }
+            publishedAt: { type: [string, 'null'], format: date-time }
+            reportedAt: { type: [string, 'null'], format: date-time }
+        counters:
+          type: object
+          required: [received, sent, rejected, failed]
+          properties:
+            received: { type: integer, minimum: 0 }
+            sent: { type: integer, minimum: 0 }
+            rejected: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
+        latestTelemetry:
+          oneOf:
+            - $ref: '#/components/schemas/MqttTraceMessage'
+            - { type: 'null' }
+        messages:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/MqttTraceMessage' }
+
     MachineSlot:
       type: object
       required: [id, machineId, slotNumber, status]
@@ -1022,6 +1162,11 @@ components:
         slotNumber: { type: integer, minimum: 1 }
         status: { $ref: '#/components/schemas/SlotStatus' }
         calibratedDosageMl: { type: [number, 'null'] }
+        actuatorRunMs:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 3499
+          description: Thời gian bơm theo mili giây; null dùng mặc định trên bo (100 ms), số riêng ghi đè mặc định (ADR-0045).
         lowStockThresholdMl: { type: [number, 'null'] }
         estimatedRemainingMl: { type: number }
         estimatedRemainingSprays: { type: integer }
@@ -1036,9 +1181,16 @@ components:
           description: Phí lưu kho mỗi ngày khi hóa đơn của slot ở GRACE (FR-SLT-32, ADR-0037).
     SlotConfigUpdate:
       type: object
-      description: Hiệu chuẩn liều lượng và ngưỡng cảnh báo sắp hết cho slot (FR-MCH-06).
+      description: >-
+        Hiệu chuẩn liều lượng, thời gian bơm và ngưỡng cảnh báo của slot (FR-MCH-06, ADR-0045).
+        Đổi thời gian yêu cầu máy không có đơn/lệnh xịt đang hiệu lực; cấu hình có hiệu lực khi thiết bị nhận bản mới.
       properties:
         calibratedDosageMl: { type: number, exclusiveMinimum: 0 }
+        actuatorRunMs:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 3499
+          description: Null để dùng mặc định trên bo; bỏ trường này để giữ cấu hình đang có.
         lowStockThresholdMl: { type: number, minimum: 0 }
     MachineModeUpdate:
       type: object
@@ -1048,7 +1200,10 @@ components:
         force = true ép chuyển thẳng, reason bắt buộc (FR-MNT-17). Không đặt DRAINING trực tiếp được —
         gửi DRAINING trả VALIDATION_ERROR.
       properties:
-        operatingMode: { $ref: '#/components/schemas/MachineOperatingMode' }
+        operatingMode:
+          type: string
+          enum: [NORMAL, DRAINING, MAINTENANCE, DISABLED]
+          description: TEST được mở bằng API phiên TEST có owner/lease, không đặt trực tiếp qua API này.
         reason: { type: string, description: 'Bắt buộc khi force = true.' }
         force:
           type: boolean
@@ -2896,7 +3051,7 @@ components:
         reason: { type: string, minLength: 1, maxLength: 2000 }
     SalesStopReason:
       type: string
-      enum: [OFFLINE, DRAINING, MAINTENANCE, DISABLED, REFILL_SESSION]
+      enum: [OFFLINE, DRAINING, MAINTENANCE, DISABLED, REFILL_SESSION, TEST]
       description: >-
         Vì sao máy không nhận đơn mới — cùng luật kiosk áp khi tạo đơn (FR-ORD-04, FR-MNT-06, FR-INV-30,
         ADR-0015): mất kết nối trước, rồi chế độ khác NORMAL, rồi phiếu nạp đang mở.
@@ -3074,9 +3229,21 @@ components:
         machineSerial: { type: string }
         machineStatus: { $ref: '#/components/schemas/MachineConnectionStatus' }
         operatingMode: { $ref: '#/components/schemas/MachineOperatingMode' }
+        doors:
+          type: array
+          maxItems: 2
+          description: ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này.
+          items: { $ref: '#/components/schemas/KioskDoorState' }
         items:
           type: array
           items: { $ref: '#/components/schemas/KioskCatalogItem' }
+    KioskDoorState:
+      type: object
+      required: [doorNumber, status, measuredAt]
+      properties:
+        doorNumber: { type: integer, minimum: 1, maximum: 2 }
+        status: { type: string, enum: [OPEN, CLOSED, UNKNOWN] }
+        measuredAt: { type: [string, 'null'], format: date-time }
     Order:
       type: object
       required:
@@ -8872,6 +9039,119 @@ paths:
                     items: { $ref: '#/components/schemas/DeviceEvent' }
                   meta: { $ref: '#/components/schemas/PageMeta' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /machines/{id}/test-session:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [IOT]
+      operationId: getDeviceTestSession
+      summary: Xem phiên TEST hiện tại hoặc gần nhất
+      description: FR-IOT-04, ADR-0047. machine.view; không lộ token hoặc chữ ký điều khiển.
+      responses:
+        '200':
+          description: Phiên và quyền thao tác của người đang xem
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceTestView' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [IOT]
+      operationId: openDeviceTestSession
+      summary: Bắt đầu phiên TEST có giám sát
+      description: FR-MNT-09, ADR-0047. machine.test và reauth; kiểm ngữ cảnh/ownership, máy rảnh; chuyển TEST chặn bán hàng.
+      parameters:
+        - $ref: '#/components/parameters/reauthToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceTestOpen' }
+      responses:
+        '202':
+          description: Đang kiểm tra firmware và yêu cầu bật TEST; chưa xác nhận ESP đã sẵn sàng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceTestSession' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /machines/{id}/test-session/{sessionId}/keepalive:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [IOT]
+      operationId: renewDeviceTestSession
+      summary: Gia hạn phiên TEST đang mở trên web
+      description: FR-MNT-09, ADR-0047. machine.test, đúng owner và ngữ cảnh còn mở. Hết lease không tự phục hồi tải.
+      responses:
+        '200':
+          description: Phiên sau gia hạn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceTestSession' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /machines/{id}/test-session/{sessionId}/commands:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [IOT]
+      operationId: commandDeviceTestSession
+      summary: Thử đèn, xịt, lặp, PRIME hoặc chạy liên tục
+      description: FR-MNT-09, ADR-0047. machine.test, owner/lease/ngữ cảnh hợp lệ; STOP được nhân sự khác dùng để dừng an toàn. Chấp nhận API chưa phải phản hồi ESP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceTestAction' }
+      responses:
+        '202':
+          description: Đã xếp lệnh, chờ ESP phản hồi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceTestSession' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /machines/{id}/test-session/{sessionId}/stop:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [IOT]
+      operationId: stopDeviceTestSession
+      summary: Dừng tải và thoát phiên TEST
+      description: FR-MNT-09, ADR-0047. machine.test; STOP ưu tiên, TEST OFF và xác nhận trước khi phục hồi chế độ trước TEST.
+      responses:
+        '202':
+          description: Đang dừng/đã kết thúc phiên
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceTestSession' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /machines/{id}/mqtt-monitor:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [IOT]
+      summary: Giám sát MQTT của một máy
+      operationId: getMachineMqttMonitor
+      description: >-
+        FR-IOT-04, ADR-0046, machine.view. Chỉ đọc trạng thái backend/broker, heartbeat,
+        đối chiếu phiên bản cấu hình và tối đa 100 bản tin gần nhất của đúng máy.
+        Bộ đệm trong tiến trình, xóa khi restart/thu hồi bộ đệm; không chứa payload thô, chữ ký hoặc credential.
+        SENT chỉ xác nhận gửi tới broker; SYNCED cần heartbeat mới báo đúng version.
+      responses:
+        '200':
+          description: Ảnh chụp giám sát MQTT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MachineMqttMonitor' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /machines/{id}/sensor-readings:
     parameters:

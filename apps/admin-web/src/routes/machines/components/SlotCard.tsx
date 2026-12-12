@@ -25,6 +25,7 @@ import {
 import type { SlotStatus } from '@scentstation/contracts';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useSetSlotEnabled, type Brand, type MachineSlot, type SlotRental } from '../api';
 import { formatMl, formatNumber, formatVnd } from '@/shared/format';
 
@@ -46,7 +47,8 @@ interface SlotCardProps {
   readonly rental: SlotRental | undefined;
   readonly brand: Brand | undefined;
   readonly product?: SlotProductInfo | undefined;
-  readonly onOpenConfig: (slot: MachineSlot) => void;
+  readonly onOpenConfig?: ((slot: MachineSlot) => void) | undefined;
+  readonly canOperate?: boolean;
   /** Có khi người xem được xịt chẩn đoán (FR-MNT-09); bỏ trống thì không hiện nút. */
   readonly onDiagnosticDispense?: ((slot: MachineSlot) => void) | undefined;
 }
@@ -58,6 +60,7 @@ export function SlotCard({
   product,
   onOpenConfig,
   onDiagnosticDispense,
+  canOperate = true,
 }: SlotCardProps) {
   const { t } = useI18n();
   const setSlotEnabled = useSetSlotEnabled();
@@ -166,9 +169,11 @@ export function SlotCard({
         }
         extra={
           <Space size={6} wrap style={{ flexShrink: 0 }}>
-            <Button size="small" icon={<SettingOutlined />} onClick={() => onOpenConfig(slot)}>
-              {t('ui.configSlot')}
-            </Button>
+            {onOpenConfig && (
+              <Button size="small" icon={<SettingOutlined />} onClick={() => onOpenConfig(slot)}>
+                {t('ui.configSlot')}
+              </Button>
+            )}
 
             {onDiagnosticDispense && (
               <Tooltip
@@ -191,31 +196,32 @@ export function SlotCard({
               </Tooltip>
             )}
 
-            {isAvailable ? (
-              <Button
-                size="small"
-                className="btn-slot-disable"
-                icon={<PoweroffOutlined />}
-                onClick={() => setToggleModalOpen(true)}
-              >
-                {t('ui.disableSlot')}
-              </Button>
-            ) : isUnavailable ? (
-              <Button
-                size="small"
-                className="btn-slot-enable"
-                icon={<PoweroffOutlined />}
-                onClick={() => setToggleModalOpen(true)}
-              >
-                {t('ui.enableSlot')}
-              </Button>
-            ) : (
-              <Tooltip title={t('ui.slotDisabledTooltip')}>
-                <Button size="small" disabled icon={<PoweroffOutlined />}>
+            {canOperate &&
+              (isAvailable ? (
+                <Button
+                  size="small"
+                  className="btn-slot-disable"
+                  icon={<PoweroffOutlined />}
+                  onClick={() => setToggleModalOpen(true)}
+                >
                   {t('ui.disableSlot')}
                 </Button>
-              </Tooltip>
-            )}
+              ) : isUnavailable ? (
+                <Button
+                  size="small"
+                  className="btn-slot-enable"
+                  icon={<PoweroffOutlined />}
+                  onClick={() => setToggleModalOpen(true)}
+                >
+                  {t('ui.enableSlot')}
+                </Button>
+              ) : (
+                <Tooltip title={t('ui.slotDisabledTooltip')}>
+                  <Button size="small" disabled icon={<PoweroffOutlined />}>
+                    {t('ui.disableSlot')}
+                  </Button>
+                </Tooltip>
+              ))}
           </Space>
         }
         style={{ marginBottom: 16 }}
@@ -386,6 +392,13 @@ export function SlotCard({
 
         {/* THÔNG TIN CHI TIẾT CẤU HÌNH VÒI XỊT & CHAI */}
         <Descriptions column={1} size="small">
+          <Descriptions.Item label={t('ui.pumpRunTimeSeconds')}>
+            {slot.actuatorRunMs == null
+              ? t('ui.pumpRunTimeBoardDefault', {
+                  seconds: SPEC_CONSTRAINTS.ACTUATOR_RUN_MS / 1000,
+                })
+              : (slot.actuatorRunMs / 1000).toString()}
+          </Descriptions.Item>
           <Descriptions.Item label={t('ui.calibratedDosage')}>
             <Typography.Text strong style={{ whiteSpace: 'nowrap' }}>
               {formatNumber(slot.calibratedDosageMl, 4)} ml

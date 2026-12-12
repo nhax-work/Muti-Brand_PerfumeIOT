@@ -121,7 +121,24 @@ export class OrdService {
     const machine = await this.queries.findMachineBySerial(machineSerial);
     if (!machine) throw new AppError('NOT_FOUND', 'ord.machineNotFound');
     const offers = await this.queries.listSlotOffers(machine.id);
+    const readings = await this.queries.latestDoorReadings(machine.id);
+    const now = this.clock.now().getTime();
+    const maxAge = this.config.constraint('MACHINE_OFFLINE_SEC') * 1000;
+    const doors = ([1, 2] as const).map((doorNumber) => {
+      const reading = readings.find((r) => r.reading_type === `DOOR_${doorNumber}_OPEN`);
+      const age = reading ? now - reading.received_at.getTime() : Infinity;
+      const fresh = machine.status === 'ONLINE' && age >= 0 && age <= maxAge;
+      const value = reading?.numeric_value;
+      const status: 'OPEN' | 'CLOSED' | 'UNKNOWN' =
+        !fresh || value === null || value === undefined
+          ? 'UNKNOWN'
+          : Number(value) === 1
+            ? 'OPEN'
+            : 'CLOSED';
+      return { doorNumber, status, measuredAt: reading?.measured_at.toISOString() ?? null };
+    });
     return {
+      doors,
       machineSerial: machine.serialNumber,
       machineStatus: machine.status,
       operatingMode:

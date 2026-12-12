@@ -18,6 +18,8 @@ const READING_TYPES = [
   'ACTUATOR_STATUS',
   'DRIVER_STATUS',
   'DOOR_OPEN',
+  'DOOR_1_OPEN',
+  'DOOR_2_OPEN',
   'DOOR_ALARM',
   'POWER_STATUS',
 ] as const;
@@ -95,11 +97,32 @@ function ReadingsTab({
       render: (_, r) =>
         r.slotId ? `#${slotNumber.get(r.slotId) ?? '?'}` : t('ui.telemetryMachine'),
     },
-    { title: t('ui.telemetryType'), dataIndex: 'readingType', key: 'type' },
+    {
+      title: t('ui.telemetryType'),
+      key: 'type',
+      render: (_, r) =>
+        /^DOOR_[12]_OPEN$/.test(r.readingType)
+          ? t('ui.doorNumber', { door: r.readingType.charAt(5) })
+          : r.readingType,
+    },
     {
       title: t('ui.telemetryValue'),
       key: 'value',
       render: (_, r) => {
+        if (/^DOOR_[12]_OPEN$/.test(r.readingType)) {
+          const value = r.numericValue;
+          return (
+            <Tag color={value === 1 ? 'red' : value === 0 ? 'green' : 'default'}>
+              {t(
+                value === 1
+                  ? 'ui.doorStateOpen'
+                  : value === 0
+                    ? 'ui.doorStateClosed'
+                    : 'ui.doorStateUnknown',
+              )}
+            </Tag>
+          );
+        }
         if (r.readingType === 'ACTUATOR_STATUS' && typeof r.payload?.actuator_status === 'string') {
           const status = r.payload.actuator_status;
           return (

@@ -112,7 +112,7 @@ CREATE TYPE user_status AS ENUM ('INVITED', 'ACTIVE', 'LOCKED', 'DISABLED');
 CREATE TYPE machine_connection_status AS ENUM ('ONLINE', 'UNSTABLE', 'OFFLINE');
 
 -- DRAINING thêm theo ADR-0015: đã yêu cầu bảo trì, phục vụ nốt đơn đã trả tiền rồi tự sang MAINTENANCE.
-CREATE TYPE machine_operating_mode AS ENUM ('NORMAL', 'DRAINING', 'MAINTENANCE', 'DISABLED');
+CREATE TYPE machine_operating_mode AS ENUM ('NORMAL', 'DRAINING', 'MAINTENANCE', 'DISABLED', 'TEST');
 
 CREATE TYPE slot_status AS ENUM ('AVAILABLE', 'UNAVAILABLE', 'MAINTENANCE', 'DISABLED');
 
@@ -490,6 +490,7 @@ CREATE TABLE machine_slots (
     slot_number               int           NOT NULL,
     active_bottle_id          uuid,  -- FK thêm ở §9 (phụ thuộc vòng với bottles)
     calibrated_dosage_ml      numeric(10,4),
+    actuator_run_ms           int, -- NULL dùng mặc định 100 ms trên bo (ADR-0045)
     low_stock_threshold_ml    numeric(14,4),
     estimated_remaining_ml    numeric(14,4) NOT NULL DEFAULT 0,
     estimated_remaining_sprays int          NOT NULL DEFAULT 0,
@@ -500,6 +501,8 @@ CREATE TABLE machine_slots (
 
     CONSTRAINT chk_slot_number_positive
         CHECK (slot_number > 0),
+    CONSTRAINT chk_slot_actuator_run_ms
+        CHECK (actuator_run_ms > 0 AND actuator_run_ms < 3500),
     CONSTRAINT chk_slot_remaining_ml_nonnegative
         CHECK (estimated_remaining_ml >= 0),
     CONSTRAINT chk_slot_remaining_sprays_nonnegative
@@ -1143,6 +1146,48 @@ COMMENT ON COLUMN refill_sessions.new_bottle_id IS
     'đảm NOT NULL trước khi status chuyển COMPLETED — xem §13.';
 COMMENT ON COLUMN refill_sessions.checklist_completed IS
     'Cổng chặn của FR-INV-14: phải true trước khi đóng phiếu.';
+
+CREATE TABLE device_test_sessions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    machine_id uuid NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+    owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    context_kind varchar(20) NOT NULL CHECK (context_kind IN ('MACHINE','REFILL','MAINTENANCE')),
+    context_id uuid,
+    status varchar(20) NOT NULL DEFAULT 'PREPARING' CHECK (status IN ('PREPARING','STARTING','ACTIVE','STOPPING','ENDED','FAILED')),
+    previous_mode machine_operating_mode NOT NULL,
+    previous_ticket_id uuid,
+    reason varchar(255),
+    lease_until timestamptz NOT NULL,
+    next_sequence int NOT NULL DEFAULT 0 CHECK (next_sequence >= 0),
+    capability_confirmed boolean NOT NULL DEFAULT false,
+    last_keepalive_at timestamptz,
+    last_keepalive_token varchar(100),
+    last_keepalive_sequence int,
+    last_device_at timestamptz,
+    device_state jsonb,
+    stop_requested_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((context_kind = 'MACHINE') = (context_id IS NULL))
+);
+CREATE UNIQUE INDEX uq_device_test_machine_active ON device_test_sessions(machine_id)
+    WHERE status IN ('PREPARING','STARTING','ACTIVE','STOPPING');
+CREATE INDEX idx_device_test_lease ON device_test_sessions(status, lease_until);
+
+CREATE TABLE device_test_commands (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id uuid NOT NULL REFERENCES device_test_sessions(id) ON DELETE CASCADE,
+    command_token varchar(100) NOT NULL UNIQUE,
+    action varchar(30) NOT NULL,
+    wire_action varchar(64) NOT NULL,
+    arguments jsonb NOT NULL DEFAULT '{}',
+    sequence int,
+    status varchar(20) NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED','SENT','ACCEPTED','REJECTED','EXPIRED','FAILED')),
+    expires_at timestamptz,
+    responded_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_device_test_commands_queue ON device_test_commands(session_id, status, created_at);
 
 CREATE TABLE inventory_adjustments (
     id                 uuid          PRIMARY KEY DEFAULT gen_random_uuid(),

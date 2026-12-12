@@ -40,11 +40,14 @@ describe('navigation', () => {
     expect(allPaths(groups)).not.toContain('/machines');
   });
 
-  it('kho đưa Kho & bổ sung lên đầu và bỏ hẳn nhóm không có mục nào', () => {
+  it('kho ưu tiên Kho & bổ sung, thấy máy để TEST nhưng không thấy thao tác vận hành khác', () => {
     const groups = visibleNav(['INVENTORY_STAFF']);
     expect(keys(groups)[1]).toBe('inventory');
     expect(keys(groups)).not.toContain('administration');
-    expect(keys(groups)).not.toContain('operations');
+    expect(keys(groups)).toContain('operations');
+    expect(allPaths(groups)).toContain('/machines');
+    expect(allPaths(groups)).not.toContain('/alerts');
+    expect(allPaths(groups)).not.toContain('/maintenance-tickets');
   });
 
   it('trang con chọn đúng mục cha và tìm đúng nhóm', () => {

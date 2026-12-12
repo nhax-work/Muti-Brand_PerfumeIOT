@@ -1,0 +1,57 @@
+[
+  {
+    "file": "BAN_GIAO.txt",
+    "bytes": 8385,
+    "sha256": "57c96b7a366395e9e1e205d46445e1367145662a0672995458f2f268f70b2fbb"
+  },
+  {
+    "file": "hinh-dau-noi/Ban_do_dau_noi_FP2.png",
+    "bytes": 296381,
+    "sha256": "68d2e0cfe629221a31aaf7b33064c920c05d1fb80c366081b533012d81ca4e7c"
+  },
+  {
+    "file": "hinh-dau-noi/Cuc_DTVS1_FP2.png",
+    "bytes": 73271,
+    "sha256": "c245a42b877912c0e5dfef2fee383d8a87dc1ea4ab0eade9b7d51fedeb44386d"
+  },
+  {
+    "file": "hinh-dau-noi/Mo_phong_thiet_bi_noi_day_FP2.png",
+    "bytes": 194548,
+    "sha256": "6d58ab72600283b6c5071cde78e50b56d0b8d04acd7f3d9c708efee53ca450d4"
+  },
+  {
+    "file": "hinh-dau-noi/Vi_tri_nguon_va_giam_ap_FP2.png",
+    "bytes": 110233,
+    "sha256": "2df4ec3445b34eb0502da595b3df84ef724e95654ca88b4f6dab1f10797562a4"
+  },
+  {
+    "file": "ScentStationValveDevice/config.example.h",
+    "bytes": 1667,
+    "sha256": "8a0a03abac8768729c33fa83ed8612d09091cdb3d49f4574d5e4ff6a25cc6406"
+  },
+  {
+    "file": "ScentStationValveDevice/config.h",
+    "bytes": 2984,
+    "sha256": "1df08c8d2b177cb9be58da1732daeceecdec7ee9d45e1c49c7106710b64648e3"
+  },
+  {
+    "file": "ScentStationValveDevice/README.md",
+    "bytes": 9215,
+    "sha256": "abe97e1a1e313c0d7da8e8434ec5e927ae663fbae9352fcb8d78eac5827ff311"
+  },
+  {
+    "file": "ScentStationValveDevice/ScentStationValveDevice.ino",
+    "bytes": 43630,
+    "sha256": "e807a7768c283a220bad166511d244edeeef504f51d92c7db4519a11a04d3f85"
+  },
+  {
+    "file": "ScentStationValveDevice/ValveDriver.h",
+    "bytes": 1859,
+    "sha256": "f75297a7507a7e1c5a723fef2b70c1f909ec9f2ee6cbaad81931c9844f222bfe"
+  },
+  {
+    "file": "tools/device-test.ps1",
+    "bytes": 2684,
+    "sha256": "f34e65105eef8f9d80255decb0acd595304eb7cea2a55e455a347fc6114e114a"
+  }
+]
