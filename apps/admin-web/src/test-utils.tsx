@@ -43,13 +43,13 @@ export function installDomStubs(): void {
   notification.open = vi.fn();
 }
 
-export function renderScreen(ui: ReactElement) {
+export function renderScreen(ui: ReactElement, path = '/') {
   const client = new QueryClient();
   return render(ui, {
     wrapper: ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={client}>
         <I18nProvider>
-          <MemoryRouter>{children}</MemoryRouter>
+          <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
         </I18nProvider>
       </QueryClientProvider>
     ),

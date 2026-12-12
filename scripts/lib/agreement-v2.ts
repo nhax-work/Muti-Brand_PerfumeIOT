@@ -1,11 +1,11 @@
 /**
- * Hợp đồng khung v2.0 cho dữ liệu mẫu (ADR-0037 mục 9), dùng chung cho `seed.ts` và `seed-agreement.ts`.
+ * Hợp đồng khung v2 cho dữ liệu mẫu (ADR-0037 mục 9), dùng chung cho `seed.ts` và `seed-agreement.ts`.
  *
  * Chỉ có phần điều khoản. Các điều nói về tính năng mới (4, 5, 6, 8, 9, 11, 12, 14, 16, 17, 18, 19, 21, 24)
  * viết theo quyết định đã duyệt trong ADR-0037. ADR-0038 mục 5 và 8 thêm chai gốc, chai nền tảng, chiết và
  * niêm phong (Điều 1, 9, 11), phần dư dưới một liều (Điều 13), điều kiện đặt máy theo nhiệt độ (Điều 14, 15),
- * bồi thường theo lượng còn trong chai (Điều 16) và giới hạn xác nhận lượt xịt (Điều 18). Dữ liệu mẫu chưa
- * phát hành cho người dùng thật nên sửa thẳng v2.0. Con số phải khớp `spec/constraints.md`;
+ * bồi thường theo lượng còn trong chai (Điều 16) và giới hạn xác nhận lượt xịt (Điều 18). v2.1 thêm
+ * lượng nước hoa hao hụt do xịt thử khi nạp và bảo trì (Điều 13, 16, ADR-0051). Con số phải khớp `spec/constraints.md`;
  * `tests/contract/agreement-v2.test.ts` kiểm việc này.
  *
  * Bản đã công bố không sửa được (FR-SLT-48). Đổi lời sau khi đã nạp thì phải công bố phiên bản mới.
@@ -14,13 +14,13 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 
-export const AGREEMENT_V2_VERSION = 'v2.0';
-const AGREEMENT_V2_ID = 'cccccccc-cccc-4ccc-8ccc-000000000002';
+export const AGREEMENT_V2_VERSION = 'v2.1';
+const AGREEMENT_V2_ID = 'cccccccc-cccc-4ccc-8ccc-000000000003';
 const AGREEMENT_V2_TITLE = 'Hợp đồng khung cung cấp dịch vụ ScentStation';
 
 export const AGREEMENT_V2_CONTENT = `HỢP ĐỒNG KHUNG CUNG CẤP DỊCH VỤ THUÊ SLOT MÁY TRẢI NGHIỆM NƯỚC HOA SCENTSTATION
 
-Phiên bản: v2.0
+Phiên bản: v2.1
 Áp dụng cho: Mọi thương hiệu thuê slot trên ScentStation.
 
 CHƯƠNG I. QUY ĐỊNH CHUNG
@@ -138,6 +138,11 @@ CHƯƠNG V. VẬN HÀNH, BẢO QUẢN VÀ BỒI THƯỜNG
 3. Một slot xịt lỗi 3 lượt liên tiếp thì tự ngừng bán cho tới khi kỹ thuật kiểm tra.
 4. Nền tảng báo Thương hiệu khi Máy có slot của Thương hiệu chuyển sang bảo trì.
 5. Khi lượng còn lại trong chai nhỏ hơn một liều, slot hết hàng; Máy không bán lượt không đủ liều. Phần dư theo chai nền tảng khi tháo, về kho hoặc trả Thương hiệu theo Điều 9, và không được bán.
+6. **Hao hụt do xịt thử:** mỗi lần nạp hoặc thay chai, kiểm tra định kỳ hoặc sửa chữa, nhân viên phải mồi ống dẫn và xịt thử để xác nhận slot hoạt động đúng trước khi bán lại. Việc này dùng một lượng nước hoa trong chai đang lắp của Thương hiệu. Thương hiệu đồng ý với phần hao hụt này theo các nguyên tắc sau:
+- Nhân viên chỉ xịt thử ở mức cần thiết để xác nhận slot hoạt động đúng.
+- Lượt xịt thử không phải lượt bán: không tính vào doanh thu, và Nền tảng không thu phí của Thương hiệu cho lượt này.
+- Lượng nước hoa đã dùng để xịt thử không được hoàn lại và không được bồi thường theo Điều 16.
+- Lượng còn lại trên hệ thống là số ước tính, nên lượng thực tế trong chai có thể thấp hơn do xịt thử. Khi Nền tảng điều chỉnh lượng tồn cho khớp thực tế thì ghi nhật ký theo Điều 14 khoản 3.
 
 Điều 14. Bảo trì định kỳ và vệ sinh
 1. Nền tảng kiểm tra toàn bộ Máy mỗi 30 ngày theo checklist dưới đây. Phiếu sửa sự cố cũng dùng checklist này:
@@ -162,6 +167,7 @@ CHƯƠNG V. VẬN HÀNH, BẢO QUẢN VÀ BỒI THƯỜNG
 - Hư hỏng do lỗi đóng gói hoặc chất lượng sản phẩm của Thương hiệu.
 - Chai đã hết hạn dùng. Với Hàng hỏng khi vận chuyển, hạn dùng xét ở lúc Thương hiệu báo.
 - Phần còn lại dưới một liều ở cuối chai, vì Máy không bán lượt không đủ liều.
+- Lượng nước hoa hao hụt do mồi ống dẫn và xịt thử theo Điều 13 khoản 6.
 - Hàng đã chuyển thành sở hữu của Nền tảng.
 6. Khoản bồi thường hiển thị cho Thương hiệu trên hệ thống và được Nền tảng chuyển khoản riêng, kèm mã giao dịch.
 
@@ -235,10 +241,10 @@ export const DEMO_ACCEPTANCES: readonly DemoAcceptance[] = [
 ];
 
 /**
- * Nạp v2.0 làm bản hiện hành và ghi nhận hai thương hiệu mẫu đã đồng ý. Chạy lại được nhiều lần. Phải gọi
+ * Nạp bản v2 ở trên làm bản hiện hành và ghi nhận hai thương hiệu mẫu đã đồng ý. Chạy lại được nhiều lần. Phải gọi
  * trong một transaction.
  *
- * Nếu v2.0 đã có thì không đổi bản hiện hành, để không ghi đè bản mới hơn mà Super Admin đã công bố. Nếu
+ * Nếu phiên bản này đã có thì không đổi bản hiện hành, để không ghi đè bản mới hơn mà Super Admin đã công bố. Nếu
  * nội dung đã nạp khác file này thì báo lỗi, vì bản đã công bố không sửa được.
  */
 export async function seedAgreementV2(client: pg.Client, createdBy: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { message } from 'antd';
@@ -342,6 +342,10 @@ function TestWrapper({
       </I18nProvider>
     </QueryClientProvider>
   );
+}
+
+function ProfileHash() {
+  return <div data-testid="profile-hash">{useLocation().hash}</div>;
 }
 
 describe('RentalsPage Component', () => {
@@ -1498,6 +1502,7 @@ describe('RentalDetailPage — Báo không gia hạn (Task 8, FR-EXP-23, FR-EXP-
       <TestWrapper initialEntries={['/rentals/rental-active-1']}>
         <Routes>
           <Route path="/rentals/:id" element={<RentalDetailPage />} />
+          <Route path="/brand-profile" element={<ProfileHash />} />
         </Routes>
       </TestWrapper>,
     );
@@ -1518,6 +1523,10 @@ describe('RentalDetailPage — Báo không gia hạn (Task 8, FR-EXP-23, FR-EXP-
         'Chưa có địa chỉ trong hồ sơ thương hiệu (vui lòng cập nhật trong Hồ sơ thương hiệu)',
       ),
     ).toBeDefined();
+
+    // Nút trong cảnh báo đưa thẳng tới ô địa chỉ ở trang hồ sơ
+    fireEvent.click(screen.getByText('Cập nhật địa chỉ'));
+    expect(screen.getByTestId('profile-hash').textContent).toBe('#brand-address');
 
     // Khôi phục contactInfo
     mockMyBrandData = {
