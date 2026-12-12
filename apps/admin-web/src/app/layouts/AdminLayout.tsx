@@ -86,7 +86,6 @@ export function AdminLayout() {
   const [detailCrumb, setDetailCrumb] = useState<string | null>(null);
 
   useEffect(() => {
-    setDetailCrumb(null);
     const selected = document.querySelector('.admin-sider-nav .ant-menu-item-selected');
     selected?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [pathname]);
