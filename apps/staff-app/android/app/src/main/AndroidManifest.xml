@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Bản release cần quyền này để gọi API; Flutter chỉ tự thêm vào bản debug. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="ScentStation"
         android:name="${applicationName}"
