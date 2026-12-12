@@ -271,6 +271,7 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
       payload: {
         newBottleId: bottleId,
+        machineTestConfirmed: true,
         checklistCompleted: true,
         ...(await sealOf(bottleId)),
         notes: 'Lắp chai đầu',
@@ -341,7 +342,12 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
 
     // Đóng phiếu nạp -> SLT từ chối vì hóa đơn chưa thanh toán (AC2)
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
+      payload: {
+        newBottleId: bottleId,
+        machineTestConfirmed: true,
+        checklistCompleted: true,
+        ...(await sealOf(bottleId)),
+      },
     });
     expect(closeRes.statusCode).toBe(409);
     expect(closeRes.json()).toMatchObject({ code: 'RENTAL_NOT_ACTIVE' });
@@ -390,7 +396,12 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     const sessionId = openRes.json<{ id: string }>().id;
 
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
+      payload: {
+        newBottleId: bottleId,
+        machineTestConfirmed: true,
+        checklistCompleted: true,
+        ...(await sealOf(bottleId)),
+      },
     });
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
@@ -428,7 +439,12 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     const sessionId = openRes.json<{ id: string }>().id;
 
     const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
+      payload: {
+        newBottleId: bottleId,
+        machineTestConfirmed: true,
+        checklistCompleted: true,
+        ...(await sealOf(bottleId)),
+      },
     });
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
@@ -558,7 +574,12 @@ describe('FR-SLT-42: Tự động kích hoạt khi chờ nạp hàng quá RENTAL
     // Chạy song song cả đóng phiếu nạp và job tự kích hoạt
     const [closeRes] = await Promise.all([
       staff('POST', `/refill-sessions/${sessionId}/close`, {
-        payload: { newBottleId: bottleId, checklistCompleted: true, ...(await sealOf(bottleId)) },
+        payload: {
+          newBottleId: bottleId,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          ...(await sealOf(bottleId)),
+        },
       }),
       sltJobs.autoActivateStockingOverdue(),
     ]);

@@ -441,6 +441,8 @@ export class MntService {
     input: PostTestSubmit,
   ): Promise<MaintenanceTicket> {
     const { machineId } = await this.requireTicket(id);
+    if (input.machineTestConfirmed !== true)
+      throw new AppError('VALIDATION_ERROR', 'ui.serviceTestRequired');
     // FR-MNT-11 AC2: Checklist phải hoàn thành
     if (!input.checklistCompleted) {
       throw new AppError('VALIDATION_ERROR', 'mnt.checklistIncomplete');
@@ -453,8 +455,8 @@ export class MntService {
       if (isFinished(ticket)) {
         throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
       }
-      // FR-MNT-13: PASS kết thúc phiếu, nên phải có kết quả xử lý trước.
-      if (input.result === 'PASS' && !ticket.correctiveAction?.trim()) {
+      // ADR-0049: lưu kết quả xử lý trước khi test và gửi checklist PASS/FAIL.
+      if (!ticket.correctiveAction?.trim()) {
         throw new AppError('VALIDATION_ERROR', 'mnt.resultRequiredBeforePass');
       }
 
@@ -487,7 +489,11 @@ export class MntService {
           targetType: 'MaintenanceTicket',
           targetId: id,
           before: { status: ticket.status },
-          after: { status: tested.status, postTestResult: tested.postTestResult },
+          after: {
+            status: tested.status,
+            postTestResult: tested.postTestResult,
+            machineTestConfirmed: true,
+          },
         },
         tx,
       );

@@ -27,6 +27,7 @@ import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
 import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
+import { MachineTestConfirmation } from '@/routes/machines/components/MachineTestConfirmation';
 import {
   type RefillSession,
   type RefillStatus,
@@ -96,6 +97,7 @@ export function RefillTab({
   const { t } = useI18n();
   const [evidenceFor, setEvidenceFor] = useState<RefillSession | null>(null);
   const [testFor, setTestFor] = useState<RefillSession | null>(null);
+  const [checklistTestFor, setChecklistTestFor] = useState<RefillSession | null>(null);
   const canSeeEvidence = canHandleEvidence || isBrand;
   const sessions = useRefillSessions();
   const worklist = useRefillWorklist(canOperate);
@@ -188,14 +190,15 @@ export function RefillTab({
   const handleOpen = async () => {
     const values = await openForm.validateFields().catch(() => null);
     if (!values) return;
-    const work = workBySlot.get(values.slotId);
+    const slotId = opening?.slotId ?? values.slotId;
+    const work = workBySlot.get(slotId);
     const refillRequestId =
       work?.refillRequestId && LINKABLE_REQUEST.has(work.refillRequestStatus ?? '')
         ? work.refillRequestId
         : undefined;
     try {
       await open.mutateAsync({
-        slotId: values.slotId,
+        slotId,
         ...(refillRequestId ? { refillRequestId } : {}),
       });
       void message.success(t('inv.refillSessionOpened'));
@@ -212,6 +215,7 @@ export function RefillTab({
     try {
       await close.mutateAsync({
         id: closing.id,
+        machineTestConfirmed: true,
         newBottleId: values.newBottleId,
         checklistCompleted: true,
         sealCode: values.sealCode,
@@ -246,7 +250,7 @@ export function RefillTab({
         label: t('ui.closeRefillSession'),
         icon: <CheckCircleOutlined />,
         visible: canOperate,
-        onClick: () => startClose(session),
+        onClick: () => setChecklistTestFor(session),
       }}
       actions={[
         {
@@ -513,6 +517,7 @@ export function RefillTab({
           >
             <Select
               placeholder={t('ui.selectMachine')}
+              disabled={!!opening?.slotId}
               loading={machines.isLoading}
               onChange={() => openForm.setFieldValue('slotId', undefined)}
               options={(machines.data?.items ?? []).map((m) => ({
@@ -528,7 +533,7 @@ export function RefillTab({
           >
             <Select
               placeholder={t('ui.selectSlot')}
-              disabled={!selectedMachine}
+              disabled={!selectedMachine || !!opening?.slotId}
               loading={slots.isLoading}
               optionLabelProp="title"
               options={(slots.data ?? []).map((s) => {
@@ -691,11 +696,27 @@ export function RefillTab({
         currentUserId={currentUserId}
         onClose={() => setEvidenceFor(null)}
       />
+      {checklistTestFor && (
+        <MachineTestConfirmation
+          key={checklistTestFor.id}
+          machineId={checklistTestFor.machineId}
+          contextKind="REFILL"
+          contextId={checklistTestFor.id}
+          canTest={canTest}
+          initialSlot={checklistTestFor.slotNumber}
+          onCancel={() => setChecklistTestFor(null)}
+          onContinue={() => {
+            startClose(checklistTestFor);
+            setChecklistTestFor(null);
+          }}
+        />
+      )}
       {testFor && (
         <DeviceTestDrawer
           machineId={testFor.machineId}
           contextKind="REFILL"
           contextId={testFor.id}
+          initialSlot={testFor.slotNumber}
           onClose={() => setTestFor(null)}
         />
       )}

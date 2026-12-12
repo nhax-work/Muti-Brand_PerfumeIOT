@@ -1015,7 +1015,15 @@ describe('InvService.getBottleHistory & closeRefillSession audit — FR-INV-17 /
       completedAt: null,
     });
 
+    await expect(
+      service.closeRefillSession(inventoryStaff, SESSION_1, {
+        machineTestConfirmed: false,
+        newBottleId: BOTTLE_2,
+        sealCode: 'ab3k7-9xq2m',
+      }),
+    ).rejects.toMatchObject({ messageKey: 'ui.serviceTestRequired' });
     await service.closeRefillSession(inventoryStaff, SESSION_1, {
+      machineTestConfirmed: true,
       newBottleId: BOTTLE_2,
       notes: 'Thay chai đầy',
       sealCode: 'ab3k7-9xq2m',

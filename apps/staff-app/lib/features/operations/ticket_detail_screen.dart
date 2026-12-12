@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../device_test/device_test_screen.dart';
+import '../device_test/machine_test_confirmation.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/auth/auth_scope.dart';
@@ -259,10 +260,21 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
         showMessage(context, 'Đã ghi nhận kết quả xử lý');
       }
       await _load();
+      if (mounted) await _openPostTestDialog();
     }
   }
 
   Future<void> _openPostTestDialog() async {
+    final machineId = _ticket?['machineId'] as String?;
+    if (machineId == null || _ticket?['correctiveAction'] == null) return;
+    final tested = await confirmMachineTest(
+      context,
+      machineId: machineId,
+      contextKind: 'MAINTENANCE',
+      contextId: widget.ticketId,
+      title: widget.machineName,
+    );
+    if (!mounted || !tested) return;
     final checks = [false, false, false, false];
     const labels = [
       'Nguồn điện và kết nối mạng ổn định',
@@ -342,6 +354,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                               '/maintenance-tickets/${widget.ticketId}/post-test',
                               body: {
                                 'checklistCompleted': true,
+                                'machineTestConfirmed': true,
                                 'result': result,
                                 if (notesCtrl.text.trim().isNotEmpty) 'notes': notesCtrl.text.trim(),
                               },
@@ -430,7 +443,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
   Widget _buildActions(Map<String, dynamic> t) {
     final status = t['status'] as String?;
     final canStart = status == 'OPEN' || status == 'ASSIGNED' || status == 'REOPENED';
-    final canPostTest = t['diagnosis'] != null;
+    final canPostTest = t['correctiveAction'] != null && (status == 'POST_TEST' || status == 'RESOLVED');
     final isMine = t['assignedTo'] == AuthScope.of(context).user?.id;
 
     Widget action(String label, VoidCallback onPressed, {bool primary = false}) => Padding(
@@ -459,7 +472,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             );
             if (mounted) await _load();
           }),
-        if (canPostTest) action('Kiểm tra sau bảo trì', _openPostTestDialog, primary: !canStart),
+        if (canPostTest) action('Test máy & checklist', _openPostTestDialog, primary: !canStart),
         action('Ghi kết quả xử lý', _openResolveDialog, primary: !canStart && !canPostTest),
         if (!isMine) action('Nhận xử lý phiếu này', _takeOver),
         Padding(

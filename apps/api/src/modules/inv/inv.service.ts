@@ -102,6 +102,7 @@ export interface OpenRefillInput {
 }
 
 export interface CloseRefillInput {
+  readonly machineTestConfirmed: boolean;
   readonly newBottleId: string;
   readonly notes?: string | undefined;
   /** Mã trên tem niêm phong của chai (FR-INV-41); tem còn nguyên đã được tầng HTTP buộc. */
@@ -884,6 +885,8 @@ export class InvService {
     sessionId: string,
     input: CloseRefillInput,
   ): Promise<RefillSession> {
+    if (input.machineTestConfirmed !== true)
+      throw new AppError('VALIDATION_ERROR', 'ui.serviceTestRequired');
     await this.queries.transaction(async (tx) => {
       const session = await this.queries.lockRefillSession(sessionId, tx);
       if (!session) throw new AppError('NOT_FOUND', 'inv.refillSessionNotFound');
@@ -1004,7 +1007,12 @@ export class InvService {
           targetType: 'RefillSession',
           targetId: session.id,
           before: { status: 'STARTED', activeBottleId: oldBottleId },
-          after: { status: 'COMPLETED', activeBottleId: bottle.id, rentalId: rental.id },
+          after: {
+            status: 'COMPLETED',
+            activeBottleId: bottle.id,
+            rentalId: rental.id,
+            machineTestConfirmed: true,
+          },
         },
         tx,
       );

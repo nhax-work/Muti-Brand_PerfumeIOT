@@ -7,6 +7,16 @@ import { clickRowAction, installDomStubs, renderScreen } from '@/test-utils';
 import ShipmentsPage from './ShipmentsPage';
 import type { InventoryBatch, RefillSession, RefillWorkItem, ShipmentDeclaration } from './api';
 
+async function confirmMachineTestBeforeChecklist() {
+  const dialog = await screen.findByRole('dialog', { name: 'Test máy trước checklist' });
+  const next = within(dialog).getByRole('button', {
+    name: 'Đã test — Tiếp tục checklist',
+  }) as HTMLButtonElement;
+  expect(next.disabled).toBe(true);
+  fireEvent.click(within(dialog).getByRole('checkbox'));
+  fireEvent.click(next);
+}
+
 interface MockUser {
   id: string;
   brandId: string | null;
@@ -366,6 +376,12 @@ describe('ShipmentsPage', () => {
     const row = screen.getByText('SEN-1-001').closest('tr')!;
     fireEvent.click(within(row).getByText('Mở phiếu nạp'));
     const dialog = await screen.findByRole('dialog');
+    expect(
+      (within(dialog).getByRole('combobox', { name: 'Máy' }) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(
+      (within(dialog).getByRole('combobox', { name: 'Slot' }) as HTMLInputElement).disabled,
+    ).toBe(true);
     fireEvent.click(within(dialog).getByText('OK'));
     await waitFor(() =>
       expect(mockOpenRefill).toHaveBeenCalledWith({ slotId: 'slot-3', refillRequestId: 'req-3' }),
@@ -377,6 +393,7 @@ describe('ShipmentsPage', () => {
     renderScreen(<ShipmentsPage />);
     const row = screen.getByText('SEN-1-004').closest('tr')!;
     fireEvent.click(within(row).getByText('Hoàn tất nạp'));
+    await confirmMachineTestBeforeChecklist();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByText('Đã hoàn tất kiểm tra an toàn theo checklist'));
     fireEvent.change(within(dialog).getByPlaceholderText('XXXXX-XXXXX'), {
@@ -388,6 +405,7 @@ describe('ShipmentsPage', () => {
       expect(mockCloseRefill).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'refill-1',
+          machineTestConfirmed: true,
           newBottleId: 'bottle-low',
           sealCode: 'ab3k7-9xq2m',
           sealIntact: true,
@@ -401,6 +419,7 @@ describe('ShipmentsPage', () => {
     renderScreen(<ShipmentsPage />);
     const row = screen.getByText('SEN-1-004').closest('tr')!;
     fireEvent.click(within(row).getByText('Hoàn tất nạp'));
+    await confirmMachineTestBeforeChecklist();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByText('Đã hoàn tất kiểm tra an toàn theo checklist'));
     fireEvent.click(within(dialog).getByText('OK'));
