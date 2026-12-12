@@ -872,6 +872,7 @@ export interface paths {
          * Đổi chế độ hoạt động của máy
          * @description FR-MCH-11, FR-MNT-05, FR-MNT-12, FR-MNT-17: Operations Staff bật/tắt máy hoặc yêu cầu bảo trì. KHÔNG trở lại NORMAL được khi máy còn phiếu bảo trì chưa xong, hoặc đã vào MAINTENANCE mà chưa có phiếu nào đạt PASS sau lần vào gần nhất — trả MACHINE_IN_MAINTENANCE (FR-MNT-12, ADR-0037).
          *     Yêu cầu MAINTENANCE (ADR-0015): máy vào DRAINING — không nhận đơn mới (MACHINE_IN_MAINTENANCE, FR-MNT-06) nhưng phục vụ nốt đơn đã trả tiền và lệnh đang chạy; khi không còn lệnh CUSTOMER hiệu lực, đơn chờ thanh toán hay đơn chờ lượt thì hệ thống tự chuyển sang MAINTENANCE. Phản hồi trả operatingMode = DRAINING, hoặc MAINTENANCE nếu máy đã rảnh ngay lúc gọi. force = true kèm reason chuyển thẳng sang MAINTENANCE (FR-MNT-17); thiếu reason trả REASON_REQUIRED. Khi ép: đơn PAID đang chờ lượt → FAILED mã FORCED_MAINTENANCE kèm kiểm tra thủ công; đơn chờ thanh toán bị hủy link ở cổng rồi chuyển EXPIRED; đơn đang có lệnh xịt đi theo FR-ORD-19 khi thiết bị từ chối; sinh cảnh báo mức máy (ADR-0017). Gửi DRAINING trực tiếp trả VALIDATION_ERROR.
+         *     Yêu cầu hoặc ép bảo trì khi máy không có phiếu chưa xong thì hệ thống tự tạo phiếu `OPERATOR_MAINTENANCE`; phiếu đạt PASS và máy không còn phiếu chưa xong thì máy tự về NORMAL. Rút yêu cầu lúc máy còn DRAINING thì phiếu chưa ai bắt đầu được đóng (ADR-0050).
          *     Vào MAINTENANCE thì thông báo cho mọi Brand Admin có slot trên máy (FR-MNT-07). Thao tác nhạy cảm — cần xác thực lại (FR-AUTH-09). Ghi lịch sử mọi lần chuyển, kể cả DRAINING → MAINTENANCE tự động (FR-MCH-13).
          */
         put: operations["setMachineMode"];
@@ -7493,7 +7494,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
+        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
         MaintenanceTicketCreate: {
             /** Format: uuid */
             machineId: string;

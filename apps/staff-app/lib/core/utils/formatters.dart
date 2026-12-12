@@ -142,6 +142,7 @@ String maintenanceActivityLabel(String? type) {
     'POST_TEST' => 'Kiểm tra sau bảo trì',
     'EVIDENCE_UPLOADED' => 'Tải ảnh bằng chứng',
     'WARRANTY_SENT' => 'Gửi bảo hành',
+    'CANCELLED' => 'Hủy phiếu',
     _ => 'Cập nhật phiếu',
   };
 }
@@ -170,6 +171,7 @@ String ticketCategoryLabel(String? category) {
     'CONSECUTIVE_DISPENSE_FAILURES' => 'Xịt lỗi liên tiếp',
     'ACTUATOR_FAULT' => 'Bơm xịt gặp sự cố',
     'MACHINE_OFFLINE' => 'Máy mất kết nối',
+    'OPERATOR_MAINTENANCE' => 'Chuyển bảo trì thủ công',
     // Các nhóm app bản cũ từng gửi lên.
     'DISPENSER' => 'Bộ xịt',
     'HARDWARE' => 'Phần cứng',

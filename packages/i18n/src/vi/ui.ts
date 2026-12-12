@@ -312,7 +312,7 @@ export const ui = {
   modeMaintDesc:
     'Màn hình Kiosk chuyển sang giao diện bảo trì buồng chứa, kỹ thuật viên thao tác an toàn.',
   modeMaintDescSoft:
-    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì.',
+    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì. Máy chưa có phiếu bảo trì đang mở thì hệ thống tự tạo phiếu.',
   modeDrainingTitle: 'Dừng bán chờ bảo trì',
   modeDrainingBadge: 'Phục vụ nốt đơn',
   modeDrainingDesc:

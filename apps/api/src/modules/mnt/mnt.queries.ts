@@ -128,6 +128,9 @@ export const PERIODIC_INSPECTION = 'PERIODIC_INSPECTION';
 /** Loại cảnh báo máy mất kết nối (FR-ALR-01) — phiếu tự tạo theo job, không ngay khi có cảnh báo. */
 export const MACHINE_OFFLINE_ALERT = 'MACHINE_OFFLINE';
 
+/** Nhóm phiếu tự tạo khi nhân viên tự chuyển máy sang bảo trì hoặc ép bảo trì (ADR-0050). */
+export const OPERATOR_MAINTENANCE = 'OPERATOR_MAINTENANCE';
+
 /** Loại cảnh báo tạo phiếu ngay khi cảnh báo được tạo (ADR-0038 mục 1.1). */
 export const AUTO_TICKET_ALERT_TYPES: ReadonlySet<string> = new Set([
   'CONSECUTIVE_DISPENSE_FAILURES',
@@ -138,6 +141,7 @@ export const AUTO_TICKET_ALERT_TYPES: ReadonlySet<string> = new Set([
 export const SYSTEM_TICKET_CATEGORIES: ReadonlySet<string> = new Set([
   PERIODIC_INSPECTION,
   MACHINE_OFFLINE_ALERT,
+  OPERATOR_MAINTENANCE,
   ...AUTO_TICKET_ALERT_TYPES,
 ]);
 
@@ -364,6 +368,61 @@ export class MntQueries {
     return row ? mapTicket(row) : undefined;
   }
 
+  /** Phiếu chưa xong của máy, cũ trước. */
+  async listUnfinishedTickets(
+    machineId: string,
+    tx: Executor,
+  ): Promise<{ id: string; category: string }[]> {
+    return tx
+      .selectFrom('maintenance_tickets')
+      .select(['id', 'category'])
+      .where('machine_id', '=', machineId)
+      .where(UNFINISHED)
+      .orderBy('created_at')
+      .execute();
+  }
+
+  /**
+   * Đóng phiếu `OPERATOR_MAINTENANCE` chưa ai bắt đầu của máy và ghi nhật ký (ADR-0050).
+   *
+   * @returns phiếu đã đóng, kèm trạng thái trước khi đóng
+   */
+  async closeUnstartedOperatorTickets(
+    machineId: string,
+    actorId: string,
+    at: Date,
+    tx: Executor,
+  ): Promise<{ id: string; status: TicketStatus }[]> {
+    const tickets = await tx
+      .selectFrom('maintenance_tickets')
+      .select(['id', 'status'])
+      .where('machine_id', '=', machineId)
+      .where('category', '=', OPERATOR_MAINTENANCE)
+      .where('status', 'in', ['OPEN', 'ASSIGNED'])
+      .where(UNFINISHED)
+      .forUpdate()
+      .execute();
+    for (const ticket of tickets) {
+      await tx
+        .updateTable('maintenance_tickets')
+        .set({ status: 'CLOSED', closed_at: at, updated_at: at })
+        .where('id', '=', ticket.id)
+        .execute();
+      await tx
+        .insertInto('maintenance_activities')
+        .values({
+          ticket_id: ticket.id,
+          actor_id: actorId,
+          activity_type: 'CANCELLED',
+          from_status: ticket.status,
+          to_status: 'CLOSED',
+          notes: translate(DEFAULT_LOCALE, 'mnt.activityCancelled'),
+        })
+        .execute();
+    }
+    return tickets;
+  }
+
   /**
    * Phiếu chưa xong đã quá hạn mà chưa nhắc kể từ `remindedBefore`. Mốc nhắc là lần xảy ra gần nhất của
    * cảnh báo MAINTENANCE_OVERDUE (bảng của ALR, chỉ đọc).
@@ -464,7 +523,7 @@ export class MntQueries {
         actor_id: actorId,
         activity_type: 'CREATED',
         from_status: null,
-        to_status: 'OPEN',
+        to_status: inserted.status,
         notes: params.description ?? 'Tạo phiếu bảo trì',
       })
       .execute();

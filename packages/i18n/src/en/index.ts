@@ -1252,7 +1252,7 @@ export const en: SameKeysAs<typeof vi> = {
     modeMaintDesc:
       'Kiosk displays maintenance screen, safely suspending dispensing for technicians.',
     modeMaintDescSoft:
-      'Kiosk stops accepting new orders. If there are pending orders, the machine will drain first then switch to Maintenance.',
+      'Kiosk stops accepting new orders. If there are pending orders, the machine will drain first then switch to Maintenance. A maintenance ticket is created automatically if the machine has no open ticket.',
     modeDrainingTitle: 'Draining before maintenance',
     modeDrainingBadge: 'Serving remaining orders',
     modeDrainingDesc:
@@ -3385,6 +3385,9 @@ export const en: SameKeysAs<typeof vi> = {
     activityEvidence: 'Maintenance evidence photo uploaded',
     modeReasonStarted: 'Maintenance ticket {ticket} started',
     modeReasonPassed: 'Maintenance ticket {ticket} passed the checklist',
+    operatorTicketDescription: 'Staff switched the machine to maintenance',
+    activityCancelled:
+      'The machine resumed operation before entering maintenance, so the ticket is no longer needed',
     periodicDescription: 'Periodic inspection: check for faults and clean the machine',
     periodicReminderSubject: 'Periodic inspection due soon: {machine}',
     periodicOverdueSubject: 'Periodic inspection overdue: {machine}',
@@ -3418,6 +3421,7 @@ export const en: SameKeysAs<typeof vi> = {
     POST_TEST: 'Post-maintenance check',
     EVIDENCE_UPLOADED: 'Evidence photo uploaded',
     WARRANTY_SENT: 'Sent for warranty',
+    CANCELLED: 'Ticket cancelled',
   },
 
   ticketCategory: {
@@ -3425,6 +3429,7 @@ export const en: SameKeysAs<typeof vi> = {
     WARRANTY: 'Warranty',
     OTHER: 'Other',
     PERIODIC_INSPECTION: 'Periodic inspection',
+    OPERATOR_MAINTENANCE: 'Manual maintenance switch',
     CONSECUTIVE_DISPENSE_FAILURES: 'Consecutive dispense failures',
     ACTUATOR_FAULT: 'The pump failed',
     MACHINE_OFFLINE: 'Machine offline',
