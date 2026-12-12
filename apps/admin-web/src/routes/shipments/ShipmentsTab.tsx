@@ -302,7 +302,9 @@ export function ShipmentsTab({
                 receiveForm.setFieldsValue({
                   receivedQuantity: record.declaredQuantity,
                   receivedBottleVolumeMl: record.declaredBottleVolumeMl,
-                  ...(declExpiresAt ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate } : {}),
+                  ...(declExpiresAt
+                    ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
+                    : {}),
                 });
               },
             }}

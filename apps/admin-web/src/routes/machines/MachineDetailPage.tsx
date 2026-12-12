@@ -107,7 +107,9 @@ export default function MachineDetailPage() {
   );
 
   const { data: machine, isLoading: loadingMachine, error: machineError } = useMachine(machineId);
-  const outletContext = useOutletContext<{ setDetailCrumb?: (label: string | null) => void } | null>();
+  const outletContext = useOutletContext<{
+    setDetailCrumb?: (label: string | null) => void;
+  } | null>();
 
   useEffect(() => {
     outletContext?.setDetailCrumb?.(machine?.displayName ?? null);

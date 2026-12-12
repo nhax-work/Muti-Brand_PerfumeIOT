@@ -429,9 +429,12 @@ export function useNotifySlotRestock() {
   return useMutation({
     mutationFn: async (slotId: string) => {
       return unwrap(
-        api.POST('/slots/{id}/notify-restock' as never, {
-          params: { path: { id: slotId } },
-        } as never),
+        api.POST(
+          '/slots/{id}/notify-restock' as never,
+          {
+            params: { path: { id: slotId } },
+          } as never,
+        ),
       );
     },
   });

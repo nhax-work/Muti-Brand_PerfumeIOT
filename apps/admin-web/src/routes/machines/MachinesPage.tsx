@@ -307,7 +307,12 @@ export default function MachinesPage() {
                 <Col xs={24} sm={12} lg={8} key={m.id}>
                   <Card
                     className="premium-card"
-                    style={{ height: '100%', display: 'flex', flexDirection: 'column', cursor: 'pointer' }}
+                    style={{
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      cursor: 'pointer',
+                    }}
                     styles={{ body: { display: 'flex', flexDirection: 'column', height: '100%' } }}
                     onDoubleClick={() => void navigate(`/machines/${m.id}`)}
                   >

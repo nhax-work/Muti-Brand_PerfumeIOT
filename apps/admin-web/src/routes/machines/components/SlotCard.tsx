@@ -14,7 +14,13 @@ import { ShopOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
-import { useNotifySlotRestock, useSetSlotEnabled, type Brand, type MachineSlot, type SlotRental } from '../api';
+import {
+  useNotifySlotRestock,
+  useSetSlotEnabled,
+  type Brand,
+  type MachineSlot,
+  type SlotRental,
+} from '../api';
 import { formatMl, formatNumber, formatVnd } from '@/shared/format';
 import { SLOT_RENTAL_STATUS_COLOR, SLOT_STATUS_COLOR } from '@/shared/status-colors';
 
@@ -220,7 +226,9 @@ export function SlotCard({
               {t('ui.warehouseStockLabel')}
             </Typography.Text>
             <Typography.Text
-              type={warehouseStock.original + warehouseStock.platform === 0 ? 'danger' : 'secondary'}
+              type={
+                warehouseStock.original + warehouseStock.platform === 0 ? 'danger' : 'secondary'
+              }
               style={{ fontSize: 12 }}
             >
               {t('ui.warehouseStockCounts', {
@@ -231,7 +239,10 @@ export function SlotCard({
           </div>
         )}
 
-        {(onOpenConfig || onDiagnosticDispense || canOperate || (canNotifyRestock && rental && product)) && (
+        {(onOpenConfig ||
+          onDiagnosticDispense ||
+          canOperate ||
+          (canNotifyRestock && rental && product)) && (
           <div className="slot-bay-actions">
             {onOpenConfig && (
               <Button size="small" onClick={() => onOpenConfig(slot)}>
