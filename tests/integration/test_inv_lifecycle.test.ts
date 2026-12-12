@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login, reauth } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
@@ -605,9 +606,31 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     });
     expect(close2.statusCode, close2.body).toBe(200);
 
-    const dmg = await invStaff('POST', `/bottles/${b1Id}/mark-damaged`, {
-      headers: { 'x-reauth-token': await reauth(app, invStaffToken, TEST_PASSWORD) },
-      payload: { reason: 'Vỡ thân chai' },
+    const dmgPhoto = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: { r: 180, g: 50, b: 50 } },
+    })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+    const dmgBoundary = '----scentstation-inv-damage';
+    const dmgBody = Buffer.concat([
+      Buffer.from(
+        `--${dmgBoundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n` +
+          `${JSON.stringify({ reason: 'Vỡ thân chai' })}\r\n` +
+          `--${dmgBoundary}\r\nContent-Disposition: form-data; name="photos"; filename="dmg.jpg"\r\n` +
+          'Content-Type: image/jpeg\r\n\r\n',
+      ),
+      dmgPhoto,
+      Buffer.from(`\r\n--${dmgBoundary}--\r\n`),
+    ]);
+    const dmg = await app.inject({
+      method: 'POST',
+      url: `/api/v1/bottles/${b1Id}/mark-damaged`,
+      headers: {
+        authorization: `Bearer ${invStaffToken}`,
+        'x-reauth-token': await reauth(app, invStaffToken, TEST_PASSWORD),
+        'content-type': `multipart/form-data; boundary=${dmgBoundary}`,
+      },
+      payload: dmgBody,
     });
     expect(dmg.statusCode, dmg.body).toBe(200);
 

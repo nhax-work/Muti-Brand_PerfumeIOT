@@ -1,0 +1,61 @@
+<mxfile host="drawio">
+  <diagram id="screen-flow-overview" name="Screen Flow Overview (v2.0)">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1320" pageHeight="820" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Group 1: Auth & Public Web -->
+        <mxCell id="g1" value="&lt;b&gt;Authentication &amp; Public Web (apps/admin-web &amp; apps/landing)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="30" y="30" width="540" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="s_land" value="52. Landing Page&#xa;(apps/landing)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="50" y="75" width="150" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_reg" value="4. Brand Registration&#xa;(/register)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="220" y="75" width="155" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_otp" value="5. Verify Email (6-Digit OTP)&#xa;(/verify-email)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="395" y="75" width="155" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_login" value="1. Login&#xa;(/login)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="220" y="160" width="155" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_forgot" value="45-46. Forgot &amp; Reset Password&#xa;(/forgot-password, /reset-password)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="395" y="160" width="155" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_chg" value="2. Change Password&#xa;(/change-password)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="220" y="245" width="155" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_claim" value="28. Public Refund Claim&#xa;(/claim?o=...&amp;t=...)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1"><mxGeometry x="50" y="320" width="220" height="50" as="geometry" /></mxCell>
+        <mxCell id="s_cstat" value="47. Public Claim Status&#xa;(/claim/status)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1"><mxGeometry x="300" y="320" width="240" height="50" as="geometry" /></mxCell>
+
+        <!-- Group 2: Admin Web Portal -->
+        <mxCell id="g2" value="&lt;b&gt;Admin Web Portal (apps/admin-web — RequireAuth + AdminLayout)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="610" y="30" width="680" height="360" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dash" value="7. Dashboard (/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="640" y="75" width="180" height="45" as="geometry" /></mxCell>
+        <mxCell id="s_ba" value="&lt;b&gt;Brand Admin Screens&lt;/b&gt;&#xa;My Slots, Available Slots (Map &amp; Interest),&#xa;Rentals, Products (Allergens), Shipments,&#xa;Relocations, Brand Complaints, Payouts, Reports" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="640" y="150" width="290" height="100" as="geometry" /></mxCell>
+        <mxCell id="s_ps" value="&lt;b&gt;Platform Staff Screens&lt;/b&gt;&#xa;Machines (Door Access, Decommission), Alerts,&#xa;Tickets (Periodic/Warranty), Shipments (Decant),&#xa;Outages, Relocations, Refunds (Camera),&#xa;Agreements, Brand Complaints, Uptime &amp; CSV" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="960" y="150" width="310" height="100" as="geometry" /></mxCell>
+        <mxCell id="s_404" value="3. Not Found (404)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1"><mxGeometry x="860" y="310" width="160" height="45" as="geometry" /></mxCell>
+
+        <!-- Group 3: Kiosk Android App -->
+        <mxCell id="g3" value="&lt;b&gt;Kiosk Android App (apps/kiosk-app — Flutter 1280x800)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="30" y="430" width="600" height="350" as="geometry" />
+        </mxCell>
+        <mxCell id="k_att" value="35. Attract Screen" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="55" y="490" width="150" height="50" as="geometry" /></mxCell>
+        <mxCell id="k_set" value="64. Hidden Settings&#xa;(Hold Logo 5s + PIN)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1"><mxGeometry x="55" y="610" width="150" height="50" as="geometry" /></mxCell>
+        <mxCell id="k_flow" value="36–44. Active Session Flow&#xa;Out of Service | Catalog | Product Details (Allergens)&#xa;| VietQR Payment | Machine Busy | Preparing&#xa;| Press Lit Button | Dispense Result | Claim QR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="250" y="485" width="350" height="100" as="geometry" /></mxCell>
+
+        <!-- Group 4: Staff Mobile App -->
+        <mxCell id="g4" value="&lt;b&gt;Staff Mobile App (apps/staff-app — Flutter)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="670" y="430" width="620" height="350" as="geometry" />
+        </mxCell>
+        <mxCell id="m_login" value="53–54. Mobile Login &amp; Profile" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="700" y="485" width="210" height="50" as="geometry" /></mxCell>
+        <mxCell id="m_ops" value="55–59. Operations Staff Home&#xa;Machines | Machine Detail | Alerts |&#xa;Maintenance Tickets &amp; Checklist" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="700" y="575" width="260" height="80" as="geometry" /></mxCell>
+        <mxCell id="m_inv" value="60–63. Inventory Staff Home&#xa;Refill Worklist | Refill Requests |&#xa;Shipments | Bottles (Seal Verification)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="990" y="575" width="270" height="80" as="geometry" /></mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e_lr" edge="1" parent="1" source="s_reg" target="s_otp" style="html=1;labelBackgroundColor=#ffffff;" value="OTP"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_ol" edge="1" parent="1" source="s_otp" target="s_login" style="html=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_lf" edge="1" parent="1" source="s_login" target="s_forgot" style="html=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_lc" edge="1" parent="1" source="s_login" target="s_chg" style="html=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_ld" edge="1" parent="1" source="s_login" target="s_dash" style="html=1;labelBackgroundColor=#ffffff;" value="auth"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_cc" edge="1" parent="1" source="s_claim" target="s_cstat" style="html=1;labelBackgroundColor=#ffffff;" value="KN-Code"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_ka" edge="1" parent="1" source="k_att" target="k_flow" style="html=1;labelBackgroundColor=#ffffff;" value="Tap"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_ks" edge="1" parent="1" source="k_att" target="k_set" style="html=1;dashed=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_kc" edge="1" parent="1" source="k_flow" target="s_claim" style="html=1;labelBackgroundColor=#ffffff;" value="Scan Incident QR"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_mo" edge="1" parent="1" source="m_login" target="m_ops" style="html=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_mi" edge="1" parent="1" source="m_login" target="m_inv" style="html=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

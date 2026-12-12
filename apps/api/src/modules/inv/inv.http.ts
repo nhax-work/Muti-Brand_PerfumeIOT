@@ -125,7 +125,8 @@ const BottleQuery = z.object({
   kind: z.enum(['ORIGINAL', 'PLATFORM']).optional(),
 });
 
-/** openapi `BottleDamageReport` — lý do rỗng sau khi cắt khoảng trắng bị service từ chối. */
+/** openapi `BottleDamageReport` — gửi dạng JSON trong trường `payload` của multipart (ADR-0049). Lý do
+ * rỗng sau khi cắt khoảng trắng bị service từ chối. */
 const BottleDamageBody = z.object({ reason: z.string().max(2000) });
 
 /** openapi `BottleCreate`. */
@@ -329,7 +330,10 @@ export class InventoryBatchesController {
 
 @Controller('bottles')
 export class BottlesController {
-  constructor(@Inject(InvService) private readonly inv: InvService) {}
+  constructor(
+    @Inject(InvService) private readonly inv: InvService,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
+  ) {}
 
   /** FR-INV-04, 21 */
   @Get()
@@ -347,18 +351,38 @@ export class BottlesController {
     return this.inv.registerBottle(actor, parseBody(BottleCreateBody, body));
   }
 
-  /** FR-SLT-44, ADR-0018 */
+  /**
+   * FR-SLT-44, ADR-0018, ADR-0049: multipart gồm `payload` (JSON `BottleDamageReport`) và 1 tới
+   * `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng ở `photos`.
+   */
   @Post(':id/mark-damaged')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_ADJUST)
   @RequireReauth()
-  markDamaged(
+  async markDamaged(
     @CurrentUser() actor: AuthenticatedUser,
     @Param() params: unknown,
-    @Body() body: unknown,
+    @Req() request: FastifyRequest,
   ) {
-    const { reason } = parseBody(BottleDamageBody, body);
-    return this.inv.markBottleDamaged(actor, parseBody(IdParam, params).id, reason);
+    const { id } = parseBody(IdParam, params);
+    const { fields, files } = await readImageForm(request, {
+      fileField: 'photos',
+      maxFiles: this.config.constraint('SHIPMENT_PHOTO_MAX_PER_KIND'),
+      maxBytes: this.config.constraint('SHIPMENT_PHOTO_MAX_BYTES'),
+      messages: {
+        required: 'inv.damagePhotoRequired',
+        tooLarge: 'inv.shipmentPhotoTooLarge',
+        tooMany: 'inv.damagePhotoLimit',
+      },
+    });
+    let payload: unknown;
+    try {
+      payload = JSON.parse(fields['payload'] ?? '');
+    } catch {
+      payload = undefined;
+    }
+    const { reason } = parseBody(BottleDamageBody, payload);
+    return this.inv.markBottleDamaged(actor, id, reason, files);
   }
 
   /** FR-INV-17 */

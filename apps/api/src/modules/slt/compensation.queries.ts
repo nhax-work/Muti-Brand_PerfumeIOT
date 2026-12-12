@@ -34,6 +34,8 @@ export interface CompensationRecord {
   readonly invoiceNumber: string | null;
   readonly storagePlanName: string | null;
   readonly damagedAt: Date | null;
+  readonly damageReason: string | null;
+  readonly damagePhotoUrls: readonly string[];
   readonly bottleRetailPrice: string;
   readonly coveragePercent: string;
   readonly amount: string;
@@ -305,6 +307,8 @@ export class CompensationQueries {
           'r.invoice_number',
           'sp.name as storage_plan_name',
           'bt.damaged_at',
+          'bt.damage_reason',
+          'bt.damage_photos',
           'sc.bottle_retail_price',
           'sc.coverage_percent',
           'sc.amount',
@@ -330,6 +334,8 @@ function toRecord(r: {
   invoice_number: string | null;
   storage_plan_name: string | null;
   damaged_at: Date | null;
+  damage_reason: string | null;
+  damage_photos: unknown;
   bottle_retail_price: string;
   coverage_percent: string;
   amount: string;
@@ -350,6 +356,8 @@ function toRecord(r: {
     invoiceNumber: r.invoice_number,
     storagePlanName: r.storage_plan_name,
     damagedAt: r.damaged_at,
+    damageReason: r.damage_reason,
+    damagePhotoUrls: Array.isArray(r.damage_photos) ? (r.damage_photos as string[]) : [],
     bottleRetailPrice: r.bottle_retail_price,
     coveragePercent: r.coverage_percent,
     amount: r.amount,

@@ -516,6 +516,7 @@ beforeEach(() => {
     audit as unknown as never,
     {} as AppConfig,
     { now: () => new Date('2026-10-19T10:00:00Z') },
+    {} as never,
   );
 });
 

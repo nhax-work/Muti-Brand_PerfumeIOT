@@ -20,10 +20,16 @@
  * tại máy phải khớp. Mã tem không vào AuditLog.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import type { Kysely } from 'kysely';
+import {
+  IMMUTABLE_CACHE_CONTROL,
+  MEDIA_STORAGE,
+  normalizeImage,
+  type MediaStorage,
+} from '../../adapters/media/index.js';
 import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { APP_CONFIG, SPEC_CONSTRAINTS, type AppConfig } from '../../shared/config/index.js';
@@ -130,6 +136,8 @@ type LockedDamageBottle = NonNullable<Awaited<ReturnType<InvQueries['lockBottleF
 
 @Injectable()
 export class InvService {
+  private readonly logger = new Logger('Inv');
+
   constructor(
     @Inject(InvQueries) private readonly queries: InvQueries,
     @Inject(SltService) private readonly slt: SltService,
@@ -139,6 +147,7 @@ export class InvService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(MEDIA_STORAGE) private readonly storage: MediaStorage,
   ) {}
 
   // -----------------------------------------------------------------------------------
@@ -650,47 +659,101 @@ export class InvService {
    *
    * Chai đang lắp: máy phải rảnh như lúc mở phiếu nạp (MACHINE_BUSY) — gỡ chai khỏi slot đang có lượt
    * xịt chờ khách bấm là làm hỏng lượt đó. Slot được gỡ chai và về 0 lượt còn lại.
+   *
+   * ADR-0049: bắt buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng. Ảnh ghi lên kho trước transaction;
+   * transaction lỗi thì xóa ảnh vừa ghi.
    */
   async markBottleDamaged(
     actor: AuthenticatedUser,
     bottleId: string,
     reason: string,
+    photos: readonly Buffer[],
   ): Promise<BottleDamageResult> {
     const trimmed = reason.trim();
     if (!trimmed) throw invalidField('reason', 'inv.damageReasonRequired');
+    if (photos.length === 0) throw invalidField('photos', 'inv.damagePhotoRequired');
+    const maxPhotos = this.config.constraint('SHIPMENT_PHOTO_MAX_PER_KIND');
+    if (photos.length > maxPhotos) {
+      throw invalidField('photos', 'inv.damagePhotoLimit', { max: maxPhotos });
+    }
+    const photoUrls = await this.storeDamagePhotos(bottleId, photos);
 
-    const compensation = await this.queries.transaction(async (tx) => {
-      // Khóa máy → slot trước, chai sau: cùng thứ tự với đóng phiếu nạp, không khóa chéo.
-      const installedSlotId = await this.queries.slotHoldingBottle(bottleId, tx);
-      const slot = installedSlotId
-        ? await this.queries.lockSlotAndMachine(installedSlotId, tx)
-        : null;
-      const bottle = await this.queries.lockBottleForDamage(bottleId, tx);
-      if (!bottle) throw notFoundFor(actor);
-      if (bottle.status === 'DAMAGED') {
-        throw new AppError('VALIDATION_ERROR', 'inv.bottleAlreadyDamaged');
-      }
-      if (bottle.status === 'DECANTED') {
-        throw new AppError('VALIDATION_ERROR', 'inv.bottleDecanted');
-      }
-      if (bottle.status === 'RETURNED_TO_BRAND' && bottle.returnHandedOver) {
-        throw new AppError('VALIDATION_ERROR', 'inv.bottleHandedOver');
-      }
-      // Chai đã rời slot giữa lúc đọc và lúc khóa: coi như không lắp.
-      const stillInstalled = slot !== null && slot.activeBottleId === bottle.id;
-      if (stillInstalled && (await this.queries.machineIsBusy(slot.machineId, tx))) {
-        throw new AppError('MACHINE_BUSY', 'inv.machineBusy');
-      }
+    let compensation: StorageCompensation | null;
+    try {
+      compensation = await this.queries.transaction(async (tx) => {
+        // Khóa máy → slot trước, chai sau: cùng thứ tự với đóng phiếu nạp, không khóa chéo.
+        const installedSlotId = await this.queries.slotHoldingBottle(bottleId, tx);
+        const slot = installedSlotId
+          ? await this.queries.lockSlotAndMachine(installedSlotId, tx)
+          : null;
+        const bottle = await this.queries.lockBottleForDamage(bottleId, tx);
+        if (!bottle) throw notFoundFor(actor);
+        if (bottle.status === 'DAMAGED') {
+          throw new AppError('VALIDATION_ERROR', 'inv.bottleAlreadyDamaged');
+        }
+        if (bottle.status === 'DECANTED') {
+          throw new AppError('VALIDATION_ERROR', 'inv.bottleDecanted');
+        }
+        if (bottle.status === 'RETURNED_TO_BRAND' && bottle.returnHandedOver) {
+          throw new AppError('VALIDATION_ERROR', 'inv.bottleHandedOver');
+        }
+        // Chai đã rời slot giữa lúc đọc và lúc khóa: coi như không lắp.
+        const stillInstalled = slot !== null && slot.activeBottleId === bottle.id;
+        if (stillInstalled && (await this.queries.machineIsBusy(slot.machineId, tx))) {
+          throw new AppError('MACHINE_BUSY', 'inv.machineBusy');
+        }
 
-      const now = this.clock.now();
-      if (stillInstalled) await this.queries.clearSlotBottle(slot.id, tx);
-      return this.recordDamage(tx, actor, bottle, {
-        at: now,
-        reason: trimmed,
-        installedSlotId: stillInstalled ? slot.id : null,
+        const now = this.clock.now();
+        if (stillInstalled) await this.queries.clearSlotBottle(slot.id, tx);
+        return this.recordDamage(tx, actor, bottle, {
+          at: now,
+          reason: trimmed,
+          installedSlotId: stillInstalled ? slot.id : null,
+          photoUrls,
+        });
       });
-    });
+    } catch (err) {
+      await Promise.all(photoUrls.map((url) => this.removeMediaObject(url)));
+      throw err;
+    }
     return { bottle: toBottleDto((await this.queries.findBottle(bottleId))!), compensation };
+  }
+
+  /** Ảnh hư hỏng — cùng cách chuẩn hóa và giới hạn với ảnh gửi hàng (ADR-0024, ADR-0049). */
+  private async storeDamagePhotos(bottleId: string, photos: readonly Buffer[]): Promise<string[]> {
+    const maxEdge = this.config.constraint('SHIPMENT_PHOTO_MAX_EDGE_PX');
+    const images = [];
+    for (const data of photos) {
+      images.push(await normalizeImage(data, maxEdge, 'inv.damagePhotoUnsupported'));
+    }
+    const urls: string[] = [];
+    try {
+      for (const image of images) {
+        const url = await this.storage.put({
+          key: `damages/${bottleId}-${image.hash}.webp`,
+          body: image.body,
+          contentType: 'image/webp',
+          cacheControl: IMMUTABLE_CACHE_CONTROL,
+        });
+        // Cùng một ảnh gửi hai lần chỉ giữ một: khóa theo nội dung.
+        if (!urls.includes(url)) urls.push(url);
+      }
+    } catch (err) {
+      await Promise.all(urls.map((url) => this.removeMediaObject(url)));
+      throw err;
+    }
+    return urls;
+  }
+
+  /** Lỗi xóa đối tượng chỉ ghi log — kết quả của thao tác đã định (ADR-0020 mục 2). */
+  private async removeMediaObject(url: string): Promise<void> {
+    const key = this.storage.keyFromUrl(url);
+    if (!key) return;
+    try {
+      await this.storage.delete(key);
+    } catch (err) {
+      this.logger.warn(`Không xóa được ảnh ${key}: ${(err as Error).message}`);
+    }
   }
 
   /**
@@ -735,11 +798,17 @@ export class InvService {
       readonly reason: string;
       readonly installedSlotId: string | null;
       readonly expiryCheckedAt?: Date;
+      readonly photoUrls?: readonly string[];
     },
   ): Promise<StorageCompensation | null> {
     await this.queries.markBottleDamaged(
       bottle.id,
-      { at: damage.at, reason: damage.reason, wasInstalled: damage.installedSlotId !== null },
+      {
+        at: damage.at,
+        reason: damage.reason,
+        wasInstalled: damage.installedSlotId !== null,
+        photoUrls: damage.photoUrls ?? [],
+      },
       tx,
     );
     const created: StorageCompensation | null = await this.compensation.compensateDamagedBottle(
@@ -768,7 +837,7 @@ export class InvService {
         targetId: bottle.id,
         severity: 'WARNING',
         before: { status: bottle.status, installedSlotId: damage.installedSlotId },
-        after: { status: 'DAMAGED', reason: damage.reason },
+        after: { status: 'DAMAGED', reason: damage.reason, photoCount: damage.photoUrls?.length ?? 0 },
         metadata: { compensationId: created?.id ?? null, amount: created?.amount ?? null },
       },
       tx,
@@ -1471,6 +1540,7 @@ export function toBottleDto(r: BottleRecord, scope?: BrandScope): Bottle {
     bottleReturnId: r.bottleReturnId,
     damagedAt: iso(r.damagedAt),
     damageReason: r.damageReason,
+    damagePhotoUrls: [...(r.damagePhotoUrls ?? [])],
     kind: r.kind,
     decantSessionId: r.decantSessionId,
     sealCode:

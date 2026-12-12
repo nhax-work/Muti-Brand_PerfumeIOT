@@ -2401,7 +2401,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi nhận chai hư hỏng
-         * @description FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+         * @description FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký. ADR-0049: bắt buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng, cùng cách kiểm và giới hạn với ảnh gửi hàng; thương hiệu và Super Admin xem ảnh trên khoản bồi thường.
          */
         post: operations["markBottleDamaged"];
         delete?: never;
@@ -6128,6 +6128,10 @@ export interface components {
             storagePlanName?: string;
             /** Format: date-time */
             damagedAt?: string | null;
+            /** @description Lý do kho nhập lúc ghi nhận hư hỏng — căn cứ của khoản bồi thường. */
+            damageReason?: string | null;
+            /** @description Ảnh hư hỏng kho chụp (ADR-0049). Thương hiệu theo dõi được; Super Admin dùng làm căn cứ trước khi chi trả. Rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng. */
+            damagePhotoUrls?: string[];
             bottleRetailPrice: components["schemas"]["Money"];
             coveragePercent: number;
             amount: components["schemas"]["Money"];
@@ -6453,6 +6457,8 @@ export interface components {
             /** Format: date-time */
             damagedAt?: string | null;
             damageReason?: string | null;
+            /** @description Ảnh hư hỏng kho chụp lúc ghi nhận (ADR-0049). Rỗng khi chai chưa hỏng. */
+            damagePhotoUrls?: string[];
             kind: components["schemas"]["BottleKind"];
             /**
              * Format: uuid
@@ -6462,7 +6468,7 @@ export interface components {
             /** @description Mã tem niêm phong của chai nền tảng, dạng XXXXX-XXXXX (ADR-0038 mục 5.3). Luôn null với Brand Admin và với chai gốc. */
             sealCode?: string | null;
         };
-        /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. */
+        /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. Gửi dạng JSON trong trường `payload` của multipart/form-data, kèm ảnh ở trường `photos` (ADR-0049). */
         BottleDamageReport: {
             reason: string;
         };
@@ -11341,7 +11347,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BottleDamageReport"];
+                "multipart/form-data": {
+                    /** @description JSON của BottleDamageReport. */
+                    payload: string;
+                    photos: string[];
+                };
             };
         };
         responses: {
@@ -11358,6 +11368,24 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            /** @description Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getBottleHistory: {

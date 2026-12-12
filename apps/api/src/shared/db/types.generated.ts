@@ -260,6 +260,10 @@ export interface Bottles {
   created_at: Generated<Timestamp>;
   current_estimated_ml: Numeric;
   /**
+   * Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu).
+   */
+  damage_photos: Generated<Json>;
+  /**
    * Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44).
    */
   damage_reason: string | null;

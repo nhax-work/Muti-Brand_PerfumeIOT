@@ -105,6 +105,7 @@ export interface BottleRecord {
   readonly bottleReturnId: string | null;
   readonly damagedAt: Date | null;
   readonly damageReason: string | null;
+  readonly damagePhotoUrls: readonly string[];
   /** ADR-0038 mục 5: chai gốc hay chai nền tảng, phiếu chiết, mã tem (không dấu gạch). */
   readonly kind: BottleKind;
   readonly decantSessionId: string | null;
@@ -908,6 +909,7 @@ export class InvQueries {
         'bt.bottle_return_id',
         'bt.damaged_at',
         'bt.damage_reason',
+        'bt.damage_photos',
         'bt.kind',
         'bt.decant_session_id',
         'bt.seal_code',
@@ -1192,7 +1194,12 @@ export class InvQueries {
 
   async markBottleDamaged(
     id: string,
-    data: { readonly at: Date; readonly reason: string; readonly wasInstalled: boolean },
+    data: {
+      readonly at: Date;
+      readonly reason: string;
+      readonly wasInstalled: boolean;
+      readonly photoUrls: readonly string[];
+    },
     tx: Executor,
   ): Promise<void> {
     await tx
@@ -1201,6 +1208,7 @@ export class InvQueries {
         status: 'DAMAGED',
         damaged_at: data.at,
         damage_reason: data.reason,
+        damage_photos: JSON.stringify(data.photoUrls),
         ...(data.wasInstalled ? { removed_at: data.at } : {}),
       })
       .where('id', '=', id)
@@ -1954,6 +1962,7 @@ function toBottle(r: {
   bottle_return_id: string | null;
   damaged_at: Date | null;
   damage_reason: string | null;
+  damage_photos: unknown;
   kind: BottleKind;
   decant_session_id: string | null;
   seal_code: string | null;
@@ -1975,6 +1984,7 @@ function toBottle(r: {
     bottleReturnId: r.bottle_return_id,
     damagedAt: r.damaged_at,
     damageReason: r.damage_reason,
+    damagePhotoUrls: Array.isArray(r.damage_photos) ? (r.damage_photos as string[]) : [],
     kind: r.kind,
     decantSessionId: r.decant_session_id,
     sealCode: r.seal_code,

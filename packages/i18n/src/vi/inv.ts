@@ -68,6 +68,9 @@ export const inv = {
   refillSessionNotOpen: 'Phiếu nạp đã đóng hoặc đã hủy',
   refillSessionNotFound: 'Không tìm thấy phiếu nạp',
   damageReasonRequired: 'Bắt buộc nhập lý do hư hỏng',
+  damagePhotoRequired: 'Bắt buộc tải lên ít nhất một ảnh chai hư hỏng',
+  damagePhotoLimit: 'Tối đa {max} ảnh cho một lần ghi nhận hư hỏng',
+  damagePhotoUnsupported: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP hợp lệ',
   bottleAlreadyDamaged: 'Chai này đã được ghi nhận hư hỏng',
   bottleHandedOver:
     'Chai đã bàn giao trả thương hiệu, nền tảng không còn giữ nên không ghi nhận hư hỏng được',

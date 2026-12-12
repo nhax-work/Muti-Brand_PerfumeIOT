@@ -2181,6 +2181,15 @@ components:
         invoiceNumber: { type: [string, 'null'] }
         storagePlanName: { type: string }
         damagedAt: { type: [string, 'null'], format: date-time }
+        damageReason:
+          type: [string, 'null']
+          description: Lý do kho nhập lúc ghi nhận hư hỏng — căn cứ của khoản bồi thường.
+        damagePhotoUrls:
+          type: array
+          items: { type: string, format: uri }
+          description: >-
+            Ảnh hư hỏng kho chụp (ADR-0049). Thương hiệu theo dõi được; Super Admin dùng làm căn cứ trước khi
+            chi trả. Rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng.
         bottleRetailPrice: { $ref: '#/components/schemas/Money' }
         coveragePercent: { type: number, minimum: 0, maximum: 100 }
         amount: { $ref: '#/components/schemas/Money' }
@@ -2603,6 +2612,10 @@ components:
           description: Phiếu trả hàng chứa chai (FR-EXP-26). Có giá trị khi status = RETURNED_TO_BRAND.
         damagedAt: { type: [string, 'null'], format: date-time }
         damageReason: { type: [string, 'null'] }
+        damagePhotoUrls:
+          type: array
+          items: { type: string, format: uri }
+          description: Ảnh hư hỏng kho chụp lúc ghi nhận (ADR-0049). Rỗng khi chai chưa hỏng.
         kind: { $ref: '#/components/schemas/BottleKind' }
         decantSessionId:
           type: [string, 'null']
@@ -2620,7 +2633,8 @@ components:
       required: [reason]
       description: >-
         Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi
-        thường.
+        thường. Gửi dạng JSON trong trường `payload` của multipart/form-data, kèm ảnh ở trường `photos`
+        (ADR-0049).
       properties:
         reason: { type: string, minLength: 1, maxLength: 2000 }
     BottleDamageResult:
@@ -7285,12 +7299,23 @@ paths:
         FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi
         thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot
         được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác
-        nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+        nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký. ADR-0049: bắt
+        buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng, cùng cách kiểm và giới hạn với ảnh gửi hàng;
+        thương hiệu và Super Admin xem ảnh trên khoản bồi thường.
       requestBody:
         required: true
         content:
-          application/json:
-            schema: { $ref: '#/components/schemas/BottleDamageReport' }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [payload, photos]
+              properties:
+                payload:
+                  type: string
+                  description: JSON của BottleDamageReport.
+                photos:
+                  type: array
+                  items: { type: string, format: binary }
       responses:
         '200':
           description: Đã ghi nhận
@@ -7301,6 +7326,16 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /bottles/{id}/history:
     parameters:
