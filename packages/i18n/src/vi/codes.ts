@@ -177,6 +177,7 @@ export const auditAction = {
   inv_shipment_photo_added: 'Thêm ảnh lô gửi',
   inv_shipment_photo_removed: 'Xóa ảnh lô gửi',
   inv_shipment_received: 'Nhận lô gửi',
+  inv_shipment_rejected: 'Từ chối lô gửi',
   iot_config_pushed: 'Đẩy cấu hình xuống máy',
   mch_machine_camera_label_changed: 'Đổi nhãn camera',
   mch_machine_credential_issued: 'Cấp khóa kết nối máy',
