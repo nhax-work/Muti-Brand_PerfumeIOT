@@ -139,7 +139,7 @@ export function asUser(app: NestFastifyApplication, accessToken: string) {
   return (
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
-    opts: { payload?: Record<string, unknown>; headers?: Record<string, string> } = {},
+    opts: { payload?: Record<string, unknown> | Buffer; headers?: Record<string, string> } = {},
   ) =>
     app.inject({
       method,

@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Giữ tiền và hàng khi thương hiệu không ACTIVE (FR-BND-11, ADR-0037 mục 3) trên PostgreSQL thật:
  *   - từng thao tác bị từ chối hoặc vẫn cho làm;
@@ -214,15 +215,19 @@ describe('Thao tác khi thương hiệu bị giữ (FR-BND-11 AC1)', () => {
     expect(session.statusCode, session.body).toBe(201);
     const id = session.json<{ id: string }>().id;
     await setStatus('SUSPENDED');
-    const closed = await inventory('POST', `/refill-sessions/${id}/close`, {
-      payload: {
-        newBottleId: fx.bottles[0],
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        sealCode: fx.sealCodes[0],
-        sealIntact: true,
-      },
-    });
+    const closed = await inventory(
+      'POST',
+      `/refill-sessions/${id}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: fx.bottles[0],
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          sealCode: fx.sealCodes[0],
+          sealIntact: true,
+        },
+      }),
+    );
     expect(closed.statusCode).toBe(409);
     expect(closed.json()).toMatchObject({ code: 'BRAND_SUSPENDED' });
     await client.query(`DELETE FROM refill_sessions WHERE id = $1`, [id]);

@@ -1,0 +1,34 @@
+{
+  "inputs": [
+    {
+      "path": "AI gen\\Outputs\\RevC-USB20-HCT-FP2\\ScentStation_RevC_USB20_FP2_Gerber.zip",
+      "sha256": "f168d932d776e2ed9aaf20c455a476337a7ee5f143e02b3f1600caa191cb3d45"
+    },
+    {
+      "path": "AI gen\\Outputs\\RevC-USB20-HCT-FP2\\KiCad\\scentstation-rev-c.kicad_pcb",
+      "sha256": "bf727a1b5c2bb4fcceaae54a5ecd5e4dc3b1e9d12fb388d280848a66d89b5935"
+    },
+    {
+      "path": "AI gen\\Outputs\\RevC-USB20-HCT-FP2\\BOM_PCBA_USB20_FP2.csv",
+      "sha256": "65d6d3c7df5fa7d0c5c401e31593540a25d71d933b820e19456a9a0627b57218"
+    }
+  ],
+  "exactModelComponents": 124,
+  "substituteComponents": 21,
+  "additionalAssembly": "ESP32 DevKitC 38 pin",
+  "images": [
+    {
+      "file": "FP2_3D_top.png",
+      "sha256": "7551beec5d9e4db0519b12d3ed74803397838459a6ee5873b65bb74378bb46c7"
+    },
+    {
+      "file": "FP2_3D_iso.png",
+      "sha256": "dbacbbe44d1d28be0c1c81b04239ae8488f8c43e135117532b5a986c844ef9fb"
+    }
+  ],
+  "esp32Model": {
+    "source": "https://wiki.adom.inc/api/pages/adom/esp32-devkitc/files/esp32-devkitc.glb?v=aa0351d279c7.b1",
+    "version": "0.2.0",
+    "sha256": "e966fe390c9260bd19b1dd0f9bea54b43819b328be964394343b001e46decdce"
+  }
+}

@@ -51,10 +51,18 @@ export class SltCheckoutPaymentHandler implements RentalCheckoutPaymentHandler {
     // Khóa thương hiệu trước mọi hóa đơn: gia hạn trong ân hạn phải ghi nốt phí (ADR-0037 mục 3, 4).
     await this.queries.isBrandHeld(event.brandId, tx);
 
+    const rentals = await this.queries.findRentalsByCheckoutId(event.checkoutId, tx);
+    if (
+      rentals.some((r) => Number(r.graceFeeAmount) > 0) &&
+      !(await this.queries.canCollectCheckoutGraceFees(event.checkoutId, tx))
+    ) {
+      await this.queries.cancelCheckoutAndRentals(event.checkoutId, event.receivedAt, tx);
+      return { kind: 'REFUND_PENDING', reason: 'CHECKOUT_GRACE_FEE_CHANGED' };
+    }
+
     // 4. Cập nhật paid_at cho phiên và mọi slot_rentals của phiên; mỗi hóa đơn một invoice_number riêng.
     await this.queries.markCheckoutPaid(event.checkoutId, event.paidAt, tx);
 
-    const rentals = await this.queries.findRentalsByCheckoutId(event.checkoutId, tx);
     if (rentals.length === 0) {
       throw new Error(`Phiên thanh toán ${event.checkoutId} không có hóa đơn nào`);
     }

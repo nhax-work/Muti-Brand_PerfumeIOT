@@ -35,6 +35,7 @@ import {
 } from '../../shared/scoping/index.js';
 import type { BottleRecord } from '../inv/index.js';
 import { awaitingOutageDecision } from './outage.queries.js';
+import { renewalPaidFee, renewalAllocatedFee } from '../../shared/rentals/grace-fee-sql.js';
 
 export type { BottleRecord, BottleReturnMethod, SlotRentalStatus };
 export type Executor = Kysely<DB> | Transaction<DB>;
@@ -292,6 +293,7 @@ export interface AnnexItemRecord {
   readonly storageCoverageCap: string | null;
   readonly storageAmount: string | null;
   readonly graceFeePerDay: string | null;
+  readonly graceFeeAmount?: string;
   readonly totalAmount: string | null;
   readonly currency: string;
 }
@@ -560,6 +562,7 @@ export class SltQueries {
         'sr.storage_coverage_cap',
         'sr.storage_amount',
         'sr.grace_fee_per_day',
+        'sr.grace_fee_amount',
         'sr.total_amount',
         'sr.currency',
       ])
@@ -581,6 +584,7 @@ export class SltQueries {
       storageCoverageCap: row.storage_coverage_cap,
       storageAmount: row.storage_amount,
       graceFeePerDay: row.grace_fee_per_day,
+      graceFeeAmount: row.grace_fee_amount,
       totalAmount: row.total_amount,
       currency: row.currency,
     }));
@@ -1001,6 +1005,24 @@ export class SltQueries {
       slots.some((s) => !s.admin_enabled || s.status === 'DISABLED' || s.status === 'MAINTENANCE')
     )
       throw invalidField('slotId', 'slt.slotNotForRent');
+  }
+
+  /** Kiểm lại phần phí đã chốt sau khi khóa; QR cũ không được thu phần đã bị thu/miễn nơi khác. */
+  async canCollectCheckoutGraceFees(checkoutId: string, tx: Executor): Promise<boolean> {
+    await tx
+      .selectFrom('rental_grace_fees')
+      .select('id')
+      .where('renewal_checkout_id', '=', checkoutId)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    const { rows } = await sql<{ valid: boolean }>`
+      select (select coalesce(sum(grace_fee_amount),0) from slot_rentals where checkout_id=${checkoutId}) =
+        (select coalesce(sum(f.renewal_amount),0) from rental_grace_fees f
+          where f.renewal_checkout_id=${checkoutId} and f.waived_at is null
+            and f.renewal_amount <= f.amount - (select coalesce(sum(a.amount),0) from brand_payout_grace_fees a where a.rental_grace_fee_id=f.id)) as valid
+    `.execute(tx);
+    return rows[0]?.valid ?? false;
   }
 
   /** Cập nhật paid_at cho phiên thanh toán. */
@@ -1909,21 +1931,30 @@ export class SltQueries {
   async graceFeeSummary(
     rentalId: string,
     executor: Executor = this.db,
-  ): Promise<{ days: number; accrued: string; deducted: string; outstanding: string }> {
+  ): Promise<{
+    days: number;
+    accrued: string;
+    deducted: string;
+    paidViaRenewal: string;
+    outstanding: string;
+  }> {
     const { rows } = await sql<{
       days: string;
       accrued: string;
       deducted: string;
+      paidViaRenewal: string;
       outstanding: string;
     }>`
       SELECT count(*) FILTER (WHERE waived_at IS NULL)                 AS days,
-             coalesce(sum(deducted + outstanding), 0)::numeric(19, 4) AS accrued,
+             coalesce(sum(deducted + renewal_paid + outstanding), 0)::numeric(19, 4) AS accrued,
              coalesce(sum(deducted), 0)::numeric(19, 4)               AS deducted,
+             coalesce(sum(renewal_paid), 0)::numeric(19, 4) AS "paidViaRenewal",
              coalesce(sum(outstanding), 0)::numeric(19, 4)            AS outstanding
         FROM (
           SELECT f.waived_at,
                  a.deducted,
-                 CASE WHEN f.waived_at IS NULL THEN f.amount - a.deducted ELSE 0 END AS outstanding
+                 ${renewalPaidFee} as renewal_paid,
+                 CASE WHEN f.waived_at IS NULL THEN f.amount - a.deducted - ${renewalPaidFee} ELSE 0 END AS outstanding
             FROM rental_grace_fees f
            CROSS JOIN LATERAL (
              SELECT coalesce(sum(amount), 0) AS deducted
@@ -1953,7 +1984,7 @@ export class SltQueries {
          AND r.status IN ('LIQUIDATED', 'CLOSED')
          AND coalesce(r.grace_ends_at, r.ends_at) <= ${closedBefore}
          AND f.waived_at IS NULL
-         AND f.amount > (SELECT coalesce(sum(a.amount), 0)
+         AND f.amount > ${renewalAllocatedFee(now)} + (SELECT coalesce(sum(a.amount), 0)
                            FROM brand_payout_grace_fees a WHERE a.rental_grace_fee_id = f.id)
       RETURNING f.slot_rental_id, f.brand_id`.execute(tx);
     const rentals = new Map(rows.map((r) => [r.slot_rental_id, r.brand_id]));
@@ -1982,6 +2013,8 @@ export class SltQueries {
     | { holdLimitReached: true }
   > {
     return this.db.transaction().execute(async (tx) => {
+      if (await this.isBrandHeld(params.brandId, tx))
+        throw new AppError('BRAND_SUSPENDED', 'common.brandSuspended');
       await sql`SELECT pg_advisory_xact_lock(hashtext(${'brand_hold_slots:' + params.brandId}))`.execute(
         tx,
       );
@@ -2016,25 +2049,57 @@ export class SltQueries {
         .where('rc.paid_at', 'is', null)
         .where('rc.cancelled_at', 'is', null)
         .where('rc.hold_expires_at', '>', params.now)
-        .forUpdate()
         .executeTakeFirst();
 
       if (draftHold) {
         return { occupied: true };
       }
 
+      const previous = await this.lockRentalForActivation(params.previousRentalId, tx);
+      if (!previous || !['EXPIRING', 'GRACE'].includes(previous.status))
+        throw new AppError('RENTAL_NOT_ACTIVE', 'slt.rentalNotActive');
+      await this.recordDueGraceFees({ rentalId: params.previousRentalId }, params.now, tx);
+      // Khóa phí trước khi tính: job chốt chi trả và gia hạn không được cùng thu một khoản.
+      await tx
+        .selectFrom('rental_grace_fees')
+        .select('id')
+        .where('slot_rental_id', '=', params.previousRentalId)
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      const { rows: fees } = await sql<{ id: string; due: string }>`
+        select f.id, (f.amount - ${renewalAllocatedFee(params.now)} -
+          (select coalesce(sum(a.amount),0) from brand_payout_grace_fees a where a.rental_grace_fee_id=f.id))::numeric(19,4) as due
+        from rental_grace_fees f where f.slot_rental_id=${params.previousRentalId} and f.waived_at is null
+      `.execute(tx);
+      const { rows: totals } = await sql<{ fee: string; total: string }>`
+        select sum(x.due)::numeric(19,4) as fee, (${params.totalAmount}::numeric+sum(x.due))::numeric(19,4) as total
+        from (select 0::numeric as due union all select greatest(f.amount - ${renewalAllocatedFee(params.now)} -
+          (select coalesce(sum(a.amount),0) from brand_payout_grace_fees a where a.rental_grace_fee_id=f.id),0)
+          from rental_grace_fees f where f.slot_rental_id=${params.previousRentalId} and f.waived_at is null) x
+      `.execute(tx);
+      const total = totals[0]!;
+
       const checkoutRow = await tx
         .insertInto('rental_checkouts')
         .values({
           brand_id: params.brandId,
           currency: 'VND',
-          total_amount: params.totalAmount,
+          total_amount: total.total,
           hold_expires_at: params.holdExpiresAt,
           created_by: params.createdBy,
           agreement_version_id: params.agreementVersionId ?? null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
+
+      for (const fee of fees.filter((f) => Number(f.due) > 0)) {
+        await tx
+          .updateTable('rental_grace_fees')
+          .set({ renewal_checkout_id: checkoutRow.id, renewal_amount: fee.due })
+          .where('id', '=', fee.id)
+          .execute();
+      }
 
       const rentalRow = await tx
         .insertInto('slot_rentals')
@@ -2053,7 +2118,8 @@ export class SltQueries {
           rent_amount: params.item.rentAmount,
           storage_amount: params.item.storageAmount,
           grace_fee_per_day: params.item.graceFeePerDay,
-          total_amount: params.item.totalAmount,
+          grace_fee_amount: total.fee,
+          total_amount: total.total,
           starts_at: params.item.startsAt,
           ends_at: params.item.endsAt,
           status: 'DRAFT',

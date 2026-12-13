@@ -1,0 +1,109 @@
+{
+  "revision": "b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a",
+  "models": [
+    {
+      "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.wrl",
+      "file": "models\\C_0805_2012Metric.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Capacitor_SMD.3dshapes/C_0805_2012Metric.wrl",
+      "bytes": 18015
+    },
+    {
+      "path": "Capacitor_THT.3dshapes/CP_Radial_D12.5mm_P5.00mm.wrl",
+      "file": "models\\CP_Radial_D12.5mm_P5.00mm.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Capacitor_THT.3dshapes/CP_Radial_D12.5mm_P5.00mm.wrl",
+      "bytes": 99419
+    },
+    {
+      "path": "Capacitor_THT.3dshapes/CP_Radial_D8.0mm_P3.50mm.wrl",
+      "file": "models\\CP_Radial_D8.0mm_P3.50mm.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Capacitor_THT.3dshapes/CP_Radial_D8.0mm_P3.50mm.wrl",
+      "bytes": 92961
+    },
+    {
+      "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.wrl",
+      "file": "models\\PinHeader_1x02_P2.54mm_Vertical.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.wrl",
+      "bytes": 15426
+    },
+    {
+      "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x10_P2.54mm_Vertical.wrl",
+      "file": "models\\PinHeader_1x10_P2.54mm_Vertical.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x10_P2.54mm_Vertical.wrl",
+      "bytes": 67067
+    },
+    {
+      "path": "Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x19_P2.54mm_Vertical.wrl",
+      "file": "models\\PinSocket_1x19_P2.54mm_Vertical.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x19_P2.54mm_Vertical.wrl",
+      "bytes": 169825
+    },
+    {
+      "path": "Diode_SMD.3dshapes/D_SMB.wrl",
+      "file": "models\\D_SMB.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Diode_SMD.3dshapes/D_SMB.wrl",
+      "bytes": 16207
+    },
+    {
+      "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.wrl",
+      "file": "models\\D_DO-201AD_P12.70mm_Horizontal.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.wrl",
+      "bytes": 61001
+    },
+    {
+      "path": "Package_DIP.3dshapes/DIP-16_W7.62mm.wrl",
+      "file": "models\\DIP-16_W7.62mm.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Package_DIP.3dshapes/DIP-16_W7.62mm.wrl",
+      "bytes": 118359
+    },
+    {
+      "path": "Package_SO.3dshapes/SO-20_5.3x12.6mm_P1.27mm.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Package_SO.3dshapes/SO-20_5.3x12.6mm_P1.27mm.wrl",
+      "error": "HTTP Error 404: Not Found"
+    },
+    {
+      "path": "Package_SO.3dshapes/SOIC-14_3.9x8.7mm_P1.27mm.wrl",
+      "file": "models\\SOIC-14_3.9x8.7mm_P1.27mm.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Package_SO.3dshapes/SOIC-14_3.9x8.7mm_P1.27mm.wrl",
+      "bytes": 111698
+    },
+    {
+      "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.wrl",
+      "file": "models\\TO-252-2.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Package_TO_SOT_SMD.3dshapes/TO-252-2.wrl",
+      "bytes": 35117
+    },
+    {
+      "path": "Package_TO_SOT_THT.3dshapes/TO-92_Inline_Wide.wrl",
+      "file": "models\\TO-92_Inline_Wide.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Package_TO_SOT_THT.3dshapes/TO-92_Inline_Wide.wrl",
+      "bytes": 24020
+    },
+    {
+      "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.wrl",
+      "file": "models\\R_0805_2012Metric.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Resistor_SMD.3dshapes/R_0805_2012Metric.wrl",
+      "bytes": 14831
+    },
+    {
+      "path": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+      "file": "models\\PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+      "bytes": 17857,
+      "substitute": true
+    },
+    {
+      "path": "Package_SO.3dshapes/SOIC-20W_7.5x12.8mm_P1.27mm.wrl",
+      "file": "models\\SOIC-20W_7.5x12.8mm_P1.27mm.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Package_SO.3dshapes/SOIC-20W_7.5x12.8mm_P1.27mm.wrl",
+      "bytes": 156279,
+      "substitute": true
+    },
+    {
+      "path": "Fuse.3dshapes/Fuseholder_Blade_Mini_Keystone_3568.wrl",
+      "file": "models\\Fuseholder_Blade_Mini_Keystone_3568.wrl",
+      "source": "https://raw.githubusercontent.com/KiCad/kicad-packages3D/b8b3cfdfad88ba66f21002b3de51dc6f7d55ba5a/Fuse.3dshapes/Fuseholder_Blade_Mini_Keystone_3568.wrl",
+      "bytes": 73095,
+      "substitute": true
+    }
+  ]
+}

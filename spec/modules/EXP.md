@@ -175,17 +175,18 @@
 
 ---
 
-## FR-EXP-12 — Trừ phí ân hạn vào kỳ chi trả
-* **Statement:** Hệ thống phải trừ phí ân hạn vào kỳ chi trả doanh thu của thương hiệu, không cộng vào hóa đơn gia hạn (ADR-0037).
+## FR-EXP-12 — Thu phí ân hạn khi gia hạn
+* **Statement:** Hệ thống phải cộng phí ân hạn còn nợ vào hóa đơn gia hạn và không trừ lại khoản đã thu vào kỳ chi trả doanh thu (ADR-0058).
 * **Traces:** BR-009, BR-013, ADR-0037 · **Priority:** S
 * **Acceptance criteria:**
   * **AC1:** Given hóa đơn `H` đang `GRACE` đã phát sinh phí,
     When Brand Admin tạo hóa đơn gia hạn `H2`,
-    Then `H2` có `grace_fee_amount = 0`, tổng tiền chỉ gồm phí thuê và phí bảo quản, và `grace_fee_per_day` là mức hiện hành của slot. `H` không đổi.
+    Then `H2.grace_fee_amount` là phần chưa miễn, chưa thu, chưa trừ tại lúc tạo checkout; tổng gồm thuê + bảo quản + phí còn nợ. `grace_fee_per_day` là mức hiện hành của slot; số tiền hóa đơn H không đổi.
   * **AC2:** Given `H2` được thanh toán lúc `t`,
     When `H` chuyển `RENEWED`,
-    Then các khoảng bắt đầu tới `t` được ghi, sau đó không phát sinh thêm; phí đã ghi vẫn trừ vào kỳ chi trả (FR-REV-08).
-* **Test:** `test_FR_EXP_12_renewal_excludes_grace_fee`, `test_FR_EXP_13_*`
+    Then các khoảng bắt đầu tới `t` được ghi, sau đó không phát sinh thêm; phần đã thu qua gia hạn không trừ lại. Phí phát sinh sau lúc chốt QR vẫn ghi riêng và có thể trừ qua chi trả (FR-REV-08).
+  * **AC3:** Given QR gia hạn còn hạn giữ một phần phí, When job chốt chi trả, Then không phân bổ phần đang giữ. QR hủy/hết hạn giải phóng phần giữ. Webhook kiểm lại và không nhận QR cũ nếu phần phí đã được thu/miễn ở nơi khác.
+* **Test:** `test_FR_EXP_12_renewal_includes_grace_fee`, `test_FR_EXP_13_*` và các ca ADR-0058 trong `test_exp_grace_expiry.test.ts`.
 
 ---
 

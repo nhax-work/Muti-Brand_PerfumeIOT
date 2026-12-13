@@ -32,7 +32,7 @@
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho một phiếu bảo trì và một tài khoản Operations Staff hợp lệ của nền tảng, Khi người có quyền bảo trì phân công phiếu cho tài khoản đó, Thì hệ thống ghi nhận tài khoản được phân công trên phiếu.
+- AC1: Cho một phiếu bảo trì và một tài khoản Operations Staff hợp lệ của nền tảng, Khi Platform Super Admin phân công phiếu cho tài khoản đó, Thì hệ thống ghi nhận tài khoản được phân công trên phiếu. Operations Staff không có quyền phân công (ADR-0057).
 - AC2: Cho tài khoản được chọn không có vai trò Operations Staff của nền tảng, Khi phân công, Thì hệ thống từ chối thao tác.
 
 > Nền tảng có thể có nhiều tài khoản Operations Staff phụ trách máy/địa điểm khác nhau, nên việc

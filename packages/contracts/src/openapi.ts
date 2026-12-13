@@ -2630,7 +2630,7 @@ export interface paths {
         put?: never;
         /**
          * Đóng phiếu nạp
-         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07).
+         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07). ADR-0056: bắt buộc multipart kèm ít nhất một ảnh chứng minh đã nạp.
          */
         post: operations["closeRefillSession"];
         delete?: never;
@@ -4277,7 +4277,7 @@ export interface paths {
         put?: never;
         /**
          * Phân công phiếu bảo trì
-         * @description FR-MNT-02: phân công cho một tài khoản Operations Staff cụ thể của nền tảng. Nền tảng có thể có nhiều Operations Staff phụ trách máy/địa điểm khác nhau (FR-AUTH-12).
+         * @description FR-MNT-02: phân công cho một tài khoản Operations Staff cụ thể của nền tảng. Nền tảng có thể có nhiều Operations Staff phụ trách máy/địa điểm khác nhau (FR-AUTH-12). ADR-0057: chỉ Platform Super Admin được phân công; Operations Staff không tự phân công.
          */
         post: operations["assignMaintenanceTicket"];
         delete?: never;
@@ -4299,7 +4299,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi kết quả xử lý phiếu bảo trì
-         * @description FR-MNT-10, FR-MNT-13: ghi kết quả chẩn đoán, nguyên nhân, biện pháp xử lý và linh kiện đã thay. Không đóng được phiếu khi chưa ghi nhận kết quả xử lý.
+         * @description FR-MNT-10, FR-MNT-13: ghi kết quả chẩn đoán, nguyên nhân, biện pháp xử lý và linh kiện đã thay. Không đóng được phiếu khi chưa ghi nhận kết quả xử lý. ADR-0057: chỉ nhận khi phiếu đã mở tại máy (IN_PROGRESS) hoặc đang POST_TEST; các trạng thái chưa bắt đầu trả 400.
          */
         post: operations["resolveMaintenanceTicket"];
         delete?: never;
@@ -5611,7 +5611,7 @@ export interface components {
             storageCoverageCap?: components["schemas"]["Money"] | null;
             rentAmount?: components["schemas"]["Money"] | null;
             storageAmount?: components["schemas"]["Money"] | null;
-            /** @description Phí ân hạn cộng vào hóa đơn theo cách cũ. Hóa đơn mới luôn 0 (ADR-0037). */
+            /** @description Phí ân hạn còn nợ chốt vào hóa đơn gia hạn, không thu lại phần đã trừ qua kỳ chi trả (ADR-0058). */
             graceFeeAmount?: components["schemas"]["Money"];
             /** @description Ảnh chụp phí lưu kho mỗi ngày lúc tạo hóa đơn (FR-SLT-33). Null = hóa đơn cũ, không phát sinh phí. */
             graceFeePerDay?: components["schemas"]["Money"] | null;
@@ -6065,7 +6065,7 @@ export interface components {
             discountPercent: number;
             rentAmount: components["schemas"]["Money"];
             storageAmount: components["schemas"]["Money"];
-            /** @description Phí ân hạn cộng vào hóa đơn theo cách cũ. Hóa đơn mới luôn 0 (ADR-0037). */
+            /** @description Phí ân hạn còn nợ chốt vào hóa đơn gia hạn, không thu lại phần đã trừ qua kỳ chi trả (ADR-0058). */
             graceFeeAmount: components["schemas"]["Money"];
             /** @description Ảnh chụp phí lưu kho mỗi ngày. Null = hóa đơn cũ, không phát sinh phí. */
             graceFeePerDay?: components["schemas"]["Money"] | null;
@@ -6084,12 +6084,13 @@ export interface components {
             /** Format: date-time */
             graceEndsAt?: string | null;
         };
-        /** @description Phí lưu kho ân hạn của một hóa đơn (FR-EXP-11, ADR-0037). Phí trừ vào kỳ chi trả, không nằm trong totalAmount. accrued = deducted + outstanding, không gồm phần được miễn. */
+        /** @description Phí lưu kho ân hạn của một hóa đơn (FR-EXP-11, ADR-0058). accrued = deducted + paidViaRenewal + outstanding, không gồm phần được miễn. Chỉ phần còn nợ được thu cùng gia hạn. */
         RentalGraceFeeSummary: {
             /** @description Số ngày ân hạn đã tính phí, không gồm ngày được miễn. */
             days: number;
             accrued: components["schemas"]["Money"];
             deducted: components["schemas"]["Money"];
+            paidViaRenewal?: components["schemas"]["Money"];
             outstanding: components["schemas"]["Money"];
         };
         /** @enum {string} */
@@ -6795,6 +6796,8 @@ export interface components {
             performedBy: string;
             status: components["schemas"]["RefillStatus"];
             checklistCompleted?: boolean;
+            /** @description Ảnh do nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát. Phiếu cũ có thể không có ảnh. */
+            completionPhotoUrls?: string[];
             notes?: string | null;
             /** Format: date-time */
             startedAt: string;
@@ -12016,7 +12019,12 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RefillSessionClose"];
+                "multipart/form-data": {
+                    /** @description JSON theo RefillSessionClose. Xác nhận test máy trước checklist 4 bước. */
+                    payload: string;
+                    /** @description Ảnh JPEG/PNG/WebP chứng minh đã lắp chai, tối đa 5 MB mỗi ảnh. Máy chủ kiểm nội dung và chuẩn hóa WebP. */
+                    photos: string[];
+                };
             };
         };
         responses: {

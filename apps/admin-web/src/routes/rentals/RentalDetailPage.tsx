@@ -591,6 +591,9 @@ export default function RentalDetailPage() {
                   <Descriptions.Item label={t('ui.graceFeeDeducted')}>
                     {formatVnd(invoice.graceFees.deducted)}
                   </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.graceFeePaidViaRenewal')}>
+                    {formatVnd(invoice.graceFees.paidViaRenewal ?? 0)}
+                  </Descriptions.Item>
                   <Descriptions.Item label={t('ui.graceFeeOutstanding')}>
                     {formatVnd(invoice.graceFees.outstanding)}
                   </Descriptions.Item>

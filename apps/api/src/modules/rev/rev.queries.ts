@@ -13,6 +13,7 @@ import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type { BrandPayoutStatus } from '../../shared/db/types.generated.js';
 import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
 import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
+import { renewalAllocatedFee } from '../../shared/rentals/grace-fee-sql.js';
 
 type Executor = Kysely<DB>;
 
@@ -101,8 +102,9 @@ function vnMonthEnd(month: RawBuilder<unknown>): RawBuilder<Date> {
 }
 
 /** Phần của khoản phí `f` đã trừ vào các kỳ đã chốt. */
-const DEDUCTED = sql`(select coalesce(sum(a.amount), 0)
-                       from brand_payout_grace_fees a where a.rental_grace_fee_id = f.id)`;
+const deducted = (at?: Date) => sql`((select coalesce(sum(a.amount), 0)
+                       from brand_payout_grace_fees a where a.rental_grace_fee_id = f.id) + ${renewalAllocatedFee(at)})`;
+const DEDUCTED = deducted();
 
 /**
  * Phí ân hạn của kỳ `bp`. Kỳ DRAFT tính số sẽ trừ nếu chốt ngay với doanh thu hiện có; kỳ đã chốt dùng số
@@ -219,7 +221,7 @@ export class RevQueries {
                    order by o.period_start, o.id
                    rows between unbounded preceding and 1 preceding), 0) as before
             from (
-              select f.id, f.brand_id, f.period_start, f.amount - ${DEDUCTED} as remaining,
+              select f.id, f.brand_id, f.period_start, f.amount - ${deducted(now)} as remaining,
                      p.id as payout_id, p.amount as revenue
                 from rental_grace_fees f
                 join brand_payouts p on p.brand_id = f.brand_id

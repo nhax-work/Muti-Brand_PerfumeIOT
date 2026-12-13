@@ -1151,6 +1151,10 @@ export interface RefillSessions {
    */
   checklist_completed: Generated<boolean>;
   completed_at: Timestamp | null;
+  /**
+   * Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát.
+   */
+  completion_photo_urls: Generated<Json>;
   id: Generated<string>;
   machine_id: string;
   /**
@@ -1312,6 +1316,14 @@ export interface RentalGraceFees {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   period_start: Timestamp;
+  /**
+   * ADR-0058: phí thu qua gia hạn, không trừ lại vào chi trả. Có thể nhỏ hơn amount vì đã trừ một phần qua chi trả.
+   */
+  renewal_amount: Generated<Numeric>;
+  /**
+   * ADR-0058: phiên gia hạn giữ phần phí chưa thu; paid_at của phiên xác định đã thu. Phiên hết hạn/hủy giải phóng phần giữ.
+   */
+  renewal_checkout_id: string | null;
   slot_rental_id: string;
   waived_at: Timestamp | null;
   /**
@@ -1463,7 +1475,7 @@ export interface SlotRentals {
    */
   grace_ends_at: Timestamp | null;
   /**
-   * Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees.
+   * Phí ân hạn chốt vào hóa đơn gia hạn (ADR-0058); phần đã thu qua kỳ chi trả không cộng lại.
    */
   grace_fee_amount: Generated<Numeric>;
   /**

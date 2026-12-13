@@ -1,0 +1,275 @@
+[
+  {
+    "ref": "JBUCKIN1",
+    "value": "TO_BUCK_INPUT",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      103.04,
+      38.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JLIGHT5",
+    "value": "LIGHT5_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      104.5,
+      153.5
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JVALVE2",
+    "value": "VALVE2_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      35.5,
+      123.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JLIGHT4",
+    "value": "LIGHT4_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      81.5,
+      153.5
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "U2",
+    "value": "SN74HCT245NSR",
+    "footprint": "Package_SO:SO-20_5.3x12.6mm_P1.27mm",
+    "at": [
+      84.836,
+      49.022,
+      -90.0
+    ],
+    "layer": "F.Cu",
+    "models": [
+      {
+        "path": "Package_SO.3dshapes/SO-20_5.3x12.6mm_P1.27mm.step",
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rotate": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "ref": "JVALVE4",
+    "value": "VALVE4_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      81.5,
+      123.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JPUMP2",
+    "value": "PUMP2_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      35.5,
+      100.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JPUMP4",
+    "value": "PUMP4_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      81.5,
+      100.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JPUMP3",
+    "value": "PUMP3_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      58.5,
+      100.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JLIGHT1",
+    "value": "LIGHT1_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      12.5,
+      153.5
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JPUMP1",
+    "value": "PUMP1_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      12.5,
+      100.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "U1",
+    "value": "SN74HCT245NSR",
+    "footprint": "Package_SO:SO-20_5.3x12.6mm_P1.27mm",
+    "at": [
+      57.912,
+      49.022,
+      -90.0
+    ],
+    "layer": "F.Cu",
+    "models": [
+      {
+        "path": "Package_SO.3dshapes/SO-20_5.3x12.6mm_P1.27mm.step",
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rotate": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "ref": "JLIGHT2",
+    "value": "LIGHT2_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      35.5,
+      153.5
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JVALVE3",
+    "value": "VALVE3_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      58.5,
+      123.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "F1",
+    "value": "MINI_BLADE_OEM_5A",
+    "footprint": "ScentStation_Local:MiniBlade_OEM_14.8x4.8_Inline4_P3.7_4.3_3.7",
+    "at": [
+      126.5,
+      12.0,
+      180.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "J5",
+    "value": "FROM_BUCK_5V",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      103.04,
+      50.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JVALVE1",
+    "value": "VALVE1_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      12.5,
+      123.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "J12",
+    "value": "12V_INPUT",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      113.0,
+      12.0,
+      180.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JVALVE5",
+    "value": "VALVE5_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      104.5,
+      123.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JPUMP5",
+    "value": "PUMP5_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      104.5,
+      100.0
+    ],
+    "layer": "F.Cu",
+    "models": []
+  },
+  {
+    "ref": "JLIGHT3",
+    "value": "LIGHT3_PLUS_MINUS",
+    "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "at": [
+      58.5,
+      153.5
+    ],
+    "layer": "F.Cu",
+    "models": []
+  }
+]

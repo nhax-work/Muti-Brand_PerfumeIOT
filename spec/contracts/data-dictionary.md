@@ -464,6 +464,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `outage_tracked_since` | `timestamp with time zone` | — | `now()` | Chỉ tính lần ngừng bán bắt đầu sau mốc này (FR-SLT-57, ADR-0037 mục 5). Không sửa. |
 | `decommissioned_at` | `timestamp with time zone` | có |  | Lúc báo gỡ máy (FR-SLT-59). Không hủy được; slot của máy không cho thuê, gia hạn hay lắp chai. |
 | `decommission_reason` | `character varying(30)` | có |  |  |
+| `last_uptime_sec` | `bigint` | có |  |  |
 
 **Ràng buộc kiểm tra**
 
@@ -504,6 +505,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `monthly_rent_price` | `numeric(19,4)` | có |  | Giá thuê niêm yết mỗi tháng (FR-SLT-32). NULL = slot chưa mở cho thuê, không hiện trong danh sách slot trống (FR-SLT-19). |
 | `grace_fee_per_day` | `numeric(19,4)` | — | `0` | Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11). |
 | `actuator_run_ms` | `integer` | có |  | ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms. |
+| `admin_enabled` | `boolean` | — | `true` | Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán. |
 
 **Ràng buộc kiểm tra**
 
@@ -716,7 +718,7 @@ Hóa đơn thuê slot: một lần thương hiệu mua gói thuê một slot (AD
 | `storage_coverage_cap` | `numeric(19,4)` | có |  |  |
 | `rent_amount` | `numeric(19,4)` | có |  |  |
 | `storage_amount` | `numeric(19,4)` | có |  |  |
-| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees. |
+| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn chốt vào hóa đơn gia hạn (ADR-0058); phần đã thu qua kỳ chi trả không cộng lại. |
 | `total_amount` | `numeric(19,4)` | có |  |  |
 | `paid_at` | `timestamp with time zone` | có |  | Thời điểm thanh toán được xác nhận (FR-SLT-38) — ghi cùng lúc với rental_checkouts.paid_at của phiên. DRAFT + paid_at NULL = chờ thanh toán; DRAFT + paid_at khác NULL = chờ nạp hàng. |
 | `cancelled_at` | `timestamp with time zone` | có |  |  |
@@ -920,11 +922,13 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `received_bottle_volume_ml` | `numeric(14,4)` | có |  | Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). Khác declared_bottle_volume_ml thì khai báo vào DISCREPANCY. Chai sinh lúc nhận lấy số này làm initial_volume_ml. NULL với phiếu chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. |
 | `expiry_date` | `date` | có |  | Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048. |
+| `discrepancy_evidence` | `jsonb` | — | `'[]'::jsonb` | Bằng chứng ảnh/video do kho tải khi đối soát (ADR-0055). Lệch số lượng phải có ít nhất một tệp; phiếu cũ giữ mảng rỗng. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_declared_quantity_positive` — `CHECK ((declared_quantity > 0))`
 - `chk_received_bottle_volume_positive` — `CHECK (((received_bottle_volume_ml IS NULL) OR (received_bottle_volume_ml > (0)::numeric)))`
+- `chk_shipment_discrepancy_evidence` — `CHECK (((jsonb_typeof(discrepancy_evidence) = 'array'::text) AND (jsonb_array_length(discrepancy_evidence) <= 3)))`
 
 **Khóa ngoại**
 
@@ -1089,6 +1093,11 @@ Hàng này CHÍNH LÀ phiếu nạp. status=STARTED/started_at = mở phiếu (F
 | `notes` | `text` | có |  |  |
 | `started_at` | `timestamp with time zone` | — | `now()` |  |
 | `completed_at` | `timestamp with time zone` | có |  |  |
+| `completion_photo_urls` | `jsonb` | — | `'[]'::jsonb` | Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát. |
+
+**Ràng buộc kiểm tra**
+
+- `ck_refill_completion_photos` — `CHECK (((jsonb_typeof(completion_photo_urls) = 'array'::text) AND (jsonb_array_length(completion_photo_urls) <= 3)))`
 
 **Khóa ngoại**
 
@@ -1733,14 +1742,14 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 | `downtime_minutes` | `integer` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
-| `warranty_provider` | `character varying(200)` | có |  | Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20). |
+| `warranty_provider` | `character varying(200)` | có |  | Nhà cung cấp bảo hành, tùy chọn khi tạo phiếu WARRANTY. |
 | `warranty_reference` | `character varying(100)` | có |  | Mã phiếu bảo hành của nhà cung cấp, nhập khi gửi bảo hành. Chỉ phiếu WARRANTY có (FR-MNT-20). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_downtime_nonnegative` — `CHECK (((downtime_minutes IS NULL) OR (downtime_minutes >= 0)))`
 - `chk_ticket_cost_nonnegative` — `CHECK (((cost IS NULL) OR (cost >= (0)::numeric)))`
-- `chk_ticket_warranty_provider` — `CHECK ((((category)::text = 'WARRANTY'::text) = (warranty_provider IS NOT NULL)))`
+- `chk_ticket_warranty_provider` — `CHECK (((warranty_provider IS NULL) OR ((category)::text = 'WARRANTY'::text)))`
 - `chk_ticket_warranty_reference` — `CHECK (((warranty_reference IS NULL) OR ((category)::text = 'WARRANTY'::text)))`
 
 **Khóa ngoại**
@@ -2245,19 +2254,24 @@ Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tín
 | `waived_at` | `timestamp with time zone` | có |  |  |
 | `waived_reason` | `character varying(30)` | có |  | SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư sau khi chốt tháng hết ân hạn của hóa đơn đã thanh lý. |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `renewal_checkout_id` | `uuid` | có |  | ADR-0058: phiên gia hạn giữ phần phí chưa thu; paid_at của phiên xác định đã thu. Phiên hết hạn/hủy giải phóng phần giữ. |
+| `renewal_amount` | `numeric(19,4)` | — | `0` | ADR-0058: phí thu qua gia hạn, không trừ lại vào chi trả. Có thể nhỏ hơn amount vì đã trừ một phần qua chi trả. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_rental_grace_fee_amount` — `CHECK ((amount >= (0)::numeric))`
 - `chk_rental_grace_fee_waived` — `CHECK (((waived_at IS NULL) = (waived_reason IS NULL)))`
 - `chk_rental_grace_fee_waived_reason` — `CHECK (((waived_reason)::text = ANY ((ARRAY['SUSPENDED'::character varying, 'COMPENSATED'::character varying, 'LIQUIDATED'::character varying])::text[])))`
+- `ck_grace_fee_renewal_amount` — `CHECK (((renewal_amount >= (0)::numeric) AND (renewal_amount <= amount) AND (((renewal_checkout_id IS NULL) AND (renewal_amount = (0)::numeric)) OR ((renewal_checkout_id IS NOT NULL) AND (renewal_amount > (0)::numeric)))))`
 
 **Khóa ngoại**
 
+- `fk_grace_fee_checkout_brand` — `FOREIGN KEY (renewal_checkout_id, brand_id) REFERENCES rental_checkouts(id, brand_id)`
 - `fk_rental_grace_fee_rental_brand` — `FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals(id, brand_id)`
 
 **Index**
 
+- `idx_grace_fee_renewal_checkout` — `USING btree (renewal_checkout_id) WHERE (renewal_checkout_id IS NOT NULL)`
 - `idx_rental_grace_fees_open` — `USING btree (brand_id, period_start) WHERE (waived_at IS NULL)`
 - `rental_grace_fees_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_rental_grace_fee_brand` (UNIQUE) — `USING btree (id, brand_id)`

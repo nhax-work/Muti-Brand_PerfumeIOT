@@ -129,10 +129,32 @@ vi.mock('@/routes/machines/api', () => ({
   }),
 }));
 
+let mockRoles = ['PLATFORM_SUPER_ADMIN'];
+vi.mock('@/shared/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'admin-1', roles: mockRoles, permissions: ['maintenance.handle', 'machine.test'] },
+  }),
+}));
 beforeAll(installDomStubs);
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mockRoles = ['PLATFORM_SUPER_ADMIN'];
+});
 
 describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
+  it('Ops không thấy phân công, phiếu chưa mở không có xử lý; Admin được phân công', async () => {
+    mockRoles = ['OPERATIONS_STAFF'];
+    renderScreen(<MaintenanceTicketsPage />);
+    const menu = await openRowMenu('MNT-20261026-0001');
+    expect(within(menu).queryByText('Phân công')).toBeNull();
+    expect(within(menu).queryByText('Xử lý')).toBeNull();
+    expect(within(menu).getByText('Mở phiếu tại máy')).toBeTruthy();
+    cleanup();
+    mockRoles = ['PLATFORM_SUPER_ADMIN'];
+    renderScreen(<MaintenanceTicketsPage />);
+    expect(within(await openRowMenu('MNT-20261026-0001')).getByText('Phân công')).toBeTruthy();
+    expect(within(await openRowMenu('MNT-20261205-0003')).getByText('Xử lý')).toBeTruthy();
+  });
   it('hiển thị danh sách phiếu bảo trì kèm mã phiếu, máy và trạng thái', () => {
     renderScreen(<MaintenanceTicketsPage />);
 

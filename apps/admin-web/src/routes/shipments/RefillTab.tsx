@@ -11,6 +11,7 @@ import {
   Checkbox,
   Form,
   Input,
+  Image,
   Modal,
   Select,
   Space,
@@ -18,6 +19,7 @@ import {
   Tag,
   Typography,
   message,
+  type UploadFile,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
@@ -28,6 +30,8 @@ import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
 import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
 import { MachineTestConfirmation } from '@/routes/machines/components/MachineTestConfirmation';
+import { PhotoPicker } from './ShipmentPhotos';
+import { PHOTO_MAX_PER_KIND } from './shipment-photos';
 import {
   type RefillSession,
   type RefillStatus,
@@ -65,7 +69,8 @@ interface OpenValues {
 
 interface CloseValues {
   newBottleId: string;
-  checklistCompleted: boolean;
+  checklistItems: string[];
+  photos: UploadFile[];
   /** Mã trên tem niêm phong của chai (FR-INV-41). */
   sealCode: string;
   sealIntact: boolean;
@@ -218,6 +223,7 @@ export function RefillTab({
         machineTestConfirmed: true,
         newBottleId: values.newBottleId,
         checklistCompleted: true,
+        photos: (values.photos ?? []).flatMap((f) => (f.originFileObj ? [f.originFileObj] : [])),
         sealCode: values.sealCode,
         sealIntact: true,
         ...(values.notes ? { notes: values.notes } : {}),
@@ -420,6 +426,27 @@ export function RefillTab({
       key: 'notes',
       render: (value: string | null) => value ?? '—',
     },
+    {
+      title: t('ui.refillCompletionPhotos'),
+      key: 'completionPhotos',
+      render: (_, session) => (
+        <Image.PreviewGroup>
+          <Space wrap>
+            {(session.completionPhotoUrls ?? []).map((url) => (
+              <Image
+                key={url}
+                src={url}
+                width={56}
+                height={56}
+                style={{ objectFit: 'cover' }}
+                alt={t('ui.refillCompletionPhotos')}
+              />
+            ))}
+            {!session.completionPhotoUrls?.length && '—'}
+          </Space>
+        </Image.PreviewGroup>
+      ),
+    },
     ...(canOperate || canTest
       ? [
           {
@@ -585,7 +612,12 @@ export function RefillTab({
         open={closing !== null}
         onOk={handleClose}
         confirmLoading={close.isPending}
-        onCancel={() => setClosing(null)}
+        cancelButtonProps={{ disabled: close.isPending }}
+        closable={!close.isPending}
+        maskClosable={!close.isPending}
+        onCancel={() => {
+          if (!close.isPending) setClosing(null);
+        }}
         destroyOnHidden
       >
         {closing && (
@@ -620,16 +652,33 @@ export function RefillTab({
             />
           </Form.Item>
           <Form.Item
-            name="checklistCompleted"
-            valuePropName="checked"
+            name="checklistItems"
+            label={t('ui.refillChecklistTitle')}
             rules={[
               {
                 validator: (_, value) =>
-                  value ? Promise.resolve() : Promise.reject(new Error(t('inv.checklistRequired'))),
+                  value?.length === 4
+                    ? Promise.resolve()
+                    : Promise.reject(new Error(t('inv.checklistRequired'))),
               },
             ]}
           >
-            <Checkbox>{t('ui.checklistCompletedLabel')}</Checkbox>
+            <Checkbox.Group>
+              <Space orientation="vertical">
+                {(
+                  [
+                    'refillCheckSafe',
+                    'refillCheckOldBottle',
+                    'refillCheckConnection',
+                    'refillCheckReady',
+                  ] as const
+                ).map((key) => (
+                  <Checkbox key={key} value={key}>
+                    {t(`ui.${key}`)}
+                  </Checkbox>
+                ))}
+              </Space>
+            </Checkbox.Group>
           </Form.Item>
           <Form.Item
             name="sealCode"
@@ -654,6 +703,22 @@ export function RefillTab({
           </Form.Item>
           <Form.Item name="notes" label={t('ui.invNotes')}>
             <Input.TextArea rows={2} maxLength={2000} />
+          </Form.Item>
+          <Form.Item
+            name="photos"
+            label={t('ui.refillCompletionPhotos')}
+            extra={t('ui.refillCompletionPhotosHelp', { max: PHOTO_MAX_PER_KIND })}
+            valuePropName="fileList"
+            rules={[
+              {
+                validator: (_, files: UploadFile[] | undefined) =>
+                  files?.length
+                    ? Promise.resolve()
+                    : Promise.reject(new Error(t('inv.refillPhotoRequired'))),
+              },
+            ]}
+          >
+            <PhotoPicker testId="refill-completion-photos" />
           </Form.Item>
         </Form>
       </Modal>

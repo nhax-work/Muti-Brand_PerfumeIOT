@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Integration test cho kích hoạt hóa đơn thuê slot (FR-SLT-24, FR-SLT-42, FR-SLT-43; ADR-0006).
  *
@@ -268,15 +269,19 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     const sessionId = openRes.json<{ id: string }>().id;
 
     // Đóng phiếu nạp (lắp chai đầu tiên)
-    const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: {
-        newBottleId: bottleId,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        ...(await sealOf(bottleId)),
-        notes: 'Lắp chai đầu',
-      },
-    });
+    const closeRes = await staff(
+      'POST',
+      `/refill-sessions/${sessionId}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: bottleId,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          ...(await sealOf(bottleId)),
+          notes: 'Lắp chai đầu',
+        },
+      }),
+    );
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
     // Kiểm tra hóa đơn đã chuyển ACTIVE
@@ -341,14 +346,18 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     await client.query('COMMIT');
 
     // Đóng phiếu nạp -> SLT từ chối vì hóa đơn chưa thanh toán (AC2)
-    const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: {
-        newBottleId: bottleId,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        ...(await sealOf(bottleId)),
-      },
-    });
+    const closeRes = await staff(
+      'POST',
+      `/refill-sessions/${sessionId}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: bottleId,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          ...(await sealOf(bottleId)),
+        },
+      }),
+    );
     expect(closeRes.statusCode).toBe(409);
     expect(closeRes.json()).toMatchObject({ code: 'RENTAL_NOT_ACTIVE' });
 
@@ -395,14 +404,18 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     expect(openRes.statusCode, openRes.body).toBe(201);
     const sessionId = openRes.json<{ id: string }>().id;
 
-    const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: {
-        newBottleId: bottleId,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        ...(await sealOf(bottleId)),
-      },
-    });
+    const closeRes = await staff(
+      'POST',
+      `/refill-sessions/${sessionId}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: bottleId,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          ...(await sealOf(bottleId)),
+        },
+      }),
+    );
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
     const rentalRow = await client.query<{ starts_at: Date; ends_at: Date }>(
@@ -438,14 +451,18 @@ describe('FR-SLT-24: Kích hoạt hóa đơn khi lắp chai đầu tiên', () =>
     expect(openRes.statusCode, openRes.body).toBe(201);
     const sessionId = openRes.json<{ id: string }>().id;
 
-    const closeRes = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: {
-        newBottleId: bottleId,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        ...(await sealOf(bottleId)),
-      },
-    });
+    const closeRes = await staff(
+      'POST',
+      `/refill-sessions/${sessionId}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: bottleId,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          ...(await sealOf(bottleId)),
+        },
+      }),
+    );
     expect(closeRes.statusCode, closeRes.body).toBe(200);
 
     // H2 vẫn phải ở DRAFT (không kích hoạt khi lắp chai theo AC4)
@@ -573,14 +590,18 @@ describe('FR-SLT-42: Tự động kích hoạt khi chờ nạp hàng quá RENTAL
 
     // Chạy song song cả đóng phiếu nạp và job tự kích hoạt
     const [closeRes] = await Promise.all([
-      staff('POST', `/refill-sessions/${sessionId}/close`, {
-        payload: {
-          newBottleId: bottleId,
-          machineTestConfirmed: true,
-          checklistCompleted: true,
-          ...(await sealOf(bottleId)),
-        },
-      }),
+      staff(
+        'POST',
+        `/refill-sessions/${sessionId}/close`,
+        await refillCloseForm({
+          payload: {
+            newBottleId: bottleId,
+            machineTestConfirmed: true,
+            checklistCompleted: true,
+            ...(await sealOf(bottleId)),
+          },
+        }),
+      ),
       sltJobs.autoActivateStockingOverdue(),
     ]);
 

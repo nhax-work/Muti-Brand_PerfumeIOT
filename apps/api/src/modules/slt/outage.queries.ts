@@ -6,6 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
+import { renewalPaidFee } from '../../shared/rentals/grace-fee-sql.js';
 import type {
   MachineConnectionStatus,
   MachineOperatingMode,
@@ -114,9 +115,8 @@ function deductedFee(
   to: RawBuilder<unknown>,
 ): RawBuilder<string> {
   return sql<string>`(
-    select coalesce(sum(a.amount), 0)::numeric(19, 4)
+    select coalesce(sum((select coalesce(sum(a.amount),0) from brand_payout_grace_fees a where a.rental_grace_fee_id=f.id) + ${renewalPaidFee}), 0)::numeric(19, 4)
       from rental_grace_fees f
-      join brand_payout_grace_fees a on a.rental_grace_fee_id = f.id
      where f.slot_rental_id = ${rentalId} and f.period_start >= ${from} and f.period_start < ${to})`;
 }
 

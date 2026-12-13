@@ -51,6 +51,7 @@ import { useI18n } from '@/shared/i18n';
 import { useRecordParam } from '@/shared/record-param';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
 import { useAssignableStaff } from '@/shared/lookups';
+import { useAuth } from '@/shared/auth';
 import {
   type AlertSeverity,
   type MaintenanceTicket,
@@ -146,6 +147,8 @@ export default function MaintenanceTicketsPage() {
   const [testFor, setTestFor] = useState<MaintenanceTicket | null>(null);
   const [checklistTestFor, setChecklistTestFor] = useState<MaintenanceTicket | null>(null);
   const { t } = useI18n();
+  const { user } = useAuth();
+  const canAssign = user?.roles.includes('PLATFORM_SUPER_ADMIN') ?? false;
 
   // Filters
   const [machineId, setMachineId] = useState<string | undefined>(undefined);
@@ -507,7 +510,7 @@ export default function MaintenanceTicketsPage() {
               key: 'resolve',
               label: t('ui.ticketResolve'),
               icon: <ToolOutlined />,
-              visible: record.status !== 'CLOSED' && record.status !== 'RESOLVED',
+              visible: ['IN_PROGRESS', 'POST_TEST'].includes(record.status),
               onClick: () => {
                 setResolveTicketId(record.id);
                 resolveForm.setFieldsValue({
@@ -532,7 +535,7 @@ export default function MaintenanceTicketsPage() {
               key: 'assign',
               label: t('ui.ticketAssign'),
               icon: <UserOutlined />,
-              visible: record.status !== 'CLOSED',
+              visible: canAssign && !['CLOSED', 'RESOLVED'].includes(record.status),
               onClick: () => {
                 setAssignTicketId(record.id);
                 assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });

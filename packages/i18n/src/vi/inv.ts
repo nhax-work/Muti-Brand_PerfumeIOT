@@ -2,6 +2,9 @@
  * Tồn kho, Khai báo gửi hàng, Giấy tờ chính hãng và Phiếu nạp (FR-INV-01..35).
  */
 export const inv = {
+  refillPhotoRequired: 'Cần ít nhất một ảnh chứng minh đã nạp trước khi hoàn tất phiếu.',
+  refillPhotoLimit: 'Mỗi phiếu nạp tối đa {max} ảnh.',
+  refillPhotoUnsupported: 'Ảnh hoàn tất nạp phải là JPEG, PNG hoặc WebP hợp lệ.',
   shipmentEvidenceRequired:
     'Số lượng thực nhận khác khai báo: cần ít nhất một ảnh hoặc video bằng chứng.',
   shipmentEvidenceUnsupported:

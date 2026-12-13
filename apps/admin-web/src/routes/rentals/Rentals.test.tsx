@@ -418,6 +418,29 @@ describe('CheckoutDetailPage Component (Task 5, FR-SLT-50)', () => {
     mockCheckoutRefetchInterval = null;
   });
 
+  it('thanh toán gia hạn hiển thị riêng phí ân hạn và tổng đã cộng phí', () => {
+    mockCheckoutData = {
+      ...pendingCheckout,
+      totalAmount: '3165000.0000',
+      invoices: [
+        {
+          ...pendingCheckout.invoices[0],
+          graceFeeAmount: '15000.0000',
+          totalAmount: '3165000.0000',
+        },
+      ],
+    };
+    render(
+      <TestWrapper initialEntries={['/rentals/checkouts/chk-pending-1']}>
+        <Routes>
+          <Route path="/rentals/checkouts/:id" element={<CheckoutDetailPage />} />
+        </Routes>
+      </TestWrapper>,
+    );
+    expect(screen.getByText('Phí ân hạn còn nợ: 15.000 VND')).toBeDefined();
+    expect(screen.getAllByText('3.165.000 VND').length).toBeGreaterThan(0);
+  });
+
   it('hiển thị phụ lục từ GET .../annex (nội dung + mã băm), nút Thanh toán ngay bị disable khi chưa đồng ý', () => {
     render(
       <TestWrapper initialEntries={['/rentals/checkouts/chk-pending-1']}>

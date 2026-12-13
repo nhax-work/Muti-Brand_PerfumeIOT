@@ -48,6 +48,18 @@ describe('hợp đồng khung v2', () => {
     expect(article(16)).toContain('xịt thử theo Điều 13 khoản 6');
   });
 
+  it('test_FR_EXP_12_agreement_collects_grace_fee_on_renewal — phí ân hạn còn nợ thu cùng gia hạn, không thu hai lần', () => {
+    expect(AGREEMENT_V2_CONTENT).not.toContain('không cộng vào hóa đơn gia hạn');
+    expect(article(8)).toContain('được cộng vào tiền gia hạn tại lúc tạo phiên thanh toán');
+    expect(article(8)).toContain('khoản đã thu cùng gia hạn không trừ vào kỳ chi trả');
+    expect(article(5)).toContain('phí lưu kho ân hạn còn nợ theo Điều 8 khoản 5');
+    expect(article(17)).toContain('chưa thu cùng gia hạn (Điều 8 khoản 5)');
+    // Hóa đơn cũ vẫn theo bản cũ (Điều 23), nên phải nói rõ ngoại lệ này.
+    expect(article(23)).toContain(
+      'trừ cách thu phí lưu kho ân hạn khi gia hạn theo Điều 8 khoản 5',
+    );
+  });
+
   it('con số khớp spec/constraints.md', () => {
     const expected: [number, string][] = [
       [5, `trong ${C.RENTAL_CHECKOUT_HOLD_MIN} phút`],

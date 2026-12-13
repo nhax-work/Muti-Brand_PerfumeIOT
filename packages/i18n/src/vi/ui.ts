@@ -462,7 +462,7 @@ export const ui = {
   graceFeePerDayShort: 'Ân hạn: {price}/ngày',
   graceFeeAccrued: 'Phí ân hạn đã phát sinh ({days} ngày)',
   graceFeeDeducted: 'Đã trừ vào kỳ chi trả',
-  graceFeeOutstanding: 'Còn phải trừ',
+  graceFeeOutstanding: 'Phí ân hạn còn nợ',
   totalFee: 'Tổng cộng',
   cancelCheckout: 'Hủy phiên thanh toán',
   cancelCheckoutConfirm: 'Bạn có chắc chắn muốn hủy phiên thanh toán này và chọn lại slot khác?',
@@ -1767,7 +1767,9 @@ export const ui = {
     'Gia hạn slot #{slotNumber} tại {location}. Sau khi chọn gói, bạn sẽ được chuyển đến trang thanh toán.',
   graceFeeEstimate: 'Phí lưu kho ân hạn đã phát sinh: {amount}',
   graceFeeEstimateDesc:
-    'Khoản phí này trừ vào kỳ chi trả doanh thu, không cộng vào hóa đơn gia hạn. Gia hạn xong thì không phát sinh thêm.',
+    'Phần phí còn nợ được cộng vào tiền gia hạn tại lúc tạo phiên thanh toán; khoản đã thu không bị trừ lại vào kỳ chi trả. Phí mới phát sinh trong lúc chờ thanh toán vẫn được ghi riêng.',
+  graceFeePaidViaRenewal: 'Đã thu qua thanh toán gia hạn',
+  checkoutItemGrace: 'Phí ân hạn còn nợ: {amount}',
   rentalBrandColumn: 'Thương hiệu',
   checkoutInvoiceLine: '{slot} • Tổng tiền: {amount}',
   checkoutCancelledDesc:
@@ -2183,6 +2185,14 @@ export const ui = {
   claimChooseOrderConfirm: 'Số tiền hoàn sẽ lấy theo đơn: {amount}. Chọn đơn này?',
   claimChooseOrderFirst: 'Chọn đơn của khách ở trên trước khi ghi nhận hoàn tiền.',
   claimOrderLinked: 'Đã chọn đơn cho phiếu',
+  refillChecklistTitle: 'Các bước đã làm',
+  refillCheckSafe: 'Đã mở cửa máy an toàn, không còn khách đang dùng',
+  refillCheckOldBottle: 'Đã tháo chai cũ (nếu có) và đối chiếu mã chai',
+  refillCheckConnection: 'Đã lắp chai mới đúng khớp nối, kiểm tra không rò rỉ',
+  refillCheckReady: 'Đã đóng kín cửa máy và kiểm tra đèn sẵn sàng',
+  refillCompletionPhotos: 'Ảnh chứng minh đã nạp',
+  refillCompletionPhotosHelp:
+    'Chụp rõ chai đã lắp và vị trí slot. Tối đa {max} ảnh JPEG/PNG/WebP, mỗi ảnh 5 MB.',
   // Thương hiệu xem lại hợp đồng khung (FR-SLT-49, ADR-0013)
   myAgreement: 'Hợp đồng khung',
   myAgreementSubtitle: 'Xem lại bản hợp đồng khung đang áp dụng và thời điểm thương hiệu đồng ý.',
