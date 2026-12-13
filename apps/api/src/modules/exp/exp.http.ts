@@ -108,6 +108,21 @@ export class ExpHttp {
     return this.expService.createBottleReturn(actor, input);
   }
 
+  @Get('candidates')
+  @RequirePermissions(INVENTORY_MANAGE)
+  async listReturnCandidates(@Query() rawQuery: unknown) {
+    const query = parseBody(
+      z.object({
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(20),
+        q: z.string().trim().max(100).optional(),
+      }),
+      rawQuery,
+    );
+    const { items, total } = await this.expService.listReturnCandidates(query);
+    return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
+  }
+
   /**
    * GET /bottle-returns/:id: Chi tiết phiếu trả hàng.
    */

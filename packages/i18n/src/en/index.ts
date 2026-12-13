@@ -931,6 +931,25 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    returnCandidatesTitle: 'Expired / non-renewed rentals with bottles',
+    returnCandidatesHelp:
+      'Select a rental and bottles to create a return. Expired rentals without a non-renewal request require brand confirmation first.',
+    returnCandidateSearch: 'Search rental number, brand or machine',
+    returnCandidatesError: 'Could not load rentals. Please refresh.',
+    returnCandidatesEmpty: 'No expired or non-renewed rentals with returnable bottles.',
+    returnCandidateMachine: 'Machine / Slot',
+    returnCandidateEndsAt: 'Rental end date',
+    returnWarehouseBottles: 'Warehouse bottles',
+    returnInstalledBottles: 'Bottles on slot',
+    returnAwaitingRelocation: 'Awaiting relocation choice',
+    returnNonRenewalRequired: 'Non-renewal not confirmed',
+    returnSelectContract: 'Select or search for a rental',
+    returnSharedStockNote:
+      'Warehouse bottles are shared brand stock and may appear under multiple rentals. Select only the bottles being returned; bottles installed in other slots are excluded.',
+    returnSelectBottles: 'Select bottles to return',
+    returnWarehouse: 'In warehouse',
+    returnOnMachine: 'Installed on slot',
+
     serviceTestTitle: 'Test machine before checklist',
     serviceTestContinue: 'Test confirmed — Continue to checklist',
     serviceWorkDone: 'Repair / refill done',
@@ -3472,6 +3491,8 @@ export const en: SameKeysAs<typeof vi> = {
     forbiddenBrandScope: 'No permission to access bottle returns of another brand',
     rentalNotFound: 'Slot rental invoice not found',
     rentalRenewalNotDeclined: 'Bottle return can only be created for non-renewed slot rentals',
+    bottleNotReturnable:
+      'A bottle is already in a return, no longer owned by the brand, or installed in another slot. Please refresh the bottle list.',
     bottlesRequired: 'At least one bottle is required to create a return ticket',
     bottleNotFound: 'Perfume bottle not found in system',
     bottleNotOwnedByBrand: 'Perfume bottle is not owned by the renting brand',

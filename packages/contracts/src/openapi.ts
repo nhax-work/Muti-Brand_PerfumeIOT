@@ -2774,6 +2774,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bottle-returns/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hợp đồng hết hạn hoặc đã báo không gia hạn còn chai để trả
+         * @description Dành cho inventory.manage, không cấp quyền đọc toàn bộ hợp đồng. Trả mã hợp đồng, thương hiệu, máy/slot, ngày hết hạn và chai còn sở hữu bởi thương hiệu, chưa thuộc phiếu trả hoặc đang lắp ở slot của hợp đồng. Chai trong kho là tồn chung của thương hiệu, không tự gán cho hợp đồng. Bao gồm hợp đồng hết hạn chưa báo không gia hạn với canCreate=false để kho biết cần xử lý. Không lấy hợp đồng đã đóng, đã gia hạn hoặc đã thanh lý; không lấy chai đã chiết hết/thanh lý/đã trả.
+         */
+        get: operations["listBottleReturnCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bottle-returns/{id}": {
         parameters: {
             query?: never;
@@ -6570,6 +6590,32 @@ export interface components {
         };
         ReturnDamageReject: {
             reason: string;
+        };
+        BottleReturnCandidate: {
+            /** Format: uuid */
+            slotRentalId: string;
+            invoiceNumber: string | null;
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            machineName: string;
+            machineSerial: string;
+            slotNumber: number;
+            /** Format: date-time */
+            endsAt: string;
+            status: string;
+            canCreate: boolean;
+            /** @enum {string|null} */
+            blockedReason: "AWAITING_RELOCATION" | "NON_RENEWAL_REQUIRED" | null;
+            bottles: {
+                /** Format: uuid */
+                id: string;
+                identifier: string;
+                status: string;
+                currentEstimatedMl: number;
+                /** @enum {string} */
+                location: "WAREHOUSE" | "SLOT";
+            }[];
         };
         /** @description Inventory Staff tháo chai của hóa đơn đã báo không gia hạn (FR-EXP-26). Lượng còn lại từng chai lấy theo ước tính `currentEstimatedMl`, không nhập tay (FR-INV-15, ADR-0019). Cùng transaction: chai → RETURNED_TO_BRAND, hóa đơn → CLOSED, slot → UNAVAILABLE (FR-MCH-17), thông báo Brand Admin. */
         BottleReturnCreate: {
@@ -12018,6 +12064,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listBottleReturnCandidates: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách phục vụ lập phiếu trả hàng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BottleReturnCandidate"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getBottleReturn: {

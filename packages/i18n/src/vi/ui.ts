@@ -6,6 +6,25 @@
  * dù giao diện đang ở tiếng Việt.
  */
 export const ui = {
+  returnCandidatesTitle: 'Hợp đồng hết hạn / không gia hạn còn chai',
+  returnCandidatesHelp:
+    'Chọn hợp đồng và chai để lập phiếu trả hàng. Hợp đồng hết hạn chưa báo không gia hạn cần thương hiệu xác nhận trước khi lập phiếu.',
+  returnCandidateSearch: 'Tìm mã hợp đồng, thương hiệu hoặc máy',
+  returnCandidatesError: 'Không tải được danh sách hợp đồng. Hãy thử làm mới.',
+  returnCandidatesEmpty: 'Không có hợp đồng hết hạn hoặc không gia hạn còn chai để trả.',
+  returnCandidateMachine: 'Máy / Slot',
+  returnCandidateEndsAt: 'Ngày hết hạn thuê',
+  returnWarehouseBottles: 'Chai trong kho',
+  returnInstalledBottles: 'Chai trên slot',
+  returnAwaitingRelocation: 'Đang chờ chọn cách xử lý gỡ máy',
+  returnNonRenewalRequired: 'Chưa xác nhận không gia hạn',
+  returnSelectContract: 'Chọn hoặc tìm hợp đồng thuê',
+  returnSharedStockNote:
+    'Chai trong kho là tồn chung của thương hiệu, có thể xuất hiện ở nhiều hợp đồng. Chỉ chọn các chai thực tế cần trả; không bao gồm chai đang lắp ở slot khác.',
+  returnSelectBottles: 'Chọn mã chai thực tế cần trả',
+  returnWarehouse: 'Trong kho',
+  returnOnMachine: 'Đang lắp trên slot',
+
   serviceTestTitle: 'Test máy trước checklist',
   serviceTestContinue: 'Đã test — Tiếp tục checklist',
   serviceWorkDone: 'Xử lý / nạp xong',

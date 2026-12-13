@@ -38,6 +38,10 @@ export type BottleReturnHandover = Schema<'BottleReturnHandover'>;
 
 @Injectable()
 export class ExpService {
+  listReturnCandidates(filters: { page: number; pageSize: number; q?: string }) {
+    return this.queries.listReturnCandidates(filters, this.clock.now());
+  }
+
   constructor(
     @Inject(ExpQueries) private readonly queries: ExpQueries,
     @Inject(AuditService) private readonly audit: AuditService,
@@ -96,7 +100,10 @@ export class ExpService {
     // Hóa đơn đã báo không gia hạn, hoặc đã kết thúc do gỡ máy và chọn hoàn tiền (FR-SLT-60).
     // RENTAL_NOT_ACTIVE (409)
     const refunded = rental.status === 'TERMINATED' ? rental.refundedRelocation : null;
-    if (!rental.nonRenewalRequestedAt && !refunded) {
+    if (
+      !['ACTIVE', 'EXPIRING', 'GRACE', 'TERMINATED'].includes(rental.status) ||
+      (!rental.nonRenewalRequestedAt && !refunded)
+    ) {
       throw new AppError('RENTAL_NOT_ACTIVE', 'exp.rentalRenewalNotDeclined');
     }
 
@@ -135,6 +142,25 @@ export class ExpService {
     return this.db.transaction().execute(async (tx) => {
       if (await this.queries.lockRentalAwaitingChoice(rental.id, tx)) {
         throw new AppError('RENTAL_NOT_ACTIVE', 'exp.rentalAwaitingRelocation');
+      }
+      const currentRental = await this.queries.findRentalForReturn(rental.id, tx);
+      if (
+        !currentRental ||
+        !['ACTIVE', 'EXPIRING', 'GRACE', 'TERMINATED'].includes(currentRental.status) ||
+        (!currentRental.nonRenewalRequestedAt &&
+          !(currentRental.status === 'TERMINATED' && currentRental.refundedRelocation))
+      ) {
+        throw new AppError('RENTAL_NOT_ACTIVE', 'exp.rentalRenewalNotDeclined');
+      }
+      // Chai có thể đã được trả hoặc lắp sang slot khác sau khi kho mở danh sách chọn.
+      const returnable = await this.queries.lockReturnableBottles(
+        bottleIds,
+        rental.brandId,
+        rental.slotId,
+        tx,
+      );
+      if (new Set(bottleIds).size !== bottleIds.length || returnable.length !== bottleIds.length) {
+        throw new AppError('VALIDATION_ERROR', 'exp.bottleNotReturnable');
       }
       const created = await this.queries.createBottleReturn(
         {

@@ -1,4 +1,4 @@
-import { PlusOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
+import { ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -25,14 +25,13 @@ import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
 import {
   type BottleReturn,
-  type BottleReturnCreate,
   type BottleReturnHandover,
   useBottleReturn,
   useBottleReturns,
-  useCreateBottleReturn,
   useHandOverBottleReturn,
 } from './api';
 import { ReturnShipmentSection } from './ReturnShipmentSection';
+import { ReturnPreparation } from './ReturnPreparation';
 
 export default function BottleReturnsPage() {
   const { user } = useAuth();
@@ -60,16 +59,13 @@ export default function BottleReturnsPage() {
   // State
   const [selectedReturnId, setSelectedReturnId] = useState<string | null>(null);
   const [isDetailDrawerOpen, setIsDetailDrawerOpen] = useState(false);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
   const [handoverTarget, setHandoverTarget] = useState<BottleReturn | null>(null);
 
   // Forms
-  const [createForm] = Form.useForm();
   const [handoverForm] = Form.useForm();
 
   // Mutations
-  const createMutation = useCreateBottleReturn();
   const handoverMutation = useHandOverBottleReturn();
 
   // Detail query
@@ -90,25 +86,6 @@ export default function BottleReturnsPage() {
       trackingNumber: record.trackingNumber ?? '',
     });
     setIsHandoverModalOpen(true);
-  };
-
-  const handleCreateSubmit = async (values: {
-    slotRentalId: string;
-    bottles: Array<{ bottleId: string }>;
-  }) => {
-    try {
-      const payload: BottleReturnCreate = {
-        slotRentalId: values.slotRentalId.trim(),
-        bottles: values.bottles.map((b) => ({ bottleId: b.bottleId.trim() })),
-      };
-      await createMutation.mutateAsync(payload);
-      message.success(t('ui.createReturnSuccess'));
-      setIsCreateModalOpen(false);
-      createForm.resetFields();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('common.internalError');
-      message.error(msg);
-    }
   };
 
   const handleHandoverSubmit = async (values: {
@@ -266,23 +243,10 @@ export default function BottleReturnsPage() {
             <Button icon={<ReloadOutlined />} onClick={() => void refetch()}>
               {t('ui.refresh')}
             </Button>
-            <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'INVENTORY_STAFF']} fallback={null}>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  createForm.resetFields();
-                  createForm.setFieldsValue({
-                    bottles: [{ bottleId: '' }],
-                  });
-                  setIsCreateModalOpen(true);
-                }}
-              >
-                {t('ui.createBottleReturn')}
-              </Button>
-            </RequireRole>
           </Space>
         </Space>
+
+        {canHandover && <ReturnPreparation />}
 
         <Card className="filter-card">
           <StatusChips<'open'>
@@ -431,78 +395,6 @@ export default function BottleReturnsPage() {
           </div>
         )}
       </Drawer>
-
-      {/* Create Modal */}
-      <Modal
-        title={t('ui.createBottleReturnTitle')}
-        open={isCreateModalOpen}
-        onCancel={() => setIsCreateModalOpen(false)}
-        footer={null}
-        destroyOnClose
-      >
-        <Form
-          form={createForm}
-          layout="vertical"
-          onFinish={(values) => void handleCreateSubmit(values)}
-        >
-          <Alert
-            message={t('ui.returnCreateNoteTitle')}
-            description={t('ui.returnCreateNoteDesc')}
-            type="info"
-            showIcon
-            style={{ marginBottom: 16 }}
-          />
-
-          <Form.Item
-            name="slotRentalId"
-            label={t('ui.slotRentalId')}
-            rules={[{ required: true, message: t('ui.returnSlotRentalRequired') }]}
-          >
-            <Input placeholder={t('ui.returnSlotRentalPlaceholder')} />
-          </Form.Item>
-
-          <Form.List name="bottles">
-            {(fields, { add, remove }) => (
-              <>
-                <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-                  {t('ui.bottlesToReturn')}
-                </Typography.Text>
-                {fields.map(({ key, name, ...restField }) => (
-                  <Space key={key} style={{ display: 'flex', marginBottom: 8 }} align="baseline">
-                    <Form.Item
-                      {...restField}
-                      name={[name, 'bottleId']}
-                      rules={[{ required: true, message: t('ui.returnBottleIdRequired') }]}
-                      style={{ width: 260 }}
-                    >
-                      <Input placeholder={t('ui.returnBottleIdPlaceholder')} />
-                    </Form.Item>
-                    {fields.length > 1 && (
-                      <Button danger type="link" onClick={() => remove(name)}>
-                        {t('ui.returnRemoveBottle')}
-                      </Button>
-                    )}
-                  </Space>
-                ))}
-                <Form.Item>
-                  <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined />}>
-                    {t('ui.returnAddBottle')}
-                  </Button>
-                </Form.Item>
-              </>
-            )}
-          </Form.List>
-
-          <div style={{ textAlign: 'right', marginTop: 16 }}>
-            <Space>
-              <Button onClick={() => setIsCreateModalOpen(false)}>{t('ui.cancel')}</Button>
-              <Button type="primary" htmlType="submit" loading={createMutation.isPending}>
-                {t('ui.confirm')}
-              </Button>
-            </Space>
-          </div>
-        </Form>
-      </Modal>
 
       {/* Handover Modal */}
       <Modal
