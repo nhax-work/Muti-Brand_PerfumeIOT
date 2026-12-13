@@ -1,5 +1,7 @@
 # 🎓 CẨM NANG BẢO VỆ ĐỒ ÁN TOÀN TẬP — DỰ ÁN SCENTSTATION (`Muti-Brand_PerfumeIOT`)
 
+> Cập nhật 12/12/2026: để ôn đúng luồng mới về TEST, hậu kiểm và MQTT, ưu tiên [luồng hệ thống đã đối chiếu code](BAO_VE_2026-12-13_LUONG_HE_THONG.md), [demo 45 phút và hỏi đáp](BAO_VE_2026-12-13_DEMO_HOI_DAP.md), [thẻ nhớ](BAO_VE_2026-12-13_THE_NHO.md). Phần bên dưới là tài liệu tổng quan cũ, có mô tả/sơ đồ chưa cập nhật hết các thay đổi mới.
+
 > **Tài liệu ôn tập chuyên sâu dành cho bảo vệ Đồ án Tốt nghiệp**
 > **Góc nhìn biên soạn:** Kỹ sư Kiến trúc Hệ thống (System Architect) · Kỹ sư CSDL & IoT · Giảng viên Phản biện Hội đồng
 > **Mục tiêu:** Giúp bạn hiểu **từ gốc tới ngọn** toàn bộ kiến trúc, cơ chế truy vấn CSDL, giao thức MQTT/ESP32, lý do đằng sau từng quyết định thiết kế (ADR), và tự tin trả lời mọi câu hỏi xoáy của Hội đồng.
