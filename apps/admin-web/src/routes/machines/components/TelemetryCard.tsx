@@ -23,6 +23,7 @@ const READING_TYPES = [
   'DOOR_2_OPEN',
   'DOOR_ALARM',
   'POWER_STATUS',
+  'WIFI_STATUS',
 ] as const;
 
 /** Sự kiện cần người vận hành chú ý. */
@@ -116,6 +117,10 @@ function ReadingsTab({
       title: t('ui.telemetryValue'),
       key: 'value',
       render: (_, r) => {
+        if (r.readingType === 'WIFI_STATUS')
+          return typeof r.payload?.ssid === 'string'
+            ? r.payload.ssid
+            : t('ui.machineWifiDisconnected');
         if (/^DOOR_[12]_OPEN$/.test(r.readingType)) {
           const value = r.numericValue;
           return (

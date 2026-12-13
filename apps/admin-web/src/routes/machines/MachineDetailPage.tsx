@@ -57,6 +57,7 @@ import { SlotConfigModal } from './components/SlotConfigModal';
 import { StatusHistoryCard } from './components/StatusHistoryCard';
 import { TelemetryCard } from './components/TelemetryCard';
 import { MqttMonitorCard } from './components/MqttMonitorCard';
+import { MachineWifiStatus } from './components/MachineWifiStatus';
 import { DeviceTestDrawer } from './components/DeviceTestDrawer';
 import {
   MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
@@ -506,6 +507,9 @@ export default function MachineDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.lastSeenAt')}>
               {machine.lastSeenAt ? formatDateTime(machine.lastSeenAt) : t('ui.never')}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('ui.machineWifi')}>
+              <MachineWifiStatus machineId={machine.id} status={machine.status} />
             </Descriptions.Item>
           </Descriptions>
         </Card>

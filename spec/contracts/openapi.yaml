@@ -2772,6 +2772,32 @@ components:
       required: [reason]
       properties:
         reason: { type: string, minLength: 1, maxLength: 1000 }
+    BottleReturnCandidate:
+      type: object
+      required: [slotRentalId, invoiceNumber, brandId, brandName, machineName, machineSerial, slotNumber, endsAt, status, canCreate, blockedReason, bottles]
+      properties:
+        slotRentalId: { type: string, format: uuid }
+        invoiceNumber: { type: [string, 'null'] }
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        machineName: { type: string }
+        machineSerial: { type: string }
+        slotNumber: { type: integer }
+        endsAt: { type: string, format: date-time }
+        status: { type: string }
+        canCreate: { type: boolean }
+        blockedReason: { type: [string, 'null'], enum: [AWAITING_RELOCATION, NON_RENEWAL_REQUIRED, null] }
+        bottles:
+          type: array
+          items:
+            type: object
+            required: [id, identifier, status, currentEstimatedMl, location]
+            properties:
+              id: { type: string, format: uuid }
+              identifier: { type: string }
+              status: { type: string }
+              currentEstimatedMl: { type: number }
+              location: { type: string, enum: [WAREHOUSE, SLOT] }
     BottleReturnCreate:
       type: object
       required: [slotRentalId, bottles]
@@ -8037,6 +8063,39 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /bottle-returns/candidates:
+    get:
+      tags: [EXP]
+      summary: Hợp đồng hết hạn hoặc đã báo không gia hạn còn chai để trả
+      operationId: listBottleReturnCandidates
+      description: >-
+        Dành cho inventory.manage, không cấp quyền đọc toàn bộ hợp đồng. Trả mã hợp đồng, thương hiệu,
+        máy/slot, ngày hết hạn và chai còn sở hữu bởi thương hiệu, chưa thuộc phiếu trả hoặc đang lắp
+        ở slot của hợp đồng. Chai trong kho là tồn chung của thương hiệu, không tự gán cho hợp đồng.
+        Bao gồm hợp đồng hết hạn chưa báo không gia hạn với canCreate=false để kho biết cần xử lý.
+        Không lấy hợp đồng đã đóng, đã gia hạn hoặc đã thanh lý; không lấy chai đã chiết hết/thanh lý/đã trả.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Danh sách phục vụ lập phiếu trả hàng
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/BottleReturnCandidate' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /bottle-returns/{id}:
     parameters:

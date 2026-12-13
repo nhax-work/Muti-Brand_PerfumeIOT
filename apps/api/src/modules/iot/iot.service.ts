@@ -195,6 +195,8 @@ export class IotService {
         }
       }
       add('POWER_STATUS', null, null, null, { power_status: message.power_status });
+      if (message.wifi)
+        add('WIFI_STATUS', null, message.wifi.connected ? 1 : 0, null, message.wifi);
       if (message.driver)
         add(
           'DRIVER_STATUS',

@@ -104,6 +104,8 @@ Ngưỡng lấy từ `spec/constraints.md`, đọc từ cấu hình — không h
 
 ## 3. `telemetry` — thiết bị → nền tảng
 
+ADR-0053 bổ sung `wifi` tùy chọn: `connected` (boolean), `ssid` (string 1–32 ký tự khi kết nối, null khi không kết nối), `role` (`PRIMARY`, `BACKUP`, `UNKNOWN`), tùy chọn `rssi_dbm` (integer -127..0 hoặc null), `channel` (integer 1..14 hoặc null). Đây là mạng ESP thực sự kết nối, không phải mạng trình duyệt hoặc đích dự định thử. Không gửi mật khẩu. Backend lưu WIFI_STATUS; web hiển thị timestamp và trạng thái thông tin gần nhất nếu máy mất liên lạc. Thiếu object ở firmware cũ không được hiểu là đã xác nhận mất Wi-Fi.
+
 ADR-0042 bổ sung trường `driver` tùy chọn, tương thích thiết bị cũ. Snapshot gồm `healthy` (boolean), `hard_timeout` (boolean), `fault_code` (`NONE`, `ACTUATOR_FAULT`, `HARD_TIMEOUT`, `WRITE_ERROR`, `READ_SHORT`, `READ_MISMATCH`), `pcf_expected`/`pcf_actual` (integer 0–65535), `i2c_detail` (integer 0–255). Driver chung lỗi thì mọi slot bị khóa báo FAULT; backend không ghi IDLE nếu driver báo lỗi. READ_SHORT/WRITE_ERROR có thể chưa có phép đọc hợp lệ, nên actual không chứng minh mức chân thực tế. Snapshot được lưu thành DRIVER_STATUS; REST SensorReading.payload tùy chọn cho phép xem chi tiết. Không thay đổi nguồn tồn kho hoặc khẳng định có đo lượng thực xuất.
 
 Số đo cảm biến (FR-IOT-04).

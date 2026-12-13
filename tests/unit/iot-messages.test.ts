@@ -45,6 +45,49 @@ describe('MQTT device payload validation', () => {
         .success,
     ).toBe(false);
   });
+  it('accepts optional Wi-Fi from new firmware and strips password fields', () => {
+    const message = TelemetryMessage.parse({
+      ...common,
+      door_open: false,
+      power_status: 'AC',
+      slots: [],
+      wifi: {
+        connected: true,
+        ssid: 'Xi Muoi',
+        role: 'BACKUP',
+        rssi_dbm: -48,
+        channel: 6,
+        password: 'must-not-be-stored',
+      },
+    });
+    expect(message.wifi).toEqual({
+      connected: true,
+      ssid: 'Xi Muoi',
+      role: 'BACKUP',
+      rssi_dbm: -48,
+      channel: 6,
+    });
+    expect(JSON.stringify(message)).not.toContain('must-not-be-stored');
+  });
+  it.each([
+    { connected: true, ssid: null, role: 'PRIMARY' },
+    { connected: false, ssid: 'old-SSID', role: 'UNKNOWN' },
+    { connected: true, ssid: '', role: 'PRIMARY' },
+    { connected: true, ssid: 'x'.repeat(33), role: 'PRIMARY' },
+    { connected: true, ssid: 'main', role: 'OTHER' },
+    { connected: true, ssid: 'main', role: 'PRIMARY', rssi_dbm: 30 },
+    { connected: true, ssid: 'main', role: 'PRIMARY', channel: 0 },
+  ])('rejects malformed Wi-Fi snapshot %j', (wifi) => {
+    expect(
+      TelemetryMessage.safeParse({
+        ...common,
+        door_open: false,
+        power_status: 'AC',
+        slots: [],
+        wifi,
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('Cấu hình gửi xuống thiết bị (mqtt.md §7)', () => {

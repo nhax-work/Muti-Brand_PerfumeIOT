@@ -6,6 +6,25 @@
  * dù giao diện đang ở tiếng Việt.
  */
 export const ui = {
+  returnCandidatesTitle: 'Hợp đồng hết hạn / không gia hạn còn chai',
+  returnCandidatesHelp:
+    'Chọn hợp đồng và chai để lập phiếu trả hàng. Hợp đồng hết hạn chưa báo không gia hạn cần thương hiệu xác nhận trước khi lập phiếu.',
+  returnCandidateSearch: 'Tìm mã hợp đồng, thương hiệu hoặc máy',
+  returnCandidatesError: 'Không tải được danh sách hợp đồng. Hãy thử làm mới.',
+  returnCandidatesEmpty: 'Không có hợp đồng hết hạn hoặc không gia hạn còn chai để trả.',
+  returnCandidateMachine: 'Máy / Slot',
+  returnCandidateEndsAt: 'Ngày hết hạn thuê',
+  returnWarehouseBottles: 'Chai trong kho',
+  returnInstalledBottles: 'Chai trên slot',
+  returnAwaitingRelocation: 'Đang chờ chọn cách xử lý gỡ máy',
+  returnNonRenewalRequired: 'Chưa xác nhận không gia hạn',
+  returnSelectContract: 'Chọn hoặc tìm hợp đồng thuê',
+  returnSharedStockNote:
+    'Chai trong kho là tồn chung của thương hiệu, có thể xuất hiện ở nhiều hợp đồng. Chỉ chọn các chai thực tế cần trả; không bao gồm chai đang lắp ở slot khác.',
+  returnSelectBottles: 'Chọn mã chai thực tế cần trả',
+  returnWarehouse: 'Trong kho',
+  returnOnMachine: 'Đang lắp trên slot',
+
   serviceTestTitle: 'Test máy trước checklist',
   serviceTestContinue: 'Đã test — Tiếp tục checklist',
   serviceWorkDone: 'Xử lý / nạp xong',
@@ -1551,6 +1570,14 @@ export const ui = {
   // ADR-0037 mục 1.4 — cùng 4 bước với app nhân viên
   ticketChecklistSteps: 'Các bước kiểm tra',
   ticketCheckPower: 'Nguồn điện và kết nối mạng ổn định',
+  machineWifi: 'Wi-Fi của ESP',
+  machineWifiMissing: 'Chưa có thông tin Wi-Fi từ ESP',
+  machineWifiUnavailable: 'Chưa tải được thông tin Wi-Fi',
+  machineWifiDisconnected: 'Chưa kết nối Wi-Fi',
+  machineWifiPrimary: 'Chính',
+  machineWifiBackup: 'Dự phòng',
+  machineWifiLastKnown: 'Thông tin gần nhất: {at} · Chưa xác nhận kết nối hiện tại',
+  machineWifiReportedAt: 'ESP báo lúc: {at}',
   ticketCheckDry: 'Khoang máy khô ráo, cửa đóng kín',
   ticketCheckSpray: 'Kiểm tra áp suất và xịt thử đạt chuẩn',
   ticketCheckClean: 'Vệ sinh đầu vòi xịt và khu vực xung quanh',

@@ -104,6 +104,7 @@ vi.mock('./api', async (importOriginal) => ({
 vi.mock('./components/StatusHistoryCard', () => ({ StatusHistoryCard: () => null }));
 vi.mock('./components/TelemetryCard', () => ({ TelemetryCard: () => null }));
 vi.mock('./components/MqttMonitorCard', () => ({ MqttMonitorCard: () => null }));
+vi.mock('./components/MachineWifiStatus', () => ({ MachineWifiStatus: () => null }));
 vi.mock('./components/MachineCredentialsCard', () => ({ MachineCredentialsCard: () => null }));
 vi.mock('./components/MachineLocationModal', () => ({
   MachineLocationModal: ({ machine }: { machine: { serialNumber: string } }) => (
