@@ -112,7 +112,10 @@ trên slot đó trước khi mình thuê hay sau khi hóa đơn kết thúc.
   * **AC3:** Given refresh token vừa bị thu hồi do đăng xuất,  
     When dùng chính token đó để gọi `POST /auth/refresh`,  
     Then hệ thống từ chối với HTTP 401.
-* **Test:** `tests/unit/auth.test.ts` — `test_FR_AUTH_04_logout_revokes_only_current_session`
+  * **AC4 (Một trình duyệt một lần đăng nhập, ADR-0060):** Given web quản trị đang đăng nhập ở tab 1,
+    When đăng nhập ở tab 2 của cùng trình duyệt, bất kể cùng hay khác tài khoản,
+    Then tab 1 tự đăng xuất, thu hồi phiên của chính nó và về trang đăng nhập kèm lý do; tab 2 dùng bình thường.
+* **Test:** `tests/unit/auth.test.ts` — `test_FR_AUTH_04_logout_revokes_only_current_session`; AC4 ở `apps/admin-web/src/shared/auth/single-login.test.tsx`
 
 ---
 

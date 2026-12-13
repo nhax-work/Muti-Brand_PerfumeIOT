@@ -17,7 +17,7 @@ import { useLogin } from './useLogin';
 
 export default function LoginPage() {
   const { t } = useI18n();
-  const { status } = useAuth();
+  const { status, signedOutElsewhere } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -47,6 +47,14 @@ export default function LoginPage() {
       <Typography.Title level={3} className="auth-title">
         {t('ui.loginHeading')}
       </Typography.Title>
+      {signedOutElsewhere && !login.isError && (
+        <Alert
+          type="info"
+          showIcon
+          message={t('ui.loginSignedOutElsewhere')}
+          className="login-error"
+        />
+      )}
       {login.isError && isEmailNotVerified && (
         <Alert
           type="warning"

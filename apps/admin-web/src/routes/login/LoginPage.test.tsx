@@ -7,9 +7,10 @@ import { I18nProvider } from '@/shared/i18n';
 import LoginPage from './LoginPage';
 
 const mockLogin = vi.fn();
+let signedOutElsewhere = false;
 
 vi.mock('@/shared/auth', () => ({
-  useAuth: () => ({ status: 'unauthenticated', login: mockLogin }),
+  useAuth: () => ({ status: 'anonymous', login: mockLogin, signedOutElsewhere }),
 }));
 
 beforeAll(() => {
@@ -35,6 +36,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   mockLogin.mockReset();
+  signedOutElsewhere = false;
 });
 
 function renderLogin(url = '/login') {
@@ -60,6 +62,12 @@ describe('Màn hình đăng nhập (FR-USR-07, ADR-0040)', () => {
     renderLogin('/login?email=brand%40parfum.vn');
     const emailInput = screen.getByLabelText('Email') as HTMLInputElement;
     expect(emailInput.value).toBe('brand@parfum.vn');
+  });
+
+  it('test_FR_AUTH_04_login_page_tells_why_tab_was_signed_out', () => {
+    signedOutElsewhere = true;
+    renderLogin();
+    expect(screen.getByText(/Tab này đã đăng xuất vì có tab khác/)).toBeTruthy();
   });
 
   it('test_FR_USR_07_login_page_handles_email_not_verified_and_navigates_to_code_form', async () => {

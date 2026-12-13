@@ -115,29 +115,13 @@ class PhotoPickerSection extends StatelessWidget {
                         fit: BoxFit.cover,
                       ),
                     ),
-                    Positioned(
-                      top: 2,
-                      right: 2,
-                      child: GestureDetector(
-                        onTap: !enabled
-                            ? null
-                            : () {
-                                photos.removeAt(idx);
-                                onChanged();
-                              },
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            color: AppTheme.scrim,
-                            shape: BoxShape.circle,
-                          ),
-                          padding: const EdgeInsets.all(2),
-                          child: const Icon(
-                            Icons.close,
-                            size: 14,
-                            color: AppTheme.onInk,
-                          ),
-                        ),
-                      ),
+                    _RemovePhotoButton(
+                      !enabled
+                          ? null
+                          : () {
+                              photos.removeAt(idx);
+                              onChanged();
+                            },
                     ),
                   ],
                 ),
@@ -149,12 +133,41 @@ class PhotoPickerSection extends StatelessWidget {
   }
 }
 
+/// Nút xóa ở góc trên phải của một ảnh nhỏ, đặt trong `Stack`.
+class _RemovePhotoButton extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const _RemovePhotoButton(this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 2,
+      right: 2,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: AppTheme.scrim,
+            shape: BoxShape.circle,
+          ),
+          padding: const EdgeInsets.all(2),
+          child: const Icon(Icons.close, size: 14, color: AppTheme.onInk),
+        ),
+      ),
+    );
+  }
+}
+
 /// Dãy ảnh nhỏ từ máy chủ; bấm vào thì mở xem lớn, vuốt ngang để xem ảnh kế tiếp.
 class PhotoStrip extends StatelessWidget {
   final List<String> urls;
   final double size;
 
-  const PhotoStrip(this.urls, {super.key, this.size = 84});
+  /// Có thì mỗi ảnh hiện nút xóa, nhận vị trí ảnh trong [urls].
+  final ValueChanged<int>? onRemove;
+
+  const PhotoStrip(this.urls, {super.key, this.size = 84, this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -163,25 +176,30 @@ class PhotoStrip extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (int i = 0; i < urls.length; i++)
-          GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => _PhotoViewer(urls: urls, initial: i),
+          Stack(
+            children: [
+              GestureDetector(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => _PhotoViewer(urls: urls, initial: i),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTheme.radius),
+                  child: Image.network(
+                    urls[i],
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    loadingBuilder: (_, child, progress) =>
+                        progress == null ? child : _placeholder(null),
+                    errorBuilder: (_, _, _) =>
+                        _placeholder(Icons.broken_image_outlined),
+                  ),
+                ),
               ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppTheme.radius),
-              child: Image.network(
-                urls[i],
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                loadingBuilder: (_, child, progress) =>
-                    progress == null ? child : _placeholder(null),
-                errorBuilder: (_, _, _) =>
-                    _placeholder(Icons.broken_image_outlined),
-              ),
-            ),
+              if (onRemove != null) _RemovePhotoButton(() => onRemove!(i)),
+            ],
           ),
       ],
     );

@@ -2469,6 +2469,7 @@
   "ui.authFooter": "© {year} ScentStation. All rights reserved.",
   "ui.loginHeading": "Access the dashboard",
   "ui.loginSubmit": "Sign in to the dashboard",
+  "ui.loginSignedOutElsewhere": "This tab was signed out because another tab in this browser just signed in.",
   "ui.loginNoAccount": "Don't have a brand account?",
   "ui.loginRegisterNow": "Register now",
   "ui.authBackHome": "Back to home",

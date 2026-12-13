@@ -16,7 +16,16 @@ export interface Session {
  */
 const REFRESH_KEY = 'scentstation.admin.refreshToken';
 
+/**
+ * Mỗi trình duyệt chỉ giữ một lần đăng nhập (ADR-0060). Mỗi lần đăng nhập sinh một mã: tab giữ mã của
+ * mình ở `sessionStorage`, còn `localStorage` (chung cho mọi tab) giữ mã của lần đăng nhập mới nhất.
+ * Hai mã lệch nhau nghĩa là tab khác đã đăng nhập sau. Mã chỉ để so sánh, không phải bí mật.
+ */
+const TAB_LOGIN_KEY = 'scentstation.admin.loginId';
+const LATEST_LOGIN_KEY = 'scentstation.admin.latestLoginId';
+
 let current: Session | null = null;
+let tabLoginId: string | null = null;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -34,6 +43,37 @@ export const sessionStore = {
     } catch {
       return null;
     }
+  },
+
+  /** Ghi nhận tab này vừa đăng nhập; các tab khác của trình duyệt nhận sự kiện `storage` và tự thoát. */
+  claimLogin(): void {
+    // Không dùng `crypto.randomUUID`: nó không có khi mở web qua http bằng địa chỉ IP trong mạng nội bộ.
+    tabLoginId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      sessionStorage.setItem(TAB_LOGIN_KEY, tabLoginId);
+      localStorage.setItem(LATEST_LOGIN_KEY, tabLoginId);
+    } catch {
+      // Trình duyệt chặn bộ nhớ thì các tab không báo được cho nhau, đăng nhập vẫn chạy.
+    }
+  },
+
+  /** Tab khác đã đăng nhập sau tab này. Phiên có từ trước ADR-0060 chưa có mã nào thì vẫn giữ. */
+  isSuperseded(): boolean {
+    try {
+      const latest = localStorage.getItem(LATEST_LOGIN_KEY);
+      return latest !== null && latest !== (tabLoginId ?? sessionStorage.getItem(TAB_LOGIN_KEY));
+    } catch {
+      return false;
+    }
+  },
+
+  /** Gọi `listener` khi một tab khác đăng nhập. */
+  onLoginElsewhere(listener: () => void): () => void {
+    const handle = (event: StorageEvent) => {
+      if (event.key === LATEST_LOGIN_KEY && sessionStore.isSuperseded()) listener();
+    };
+    window.addEventListener('storage', handle);
+    return () => window.removeEventListener('storage', handle);
   },
 
   set(pair: TokenPair): void {

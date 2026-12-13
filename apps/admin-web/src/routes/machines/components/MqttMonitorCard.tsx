@@ -15,7 +15,8 @@ import { ApiOutlined, ReloadOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
-import { useMqttMonitor, type MachineMqttMonitor } from '../api';
+import { useMqttMonitor, type Machine, type MachineMqttMonitor } from '../api';
+import { MachineWifiStatus } from './MachineWifiStatus';
 
 type Trace = MachineMqttMonitor['messages'][number];
 const STATUS = {
@@ -26,7 +27,13 @@ const STATUS = {
   FAILED: 'ui.mqttFailed',
 } as const;
 
-export function MqttMonitorCard({ machineId }: { machineId: string }) {
+export function MqttMonitorCard({
+  machineId,
+  status,
+}: {
+  machineId: string;
+  status: Machine['status'];
+}) {
   const { t } = useI18n();
   const [live, setLive] = useState(true);
   const query = useMqttMonitor(machineId, live);
@@ -131,6 +138,9 @@ export function MqttMonitorCard({ machineId }: { machineId: string }) {
                     ? `${t('ui.mqttFault')}: ${String(driver.fault_code ?? 'ACTUATOR_FAULT')}`
                     : unknown}
               </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t('ui.machineWifi')} span={{ xs: 1, sm: 2 }}>
+              <MachineWifiStatus machineId={machineId} status={status} />
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.mqttHeartbeatAt')}>
               {formatDateTime(data.heartbeat.lastReceivedAt)}

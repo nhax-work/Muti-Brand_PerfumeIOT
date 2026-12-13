@@ -2449,6 +2449,7 @@
   "ui.authFooter": "© {year} ScentStation. Bảo lưu mọi quyền.",
   "ui.loginHeading": "Truy cập bảng điều khiển",
   "ui.loginSubmit": "Đăng nhập vào bảng điều khiển",
+  "ui.loginSignedOutElsewhere": "Tab này đã đăng xuất vì có tab khác trên cùng trình duyệt vừa đăng nhập.",
   "ui.loginNoAccount": "Chưa có tài khoản thương hiệu?",
   "ui.loginRegisterNow": "Đăng ký ngay",
   "ui.authBackHome": "Về trang chủ",
