@@ -181,6 +181,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: <FileProtectOutlined />,
         roles: ['PLATFORM_SUPER_ADMIN'],
       },
+      {
+        path: '/my-agreement',
+        label: 'ui.myAgreement',
+        icon: <FileProtectOutlined />,
+        roles: ['BRAND_ADMIN'],
+      },
     ],
   },
   {

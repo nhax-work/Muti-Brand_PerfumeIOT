@@ -327,6 +327,10 @@ body {
   max-height: 320px;
 }
 
+.agreement-paper--full .agreement-paper-scroll {
+  max-height: none;
+}
+
 .agreement-paper--loading {
   padding: 32px 40px;
 }
