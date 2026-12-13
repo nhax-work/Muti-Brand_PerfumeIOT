@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+    <key>NSCameraUsageDescription</key>
+    <string>Chụp ảnh xác nhận nạp nước hoa và tình trạng máy.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Chọn ảnh bằng chứng cho phiếu nạp và bảo trì.</string>
 </dict>
 </plist>

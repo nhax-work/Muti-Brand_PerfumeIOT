@@ -100,6 +100,7 @@ vi.mock('./api', () => ({
     isLoading: false,
   }),
   useCreateBottleReturn: () => mockMutation(),
+  useBottleReturnCandidates: () => ({ data: { items: [], meta: { total: 0 } }, refetch: vi.fn() }),
   useHandOverBottleReturn: () => mockMutation(),
 }));
 

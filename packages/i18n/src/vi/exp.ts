@@ -2,6 +2,8 @@
  * Trả hàng khi không gia hạn (FR-EXP-26..28, ADR-0014).
  */
 export const exp = {
+  bottleNotReturnable:
+    'Chai đã thuộc phiếu trả, không còn thuộc thương hiệu hoặc đang lắp ở slot khác. Hãy tải lại danh sách chai.',
   returnNotFound: 'Không tìm thấy phiếu trả hàng',
   forbiddenBrandScope: 'Không có quyền truy cập phiếu trả hàng của thương hiệu khác',
   rentalNotFound: 'Không tìm thấy hóa đơn thuê slot',

@@ -60,6 +60,22 @@ async function report(as: ReturnType<typeof asUser>, query = ''): Promise<Row[]>
 const DAY = 24 * 60 * 60 * 1000;
 
 describe('GET /reports/brand-slots', () => {
+  it('sơ đồ brand báo slot đã tắt không hoạt động dù tồn kho tự chuyển status về AVAILABLE', async () => {
+    const slotId = fx.slots[0]!;
+    try {
+      const off = await asAdmin('PUT', `/slots/${slotId}/enabled`, { payload: { enabled: false } });
+      expect(off.statusCode, off.body).toBe(200);
+      await client.query("UPDATE machine_slots SET status='AVAILABLE' WHERE id=$1", [slotId]);
+      const map = await asA('GET', `/reports/machine-map/${fx.machineId}`);
+      expect(map.statusCode, map.body).toBe(200);
+      expect(map.json().find((s: { slotId?: string }) => s.slotId === slotId)).toMatchObject({
+        mine: true,
+        available: false,
+      });
+    } finally {
+      await asAdmin('PUT', `/slots/${slotId}/enabled`, { payload: { enabled: true } });
+    }
+  });
   it('test_FR_RPT_08_brand_slot_revenue — số đơn và doanh thu từng slot của thương hiệu', async () => {
     const rows = await report(asA);
     const bySlot = new Map(rows.map((r) => [r.slotId, r]));

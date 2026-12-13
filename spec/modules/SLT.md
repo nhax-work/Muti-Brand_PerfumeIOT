@@ -655,7 +655,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     Then không trừ ưu đãi `5%` của gói thuê.
   * **AC3 (Hóa đơn gia hạn):** Given hóa đơn gia hạn `H2` của `H1`, `H1` đã phát sinh phí ân hạn (FR-EXP-10),  
     When tính tổng tiền `H2`,  
-    Then tổng = phí thuê + phí bảo quản và `grace_fee_amount = 0`; phí ân hạn trừ vào kỳ chi trả (ADR-0037).
+    Then tổng = phí thuê + phí bảo quản + phí ân hạn còn nợ tại lúc tạo checkout; `grace_fee_amount` là phần chưa được miễn/thu/trừ. Khoản đã thu qua gia hạn không trừ lại vào kỳ chi trả (ADR-0058).
   * **AC4 (Kiểu số):** Given phép nhân với tỷ lệ ưu đãi cho ra phần thập phân,  
     When lưu số tiền,  
     Then lưu bằng `numeric`, không dùng kiểu dấu phẩy động (NFR-DAT-02).
@@ -931,7 +931,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC5 (Xác thực lại):** Given Super Admin chưa xác thực lại mật khẩu trong `REAUTH_TOKEN_TTL_SEC`,  
     When công bố hợp đồng,  
     Then hệ thống từ chối với HTTP 403 `REAUTH_REQUIRED`.
-* **Test:** `test_FR_SLT_48_single_current_version`, `test_FR_SLT_48_published_content_immutable`
+  * **AC6 (Nhập từ file Word):** Given Super Admin đang soạn bản nháp,  
+    When chọn một file `.docx`,  
+    Then trình duyệt đọc file và điền phần chữ vào ô nội dung, giữ số điều và khoản do Word tự đánh; ô đang có nội dung thì hỏi trước khi thay. Bảng, hình, chú thích, thay đổi chưa duyệt và số không đọc được đều hiện cảnh báo. File không gửi lên máy chủ; bản nháp chỉ được lưu khi Super Admin bấm lưu.
+* **Test:** `test_FR_SLT_48_single_current_version`, `test_FR_SLT_48_published_content_immutable`, `test_FR_SLT_48_docx_import_keeps_automatic_numbers`, `test_FR_SLT_48_import_docx_fills_draft`
 
 ---
 
@@ -960,7 +963,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     Then hệ thống từ chối với HTTP 403 `AGREEMENT_NOT_ACCEPTED`.
   * **AC7 (Phân quyền):** Given tài khoản mức nền tảng gọi `POST /agreements/{version}/accept`,  
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
-* **Test:** `tests/unit/slt.test.ts` — `test_FR_SLT_49_accept_agreement_idempotent`, `test_FR_SLT_49_accept_rejects_non_current_version_or_changed_content`, `test_FR_SLT_49_checkout_rejected_*`; `tests/integration/test_slt_checkout_payment.test.ts` — `test_FR_SLT_49_new_version_requires_reaccept`
+  * **AC8 (Xem lại trên web):** Given Brand Admin đã đăng nhập,  
+    When mở mục "Hợp đồng khung" (`/my-agreement`),  
+    Then trang hiện toàn văn bản hiện hành, thời điểm công bố và thời điểm thương hiệu đã đồng ý; chưa đồng ý bản hiện hành thì hiện nút mở hộp thoại đồng ý.
+* **Test:** `tests/unit/slt.test.ts` — `test_FR_SLT_49_accept_agreement_idempotent`, `test_FR_SLT_49_accept_rejects_non_current_version_or_changed_content`, `test_FR_SLT_49_checkout_rejected_*`; `tests/integration/test_slt_checkout_payment.test.ts` — `test_FR_SLT_49_new_version_requires_reaccept`; `apps/admin-web/src/routes/my-agreement/MyAgreementPage.test.tsx` — `test_FR_SLT_49_brand_reviews_accepted_agreement`, `test_FR_SLT_49_brand_accepts_pending_agreement_from_page`
 
 ---
 

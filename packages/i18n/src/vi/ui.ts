@@ -6,6 +6,32 @@
  * dù giao diện đang ở tiếng Việt.
  */
 export const ui = {
+  shipmentEvidenceTitle: 'Bằng chứng chênh lệch',
+  shipmentEvidenceHelp:
+    'Bắt buộc khi lệch số lượng. Tối đa 3 tệp: ảnh JPEG/PNG/WebP (5 MB/tệp) hoặc video MP4/MOV (50 MB/tệp).',
+  shipmentEvidenceAdd: 'Thêm ảnh hoặc video',
+  shipmentEvidenceView: 'Xem bằng chứng',
+  shipmentEvidenceUploading: 'Đang tải bằng chứng…',
+  shipmentEvidenceRemove: 'Xóa bằng chứng',
+  returnCandidatesTitle: 'Hợp đồng hết hạn / không gia hạn còn chai',
+  returnCandidatesHelp:
+    'Chọn hợp đồng và chai để lập phiếu trả hàng. Hợp đồng hết hạn chưa báo không gia hạn cần thương hiệu xác nhận trước khi lập phiếu.',
+  returnCandidateSearch: 'Tìm mã hợp đồng, thương hiệu hoặc máy',
+  returnCandidatesError: 'Không tải được danh sách hợp đồng. Hãy thử làm mới.',
+  returnCandidatesEmpty: 'Không có hợp đồng hết hạn hoặc không gia hạn còn chai để trả.',
+  returnCandidateMachine: 'Máy / Slot',
+  returnCandidateEndsAt: 'Ngày hết hạn thuê',
+  returnWarehouseBottles: 'Chai trong kho',
+  returnInstalledBottles: 'Chai trên slot',
+  returnAwaitingRelocation: 'Đang chờ chọn cách xử lý gỡ máy',
+  returnNonRenewalRequired: 'Chưa xác nhận không gia hạn',
+  returnSelectContract: 'Chọn hoặc tìm hợp đồng thuê',
+  returnSharedStockNote:
+    'Chai trong kho là tồn chung của thương hiệu, có thể xuất hiện ở nhiều hợp đồng. Chỉ chọn các chai thực tế cần trả; không bao gồm chai đang lắp ở slot khác.',
+  returnSelectBottles: 'Chọn mã chai thực tế cần trả',
+  returnWarehouse: 'Trong kho',
+  returnOnMachine: 'Đang lắp trên slot',
+
   serviceTestTitle: 'Test máy trước checklist',
   serviceTestContinue: 'Đã test — Tiếp tục checklist',
   serviceWorkDone: 'Xử lý / nạp xong',
@@ -31,6 +57,11 @@ export const ui = {
   testStop: 'DỪNG TẢI',
   testSlot: 'Slot cần thử',
   testOneSpray: 'Xịt một lượt',
+  testSpraySeconds: 'Thời gian xịt một lượt (giây)',
+  testSprayHelp:
+    'Nhập 0,1–3,4 giây để thử đúng một lượt. Chỉ dùng cho lượt thử này, không đổi cấu hình slot.',
+  testButtonSlotDuration:
+    'Thử nút nhấn dùng thời gian slot: {seconds} giây; để trống cấu hình trên web dùng 0,1 giây trên bo.',
   testButton: 'Thử trọn luồng: nút → van → bơm',
   testButtonFlowHelp:
     'Chọn slot rồi bật thử trọn luồng: đèn nút sáng chờ → nhả và nhấn nút đó → van mở, bơm chạy theo thời gian của slot → bơm dừng, van đóng, đèn tắt. Mỗi lần bật thử chỉ nhận một lượt nhấn.',
@@ -43,7 +74,7 @@ export const ui = {
   testRepeatPulseSeconds: 'Thời gian một lượt REPEAT (giây)',
   testRepeatPulsePlaceholder: 'Theo slot: {seconds} giây',
   testRepeatPulseHelp:
-    'Để trống để dùng thời gian slot (NULL dùng 0,1 giây). Giá trị nhập chỉ áp dụng cho phiên REPEAT; nghỉ 0,5 giây giữa các lượt.',
+    'Nhập thời gian mỗi lượt từ 0,1 đến 3,4 giây; tổng thời gian từ 0,1 đến 3600 giây hoặc chọn đến khi Dừng. Các ô mặc định 0, chỉ lấy một chữ số thập phân; nghỉ 0,5 giây giữa các lượt.',
   testRepeatForever: 'Lặp xịt đến khi bấm Dừng',
   testPrimeSeconds: 'Thời gian PRIME liên tục (giây, tối đa 60)',
   testRemainingSeconds: 'Thời gian bơm còn lại (giây)',
@@ -312,7 +343,7 @@ export const ui = {
   modeMaintDesc:
     'Màn hình Kiosk chuyển sang giao diện bảo trì buồng chứa, kỹ thuật viên thao tác an toàn.',
   modeMaintDescSoft:
-    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì.',
+    'Kiosk dừng nhận đơn mới. Nếu còn đơn đang dở, máy phục vụ nốt rồi tự chuyển sang Bảo trì. Máy chưa có phiếu bảo trì đang mở thì hệ thống tự tạo phiếu.',
   modeDrainingTitle: 'Dừng bán chờ bảo trì',
   modeDrainingBadge: 'Phục vụ nốt đơn',
   modeDrainingDesc:
@@ -431,7 +462,7 @@ export const ui = {
   graceFeePerDayShort: 'Ân hạn: {price}/ngày',
   graceFeeAccrued: 'Phí ân hạn đã phát sinh ({days} ngày)',
   graceFeeDeducted: 'Đã trừ vào kỳ chi trả',
-  graceFeeOutstanding: 'Còn phải trừ',
+  graceFeeOutstanding: 'Phí ân hạn còn nợ',
   totalFee: 'Tổng cộng',
   cancelCheckout: 'Hủy phiên thanh toán',
   cancelCheckoutConfirm: 'Bạn có chắc chắn muốn hủy phiên thanh toán này và chọn lại slot khác?',
@@ -888,6 +919,7 @@ export const ui = {
   returnAddress: 'Địa chỉ nhận hàng',
   noAddressConfigured:
     'Chưa có địa chỉ trong hồ sơ thương hiệu (vui lòng cập nhật trong Hồ sơ thương hiệu)',
+  updateBrandAddress: 'Cập nhật địa chỉ',
   nonRenewalSuccess: 'Đã ghi nhận yêu cầu không gia hạn',
   withdrawNonRenewalConfirmTitle: 'Xác nhận rút lại yêu cầu không gia hạn?',
   withdrawNonRenewalConfirmDesc:
@@ -979,8 +1011,8 @@ export const ui = {
   rejectAuthenticity: 'Từ chối duyệt',
   openRefillSession: 'Mở phiếu nạp',
   closeRefillSession: 'Hoàn tất nạp',
-  declaredQuantity: 'SL khai báo',
-  receivedQuantity: 'SL thực nhận',
+  declaredQuantity: 'Số lượng khai báo',
+  receivedQuantity: 'Số lượng thực nhận',
   bottleVolume: 'Thể tích chai (ml)',
   // ADR-0038 mục 4: dung tích theo sản phẩm, dung tích thực nhận, chuỗi ml của lô
   bottleVolumeFromProduct: 'Lấy theo dung tích sản phẩm; muốn đổi thì sửa sản phẩm.',
@@ -1380,12 +1412,17 @@ export const ui = {
   compensationPayoutHint:
     'Chỉ ghi nhận sau khi đã chuyển tiền bồi thường thật cho thương hiệu. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
   compensationPaidDone: 'Đã ghi nhận chi trả bồi thường',
+  compensationRecipientInfo: 'Thông tin ngân hàng nhận tiền',
+  compensationNoBankAccount: 'Thương hiệu chưa khai báo tài khoản ngân hàng nhận tiền.',
   damageHint:
     'Ghi nhận chai hư hỏng khi nền tảng đang giữ (trong kho, đang lắp, chờ trả thương hiệu). Hệ thống tự tính khoản bồi thường theo gói bảo quản; chai đang lắp sẽ được gỡ khỏi slot.',
   markDamaged: 'Ghi nhận hư hỏng',
   markDamagedTitle: 'Ghi nhận chai {bottle} hư hỏng',
   markDamagedHint:
-    'Thao tác không hoàn tác được. Lý do là căn cứ của khoản bồi thường. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
+    'Thao tác không hoàn tác được. Lý do và ảnh hư hỏng là căn cứ của khoản bồi thường. Bạn sẽ được yêu cầu nhập lại mật khẩu.',
+  damageReason: 'Lý do hư hỏng',
+  damagePhotos: 'Ảnh hư hỏng',
+  damagePhotosHelp: 'Tải lên từ 1 đến {max} ảnh hiện trạng chai hư hỏng.',
   damageReasonPlaceholder: 'Mô tả tình trạng hư hỏng',
   damageRecordedWithCompensation: 'Đã ghi nhận hư hỏng — khoản bồi thường {amount} chờ chi trả',
   damageRecordedNoCompensation:
@@ -1475,6 +1512,15 @@ export const ui = {
   telemetryAllTypes: 'Mọi loại số đo',
   telemetryEmpty: 'Chưa có số đo nào',
   telemetryEventsEmpty: 'Chưa có sự kiện nào',
+  machineEventLost: 'Mất liên lạc',
+  machineEventUnstable: 'Kết nối chập chờn',
+  machineEventRestored: 'Kết nối trở lại',
+  machineEventRestarted: 'ESP khởi động lại',
+  machineEventHelp:
+    'Tự cập nhật mỗi 5 giây, lịch sử được lưu trong cơ sở dữ liệu. Mất heartbeat chưa xác định được mất mạng hay mất điện; uptime giảm cho biết bộ đếm ESP đã khởi động lại.',
+  machineEventLastHeartbeat: 'Heartbeat cuối: {at}',
+  machineEventGap: 'Khoảng cách heartbeat: {seconds} giây',
+  machineEventCauseUnknown: 'Nguyên nhân: chưa xác định',
   pushConfig: 'Đẩy lại cấu hình',
   configPushed: 'Đã đẩy cấu hình phiên bản v{version} xuống thiết bị',
 
@@ -1540,6 +1586,14 @@ export const ui = {
   // ADR-0037 mục 1.4 — cùng 4 bước với app nhân viên
   ticketChecklistSteps: 'Các bước kiểm tra',
   ticketCheckPower: 'Nguồn điện và kết nối mạng ổn định',
+  machineWifi: 'Wi-Fi của ESP',
+  machineWifiMissing: 'Chưa có thông tin Wi-Fi từ ESP',
+  machineWifiUnavailable: 'Chưa tải được thông tin Wi-Fi',
+  machineWifiDisconnected: 'Chưa kết nối Wi-Fi',
+  machineWifiPrimary: 'Chính',
+  machineWifiBackup: 'Dự phòng',
+  machineWifiLastKnown: 'Thông tin gần nhất: {at} · Chưa xác nhận kết nối hiện tại',
+  machineWifiReportedAt: 'ESP báo lúc: {at}',
   ticketCheckDry: 'Khoang máy khô ráo, cửa đóng kín',
   ticketCheckSpray: 'Kiểm tra áp suất và xịt thử đạt chuẩn',
   ticketCheckClean: 'Vệ sinh đầu vòi xịt và khu vực xung quanh',
@@ -1722,7 +1776,9 @@ export const ui = {
     'Gia hạn slot #{slotNumber} tại {location}. Sau khi chọn gói, bạn sẽ được chuyển đến trang thanh toán.',
   graceFeeEstimate: 'Phí lưu kho ân hạn đã phát sinh: {amount}',
   graceFeeEstimateDesc:
-    'Khoản phí này trừ vào kỳ chi trả doanh thu, không cộng vào hóa đơn gia hạn. Gia hạn xong thì không phát sinh thêm.',
+    'Phần phí còn nợ được cộng vào tiền gia hạn tại lúc tạo phiên thanh toán; khoản đã thu không bị trừ lại vào kỳ chi trả. Phí mới phát sinh trong lúc chờ thanh toán vẫn được ghi riêng.',
+  graceFeePaidViaRenewal: 'Đã thu qua thanh toán gia hạn',
+  checkoutItemGrace: 'Phí ân hạn còn nợ: {amount}',
   rentalBrandColumn: 'Thương hiệu',
   checkoutInvoiceLine: '{slot} • Tổng tiền: {amount}',
   checkoutCancelledDesc:
@@ -1912,6 +1968,23 @@ export const ui = {
   agreementPublishedOn: 'Công bố lúc {time}',
   agreementContentHint:
     'Mỗi điều mở đầu bằng một dòng "ĐIỀU 1: Tên điều"; mục đánh số viết "1. …"; các dòng "Nhãn: giá trị" ở đầu văn bản hiện thành thông tin chung.',
+  agreementImportDocx: 'Nhập từ file Word',
+  agreementImportHint: 'File .docx. Nội dung được điền vào ô dưới để xem lại và sửa trước khi lưu.',
+  agreementImportReplaceTitle: 'Thay nội dung đang soạn?',
+  agreementImportReplaceText: 'Nội dung trong ô soạn sẽ bị thay bằng nội dung của file "{file}".',
+  agreementImportReplaceOk: 'Thay nội dung',
+  agreementImportSuccess: 'Đã nhập nội dung từ "{file}". Hãy xem lại trước khi lưu.',
+  agreementImportInvalid:
+    'Không đọc được file này. Hãy dùng file .docx không đặt mật khẩu; file .doc cũ thì mở bằng Word và lưu lại thành .docx.',
+  agreementImportEmpty: 'File không có phần chữ nào để nhập.',
+  agreementImportWarningTitle: 'Cần kiểm tra lại nội dung vừa nhập',
+  agreementImportWarnTable: 'Bảng được chuyển thành từng dòng, các ô cách nhau bằng dấu "|".',
+  agreementImportWarnImage: 'Hình ảnh và khung chữ trong file không được nhập.',
+  agreementImportWarnNote: 'Chú thích cuối trang hoặc cuối văn bản không được nhập.',
+  agreementImportWarnTracked:
+    'File còn thay đổi chưa duyệt (Track Changes). Nội dung được nhập như thể đã chấp nhận tất cả.',
+  agreementImportWarnNumbering:
+    'Một số mục đánh số tự động không đọc được số. Hãy đối chiếu với file gốc.',
   agreementPreview: 'Xem trước bản hiển thị',
   agreementPreviewEmpty: 'Nhập nội dung điều khoản để xem trước.',
   rentFreeOfTotal: '{free}/{total} ô trống',
@@ -2076,4 +2149,65 @@ export const ui = {
     'Khai báo này chưa có hạn sử dụng. Vẫn tiếp nhận được; thương hiệu sẽ bổ sung hạn khi nộp giấy tờ chính hãng.',
   expirySubmitHint: 'Kiểm tra lại với hạn in trên chai. Sửa ở đây thì mọi chai của lô đổi theo.',
   batchExpiryByBrandHint: 'Thương hiệu sẽ khai hạn sử dụng của lô khi nộp giấy tờ chính hãng.',
+  // Khiếu nại không cần mã QR sự cố (ADR-0052) — trang công khai cho khách
+  manualClaimTitle: 'Khiếu nại khi máy gặp sự cố',
+  manualClaimIntro:
+    'Máy mất điện hoặc tắt màn hình khi bạn đã thanh toán mà chưa nhận lượt xịt? Điền thông tin bên dưới, chúng tôi sẽ đối chiếu giao dịch và hoàn tiền trong vòng {hours} giờ. Nếu màn hình máy đang hiện mã QR hoàn tiền, hãy quét mã đó để gửi nhanh hơn.',
+  manualClaimHaveCode: 'Đã gửi khiếu nại?',
+  manualClaimSectionIncident: 'Sự cố',
+  manualClaimMachine: 'Mã máy',
+  manualClaimMachineHint: 'In trên tem dán ở máy, ví dụ M001.',
+  manualClaimIncident: 'Sự cố gặp phải',
+  claimIncidentPowerLoss: 'Máy mất điện hoặc tắt màn hình',
+  claimIncidentScreenFrozen: 'Màn hình bị đứng',
+  claimIncidentNoSpray: 'Máy vẫn chạy nhưng không xịt',
+  claimIncidentOther: 'Sự cố khác',
+  manualClaimProduct: 'Nước hoa đã chọn',
+  manualClaimOptional: 'Không bắt buộc.',
+  manualClaimDescription: 'Mô tả thêm',
+  manualClaimSectionPayment: 'Giao dịch đã thanh toán',
+  manualClaimPaymentHint:
+    'Mở lịch sử giao dịch trong ứng dụng ngân hàng để điền đúng. Thông tin càng chính xác, hoàn tiền càng nhanh.',
+  manualClaimPaidAt: 'Thời điểm thanh toán',
+  manualClaimAmount: 'Số tiền đã chuyển',
+  manualClaimTransferContent: 'Nội dung chuyển khoản',
+  manualClaimTransferContentHint: 'Sao chép nguyên văn từ ứng dụng ngân hàng, thường có chữ ORD.',
+  manualClaimSectionRefund: 'Nhận tiền hoàn',
+  manualClaimSubmittedDetail:
+    'Chúng tôi sẽ đối chiếu giao dịch và hoàn tiền trong vòng {hours} giờ. Mã khiếu nại và đường dẫn tra cứu được gửi tới email của bạn.',
+  manualClaimFromInvalidLink:
+    'Màn hình máy đã tắt hoặc không còn mã QR? Bạn vẫn gửi khiếu nại được.',
+  manualClaimOpen: 'Gửi khiếu nại không cần mã',
+  // Khiếu nại không cần mã — màn xử lý của Operations Staff
+  claimNoOrder: 'Chưa chọn đơn',
+  claimDeclarationTitle: 'Thông tin khách khai',
+  claimCandidatesTitle: 'Đơn có khả năng khớp',
+  claimCandidatesHint:
+    'Đơn có mã nằm trong nội dung chuyển khoản, hoặc trên cùng máy trong {hours} giờ trước và sau giờ khách khai. Đối chiếu sao kê trước khi chọn.',
+  claimCandidatesEmpty:
+    'Không có đơn nào khớp. Kiểm tra lại với khách qua email trước khi từ chối phiếu.',
+  claimCandidateOrder: 'Đơn hàng',
+  claimReferenceMatched: 'Khớp nội dung chuyển khoản',
+  claimOrderChosen: 'Đang chọn',
+  claimOrderHasClaim: 'Đã có phiếu khác',
+  claimChooseOrder: 'Chọn đơn này',
+  claimChooseOrderConfirm: 'Số tiền hoàn sẽ lấy theo đơn: {amount}. Chọn đơn này?',
+  claimChooseOrderFirst: 'Chọn đơn của khách ở trên trước khi ghi nhận hoàn tiền.',
+  claimOrderLinked: 'Đã chọn đơn cho phiếu',
+  refillChecklistTitle: 'Các bước đã làm',
+  refillCheckSafe: 'Đã mở cửa máy an toàn, không còn khách đang dùng',
+  refillCheckOldBottle: 'Đã tháo chai cũ (nếu có) và đối chiếu mã chai',
+  refillCheckConnection: 'Đã lắp chai mới đúng khớp nối, kiểm tra không rò rỉ',
+  refillCheckReady: 'Đã đóng kín cửa máy và kiểm tra đèn sẵn sàng',
+  refillCompletionPhotos: 'Ảnh chứng minh đã nạp',
+  refillCompletionPhotosHelp:
+    'Chụp rõ chai đã lắp và vị trí slot. Tối đa {max} ảnh JPEG/PNG/WebP, mỗi ảnh 5 MB.',
+  // Thương hiệu xem lại hợp đồng khung (FR-SLT-49, ADR-0013)
+  myAgreement: 'Hợp đồng khung',
+  myAgreementSubtitle: 'Xem lại bản hợp đồng khung đang áp dụng và thời điểm thương hiệu đồng ý.',
+  myAgreementAccepted: 'Thương hiệu đã đồng ý hợp đồng khung này',
+  myAgreementPending:
+    'Thương hiệu chưa đồng ý bản hợp đồng khung đang áp dụng. Cần đồng ý trước khi thuê slot mới.',
+  myAgreementAcceptedAt: 'Đồng ý lúc',
+  myAgreementEmpty: 'Nền tảng chưa công bố hợp đồng khung nào.',
 } as const;

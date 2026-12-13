@@ -49,6 +49,7 @@ import {
 } from './api';
 import { hasAllPhotoKinds, usePhotoKindText } from './shipment-photos';
 import { PhotoPicker, ShipmentPhotoGallery, ShipmentPhotosModal } from './ShipmentPhotos';
+import { ShipmentEvidenceEditor } from './ShipmentEvidence';
 
 const STATUS_TAGS: Record<ShipmentStatus, { color: string; icon: React.ReactNode }> = {
   DECLARED: { color: 'blue', icon: <ClockCircleOutlined /> },
@@ -163,6 +164,11 @@ export function ShipmentsTab({
     [receivingStock.data?.items],
   );
   const receivedQuantity = Form.useWatch('receivedQuantity', receiveForm);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const quantityMismatch =
+    receiving !== null &&
+    typeof receivedQuantity === 'number' &&
+    receivedQuantity !== receiving.declaredQuantity;
   // Lệch số chai hoặc lệch dung tích đều phải ghi chú (FR-INV-25, ADR-0038 mục 4.2). Đọc giá trị lúc
   // kiểm tra, không đọc từ lần render trước.
   const receiveDiffers = (quantity: unknown, volume: unknown) =>
@@ -234,9 +240,16 @@ export function ShipmentsTab({
   };
 
   const handleReceive = async () => {
-    if (!receiving) return;
+    if (!receiving || evidenceBusy) return;
     const values = await receiveForm.validateFields().catch(() => null);
     if (!values) return;
+    if (
+      values.receivedQuantity !== receiving.declaredQuantity &&
+      !receiving.discrepancyEvidence?.length
+    ) {
+      message.error(t('inv.shipmentEvidenceRequired'));
+      return;
+    }
     try {
       const result = await receive.mutateAsync({
         id: receiving.id,
@@ -295,14 +308,14 @@ export function ShipmentsTab({
       title: t('ui.declaredQuantity'),
       dataIndex: 'declaredQuantity',
       key: 'declaredQuantity',
-      width: 90,
+      width: 170,
       align: 'right',
     },
     {
       title: t('ui.receivedQuantity'),
       dataIndex: 'receivedQuantity',
       key: 'receivedQuantity',
-      width: 100,
+      width: 170,
       align: 'right',
       render: (value: number | null) => value ?? '—',
     },
@@ -349,7 +362,9 @@ export function ShipmentsTab({
           label:
             canDeclare && missing
               ? t('ui.shipmentPhotosManageButton')
-              : t('ui.shipmentPhotosCount', { count: record.photos?.length ?? 0 }),
+              : record.discrepancyEvidence?.length
+                ? t('ui.shipmentEvidenceView')
+                : t('ui.shipmentPhotosCount', { count: record.photos?.length ?? 0 }),
           icon: <PictureOutlined />,
           onClick: () => setPhotosOf(record.id),
         };
@@ -363,6 +378,7 @@ export function ShipmentsTab({
                 icon: <AuditOutlined />,
                 onClick: () => {
                   setReceiving(record);
+                  receiveForm.resetFields();
                   const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
                   receiveForm.setFieldsValue({
                     receivedQuantity: record.declaredQuantity,
@@ -407,7 +423,7 @@ export function ShipmentsTab({
         loading={shipments.isLoading}
         pagination={{ pageSize: 10 }}
         tableLayout="fixed"
-        scroll={{ x: 1315 }}
+        scroll={{ x: 1465 }}
       />
 
       <Modal
@@ -605,7 +621,8 @@ export function ShipmentsTab({
         onOk={handleReceive}
         okText={t('ui.receiveShipmentSubmit')}
         cancelText={t('ui.cancel')}
-        confirmLoading={receive.isPending}
+        confirmLoading={receive.isPending || evidenceBusy}
+        okButtonProps={{ disabled: evidenceBusy }}
         onCancel={() => setReceiving(null)}
         width={640}
         destroyOnHidden
@@ -699,6 +716,21 @@ export function ShipmentsTab({
           >
             <Input.TextArea rows={3} />
           </Form.Item>
+          {quantityMismatch && receiving && (
+            <Form.Item
+              label={t('ui.shipmentEvidenceTitle')}
+              required
+              extra={t('ui.shipmentEvidenceHelp')}
+            >
+              <ShipmentEvidenceEditor
+                declaration={receiving}
+                onChange={(updated) =>
+                  setReceiving((current) => (current?.id === updated.id ? updated : current))
+                }
+                onBusyChange={setEvidenceBusy}
+              />
+            </Form.Item>
+          )}
         </Form>
         {/* ADR-0025: tiếp nhận tạo luôn từng chai — báo trước mã để kho dán nhãn lên chai thật. */}
         {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (

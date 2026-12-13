@@ -97,10 +97,11 @@ ACTIVE ──> TERMINATED
 
 **Hai luồng kết thúc** (ADR-0014). Thương hiệu **không làm gì** → tới `ends_at` vào `GRACE`, ân hạn dài
 mặc định `GRACE_PERIOD_DEFAULT_DAYS` ngày (Super Admin sửa được), mỗi 24 giờ phát sinh một khoản phí cố
-định trừ vào kỳ chi trả chứ không cộng vào hóa đơn gia hạn (ADR-0037), hết ân hạn mà không gia hạn thì
-`LIQUIDATED`. Thương hiệu **báo không gia hạn** trước `ends_at` → hóa đơn **không** vào `GRACE`, giữ
-`ACTIVE`/`EXPIRING` (kể cả quá `ends_at`) tới khi Inventory Staff tháo chai thực tế, không tính phí ân hạn,
-doanh thu tới lúc đó vẫn thuộc thương hiệu; tháo chai thì hóa đơn `CLOSED` và chai `RETURNED_TO_BRAND`.
+định: gia hạn thì phần còn nợ cộng vào hóa đơn gia hạn (ADR-0058), chưa gia hạn thì trừ vào kỳ chi trả
+(ADR-0037). Hết ân hạn mà không gia hạn thì `LIQUIDATED`. Thương hiệu **báo không gia hạn** trước
+`ends_at` → hóa đơn **không** vào `GRACE`, giữ `ACTIVE`/`EXPIRING` (kể cả quá `ends_at`) tới khi Inventory
+Staff tháo chai thực tế, không tính phí ân hạn, doanh thu tới lúc đó vẫn thuộc thương hiệu; tháo chai thì hóa
+đơn `CLOSED` và chai `RETURNED_TO_BRAND`.
 Rút lại việc báo không gia hạn được trước `ends_at`.
 
 **Đổi slot khi mua nhầm** (ADR-0014): hóa đơn `DRAFT` đã thanh toán, chưa lắp chai, trong
@@ -218,6 +219,9 @@ Ba trạng thái sau đều là đã đóng: tài khoản nhận hoàn tiền b�
 (`chk_refund_claim_account_purged_on_close`); thông tin liên hệ được giữ thêm
 `REFUND_CLAIM_CONTACT_RETENTION_DAYS` ngày rồi xóa. Mỗi đơn tối đa một phiếu. `refund_order = true` thì
 ghi nhận hoàn đưa đơn sang `REFUNDED`; `false` (chỉ hoàn tiền chuyển thừa) thì trạng thái đơn giữ nguyên.
+
+Phiếu `MANUAL_FORM` (khách gửi form không cần mã QR, ADR-0052) mở khi chưa có đơn. Người được phân công nối
+đơn trước rồi mới ghi nhận `REFUNDED` được; chưa nối đơn vẫn `REJECTED` hoặc `EXPIRED` được.
 
 ### Machine — hai trục độc lập
 

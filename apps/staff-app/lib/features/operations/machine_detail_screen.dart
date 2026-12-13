@@ -190,7 +190,8 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
     final slotId = slot['id'] as String;
     final slotNo = slot['slotNumber'];
     final currentStatus = slot['status'] as String?;
-    final nextEnabled = currentStatus != 'AVAILABLE';
+    final nextEnabled =
+        !((slot['adminEnabled'] as bool? ?? currentStatus == 'AVAILABLE') && currentStatus != 'MAINTENANCE');
     final reasonCtrl = TextEditingController();
 
     final confirmed = await showDialog<bool>(
@@ -364,7 +365,11 @@ class _MachineDetailScreenState extends State<MachineDetailScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => _toggleSlot(slot),
-                  child: Text(status == 'AVAILABLE' ? 'Tắt slot' : 'Bật slot'),
+                  child: Text(
+                    ((slot['adminEnabled'] as bool? ?? status == 'AVAILABLE') && status != 'MAINTENANCE')
+                        ? 'Tắt slot'
+                        : 'Bật slot',
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

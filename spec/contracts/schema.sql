@@ -67,6 +67,12 @@
 --                  migrations/1791801140000_*.
 --                  ADR-0048 (hạn sử dụng do thương hiệu khai) — cột
 --                  brand_shipment_declarations.expiry_date; áp bằng migrations/1791801230000_*.
+--                  ADR-0049 (ảnh chai hư hỏng) — cột bottles.damage_photos,
+--                  chk_bottle_damage_photos; áp bằng migrations/1791801240000_*.
+--                  ADR-0052 (khiếu nại không cần mã QR) — enum refund_claim_source,
+--                  refund_claim_incident; refund_claims.order_id, brand_id nới NULL, thêm source,
+--                  reported_*, statement_ciphertext, contact_digest, linked_*; áp bằng
+--                  migrations/1797066010000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -188,6 +194,9 @@ CREATE TYPE shipment_photo_kind AS ENUM ('BEFORE_PACKING', 'PACKED');
 CREATE TYPE storage_compensation_status AS ENUM ('PENDING', 'PAID');
 
 CREATE TYPE refund_claim_status AS ENUM ('OPEN', 'REFUNDED', 'REJECTED', 'EXPIRED');
+-- Phiếu mở từ QR sự cố hay từ form không cần mã, và sự cố khách khai (ADR-0052).
+CREATE TYPE refund_claim_source AS ENUM ('KIOSK_QR', 'MANUAL_FORM');
+CREATE TYPE refund_claim_incident AS ENUM ('POWER_LOSS', 'SCREEN_FROZEN', 'NO_SPRAY', 'OTHER');
 
 -- ADR-0013: lần đồng ý hợp đồng khung hay phụ lục của một phiên thanh toán; kỳ chi trả doanh thu.
 CREATE TYPE agreement_kind AS ENUM ('FRAMEWORK', 'ANNEX');
@@ -835,7 +844,7 @@ COMMENT ON COLUMN slot_rentals.grace_fee_per_day IS
     'Ảnh chụp phí lưu kho mỗi ngày của slot lúc tạo hóa đơn (FR-SLT-33). Chỉ ghi một lần. NULL = hóa đơn '
     'tạo trước ADR-0037, không phát sinh phí.';
 COMMENT ON COLUMN slot_rentals.grace_fee_amount IS
-    'Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees.';
+    'Phí ân hạn chốt vào hóa đơn gia hạn (ADR-0058); phần đã thu qua kỳ chi trả không cộng lại.';
 COMMENT ON COLUMN slot_rentals.paid_at IS
     'Thời điểm thanh toán được xác nhận (FR-SLT-38) — ghi cùng lúc với rental_checkouts.paid_at của '
     'phiên. DRAFT + paid_at NULL = chờ thanh toán; DRAFT + paid_at khác NULL = chờ nạp hàng.';
@@ -876,6 +885,7 @@ CREATE TABLE brand_shipment_declarations (
     status                    shipment_declaration_status NOT NULL DEFAULT 'DECLARED',
     received_quantity         int,
     discrepancy_notes         text,
+    discrepancy_evidence      jsonb                       NOT NULL DEFAULT '[]',
     received_by               uuid                        REFERENCES users (id),
     received_at               timestamptz,
     declared_by               uuid                        NOT NULL REFERENCES users (id),
@@ -885,6 +895,8 @@ CREATE TABLE brand_shipment_declarations (
     expiry_date               date,
 
     CONSTRAINT chk_declared_quantity_positive CHECK (declared_quantity > 0),
+    CONSTRAINT chk_shipment_discrepancy_evidence
+        CHECK (jsonb_typeof(discrepancy_evidence) = 'array' AND jsonb_array_length(discrepancy_evidence) <= 3),
     -- ADR-0038 mục 4.
     CONSTRAINT chk_received_bottle_volume_positive
         CHECK (received_bottle_volume_ml IS NULL OR received_bottle_volume_ml > 0)
@@ -1007,6 +1019,10 @@ CREATE TABLE bottles (
     -- ADR-0018: ghi nhận chai hư hỏng — căn cứ khoản bồi thường (FR-SLT-44).
     damaged_at                timestamptz,
     damage_reason             text,
+    -- ADR-0049: ảnh bằng chứng hư hỏng do kho chụp.
+    damage_photos             jsonb              NOT NULL DEFAULT '[]',
+    CONSTRAINT chk_bottle_damage_photos
+        CHECK (jsonb_typeof(damage_photos) = 'array'),
 
     -- ADR-0038 mục 5: chai gốc / chai nền tảng, phiếu chiết, tem niêm phong. Khóa ngoại kép tới
     -- decant_sessions khai ngay sau bảng đó.
@@ -1048,6 +1064,10 @@ COMMENT ON COLUMN bottles.damaged_at IS
     'Thời điểm Inventory Staff ghi nhận chai hư hỏng (POST /bottles/{id}/mark-damaged, ADR-0018).';
 COMMENT ON COLUMN bottles.damage_reason IS
     'Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44).';
+COMMENT ON COLUMN bottles.damage_photos IS
+    'Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua '
+    'POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng '
+    'khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu).';
 COMMENT ON COLUMN bottles.kind IS
     'ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra; chỉ chai này lắp được '
     'vào máy (FR-INV-41, ADR-0038 mục 5).';
@@ -1132,9 +1152,13 @@ CREATE TABLE refill_sessions (
     performed_by         uuid          NOT NULL REFERENCES users (id),
     status               refill_status NOT NULL DEFAULT 'STARTED',
     checklist_completed  boolean       NOT NULL DEFAULT false,
+    completion_photo_urls jsonb        NOT NULL DEFAULT '[]'::jsonb,
     notes                text,
     started_at           timestamptz   NOT NULL DEFAULT now(),
-    completed_at         timestamptz
+    completed_at         timestamptz,
+    CONSTRAINT ck_refill_completion_photos CHECK (
+      jsonb_typeof(completion_photo_urls) = 'array' AND jsonb_array_length(completion_photo_urls) <= 3
+    )
 );
 
 CREATE INDEX idx_refill_sessions_brand_machine ON refill_sessions (brand_id, machine_id, started_at);
@@ -1152,6 +1176,8 @@ COMMENT ON COLUMN refill_sessions.new_bottle_id IS
     'đảm NOT NULL trước khi status chuyển COMPLETED — xem §13.';
 COMMENT ON COLUMN refill_sessions.checklist_completed IS
     'Cổng chặn của FR-INV-14: phải true trước khi đóng phiếu.';
+COMMENT ON COLUMN refill_sessions.completion_photo_urls IS
+    'Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát.';
 
 CREATE TABLE device_test_sessions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2165,8 +2191,9 @@ ALTER TABLE orders
 
 CREATE TABLE refund_claims (
     id                  uuid                PRIMARY KEY DEFAULT gen_random_uuid(),
-    order_id            uuid                NOT NULL,
-    brand_id            uuid                NOT NULL REFERENCES brands (id),
+    -- NULL khi phiếu MANUAL_FORM chưa được nối đơn (ADR-0052).
+    order_id            uuid,
+    brand_id            uuid                REFERENCES brands (id),
     status              refund_claim_status NOT NULL DEFAULT 'OPEN',
     refund_order        boolean             NOT NULL,
     amount              numeric(19,4)       NOT NULL,
@@ -2187,6 +2214,15 @@ CREATE TABLE refund_claims (
     contact_purged_at   timestamptz,
     public_code         char(10)            NOT NULL,
     locale              varchar(5)          NOT NULL DEFAULT 'vi',
+    source              refund_claim_source NOT NULL DEFAULT 'KIOSK_QR',
+    reported_machine_id uuid                REFERENCES machines (id),
+    reported_incident   refund_claim_incident,
+    reported_paid_at    timestamptz,
+    reported_amount     numeric(19,4),
+    statement_ciphertext bytea,
+    contact_digest      bytea,
+    linked_by           uuid                REFERENCES users (id),
+    linked_at           timestamptz,
 
     CONSTRAINT uq_refund_claim_order UNIQUE (order_id),
     CONSTRAINT uq_refund_claim_public_code UNIQUE (public_code),
@@ -2211,13 +2247,29 @@ CREATE TABLE refund_claims (
     CONSTRAINT chk_refund_claim_rejected_has_note
         CHECK (status <> 'REJECTED' OR resolution_note IS NOT NULL),
     CONSTRAINT chk_refund_claim_assignment
-        CHECK ((assigned_to IS NULL) = (assigned_at IS NULL))
+        CHECK ((assigned_to IS NULL) = (assigned_at IS NULL)),
+    CONSTRAINT chk_refund_claim_order_has_brand
+        CHECK ((order_id IS NULL) = (brand_id IS NULL)),
+    CONSTRAINT chk_refund_claim_kiosk_has_order
+        CHECK (source <> 'KIOSK_QR' OR order_id IS NOT NULL),
+    CONSTRAINT chk_refund_claim_refunded_has_order
+        CHECK (status <> 'REFUNDED' OR order_id IS NOT NULL),
+    CONSTRAINT chk_refund_claim_manual_report
+        CHECK (num_nonnulls(reported_machine_id, reported_incident, reported_paid_at, reported_amount)
+               = CASE source WHEN 'MANUAL_FORM' THEN 4 ELSE 0 END),
+    CONSTRAINT chk_refund_claim_manual_link
+        CHECK (num_nonnulls(linked_by, linked_at)
+               = CASE WHEN source = 'MANUAL_FORM' AND order_id IS NOT NULL THEN 2 ELSE 0 END),
+    CONSTRAINT chk_refund_claim_statement_purge
+        CHECK (contact_purged_at IS NULL OR (statement_ciphertext IS NULL AND contact_digest IS NULL))
 );
 
 CREATE INDEX idx_refund_claims_status ON refund_claims (status, created_at);
 CREATE INDEX idx_refund_claims_assigned ON refund_claims (assigned_to, status);
 CREATE INDEX idx_refund_claims_contact_purge ON refund_claims (closed_at)
     WHERE contact_ciphertext IS NOT NULL;
+CREATE INDEX idx_refund_claims_contact_digest ON refund_claims (contact_digest)
+    WHERE status = 'OPEN' AND contact_digest IS NOT NULL;
 
 CREATE TRIGGER trg_refund_claims_set_updated_at
     BEFORE UPDATE ON refund_claims
@@ -2231,7 +2283,8 @@ COMMENT ON COLUMN refund_claims.refund_order IS
     'TRUE: hoàn cả tiền đơn (khách không nhận được lượt xịt) — ghi nhận hoàn thì đơn chuyển REFUNDED. '
     'FALSE: chỉ hoàn tiền chuyển khoản thừa (EXTRA_TRANSFER), trạng thái đơn giữ nguyên.';
 COMMENT ON COLUMN refund_claims.amount IS
-    'Số tiền phải hoàn, tính lúc tạo phiếu: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa.';
+    'Số tiền phải hoàn: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa, tính lúc tạo phiếu hoặc '
+    'lúc nối đơn. Phiếu MANUAL_FORM chưa nối đơn thì là số khách khai (ADR-0052).';
 COMMENT ON COLUMN refund_claims.account_ciphertext IS
     'Tài khoản nhận hoàn tiền (mã ngân hàng, số tài khoản, tên chủ tài khoản), AES-256-GCM tầng ứng '
     'dụng. Chỉ Operations Staff được phân công giải mã, sau khi xác thực lại. NULL ngay khi phiếu đóng.';
@@ -2249,6 +2302,25 @@ COMMENT ON COLUMN refund_claims.public_code IS
     'dạng KN-XXXXX-XXXXX. Không phải dữ liệu cá nhân — không bị xóa khi xóa khối tài khoản hay liên hệ.';
 COMMENT ON COLUMN refund_claims.locale IS
     'Ngôn ngữ trang khiếu nại lúc khách gửi — email gửi khách theo ngôn ngữ này (FR-ORD-37).';
+COMMENT ON COLUMN refund_claims.source IS
+    'KIOSK_QR: khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM: khách điền form không cần '
+    'mã (ADR-0052), order_id và brand_id NULL cho tới khi nhân viên nối đơn.';
+COMMENT ON COLUMN refund_claims.reported_machine_id IS
+    'Máy khách khai trong form không cần mã (ADR-0052).';
+COMMENT ON COLUMN refund_claims.reported_incident IS
+    'Sự cố khách chọn trong form không cần mã (ADR-0052).';
+COMMENT ON COLUMN refund_claims.reported_paid_at IS
+    'Thời điểm trả tiền khách khai — dùng để tìm đơn có khả năng khớp (ADR-0052).';
+COMMENT ON COLUMN refund_claims.reported_amount IS
+    'Số tiền khách khai đã chuyển. Số tiền phải hoàn là amount, lấy theo đơn khi nối (ADR-0052).';
+COMMENT ON COLUMN refund_claims.statement_ciphertext IS
+    'Phần khách gõ tự do (nội dung chuyển khoản, nước hoa, mô tả), AES-256-GCM tầng ứng dụng vì có thể '
+    'chứa họ tên. Xóa cùng lúc với contact_ciphertext (ADR-0052).';
+COMMENT ON COLUMN refund_claims.contact_digest IS
+    'HMAC của email viết thường — đếm phiếu đang mở của một email mà không cần giải mã. Xóa cùng lúc với '
+    'contact_ciphertext (ADR-0052).';
+COMMENT ON COLUMN refund_claims.linked_by IS
+    'Nhân viên đã đối chiếu và nối phiếu với đơn (ADR-0052).';
 
 
 -- =====================================================================================
@@ -2502,6 +2574,8 @@ CREATE TABLE rental_grace_fees (
     brand_id       uuid          NOT NULL,
     period_start   timestamptz   NOT NULL,
     amount         numeric(19,4) NOT NULL,
+    renewal_checkout_id uuid,
+    renewal_amount numeric(19,4) NOT NULL DEFAULT 0,
     waived_at      timestamptz,
     waived_reason  varchar(30),
     created_at     timestamptz   NOT NULL DEFAULT now(),
@@ -2511,6 +2585,10 @@ CREATE TABLE rental_grace_fees (
     CONSTRAINT fk_rental_grace_fee_rental_brand
         FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals (id, brand_id),
     CONSTRAINT chk_rental_grace_fee_amount CHECK (amount >= 0),
+    CONSTRAINT ck_grace_fee_renewal_amount CHECK (
+      renewal_amount >= 0 AND renewal_amount <= amount AND
+      ((renewal_checkout_id IS NULL AND renewal_amount = 0) OR (renewal_checkout_id IS NOT NULL AND renewal_amount > 0))
+    ),
     CONSTRAINT chk_rental_grace_fee_waived_reason
         CHECK (waived_reason IN ('SUSPENDED', 'COMPENSATED', 'LIQUIDATED')),
     CONSTRAINT chk_rental_grace_fee_waived
@@ -2519,10 +2597,15 @@ CREATE TABLE rental_grace_fees (
 
 CREATE INDEX idx_rental_grace_fees_open
     ON rental_grace_fees (brand_id, period_start) WHERE waived_at IS NULL;
+ALTER TABLE rental_grace_fees ADD CONSTRAINT fk_grace_fee_checkout_brand
+  FOREIGN KEY (renewal_checkout_id, brand_id) REFERENCES rental_checkouts (id, brand_id);
+CREATE INDEX idx_grace_fee_renewal_checkout ON rental_grace_fees (renewal_checkout_id) WHERE renewal_checkout_id IS NOT NULL;
+COMMENT ON COLUMN rental_grace_fees.renewal_checkout_id IS 'ADR-0058: phiên gia hạn giữ phần phí chưa thu; paid_at của phiên xác định đã thu. Phiên hết hạn/hủy giải phóng phần giữ.';
+COMMENT ON COLUMN rental_grace_fees.renewal_amount IS 'ADR-0058: phí thu qua gia hạn, không trừ lại vào chi trả. Có thể nhỏ hơn amount vì đã trừ một phần qua chi trả.';
 
 COMMENT ON TABLE rental_grace_fees IS
     'Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tính từ ends_at là một dòng, ghi khi '
-    'khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees; '
+    'khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees và renewal_amount khi checkout đã trả; '
     'khoản đã miễn có dư nợ 0.';
 COMMENT ON COLUMN rental_grace_fees.waived_reason IS
     'SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư '

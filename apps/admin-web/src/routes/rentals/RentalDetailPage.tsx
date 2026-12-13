@@ -33,6 +33,7 @@ import {
 } from '@ant-design/icons';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useMyBrand } from '@/routes/brand-profile/api';
+import { BRAND_ADDRESS_ANCHOR } from '@/routes/brand-profile/contact';
 import { useRentalPackages, useStoragePlans } from '@/routes/pricing/api';
 import { errorMessage } from '@/shared/api';
 import { RelocationBanner } from '@/routes/rental-relocations/RelocationBanner';
@@ -590,6 +591,9 @@ export default function RentalDetailPage() {
                   <Descriptions.Item label={t('ui.graceFeeDeducted')}>
                     {formatVnd(invoice.graceFees.deducted)}
                   </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.graceFeePaidViaRenewal')}>
+                    {formatVnd(invoice.graceFees.paidViaRenewal ?? 0)}
+                  </Descriptions.Item>
                   <Descriptions.Item label={t('ui.graceFeeOutstanding')}>
                     {formatVnd(invoice.graceFees.outstanding)}
                   </Descriptions.Item>
@@ -742,6 +746,14 @@ export default function RentalDetailPage() {
                   showIcon
                   message={t('ui.noAddressConfigured')}
                   style={{ marginTop: 8 }}
+                  action={
+                    <Button
+                      size="small"
+                      onClick={() => void navigate(`/brand-profile#${BRAND_ADDRESS_ANCHOR}`)}
+                    >
+                      {t('ui.updateBrandAddress')}
+                    </Button>
+                  }
                 />
               ) : (
                 <Paragraph style={{ margin: '4px 0 0' }}>{brandAddress}</Paragraph>

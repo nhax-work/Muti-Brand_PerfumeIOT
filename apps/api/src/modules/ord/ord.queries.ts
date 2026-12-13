@@ -67,6 +67,7 @@ export interface KioskMachineRecord {
 
 /** Một slot của máy kèm hóa đơn đang chiếm dụng (nếu có) — đủ để quyết định bán được hay không. */
 export interface SlotOfferRecord {
+  readonly adminEnabled?: boolean;
   readonly slotId: string;
   readonly slotNumber: number;
   readonly slotStatus: SlotStatus;
@@ -251,6 +252,7 @@ export class OrdQueries {
         'ms.id as slot_id',
         'ms.slot_number',
         'ms.status as slot_status',
+        'ms.admin_enabled',
         'ms.active_bottle_id',
         'sr.id as rental_id',
         'sr.status as rental_status',
@@ -279,6 +281,7 @@ export class OrdQueries {
       slotId: r.slot_id,
       slotNumber: r.slot_number,
       slotStatus: r.slot_status,
+      adminEnabled: r.admin_enabled,
       activeBottleId: r.active_bottle_id,
       rentalId: r.rental_id,
       rentalStatus: r.rental_status,

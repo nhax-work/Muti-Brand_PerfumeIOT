@@ -6,6 +6,8 @@ interface Props {
   content: string;
   /** Khung thấp hơn, lề hẹp hơn — dùng khi văn bản nằm trong Card thay vì hộp thoại. */
   compact?: boolean;
+  /** Hiện hết văn bản theo trang, không có khung cuộn riêng — dùng khi cả trang dành cho văn bản. */
+  fullHeight?: boolean;
 }
 
 /** `**chữ đậm**` trong nội dung hiện thành chữ đậm; còn lại giữ nguyên văn. */
@@ -115,7 +117,7 @@ function renderGroup(group: Group, index: number): ReactNode {
  * Trình bày toàn văn hợp đồng khung / phụ lục như một trang văn bản: tiêu đề căn giữa, thông tin chung,
  * từng điều có nhãn riêng, danh sách thụt lề. Khung cuộn có lớp mờ ở đáy khi còn nội dung chưa đọc.
  */
-export function AgreementDocument({ content, compact = false }: Props) {
+export function AgreementDocument({ content, compact = false, fullHeight = false }: Props) {
   const groups = useMemo(() => groupBlocks(parseAgreement(content)), [content]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
@@ -131,11 +133,18 @@ export function AgreementDocument({ content, compact = false }: Props) {
   }, [checkEnd, content]);
 
   return (
-    <div className={`agreement-paper${compact ? ' agreement-paper--compact' : ''}`}>
-      <div ref={scrollRef} className="agreement-paper-scroll" onScroll={checkEnd} tabIndex={0}>
+    <div
+      className={`agreement-paper${compact ? ' agreement-paper--compact' : ''}${fullHeight ? ' agreement-paper--full' : ''}`}
+    >
+      <div
+        ref={scrollRef}
+        className="agreement-paper-scroll"
+        onScroll={checkEnd}
+        tabIndex={fullHeight ? undefined : 0}
+      >
         <article className="agreement-doc">{groups.map(renderGroup)}</article>
       </div>
-      {!atEnd && <div className="agreement-paper-fade" aria-hidden />}
+      {!fullHeight && !atEnd && <div className="agreement-paper-fade" aria-hidden />}
     </div>
   );
 }

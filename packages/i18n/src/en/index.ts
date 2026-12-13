@@ -845,10 +845,29 @@ export const en: SameKeysAs<typeof vi> = {
     claimSubmittedContent:
       'A customer has filed a refund claim of {amount} {currency} for order {order}. ' +
       'Deadline: {deadline}.',
+    claimSubmittedUnlinkedContent:
+      'A customer filed a refund claim of {amount} {currency} without an incident QR code, for example after a power cut. ' +
+      'Match it to an order before refunding. Deadline: {deadline}.',
     claimAssignedSubject: 'A refund claim has been assigned to you',
     claimAssignedContent:
       'You have been assigned the refund claim of {amount} {currency} for order {order}. ' +
       'Deadline: {deadline}.',
+    claimAssignedUnlinkedContent:
+      'You have been assigned a refund claim of {amount} {currency} with no order yet. ' +
+      'Match it to an order before refunding. Deadline: {deadline}.',
+    claimPaidAtInFuture: 'The payment time cannot be in the future',
+    claimPaidAtTooOld: 'Claims are only accepted for payments within the last {days} days',
+    claimDescriptionRequired: 'Please describe what happened',
+    claimMachineUnknown:
+      'No machine has this code. Please check the code printed on the machine sticker.',
+    claimTooManyOpen:
+      'This email already has several claims being processed. Please wait for a result before sending another.',
+    claimNotManual: 'This claim came from the QR code on the machine, so it already has an order',
+    claimNotLinked: "Choose the customer's order before recording the refund",
+    claimOrderNotFound: 'Order not found',
+    claimOrderTaken: 'This order already has another claim',
+    claimRelinkHasEvidence:
+      'This claim has camera evidence for the selected order. Remove it before changing the order.',
     manualReviewSubject: 'Order needs manual review: {amount} {currency}',
     manualReviewContent:
       'Order {order} was paid but its spray was not delivered normally. ' +
@@ -932,6 +951,40 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    refillChecklistTitle: 'Steps completed',
+    refillCheckSafe: 'Machine opened safely with no customer using it',
+    refillCheckOldBottle: 'Old bottle removed (if any) and bottle identifier checked',
+    refillCheckConnection: 'New bottle connected correctly and checked for leaks',
+    refillCheckReady: 'Machine doors closed and ready light checked',
+    refillCompletionPhotos: 'Refill completion photos',
+    refillCompletionPhotosHelp:
+      'Show the installed bottle and slot clearly. Up to {max} JPEG/PNG/WebP photos, 5 MB each.',
+    shipmentEvidenceTitle: 'Discrepancy evidence',
+    shipmentEvidenceHelp:
+      'Required for quantity differences. Up to 3 files: JPEG/PNG/WebP images (5 MB each) or MP4/MOV videos (50 MB each).',
+    shipmentEvidenceAdd: 'Add image or video',
+    shipmentEvidenceView: 'View evidence',
+    shipmentEvidenceUploading: 'Uploading evidence…',
+    shipmentEvidenceRemove: 'Remove evidence',
+    returnCandidatesTitle: 'Expired / non-renewed rentals with bottles',
+    returnCandidatesHelp:
+      'Select a rental and bottles to create a return. Expired rentals without a non-renewal request require brand confirmation first.',
+    returnCandidateSearch: 'Search rental number, brand or machine',
+    returnCandidatesError: 'Could not load rentals. Please refresh.',
+    returnCandidatesEmpty: 'No expired or non-renewed rentals with returnable bottles.',
+    returnCandidateMachine: 'Machine / Slot',
+    returnCandidateEndsAt: 'Rental end date',
+    returnWarehouseBottles: 'Warehouse bottles',
+    returnInstalledBottles: 'Bottles on slot',
+    returnAwaitingRelocation: 'Awaiting relocation choice',
+    returnNonRenewalRequired: 'Non-renewal not confirmed',
+    returnSelectContract: 'Select or search for a rental',
+    returnSharedStockNote:
+      'Warehouse bottles are shared brand stock and may appear under multiple rentals. Select only the bottles being returned; bottles installed in other slots are excluded.',
+    returnSelectBottles: 'Select bottles to return',
+    returnWarehouse: 'In warehouse',
+    returnOnMachine: 'Installed on slot',
+
     serviceTestTitle: 'Test machine before checklist',
     serviceTestContinue: 'Test confirmed — Continue to checklist',
     serviceWorkDone: 'Repair / refill done',
@@ -958,6 +1011,11 @@ export const en: SameKeysAs<typeof vi> = {
     testStop: 'STOP LOADS',
     testSlot: 'Slot to test',
     testOneSpray: 'One spray',
+    testSpraySeconds: 'Single spray duration (seconds)',
+    testSprayHelp:
+      'Enter 0.1–3.4 seconds to test one spray. Applies to this test only; does not change slot configuration.',
+    testButtonSlotDuration:
+      'Physical button test uses the slot duration: {seconds} seconds; a blank web configuration uses the board default of 0.1 seconds.',
     testButton: 'Full test: button → valve → pump',
     testButtonFlowHelp:
       'Select a slot and arm the full test: the button lamp lights → release and press that button → valve opens and pump runs for the slot duration → pump stops, valve closes and lamp turns off. Each armed test accepts one press only.',
@@ -970,7 +1028,7 @@ export const en: SameKeysAs<typeof vi> = {
     testRepeatPulseSeconds: 'Duration of each REPEAT spray (seconds)',
     testRepeatPulsePlaceholder: 'Slot duration: {seconds} seconds',
     testRepeatPulseHelp:
-      'Leave blank to use the slot duration (NULL uses 0.1 seconds). The override applies to this REPEAT run; each spray is followed by a 0.5-second rest.',
+      'Enter 0.1–3.4 seconds per spray and a total of 0.1–3600 seconds, or choose until Stop. Fields start at 0 and keep only the first decimal digit. Each spray is followed by a 0.5-second rest.',
     testRepeatForever: 'Repeat sprays until Stop',
     testPrimeSeconds: 'Continuous PRIME duration (seconds, maximum 60)',
     testRemainingSeconds: 'Remaining pump time (seconds)',
@@ -1253,7 +1311,7 @@ export const en: SameKeysAs<typeof vi> = {
     modeMaintDesc:
       'Kiosk displays maintenance screen, safely suspending dispensing for technicians.',
     modeMaintDescSoft:
-      'Kiosk stops accepting new orders. If there are pending orders, the machine will drain first then switch to Maintenance.',
+      'Kiosk stops accepting new orders. If there are pending orders, the machine will drain first then switch to Maintenance. A maintenance ticket is created automatically if the machine has no open ticket.',
     modeDrainingTitle: 'Draining before maintenance',
     modeDrainingBadge: 'Serving remaining orders',
     modeDrainingDesc:
@@ -1372,7 +1430,9 @@ export const en: SameKeysAs<typeof vi> = {
     graceFeePerDayShort: 'Grace: {price}/day',
     graceFeeAccrued: 'Grace fees accrued ({days} days)',
     graceFeeDeducted: 'Deducted from payouts',
-    graceFeeOutstanding: 'Still to be deducted',
+    graceFeeOutstanding: 'Outstanding grace fees',
+    graceFeePaidViaRenewal: 'Paid with renewal',
+    checkoutItemGrace: 'Outstanding grace fees: {amount}',
     totalFee: 'Total Fee',
     cancelCheckout: 'Cancel Checkout',
     cancelCheckoutConfirm:
@@ -1827,6 +1887,7 @@ export const en: SameKeysAs<typeof vi> = {
     shipToBrand: 'Platform ships to brand address (brand pays shipping)',
     returnAddress: 'Delivery address',
     noAddressConfigured: 'No address configured in brand profile (please update in Brand Profile)',
+    updateBrandAddress: 'Update address',
     nonRenewalSuccess: 'Non-renewal requested successfully',
     withdrawNonRenewalConfirmTitle: 'Confirm withdraw non-renewal request?',
     withdrawNonRenewalConfirmDesc:
@@ -1917,8 +1978,8 @@ export const en: SameKeysAs<typeof vi> = {
     rejectAuthenticity: 'Reject Authenticity',
     openRefillSession: 'Open Refill Session',
     closeRefillSession: 'Close Refill Session',
-    declaredQuantity: 'Declared Qty',
-    receivedQuantity: 'Received Qty',
+    declaredQuantity: 'Declared quantity',
+    receivedQuantity: 'Received quantity',
     bottleVolume: 'Bottle Volume (ml)',
     bottleVolumeFromProduct: 'Taken from the product volume; edit the product to change it.',
     receivedBottleVolume: 'Volume on the received bottle label (ml)',
@@ -2319,12 +2380,17 @@ export const en: SameKeysAs<typeof vi> = {
     compensationPayoutHint:
       'Record only after the compensation has actually been transferred to the brand. You will be asked for your password again.',
     compensationPaidDone: 'Compensation payout recorded',
+    compensationRecipientInfo: 'Recipient bank details',
+    compensationNoBankAccount: 'This brand has not configured a payout bank account yet.',
     damageHint:
       'Record bottles damaged while held by the platform (in stock, installed, awaiting return). The compensation is computed from the storage plan; an installed bottle is removed from its slot.',
     markDamaged: 'Record damage',
     markDamagedTitle: 'Record bottle {bottle} as damaged',
     markDamagedHint:
-      'This cannot be undone. The reason supports the compensation. You will be asked for your password again.',
+      'This cannot be undone. The reason and damage photos support the compensation. You will be asked for your password again.',
+    damageReason: 'Damage reason',
+    damagePhotos: 'Damage photos',
+    damagePhotosHelp: 'Upload 1 to {max} photos showing the damaged bottle.',
     damageReasonPlaceholder: 'Describe the damage',
     damageRecordedWithCompensation: 'Damage recorded — compensation of {amount} awaiting payout',
     damageRecordedNoCompensation:
@@ -2411,6 +2477,15 @@ export const en: SameKeysAs<typeof vi> = {
     telemetryAllTypes: 'All reading types',
     telemetryEmpty: 'No readings yet',
     telemetryEventsEmpty: 'No events yet',
+    machineEventLost: 'Connection lost',
+    machineEventUnstable: 'Unstable connection',
+    machineEventRestored: 'Connection restored',
+    machineEventRestarted: 'ESP restarted',
+    machineEventHelp:
+      'Refreshes every 5 seconds; history persists in the database. Missing heartbeats cannot distinguish a network outage from power loss. A lower uptime indicates the ESP counter restarted.',
+    machineEventLastHeartbeat: 'Last heartbeat: {at}',
+    machineEventGap: 'Heartbeat gap: {seconds} seconds',
+    machineEventCauseUnknown: 'Cause: unknown',
     pushConfig: 'Push configuration',
     configPushed: 'Configuration v{version} pushed to the device',
 
@@ -2476,6 +2551,14 @@ export const en: SameKeysAs<typeof vi> = {
     ticketPostTestFail: 'Fail — further work needed',
     ticketChecklistSteps: 'Inspection steps',
     ticketCheckPower: 'Power and network connection are stable',
+    machineWifi: 'ESP Wi-Fi',
+    machineWifiMissing: 'No Wi-Fi information received from ESP yet',
+    machineWifiUnavailable: 'Wi-Fi information could not be loaded',
+    machineWifiDisconnected: 'Wi-Fi disconnected',
+    machineWifiPrimary: 'Primary',
+    machineWifiBackup: 'Backup',
+    machineWifiLastKnown: 'Last known: {at} · Current connection is unconfirmed',
+    machineWifiReportedAt: 'ESP reported at: {at}',
     ticketCheckDry: 'The compartment is dry and the door is closed',
     ticketCheckSpray: 'Pressure checked and test spray passed',
     ticketCheckClean: 'Spray nozzles and surrounding area cleaned',
@@ -2655,7 +2738,7 @@ export const en: SameKeysAs<typeof vi> = {
       'Renew slot #{slotNumber} at {location}. After choosing the packages you will go to the payment page.',
     graceFeeEstimate: 'Grace fees accrued so far: {amount}',
     graceFeeEstimateDesc:
-      'This is deducted from your revenue payouts, not added to the renewal invoice. No more fees accrue once you renew.',
+      'Outstanding grace fees are included when the renewal checkout is created and are not deducted again from payouts. Fees accruing while payment is pending are recorded separately.',
     rentalBrandColumn: 'Brand',
     checkoutInvoiceLine: '{slot} • Total: {amount}',
     checkoutCancelledDesc:
@@ -2852,6 +2935,24 @@ export const en: SameKeysAs<typeof vi> = {
     agreementPublishedOn: 'Published {time}',
     agreementContentHint:
       'Start each article with a line "ĐIỀU 1: Article name"; write numbered items as "1. …"; "Label: value" lines at the top show as general information.',
+    agreementImportDocx: 'Import from Word',
+    agreementImportHint:
+      '.docx file. The text fills the box below so you can review and edit it before saving.',
+    agreementImportReplaceTitle: 'Replace the current text?',
+    agreementImportReplaceText: 'The text you are editing will be replaced with "{file}".',
+    agreementImportReplaceOk: 'Replace text',
+    agreementImportSuccess: 'Imported "{file}". Review the text before saving.',
+    agreementImportInvalid:
+      'This file could not be read. Use a .docx file without a password; open an old .doc file in Word and save it as .docx.',
+    agreementImportEmpty: 'The file has no text to import.',
+    agreementImportWarningTitle: 'Review the imported text',
+    agreementImportWarnTable: 'Tables were turned into lines with cells separated by "|".',
+    agreementImportWarnImage: 'Images and text boxes in the file were not imported.',
+    agreementImportWarnNote: 'Footnotes and endnotes were not imported.',
+    agreementImportWarnTracked:
+      'The file has unresolved tracked changes. The text was imported as if all were accepted.',
+    agreementImportWarnNumbering:
+      'Some automatic numbers could not be read. Compare with the original file.',
     agreementPreview: 'Preview as displayed',
     agreementPreviewEmpty: 'Enter the terms to see a preview.',
     rentFreeOfTotal: '{free}/{total} bays free',
@@ -3003,6 +3104,60 @@ export const en: SameKeysAs<typeof vi> = {
       'Check it against the date printed on the bottles. A change here applies to every bottle in the batch.',
     batchExpiryByBrandHint:
       'The brand declares the batch expiry date when submitting authenticity documents.',
+    manualClaimTitle: 'Report a machine problem',
+    manualClaimIntro:
+      'Did the machine lose power or go dark after you paid, before you got your spray? Fill in the form below. We will check the payment and refund you within {hours} hours. If the machine screen is showing a refund QR code, scan that instead, it is faster.',
+    manualClaimHaveCode: 'Already sent a claim?',
+    manualClaimSectionIncident: 'What happened',
+    manualClaimMachine: 'Machine code',
+    manualClaimMachineHint: 'Printed on the sticker on the machine, for example M001.',
+    manualClaimIncident: 'Problem',
+    claimIncidentPowerLoss: 'The machine lost power or the screen went dark',
+    claimIncidentScreenFrozen: 'The screen froze',
+    claimIncidentNoSpray: 'The machine was on but did not spray',
+    claimIncidentOther: 'Something else',
+    manualClaimProduct: 'Perfume you chose',
+    manualClaimOptional: 'Optional.',
+    manualClaimDescription: 'More details',
+    manualClaimSectionPayment: 'Your payment',
+    manualClaimPaymentHint:
+      'Open the transaction history in your banking app to fill this in. The more exact it is, the faster we can refund you.',
+    manualClaimPaidAt: 'Payment time',
+    manualClaimAmount: 'Amount you transferred',
+    manualClaimTransferContent: 'Transfer description',
+    manualClaimTransferContentHint:
+      'Copy it exactly from your banking app. It usually contains "ORD".',
+    manualClaimSectionRefund: 'Where to send the refund',
+    manualClaimSubmittedDetail:
+      'We will check the payment and refund you within {hours} hours. Your claim code and a tracking link are on their way to your email.',
+    manualClaimFromInvalidLink:
+      'Is the machine screen off, or the QR code gone? You can still send a claim.',
+    manualClaimOpen: 'Send a claim without a code',
+    claimNoOrder: 'No order yet',
+    claimDeclarationTitle: 'What the customer reported',
+    claimCandidatesTitle: 'Possible orders',
+    claimCandidatesHint:
+      'Orders whose code appears in the transfer description, or on the same machine within {hours} hours of the reported time. Check the bank statement before choosing.',
+    claimCandidatesEmpty:
+      'No matching order. Check with the customer by email before rejecting the claim.',
+    claimCandidateOrder: 'Order',
+    claimReferenceMatched: 'Matches the transfer',
+    claimOrderChosen: 'Selected',
+    claimOrderHasClaim: 'Has another claim',
+    claimChooseOrder: 'Choose this order',
+    claimChooseOrderConfirm:
+      'The refund amount will follow the order: {amount}. Choose this order?',
+    claimChooseOrderFirst: "Choose the customer's order above before recording the refund.",
+    claimOrderLinked: 'Order chosen for this claim',
+    // Brand reviews the framework agreement (FR-SLT-49, ADR-0013)
+    myAgreement: 'Framework agreement',
+    myAgreementSubtitle:
+      'Review the framework agreement in effect and when your brand accepted it.',
+    myAgreementAccepted: 'Your brand has accepted this framework agreement',
+    myAgreementPending:
+      'Your brand has not accepted the framework agreement in effect. Acceptance is required before renting new slots.',
+    myAgreementAcceptedAt: 'Accepted at',
+    myAgreementEmpty: 'The platform has not published a framework agreement yet.',
   },
 
   kiosk: {
@@ -3136,6 +3291,9 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   inv: {
+    refillPhotoRequired: 'At least one refill completion photo is required.',
+    refillPhotoLimit: 'Up to {max} photos per refill session.',
+    refillPhotoUnsupported: 'Refill photos must be valid JPEG, PNG or WebP images.',
     shipmentVolumeMinimum: 'Total shipment volume (ml/bottle × quantity) must be at least {min} ml',
     productVolumeMissing:
       'The product has no bottle volume yet. Update the product volume before declaring a shipment',
@@ -3165,6 +3323,14 @@ export const en: SameKeysAs<typeof vi> = {
     shipmentPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
     shipmentPhotoLimit: 'At most {max} photos per kind',
     shipmentPhotoNotFound: 'Photo of the declaration not found',
+    shipmentEvidenceRequired:
+      'Received quantity differs from the declaration: at least one evidence image or video is required.',
+    shipmentEvidenceUnsupported:
+      'Only JPEG, PNG, WebP images or MP4/MOV files with a valid video track are accepted.',
+    shipmentEvidenceFileRequired: 'Choose an evidence image or video.',
+    shipmentEvidenceTooLarge: 'Evidence video exceeds {maxMb} MB.',
+    shipmentEvidenceLimit: 'Each declaration allows up to {max} evidence files.',
+    shipmentEvidenceNotFound: 'Shipment discrepancy evidence not found.',
     discrepancyNotesRequired:
       'The received bottle count or bottle volume differs from the declaration — a note is required',
     batchNumberTaken: "This batch number already exists for the brand's product",
@@ -3207,6 +3373,9 @@ export const en: SameKeysAs<typeof vi> = {
     refillSessionNotOpen: 'The refill session is already closed or cancelled',
     refillSessionNotFound: 'Refill session not found',
     damageReasonRequired: 'A damage reason is required',
+    damagePhotoRequired: 'Upload at least one photo of the damaged bottle',
+    damagePhotoLimit: 'At most {max} photos per damage record',
+    damagePhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
     bottleAlreadyDamaged: 'This bottle has already been recorded as damaged',
     bottleHandedOver:
       'The bottle has been handed back to the brand; the platform no longer holds it, so it cannot be recorded as damaged',
@@ -3369,6 +3538,7 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   mnt: {
+    startRequired: 'Start the ticket at the machine before recording the repair result.',
     ticketNotFound: 'Maintenance ticket not found',
     cannotAssignClosed: 'Cannot assign a closed ticket',
     cannotResolveClosed: 'Cannot resolve a closed ticket',
@@ -3392,6 +3562,9 @@ export const en: SameKeysAs<typeof vi> = {
     activityEvidence: 'Maintenance evidence photo uploaded',
     modeReasonStarted: 'Maintenance ticket {ticket} started',
     modeReasonPassed: 'Maintenance ticket {ticket} passed the checklist',
+    operatorTicketDescription: 'Staff switched the machine to maintenance',
+    activityCancelled:
+      'The machine resumed operation before entering maintenance, so the ticket is no longer needed',
     periodicDescription: 'Periodic inspection: check for faults and clean the machine',
     periodicReminderSubject: 'Periodic inspection due soon: {machine}',
     periodicOverdueSubject: 'Periodic inspection overdue: {machine}',
@@ -3425,6 +3598,7 @@ export const en: SameKeysAs<typeof vi> = {
     POST_TEST: 'Post-maintenance check',
     EVIDENCE_UPLOADED: 'Evidence photo uploaded',
     WARRANTY_SENT: 'Sent for warranty',
+    CANCELLED: 'Ticket cancelled',
   },
 
   ticketCategory: {
@@ -3432,6 +3606,7 @@ export const en: SameKeysAs<typeof vi> = {
     WARRANTY: 'Warranty',
     OTHER: 'Other',
     PERIODIC_INSPECTION: 'Periodic inspection',
+    OPERATOR_MAINTENANCE: 'Manual maintenance switch',
     CONSECUTIVE_DISPENSE_FAILURES: 'Consecutive dispense failures',
     ACTUATOR_FAULT: 'The pump failed',
     MACHINE_OFFLINE: 'Machine offline',
@@ -3460,6 +3635,8 @@ export const en: SameKeysAs<typeof vi> = {
     forbiddenBrandScope: 'No permission to access bottle returns of another brand',
     rentalNotFound: 'Slot rental invoice not found',
     rentalRenewalNotDeclined: 'Bottle return can only be created for non-renewed slot rentals',
+    bottleNotReturnable:
+      'A bottle is already in a return, no longer owned by the brand, or installed in another slot. Please refresh the bottle list.',
     bottlesRequired: 'At least one bottle is required to create a return ticket',
     bottleNotFound: 'Perfume bottle not found in system',
     bottleNotOwnedByBrand: 'Perfume bottle is not owned by the renting brand',

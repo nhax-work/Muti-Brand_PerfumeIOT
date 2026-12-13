@@ -24,6 +24,7 @@ import {
   type MockWebhookBody,
 } from '../../apps/api/src/modules/ord/payment/mock-gateway.js';
 import { SltJobs } from '../../apps/api/src/modules/slt/index.js';
+import { RevQueries } from '../../apps/api/src/modules/rev/rev.queries.js';
 import { asUser, createTestApp, login, TEST_PAYMENT_WEBHOOK_SECRET } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
 import {
@@ -455,7 +456,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
   // -------------------------------------------------------------------------------------
   // 6. FR-EXP-12 & FR-SLT-12: Gia hạn tự phục vụ (POST /slot-rentals/:id/renew)
   // -------------------------------------------------------------------------------------
-  it('test_FR_EXP_12_renewal_excludes_grace_fee — gia hạn trong GRACE không cộng phí ân hạn, hóa đơn mới chụp phí hiện hành của slot', async () => {
+  it('test_FR_EXP_12_renewal_includes_grace_fee — gia hạn cộng phí còn nợ và chụp phí hiện hành của slot', async () => {
     const { slotId, rentalId } = await createTestRental({
       brandId: fx.brandA,
       status: 'GRACE',
@@ -478,8 +479,12 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     const checkout = res.json();
     testCheckoutIds.push(checkout.id);
 
-    // Tổng tiền checkout = rent (1,000,000) + storage (50,000)
-    expect(Number(checkout.totalAmount)).toBe(1050000);
+    const fee = await raw.query(
+      'SELECT coalesce(sum(renewal_amount),0) AS amount FROM rental_grace_fees WHERE renewal_checkout_id=$1',
+      [checkout.id],
+    );
+    expect(Number(fee.rows[0].amount)).toBeGreaterThan(0);
+    expect(Number(checkout.totalAmount)).toBe(1050000 + Number(fee.rows[0].amount));
 
     // Kiểm tra hóa đơn H2 được tạo với previous_rental_id = H1
     const h2 = await raw.query(
@@ -489,7 +494,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     );
     expect(h2.rows.length).toBe(1);
     expect(h2.rows[0].previous_rental_id).toBe(rentalId);
-    expect(Number(h2.rows[0].grace_fee_amount)).toBe(0);
+    expect(Number(h2.rows[0].grace_fee_amount)).toBe(Number(fee.rows[0].amount));
     expect(Number(h2.rows[0].grace_fee_per_day)).toBe(18000);
     // Hóa đơn đã thanh toán trước đó giữ nguyên mức đã chụp.
     const h1 = await raw.query(
@@ -562,6 +567,11 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     );
     expect(webhookRes.statusCode).toBe(200);
 
+    // Webhook lặp không thu hai lần; phí đã trả qua gia hạn không còn là dư nợ của H1.
+    const summary = await brandA('GET', `/slot-rentals/${h1Id}/invoice`);
+    expect(Number(summary.json().graceFees.paidViaRenewal)).toBeGreaterThan(0);
+    expect(Number(summary.json().graceFees.outstanding)).toBe(0);
+
     // Kiểm tra H1 đã chuyển thành RENEWED và H2 đã chuyển thành ACTIVE ngay lập tức
     const h1Check = await raw.query(`SELECT status FROM slot_rentals WHERE id = $1`, [h1Id]);
     expect(h1Check.rows[0].status).toBe('RENEWED');
@@ -584,5 +594,167 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
     // H2 chiếm slot này
     const h2Rental = await raw.query(`SELECT slot_id FROM slot_rentals WHERE id = $1`, [h2Id]);
     expect(h2Rental.rows[0].slot_id).toBe(slotId);
+  });
+
+  async function graceRentalForCollection() {
+    return createTestRental({
+      brandId: fx.brandA,
+      status: 'GRACE',
+      startsAt: new Date(Date.now() - 31 * 86400000),
+      endsAt: new Date(Date.now() - 3600000),
+      graceEndsAt: new Date(Date.now() + 5 * 86400000),
+      graceFeePerDay: 15000,
+    });
+  }
+  async function renewalForCollection(rentalId: string) {
+    const res = await brandA('POST', `/slot-rentals/${rentalId}/renew`, {
+      payload: { rentalPackageId: packageId, storagePlanId },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const checkout = res.json();
+    testCheckoutIds.push(checkout.id);
+    const items = await raw.query('SELECT id FROM slot_rentals WHERE checkout_id=$1', [
+      checkout.id,
+    ]);
+    testRentalIds.push(...items.rows.map((r) => r.id));
+    return checkout;
+  }
+  async function renewalWebhook(checkoutId: string) {
+    const annex = await brandA('GET', `/rental-checkouts/${checkoutId}/annex`);
+    await brandA('POST', `/rental-checkouts/${checkoutId}/annex/accept`, {
+      payload: { contentHash: annex.json().contentHash },
+    });
+    const response = await brandA('POST', `/rental-checkouts/${checkoutId}/payments`);
+    expect(response.statusCode, response.body).toBe(200);
+    const id = response.json().paymentId;
+    const { rows } = await raw.query(
+      'SELECT provider_reference,amount,currency FROM payments WHERE id=$1',
+      [id],
+    );
+    return {
+      id,
+      body: buildMockWebhook({
+        reference: rows[0].provider_reference,
+        amount: rows[0].amount,
+        currency: rows[0].currency,
+        status: 'SUCCEEDED',
+      }),
+    };
+  }
+  let payoutSequence = 0;
+  async function draftForCollection(amount: number) {
+    const id = randomUUID();
+    const month = `2091-${String(++payoutSequence).padStart(2, '0')}-01`;
+    await raw.query(
+      "INSERT INTO brand_payouts(id,brand_id,period_month,amount,currency,order_count) VALUES ($1,$2,$3,$4,'VND',1)",
+      [id, fx.brandA, month, amount],
+    );
+    return id;
+  }
+  async function confirmForCollection(id: string) {
+    const rev = app.get(RevQueries);
+    return rev.transaction(async (tx) => rev.confirmPayout(id, new Date(), tx));
+  }
+
+  it('ADR-0058: chỉ thu phần phí còn nợ, đã thu qua gia hạn không trừ lại và webhook lặp không thu trùng', async () => {
+    const { rentalId } = await graceRentalForCollection();
+    await sltJobs.recordGraceFees();
+    const fee = (
+      await raw.query('SELECT id FROM rental_grace_fees WHERE slot_rental_id=$1', [rentalId])
+    ).rows[0].id;
+    const prior = await draftForCollection(5000);
+    await raw.query(
+      "UPDATE brand_payouts SET status='CONFIRMED',confirmed_at=now(),grace_fee_amount=5000 WHERE id=$1",
+      [prior],
+    );
+    await raw.query(
+      'INSERT INTO brand_payout_grace_fees(payout_id,rental_grace_fee_id,brand_id,amount) VALUES ($1,$2,$3,5000)',
+      [prior, fee, fx.brandA],
+    );
+    const checkout = await renewalForCollection(rentalId);
+    expect(Number(checkout.totalAmount)).toBe(1060000);
+    const payment = await renewalWebhook(checkout.id);
+    expect((await sendWebhook(payment.body)).statusCode).toBe(200);
+    expect((await sendWebhook(payment.body)).statusCode).toBe(200);
+    const invoice = (await brandA('GET', `/slot-rentals/${rentalId}/invoice`)).json();
+    expect(invoice.graceFees).toMatchObject({
+      deducted: '5000.0000',
+      paidViaRenewal: '10000.0000',
+      outstanding: '0.0000',
+    });
+    const next = await draftForCollection(500000);
+    await confirmForCollection(next);
+    expect(
+      Number(
+        (
+          await raw.query(
+            'SELECT coalesce(sum(amount),0) AS amount FROM brand_payout_grace_fees WHERE payout_id=$1 AND rental_grace_fee_id=$2',
+            [next, fee],
+          )
+        ).rows[0].amount,
+      ),
+    ).toBe(0);
+  });
+
+  it('ADR-0058: QR còn hạn giữ phí, QR hết hạn giải phóng phần giữ cho chi trả và không thu lại QR cũ', async () => {
+    const { rentalId } = await graceRentalForCollection();
+    const checkout = await renewalForCollection(rentalId);
+    const payment = await renewalWebhook(checkout.id);
+    const fee = (
+      await raw.query('SELECT id FROM rental_grace_fees WHERE slot_rental_id=$1', [rentalId])
+    ).rows[0].id;
+    const pending = await draftForCollection(500000);
+    await confirmForCollection(pending);
+    expect(
+      (
+        await raw.query(
+          'SELECT 1 FROM brand_payout_grace_fees WHERE payout_id=$1 AND rental_grace_fee_id=$2',
+          [pending, fee],
+        )
+      ).rowCount,
+    ).toBe(0);
+    await raw.query(
+      "UPDATE rental_checkouts SET hold_expires_at=now()-interval '1 second' WHERE id=$1",
+      [checkout.id],
+    );
+    const expired = await draftForCollection(500000);
+    await confirmForCollection(expired);
+    expect(
+      Number(
+        (
+          await raw.query(
+            'SELECT amount FROM brand_payout_grace_fees WHERE payout_id=$1 AND rental_grace_fee_id=$2',
+            [expired, fee],
+          )
+        ).rows[0].amount,
+      ),
+    ).toBe(15000);
+    await sendWebhook(payment.body);
+    expect(
+      (await raw.query('SELECT status FROM payments WHERE id=$1', [payment.id])).rows[0].status,
+    ).toBe('REFUND_PENDING');
+    expect(
+      (await raw.query('SELECT paid_at FROM rental_checkouts WHERE id=$1', [checkout.id])).rows[0]
+        .paid_at,
+    ).toBeNull();
+    await sltJobs.cancelExpiredCheckouts();
+  });
+
+  it('ADR-0058: gia hạn và chốt chi trả song song không phân bổ vượt phí', async () => {
+    const { rentalId } = await graceRentalForCollection();
+    await sltJobs.recordGraceFees();
+    const payout = await draftForCollection(500000);
+    const [checkout] = await Promise.all([
+      renewalForCollection(rentalId),
+      confirmForCollection(payout),
+    ]);
+    const fee = (
+      await raw.query(
+        `SELECT f.amount, f.renewal_amount, coalesce((SELECT sum(a.amount) FROM brand_payout_grace_fees a WHERE a.rental_grace_fee_id=f.id),0) AS deducted FROM rental_grace_fees f WHERE slot_rental_id=$1`,
+        [rentalId],
+      )
+    ).rows[0];
+    expect(Number(fee.renewal_amount) + Number(fee.deducted)).toBe(15000);
+    expect(Number(checkout.totalAmount)).toBe(1050000 + Number(fee.renewal_amount));
   });
 });

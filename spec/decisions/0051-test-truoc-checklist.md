@@ -1,4 +1,4 @@
-# ADR-0049 — Xử lý / nạp → test máy → checklist
+# ADR-0051 — Xử lý / nạp → test máy → checklist
 
 Ngày: 12/12/2026. Người dùng yêu cầu sửa thứ tự phiếu bảo trì và phiếu nạp trên web/app; chọn xác nhận test do người thực hiện, không bắt buộc ESP tự chứng minh.
 

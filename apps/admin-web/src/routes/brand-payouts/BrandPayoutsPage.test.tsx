@@ -12,6 +12,23 @@ vi.mock('@/shared/auth', async (importOriginal) => ({
 vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
+vi.mock('@/routes/brands/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/routes/brands/api')>()),
+  useBrand: (id?: string) => ({
+    isLoading: false,
+    data: id
+      ? {
+          id,
+          name: 'Maison Aurore',
+          payoutAccount: {
+            bankCode: 'VCB',
+            accountNumber: '0011001234567',
+            accountHolder: 'CONG TY MAISON',
+          },
+        }
+      : undefined,
+  }),
+}));
 
 const BASE = {
   brandId: 'b-1',
@@ -99,6 +116,9 @@ describe('BrandPayoutsPage (FR-SLT-52..54)', () => {
     fireEvent.change(await screen.findByPlaceholderText('Mã giao dịch'), {
       target: { value: 'FT1' },
     });
+    expect(screen.getByText('VCB')).toBeTruthy();
+    expect(screen.getByText('0011001234567')).toBeTruthy();
+    expect(screen.getByText('CONG TY MAISON')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ghi nhận đã chuyển khoản' }));
     await waitFor(() =>
       expect(mockPay).toHaveBeenCalledWith({ id: 'p-1', transferReference: 'FT1' }),

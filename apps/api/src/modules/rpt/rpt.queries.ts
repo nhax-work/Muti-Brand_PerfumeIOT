@@ -178,7 +178,13 @@ export class RptQueries {
   async machineMap(scope: BrandScope, machineId: string): Promise<MachineMapRow[]> {
     const rows = await this.db
       .selectFrom('machine_slots as s')
-      .select(['s.id as slot_id', 's.slot_number', 's.status', 's.estimated_remaining_sprays'])
+      .select([
+        's.id as slot_id',
+        's.slot_number',
+        's.status',
+        's.admin_enabled',
+        's.estimated_remaining_sprays',
+      ])
       .select(sql<boolean>`${brandHoldsSlotNow(scope, 's.id')}`.as('mine'))
       .select(
         sql<boolean>`coalesce((select b.status in ('LOW', 'EMPTY') from bottles b
@@ -206,7 +212,7 @@ export class RptQueries {
     return rows.map((r) => ({
       slotId: r.slot_id,
       slotNumber: r.slot_number,
-      status: r.status,
+      status: r.admin_enabled ? r.status : 'UNAVAILABLE',
       mine: r.mine,
       productName: r.product_name ?? null,
       estimatedRemainingSprays: r.estimated_remaining_sprays,

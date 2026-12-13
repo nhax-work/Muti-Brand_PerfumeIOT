@@ -3,6 +3,10 @@
 // Copy to config.h. Keep credentials out of version control.
 #define WIFI_SSID "YOUR_WIFI_NAME"
 #define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+// Optional fallback Wi-Fi. Empty SSID disables failover; keep actual passwords in config.h only.
+// Primary remains WIFI_SSID/WIFI_PASSWORD. Use a different SSID for the backup network.
+#define WIFI_BACKUP_SSID ""
+#define WIFI_BACKUP_PASSWORD ""
 #define MACHINE_SERIAL "M001"
 #define MQTT_HOST "192.168.1.10"
 #define MQTT_PORT 1883

@@ -2,6 +2,17 @@
  * Tồn kho, Khai báo gửi hàng, Giấy tờ chính hãng và Phiếu nạp (FR-INV-01..35).
  */
 export const inv = {
+  refillPhotoRequired: 'Cần ít nhất một ảnh chứng minh đã nạp trước khi hoàn tất phiếu.',
+  refillPhotoLimit: 'Mỗi phiếu nạp tối đa {max} ảnh.',
+  refillPhotoUnsupported: 'Ảnh hoàn tất nạp phải là JPEG, PNG hoặc WebP hợp lệ.',
+  shipmentEvidenceRequired:
+    'Số lượng thực nhận khác khai báo: cần ít nhất một ảnh hoặc video bằng chứng.',
+  shipmentEvidenceUnsupported:
+    'Chỉ nhận ảnh JPEG, PNG, WebP hoặc video MP4/MOV có track video hợp lệ.',
+  shipmentEvidenceFileRequired: 'Chọn một ảnh hoặc video bằng chứng.',
+  shipmentEvidenceTooLarge: 'Video bằng chứng vượt quá {maxMb} MB.',
+  shipmentEvidenceLimit: 'Mỗi phiếu tối đa {max} tệp bằng chứng.',
+  shipmentEvidenceNotFound: 'Không tìm thấy bằng chứng đối soát.',
   shipmentVolumeMinimum: 'Tổng dung tích lô hàng (ml/chai × số lượng) phải tối thiểu {min} ml',
   // ADR-0038 mục 4: dung tích chai theo sản phẩm
   productVolumeMissing:
@@ -69,6 +80,9 @@ export const inv = {
   refillSessionNotOpen: 'Phiếu nạp đã đóng hoặc đã hủy',
   refillSessionNotFound: 'Không tìm thấy phiếu nạp',
   damageReasonRequired: 'Bắt buộc nhập lý do hư hỏng',
+  damagePhotoRequired: 'Bắt buộc tải lên ít nhất một ảnh chai hư hỏng',
+  damagePhotoLimit: 'Tối đa {max} ảnh cho một lần ghi nhận hư hỏng',
+  damagePhotoUnsupported: 'Chỉ nhận ảnh JPEG, PNG hoặc WebP hợp lệ',
   bottleAlreadyDamaged: 'Chai này đã được ghi nhận hư hỏng',
   bottleHandedOver:
     'Chai đã bàn giao trả thương hiệu, nền tảng không còn giữ nên không ghi nhận hư hỏng được',

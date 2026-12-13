@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Gỡ máy giữa kỳ thuê (FR-SLT-59 ÷ 61, FR-EXP-26, FR-BND-11, ADR-0037 mục 6) trên PostgreSQL thật.
  *
@@ -313,7 +314,7 @@ async function installAt(slotId: string, bottleIndex: number, productRental: str
   const closed = await inventory(
     'POST',
     `/refill-sessions/${session.json<{ id: string }>().id}/close`,
-    {
+    await refillCloseForm({
       payload: {
         newBottleId: fx.bottles[bottleIndex],
         machineTestConfirmed: true,
@@ -321,7 +322,7 @@ async function installAt(slotId: string, bottleIndex: number, productRental: str
         sealCode: fx.sealCodes[bottleIndex],
         sealIntact: true,
       },
-    },
+    }),
   );
   expect(closed.statusCode, closed.body).toBe(200);
 }

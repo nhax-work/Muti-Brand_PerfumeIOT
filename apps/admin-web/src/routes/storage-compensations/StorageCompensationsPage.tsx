@@ -5,6 +5,7 @@ import {
   Card,
   Descriptions,
   Drawer,
+  Image,
   Input,
   Modal,
   Select,
@@ -14,13 +15,17 @@ import {
   Tag,
   Typography,
   message,
+  type UploadFile,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { BrandBankAccountInfo } from '@/routes/brands/BrandBankAccountInfo';
+import { PhotoPicker } from '@/routes/shipments/ShipmentPhotos';
 import { errorMessage } from '@/shared/api';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
@@ -319,6 +324,29 @@ function CompensationDrawer({
         <Descriptions.Item label={t('ui.compensationDamagedAt')}>
           {formatDateTime(compensation.damagedAt ?? compensation.createdAt)}
         </Descriptions.Item>
+        <Descriptions.Item label={t('ui.damageReason')}>
+          {compensation.damageReason ?? '—'}
+        </Descriptions.Item>
+        <Descriptions.Item label={t('ui.damagePhotos')}>
+          {compensation.damagePhotoUrls?.length ? (
+            <Image.PreviewGroup>
+              <Space wrap size={8}>
+                {compensation.damagePhotoUrls.map((url, idx) => (
+                  <Image
+                    key={url}
+                    src={url}
+                    alt={`${t('ui.damagePhotos')} ${idx + 1}`}
+                    width={72}
+                    height={72}
+                    style={{ objectFit: 'cover', borderRadius: 6 }}
+                  />
+                ))}
+              </Space>
+            </Image.PreviewGroup>
+          ) : (
+            '—'
+          )}
+        </Descriptions.Item>
         <Descriptions.Item label={t('ui.payoutPaidAt')}>
           {formatDateTime(compensation.paidAt)}
         </Descriptions.Item>
@@ -326,6 +354,13 @@ function CompensationDrawer({
           {compensation.payoutReference ?? '—'}
         </Descriptions.Item>
       </Descriptions>
+
+      {canPayout && (
+        <BrandBankAccountInfo
+          brandId={compensation.brandId}
+          fallbackBrandName={compensation.brandName}
+        />
+      )}
 
       {canPayout && compensation.status === 'PENDING' && (
         <div style={{ marginTop: 24 }}>
@@ -363,13 +398,22 @@ function DamageTab() {
   const [status, setStatus] = useState<BottleStatus | undefined>();
   const [target, setTarget] = useState<Bottle | null>(null);
   const [reason, setReason] = useState('');
+  const [files, setFiles] = useState<UploadFile[]>([]);
   const bottles = useBottles({ page, pageSize: 20, status }, true);
   const mark = useMarkBottleDamaged();
 
+  const photos = files
+    .map((f) => f.originFileObj)
+    .filter((f): f is NonNullable<typeof f> => Boolean(f));
+
   const submit = async () => {
-    if (!target) return;
+    if (!target || photos.length === 0) return;
     try {
-      const result = await mark.mutateAsync({ id: target.id, reason: reason.trim() });
+      const result = await mark.mutateAsync({
+        id: target.id,
+        reason: reason.trim(),
+        photos,
+      });
       const c = result.compensation;
       if (c) {
         message.success(t('ui.damageRecordedWithCompensation', { amount: formatVnd(c.amount) }));
@@ -378,6 +422,7 @@ function DamageTab() {
       }
       setTarget(null);
       setReason('');
+      setFiles([]);
     } catch (error) {
       if (!(error instanceof ReauthCancelled)) message.error(errorMessage(error, t));
     }
@@ -429,7 +474,25 @@ function DamageTab() {
             }}
           />
         ) : b.status === 'DAMAGED' ? (
-          <Typography.Text type="secondary">{b.damageReason ?? '—'}</Typography.Text>
+          <Space direction="vertical" size={4}>
+            <Typography.Text type="secondary">{b.damageReason ?? '—'}</Typography.Text>
+            {b.damagePhotoUrls?.length ? (
+              <Image.PreviewGroup>
+                <Space wrap size={4}>
+                  {b.damagePhotoUrls.map((url, idx) => (
+                    <Image
+                      key={url}
+                      src={url}
+                      alt={`${t('ui.damagePhotos')} ${idx + 1}`}
+                      width={36}
+                      height={36}
+                      style={{ objectFit: 'cover', borderRadius: 4 }}
+                    />
+                  ))}
+                </Space>
+              </Image.PreviewGroup>
+            ) : null}
+          </Space>
         ) : null,
     },
   ];
@@ -467,23 +530,39 @@ function DamageTab() {
         open={target !== null}
         title={t('ui.markDamagedTitle', { bottle: target?.identifier ?? '' })}
         okText={t('ui.markDamaged')}
-        okButtonProps={{ danger: true, disabled: !reason.trim(), loading: mark.isPending }}
+        okButtonProps={{
+          danger: true,
+          disabled: !reason.trim() || photos.length === 0,
+          loading: mark.isPending,
+        }}
         cancelText={t('ui.cancel')}
         onOk={() => void submit()}
         onCancel={() => {
           setTarget(null);
           setReason('');
+          setFiles([]);
         }}
         destroyOnHidden
       >
         <Typography.Paragraph type="secondary">{t('ui.markDamagedHint')}</Typography.Paragraph>
-        <Input.TextArea
-          rows={3}
-          maxLength={2000}
-          placeholder={t('ui.damageReasonPlaceholder')}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Input.TextArea
+            rows={3}
+            maxLength={2000}
+            placeholder={t('ui.damageReasonPlaceholder')}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <div>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+              {t('ui.damagePhotos')} *
+            </Typography.Text>
+            <PhotoPicker fileList={files} onChange={setFiles} testId="damage-photos" />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('ui.damagePhotosHelp', { max: SPEC_CONSTRAINTS.SHIPMENT_PHOTO_MAX_PER_KIND })}
+            </Typography.Text>
+          </div>
+        </Space>
       </Modal>
     </>
   );

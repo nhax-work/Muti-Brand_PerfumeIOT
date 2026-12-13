@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { message } from 'antd';
@@ -344,6 +344,10 @@ function TestWrapper({
   );
 }
 
+function ProfileHash() {
+  return <div data-testid="profile-hash">{useLocation().hash}</div>;
+}
+
 describe('RentalsPage Component', () => {
   it('hiển thị danh sách hóa đơn và mã HD của thương hiệu', () => {
     render(
@@ -412,6 +416,29 @@ describe('CheckoutDetailPage Component (Task 5, FR-SLT-50)', () => {
     mockPayCheckoutFn.mockReset();
     mockAcceptAnnexFn.mockReset();
     mockCheckoutRefetchInterval = null;
+  });
+
+  it('thanh toán gia hạn hiển thị riêng phí ân hạn và tổng đã cộng phí', () => {
+    mockCheckoutData = {
+      ...pendingCheckout,
+      totalAmount: '3165000.0000',
+      invoices: [
+        {
+          ...pendingCheckout.invoices[0],
+          graceFeeAmount: '15000.0000',
+          totalAmount: '3165000.0000',
+        },
+      ],
+    };
+    render(
+      <TestWrapper initialEntries={['/rentals/checkouts/chk-pending-1']}>
+        <Routes>
+          <Route path="/rentals/checkouts/:id" element={<CheckoutDetailPage />} />
+        </Routes>
+      </TestWrapper>,
+    );
+    expect(screen.getByText('Phí ân hạn còn nợ: 15.000 VND')).toBeDefined();
+    expect(screen.getAllByText('3.165.000 VND').length).toBeGreaterThan(0);
   });
 
   it('hiển thị phụ lục từ GET .../annex (nội dung + mã băm), nút Thanh toán ngay bị disable khi chưa đồng ý', () => {
@@ -1498,6 +1525,7 @@ describe('RentalDetailPage — Báo không gia hạn (Task 8, FR-EXP-23, FR-EXP-
       <TestWrapper initialEntries={['/rentals/rental-active-1']}>
         <Routes>
           <Route path="/rentals/:id" element={<RentalDetailPage />} />
+          <Route path="/brand-profile" element={<ProfileHash />} />
         </Routes>
       </TestWrapper>,
     );
@@ -1518,6 +1546,10 @@ describe('RentalDetailPage — Báo không gia hạn (Task 8, FR-EXP-23, FR-EXP-
         'Chưa có địa chỉ trong hồ sơ thương hiệu (vui lòng cập nhật trong Hồ sơ thương hiệu)',
       ),
     ).toBeDefined();
+
+    // Nút trong cảnh báo đưa thẳng tới ô địa chỉ ở trang hồ sơ
+    fireEvent.click(screen.getByText('Cập nhật địa chỉ'));
+    expect(screen.getByTestId('profile-hash').textContent).toBe('#brand-address');
 
     // Khôi phục contactInfo
     mockMyBrandData = {

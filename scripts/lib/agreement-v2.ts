@@ -1,11 +1,12 @@
 /**
- * Hợp đồng khung v2.0 cho dữ liệu mẫu (ADR-0037 mục 9), dùng chung cho `seed.ts` và `seed-agreement.ts`.
+ * Hợp đồng khung v2 cho dữ liệu mẫu (ADR-0037 mục 9), dùng chung cho `seed.ts` và `seed-agreement.ts`.
  *
  * Chỉ có phần điều khoản. Các điều nói về tính năng mới (4, 5, 6, 8, 9, 11, 12, 14, 16, 17, 18, 19, 21, 24)
  * viết theo quyết định đã duyệt trong ADR-0037. ADR-0038 mục 5 và 8 thêm chai gốc, chai nền tảng, chiết và
  * niêm phong (Điều 1, 9, 11), phần dư dưới một liều (Điều 13), điều kiện đặt máy theo nhiệt độ (Điều 14, 15),
- * bồi thường theo lượng còn trong chai (Điều 16) và giới hạn xác nhận lượt xịt (Điều 18). Dữ liệu mẫu chưa
- * phát hành cho người dùng thật nên sửa thẳng v2.0. Con số phải khớp `spec/constraints.md`;
+ * bồi thường theo lượng còn trong chai (Điều 16) và giới hạn xác nhận lượt xịt (Điều 18). v2.1 thêm
+ * lượng nước hoa hao hụt do xịt thử khi nạp và bảo trì (Điều 13, 16, ADR-0051). v2.2 thu phí lưu kho ân hạn còn nợ
+ * cùng tiền gia hạn (Điều 4, 5, 8, 17, 23, ADR-0058, ADR-0059). Con số phải khớp `spec/constraints.md`;
  * `tests/contract/agreement-v2.test.ts` kiểm việc này.
  *
  * Bản đã công bố không sửa được (FR-SLT-48). Đổi lời sau khi đã nạp thì phải công bố phiên bản mới.
@@ -14,13 +15,13 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 
-export const AGREEMENT_V2_VERSION = 'v2.0';
-const AGREEMENT_V2_ID = 'cccccccc-cccc-4ccc-8ccc-000000000002';
+export const AGREEMENT_V2_VERSION = 'v2.2';
+const AGREEMENT_V2_ID = 'cccccccc-cccc-4ccc-8ccc-000000000004';
 const AGREEMENT_V2_TITLE = 'Hợp đồng khung cung cấp dịch vụ ScentStation';
 
 export const AGREEMENT_V2_CONTENT = `HỢP ĐỒNG KHUNG CUNG CẤP DỊCH VỤ THUÊ SLOT MÁY TRẢI NGHIỆM NƯỚC HOA SCENTSTATION
 
-Phiên bản: v2.0
+Phiên bản: v2.2
 Áp dụng cho: Mọi thương hiệu thuê slot trên ScentStation.
 
 CHƯƠNG I. QUY ĐỊNH CHUNG
@@ -55,7 +56,7 @@ CHƯƠNG II. ĐĂNG KÝ VÀ HIỆU LỰC
 Điều 4. Hiệu lực, hợp đồng khung và phụ lục
 1. Hợp đồng có hiệu lực từ lúc Thương hiệu bấm đồng ý trên hệ thống. Hệ thống lưu phiên bản, người đồng ý và thời điểm đồng ý.
 2. Mỗi phiên thanh toán có một Phụ lục tự sinh. Thương hiệu đồng ý Phụ lục trước khi trả tiền.
-3. Phụ lục ghi cho từng slot: máy, số slot, thời hạn, giá thuê, chiết khấu, gói bảo quản, tỷ lệ và hạn mức bồi thường, số tiền phí lưu kho ân hạn mỗi ngày và tổng tiền.
+3. Phụ lục ghi cho từng slot: máy, số slot, thời hạn, giá thuê, chiết khấu, gói bảo quản, tỷ lệ và hạn mức bồi thường, số tiền phí lưu kho ân hạn mỗi ngày, phí lưu kho ân hạn thu cùng gia hạn (nếu có) và tổng tiền.
 4. Nếu Phụ lục và Hợp đồng khác nhau về một con số, con số trong Phụ lục được áp dụng cho slot đó. Các điều khác theo Hợp đồng.
 5. Nền tảng không thương lượng điều khoản riêng với từng Thương hiệu.
 
@@ -65,7 +66,7 @@ CHƯƠNG III. THUÊ SLOT
 1. Thương hiệu chọn slot trống, chọn gói thuê 3, 6 hoặc 12 tháng (gói dài có ưu đãi) và một gói bảo quản bắt buộc cho mỗi slot.
 2. Phiên thanh toán giữ chỗ các slot đã chọn trong 15 phút. Hết thời gian mà chưa trả tiền thì phiên bị hủy và các slot được trả lại.
 3. Mỗi Thương hiệu giữ chỗ tối đa 5 slot chưa thanh toán cùng lúc.
-4. Thương hiệu thanh toán một lần toàn bộ tiền thuê và tiền bảo quản của phiên. Mỗi slot có hóa đơn và số hóa đơn riêng.
+4. Thương hiệu thanh toán một lần toàn bộ tiền thuê và tiền bảo quản của phiên. Phiên gia hạn cho hóa đơn đang trong ân hạn gồm thêm phí lưu kho ân hạn còn nợ theo Điều 8 khoản 5. Mỗi slot có hóa đơn và số hóa đơn riêng.
 5. Đã thanh toán thì không hủy và không hoàn tiền, trừ trường hợp ở khoản 6.
 6. Nếu Nền tảng gỡ Máy hoặc đóng địa điểm giữa kỳ thuê, Nền tảng báo cho Thương hiệu. Trong 7 ngày kể từ lúc được báo, Thương hiệu chọn một trong hai cách:
 - Chuyển sang slot trống ở Máy khác có cùng giá thuê và dùng tiếp số ngày thuê còn lại. Hóa đơn đang trong ân hạn không được chọn cách này. Trong lúc chờ lắp chai ở slot mới thì chưa tính thời hạn thuê, nhưng không quá 30 ngày.
@@ -83,10 +84,17 @@ Thương hiệu được đổi sang một slot trống cùng giá, một lần 
 
 Điều 8. Hết hạn, gia hạn và ân hạn
 1. Nền tảng báo Thương hiệu trước ngày hết hạn 7 ngày và 3 ngày.
-2. **Gia hạn:** Thương hiệu mua gói mới cho cùng slot; slot bán liên tục, không gián đoạn.
+2. **Gia hạn:** Thương hiệu mua gói mới cho cùng slot; slot bán liên tục, không gián đoạn. Gia hạn trong ân hạn thì trả thêm phí lưu kho còn nợ theo khoản 5.
 3. **Báo không gia hạn trước ngày hết hạn:** không ân hạn, không phí. Nền tảng tháo chai và trả hàng theo Điều 9.
 4. **Không gia hạn và không báo:** hóa đơn vào ân hạn 7 ngày; Nền tảng có thể điều chỉnh số ngày cho từng hóa đơn. Trong ân hạn, slot vẫn bán và doanh thu vẫn thuộc Thương hiệu.
-5. **Phí lưu kho trong ân hạn:** mỗi slot trả một số tiền cố định cho mỗi ngày ân hạn, không phụ thuộc số chai. Nền tảng đặt mức phí. Mức áp dụng là mức ghi trong Phụ lục; Nền tảng đổi mức sau đó không ảnh hưởng hóa đơn đã lập. Phí trừ vào kỳ chi trả doanh thu (Điều 17), không cộng vào hóa đơn gia hạn. Phần chưa trừ hết chuyển sang kỳ sau. Khi Hàng đã thanh lý và kỳ chi trả của tháng đó đã chốt, Nền tảng không thu phần còn thiếu.
+5. **Phí lưu kho trong ân hạn:** mỗi slot trả một số tiền cố định cho mỗi ngày ân hạn, không phụ thuộc số chai. Nền tảng đặt mức phí. Mức áp dụng là mức ghi trong Phụ lục; Nền tảng đổi mức sau đó không ảnh hưởng hóa đơn đã lập. Phí được thu theo các nguyên tắc sau:
+- **Khi gia hạn:** phí còn nợ, tức phần đã phát sinh nhưng chưa thu và chưa được miễn, được cộng vào tiền gia hạn tại lúc tạo phiên thanh toán. Phụ lục và hóa đơn gia hạn ghi riêng số tiền này.
+- **Khi chưa gia hạn:** phí được trừ vào kỳ chi trả doanh thu (Điều 17). Phần chưa trừ hết chuyển sang kỳ sau.
+- Mỗi khoản phí chỉ thu một lần: khoản đã trừ vào kỳ chi trả không cộng vào tiền gia hạn, khoản đã thu cùng gia hạn không trừ vào kỳ chi trả.
+- Phiên gia hạn bị hủy hoặc hết thời gian giữ chỗ mà chưa thanh toán thì phần phí trong phiên đó vẫn là phí còn nợ.
+- Phí phát sinh sau lúc tạo phiên gia hạn không làm thay đổi số tiền của phiên đó và được trừ vào kỳ chi trả.
+- Cách thu này áp dụng cả với phí của hóa đơn đã thanh toán theo phiên bản Hợp đồng trước, khi Thương hiệu gia hạn sau khi đồng ý phiên bản này.
+- Khi Hàng đã thanh lý và kỳ chi trả của tháng đó đã chốt, Nền tảng không thu phần còn thiếu.
 6. **Hết ân hạn mà chưa gia hạn:** hàng còn tồn tại slot chuyển thành sở hữu của Nền tảng (thanh lý). Từ thời điểm đó doanh thu lượt xịt thuộc Nền tảng, Nền tảng tự đặt giá, Thương hiệu không còn quyền với số hàng này. Đơn đã tạo trước lúc thanh lý vẫn thuộc Thương hiệu.
 
 Điều 9. Trả hàng
@@ -138,6 +146,11 @@ CHƯƠNG V. VẬN HÀNH, BẢO QUẢN VÀ BỒI THƯỜNG
 3. Một slot xịt lỗi 3 lượt liên tiếp thì tự ngừng bán cho tới khi kỹ thuật kiểm tra.
 4. Nền tảng báo Thương hiệu khi Máy có slot của Thương hiệu chuyển sang bảo trì.
 5. Khi lượng còn lại trong chai nhỏ hơn một liều, slot hết hàng; Máy không bán lượt không đủ liều. Phần dư theo chai nền tảng khi tháo, về kho hoặc trả Thương hiệu theo Điều 9, và không được bán.
+6. **Hao hụt do xịt thử:** mỗi lần nạp hoặc thay chai, kiểm tra định kỳ hoặc sửa chữa, nhân viên phải mồi ống dẫn và xịt thử để xác nhận slot hoạt động đúng trước khi bán lại. Việc này dùng một lượng nước hoa trong chai đang lắp của Thương hiệu. Thương hiệu đồng ý với phần hao hụt này theo các nguyên tắc sau:
+- Nhân viên chỉ xịt thử ở mức cần thiết để xác nhận slot hoạt động đúng.
+- Lượt xịt thử không phải lượt bán: không tính vào doanh thu, và Nền tảng không thu phí của Thương hiệu cho lượt này.
+- Lượng nước hoa đã dùng để xịt thử không được hoàn lại và không được bồi thường theo Điều 16.
+- Lượng còn lại trên hệ thống là số ước tính, nên lượng thực tế trong chai có thể thấp hơn do xịt thử. Khi Nền tảng điều chỉnh lượng tồn cho khớp thực tế thì ghi nhật ký theo Điều 14 khoản 3.
 
 Điều 14. Bảo trì định kỳ và vệ sinh
 1. Nền tảng kiểm tra toàn bộ Máy mỗi 30 ngày theo checklist dưới đây. Phiếu sửa sự cố cũng dùng checklist này:
@@ -162,6 +175,7 @@ CHƯƠNG V. VẬN HÀNH, BẢO QUẢN VÀ BỒI THƯỜNG
 - Hư hỏng do lỗi đóng gói hoặc chất lượng sản phẩm của Thương hiệu.
 - Chai đã hết hạn dùng. Với Hàng hỏng khi vận chuyển, hạn dùng xét ở lúc Thương hiệu báo.
 - Phần còn lại dưới một liều ở cuối chai, vì Máy không bán lượt không đủ liều.
+- Lượng nước hoa hao hụt do mồi ống dẫn và xịt thử theo Điều 13 khoản 6.
 - Hàng đã chuyển thành sở hữu của Nền tảng.
 6. Khoản bồi thường hiển thị cho Thương hiệu trên hệ thống và được Nền tảng chuyển khoản riêng, kèm mã giao dịch.
 
@@ -171,7 +185,7 @@ CHƯƠNG VI. DOANH THU VÀ KHÁCH HÀNG
 1. Khách thanh toán lượt xịt qua cổng thanh toán của Nền tảng. Nền tảng thu hộ cho Thương hiệu.
 2. Doanh thu của Thương hiệu trong mỗi tháng gồm: đơn đã xịt thành công, và đơn Khách đã trả tiền nhưng không bấm nút trong thời gian chờ. Đơn tạo sau khi hàng đã thanh lý thuộc Nền tảng.
 3. Chi trả theo kỳ tháng: Nền tảng lập bảng kê, xác nhận, rồi chuyển khoản vào tài khoản doanh nghiệp đã xác minh của Thương hiệu. Thương hiệu xem được bảng kê và mã giao dịch trên hệ thống.
-4. Số thực nhận mỗi kỳ bằng doanh thu trừ phí lưu kho ân hạn, và không bao giờ âm. Màn hình chi trả ghi rõ doanh thu, phí đã trừ và số thực nhận.
+4. Số thực nhận mỗi kỳ bằng doanh thu trừ phí lưu kho ân hạn chưa thu cùng gia hạn (Điều 8 khoản 5), và không bao giờ âm. Màn hình chi trả ghi rõ doanh thu, phí đã trừ và số thực nhận.
 5. Phí cổng thanh toán và tiền hoàn cho Khách do Nền tảng chịu, không trừ vào doanh thu của Thương hiệu.
 6. Mỗi bên tự chịu nghĩa vụ thuế của mình theo quy định pháp luật.
 
@@ -209,7 +223,7 @@ CHƯƠNG VII. DỮ LIỆU, CHẤM DỨT VÀ ĐIỀU KHOẢN KHÁC
 
 Điều 23. Sửa đổi hợp đồng
 1. Nền tảng sửa đổi bằng cách phát hành phiên bản mới trên hệ thống. Mỗi thời điểm chỉ có một phiên bản hiện hành.
-2. Thương hiệu phải đồng ý phiên bản hiện hành trước phiên thanh toán kế tiếp. Hóa đơn đã thanh toán theo phiên bản trước vẫn áp dụng phiên bản đó tới khi kết thúc.
+2. Thương hiệu phải đồng ý phiên bản hiện hành trước phiên thanh toán kế tiếp. Hóa đơn đã thanh toán theo phiên bản trước vẫn áp dụng phiên bản đó tới khi kết thúc, trừ cách thu phí lưu kho ân hạn khi gia hạn theo Điều 8 khoản 5.
 
 Điều 24. Bất khả kháng
 Không bên nào chịu trách nhiệm về việc chậm hoặc không thực hiện nghĩa vụ do sự kiện nằm ngoài khả năng kiểm soát: thiên tai, hỏa hoạn, mất điện hoặc mất mạng diện rộng, quyết định của cơ quan nhà nước, địa điểm đóng cửa. Trong các trường hợp này, việc xem xét bù ngày thuê (Điều 6 khoản 4) và cách xử lý khi gỡ Máy hoặc đóng địa điểm (Điều 5 khoản 6 và 7) vẫn áp dụng.
@@ -235,10 +249,10 @@ export const DEMO_ACCEPTANCES: readonly DemoAcceptance[] = [
 ];
 
 /**
- * Nạp v2.0 làm bản hiện hành và ghi nhận hai thương hiệu mẫu đã đồng ý. Chạy lại được nhiều lần. Phải gọi
+ * Nạp bản v2 ở trên làm bản hiện hành và ghi nhận hai thương hiệu mẫu đã đồng ý. Chạy lại được nhiều lần. Phải gọi
  * trong một transaction.
  *
- * Nếu v2.0 đã có thì không đổi bản hiện hành, để không ghi đè bản mới hơn mà Super Admin đã công bố. Nếu
+ * Nếu phiên bản này đã có thì không đổi bản hiện hành, để không ghi đè bản mới hơn mà Super Admin đã công bố. Nếu
  * nội dung đã nạp khác file này thì báo lỗi, vì bản đã công bố không sửa được.
  */
 export async function seedAgreementV2(client: pg.Client, createdBy: string): Promise<void> {

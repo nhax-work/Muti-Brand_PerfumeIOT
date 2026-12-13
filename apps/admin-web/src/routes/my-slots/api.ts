@@ -43,6 +43,7 @@ export function useMachineMaps(machineIds: readonly string[]) {
   return useQueries({
     queries: machineIds.map((machineId) => ({
       queryKey: ['machine-map', machineId],
+      refetchInterval: 5000,
       queryFn: () =>
         unwrap(api.GET('/reports/machine-map/{machineId}', { params: { path: { machineId } } })),
       retry: false,

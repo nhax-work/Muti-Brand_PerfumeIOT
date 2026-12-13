@@ -84,7 +84,9 @@ afterAll(async () => {
     [fx.machineId],
   );
   await client.query(
-    `DELETE FROM refund_claims WHERE order_id IN (SELECT id FROM orders WHERE machine_id = $1)`,
+    `DELETE FROM refund_claims
+      WHERE reported_machine_id = $1
+         OR order_id IN (SELECT id FROM orders WHERE machine_id = $1)`,
     [fx.machineId],
   );
   // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
@@ -762,5 +764,353 @@ describe('Khách theo dõi phiếu khiếu nại (ADR-0031, FR-ORD-36, FR-ORD-37
       (m) => m.subject.includes(claim.code) && m.text.includes('hết hạn'),
     );
     expect(closing).toHaveLength(1);
+  });
+});
+
+// -------------------------------------------------------------------------------------
+// ADR-0052 — khiếu nại không cần mã QR sự cố (máy mất điện)
+// -------------------------------------------------------------------------------------
+
+/** Email riêng cho từng ca — giới hạn phiếu đang mở tính theo email. */
+let manualContactSeq = 0;
+const nextContact = () => `mat-dien.${fx.runId}.${++manualContactSeq}@test.local`;
+
+function submitManual(overrides: Record<string, unknown> = {}, ip = '10.2.0.1') {
+  return app.inject({
+    method: 'POST',
+    url: '/api/v1/public/manual-refund-claims',
+    remoteAddress: ip,
+    payload: {
+      machineSerial: fx.machineSerial,
+      incident: 'POWER_LOSS',
+      paidAt: new Date(Date.now() - 60_000).toISOString(),
+      amount: '42000',
+      transferContent: 'CT DEN TU NGUYEN VAN A',
+      contact: nextContact(),
+      refundAccount: {
+        bankBin: '970422',
+        accountNumber: ACCOUNT_NUMBER,
+        accountName: 'NGUYEN VAN A',
+      },
+      consent: true,
+      ...overrides,
+    },
+  });
+}
+
+async function openManual(overrides: Record<string, unknown> = {}, ip?: string) {
+  const res = await submitManual(overrides, ip);
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json<{ id: string; code: string; amount: string }>();
+}
+
+const linkOrder = (claimId: string, orderId: string) =>
+  asOps('POST', `/refund-claims/${claimId}/link-order`, { orderId });
+
+interface Declaration {
+  transferContent: string | null;
+  candidates: {
+    orderId: string;
+    referenceMatched: boolean;
+    claimable: boolean;
+    hasClaim: boolean;
+  }[];
+}
+
+async function declarationOf(claimId: string): Promise<Declaration> {
+  const res = await asOps('GET', `/refund-claims/${claimId}/declaration`);
+  expect(res.statusCode, res.body).toBe(200);
+  expect(res.body).not.toContain(ACCOUNT_NUMBER);
+  return res.json<Declaration>();
+}
+
+describe('Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('test_FR_ORD_41_customer_submits_claim_without_code', async () => {
+    const sent = captureEmails();
+    const contact = nextContact();
+    const order = await failedPaidOrder();
+
+    // Có đơn khớp hay không, khách nhận cùng một dạng câu trả lời, không có mã đơn.
+    const matched = await submitManual(
+      { contact, transferContent: order.paymentReference },
+      '10.2.1.1',
+    );
+    const unmatched = await submitManual({ transferContent: 'khong khop don nao' }, '10.2.1.2');
+    expect(matched.statusCode, matched.body).toBe(201);
+    expect(unmatched.statusCode, unmatched.body).toBe(201);
+    const receipt = matched.json<{ id: string; code: string }>();
+    expect(Object.keys(receipt)).toEqual(Object.keys(unmatched.json<object>()));
+    expect(receipt.code).toMatch(CODE_FORMAT);
+    expect(matched.body).not.toContain(order.id);
+    expect(matched.body).not.toContain(order.paymentReference);
+
+    expect(sent[0]).toMatchObject({ to: contact });
+    expect(sent[0]!.text).toContain(receipt.code);
+    expect((await track(receipt.code, '10.2.1.3')).json()).toMatchObject({
+      stage: 'RECEIVED',
+      amount: '42000.0000',
+    });
+
+    // Phiếu chưa có đơn và chưa thuộc thương hiệu nào; người có order.refund được báo.
+    const listed = await asOps('GET', `/refund-claims/${receipt.id}`);
+    expect(listed.json()).toMatchObject({
+      source: 'MANUAL_FORM',
+      orderId: null,
+      paymentReference: null,
+    });
+    const notice = await client.query<{ content: string; brand_id: string | null }>(
+      `SELECT content, brand_id FROM notifications
+        WHERE type = 'REFUND_CLAIM_SUBMITTED' AND reference_id = $1 AND recipient_user_id = $2`,
+      [receipt.id, opsUserId],
+    );
+    expect(notice.rows[0]!.content).toContain('không có mã QR sự cố');
+    expect(notice.rows[0]!.brand_id).toBeNull();
+  });
+
+  it('test_FR_ORD_41_rejects_unknown_machine_and_bad_declaration', async () => {
+    const days = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000).toISOString();
+    const cases: [string, Record<string, unknown>][] = [
+      ['machineSerial', { machineSerial: 'KHONG-CO-MAY-NAY' }],
+      ['paidAt', { paidAt: days(1) }],
+      ['paidAt', { paidAt: days(-31) }],
+      ['description', { incident: 'OTHER' }],
+      ['amount', { amount: '-5' }],
+      ['consent', { consent: false }],
+    ];
+    for (const [i, [field, overrides]] of cases.entries()) {
+      const res = await submitManual(overrides, `10.2.2.${i + 1}`);
+      expect(res.statusCode, `${field}: ${res.body}`).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(res.body).toContain(`"path":"${field}"`);
+    }
+    // Mã máy khách gõ tay không phân biệt hoa thường.
+    const typed = await submitManual({ machineSerial: fx.machineSerial.toLowerCase() }, '10.2.2.9');
+    expect(typed.statusCode, typed.body).toBe(201);
+  });
+
+  it('test_FR_ORD_41_limits_open_claims_per_email', async () => {
+    const contact = nextContact();
+    const sent = captureEmails();
+    for (let i = 1; i <= 3; i++) await openManual({ contact }, `10.2.3.${i}`);
+    // Đổi IP và viết hoa email không lách được.
+    const fourth = await submitManual({ contact: contact.toUpperCase() }, '10.2.3.4');
+    expect(fourth.statusCode).toBe(429);
+    expect(fourth.json()).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(sent).toHaveLength(3);
+
+    // Dùng chung giới hạn theo IP với form từ QR.
+    const ip = '10.2.3.9';
+    for (let i = 0; i < 5; i++) await submitClaim(randomUUID(), { claimToken: 'sai' }, ip);
+    expect((await submitManual({}, ip)).statusCode).toBe(429);
+  });
+
+  it('test_FR_ORD_41_statement_encrypted_and_purged_with_contact', async () => {
+    const secretText = `TRAN THI RO RI ${fx.runId}`;
+    const contact = nextContact();
+    const claim = await openManual(
+      { contact, transferContent: secretText, description: secretText },
+      '10.2.4.1',
+    );
+    const read = async () =>
+      (
+        await client.query<{ statement_ciphertext: Buffer | null; contact_digest: Buffer | null }>(
+          `SELECT statement_ciphertext, contact_digest FROM refund_claims WHERE id = $1`,
+          [claim.id],
+        )
+      ).rows[0]!;
+    expect((await read()).statement_ciphertext!.toString('utf8')).not.toContain(secretText);
+    expect((await declarationOf(claim.id)).transferContent).toBe(secretText);
+
+    await assignToOps(claim.id);
+    await asOps('POST', `/refund-claims/${claim.id}/reject`, { reason: 'Không có giao dịch khớp' });
+    for (const needle of [secretText, contact, ACCOUNT_NUMBER]) {
+      expect(await leaksOf(needle)).toEqual([]);
+    }
+
+    await client.query(
+      `UPDATE refund_claims SET closed_at = now() - interval '31 days' WHERE id = $1`,
+      [claim.id],
+    );
+    await app.get(RefundClaimsService).runMaintenance();
+    expect(await read()).toEqual({ statement_ciphertext: null, contact_digest: null });
+    expect((await declarationOf(claim.id)).transferContent).toBeNull();
+  });
+
+  it('test_FR_ORD_42_suggests_matching_orders_first', async () => {
+    const byReference = await failedPaidOrder(0);
+    const sameMachine = await failedPaidOrder(1);
+    const tooFar = await failedPaidOrder(2);
+    const served = await flow.paidOrder(3);
+    await client.query(
+      `UPDATE orders SET status = 'DISPENSED', dispensed_at = now() WHERE id = $1`,
+      [served.id],
+    );
+    await client.query(`UPDATE orders SET paid_at = now() - interval '2 hours' WHERE id = $1`, [
+      byReference.id,
+    ]);
+    await client.query(`UPDATE orders SET paid_at = now() - interval '9 hours' WHERE id = $1`, [
+      tooFar.id,
+    ]);
+
+    // Ngân hàng chèn thêm chữ, bỏ dấu gạch quanh mã thanh toán.
+    const compact = byReference.paymentReference.replace(/-/g, '');
+    const claim = await openManual(
+      {
+        transferContent: `MBVCB.99881 ${compact}-CHUYEN TIEN`,
+        paidAt: new Date().toISOString(),
+      },
+      '10.2.5.1',
+    );
+    const { candidates } = await declarationOf(claim.id);
+    expect(candidates[0]).toMatchObject({
+      orderId: byReference.id,
+      referenceMatched: true,
+      claimable: true,
+      hasClaim: false,
+    });
+    expect(candidates.find((c) => c.orderId === sameMachine.id)).toMatchObject({
+      referenceMatched: false,
+    });
+    expect(candidates.some((c) => c.orderId === tooFar.id)).toBe(false);
+    // Đơn đã xịt xong gần giờ nhất vẫn xếp sau đơn cần hoàn, và không chọn được.
+    const position = (id: string) => candidates.findIndex((c) => c.orderId === id);
+    if (position(served.id) >= 0) {
+      expect(position(served.id)).toBeGreaterThan(position(sameMachine.id));
+      expect(candidates[position(served.id)]).toMatchObject({ claimable: false });
+    }
+
+    // Phiếu từ QR sự cố không có phần khách khai.
+    const kiosk = await openClaim((await failedPaidOrder()).id, '10.2.5.2');
+    expect((await asOps('GET', `/refund-claims/${kiosk.id}/declaration`)).statusCode).toBe(404);
+  });
+
+  it('test_FR_ORD_42_link_order_then_refund', async () => {
+    const order = await failedPaidOrder();
+    // Khách khai sai số tiền — tiền hoàn phải theo đơn.
+    const claim = await openManual({ amount: '999000' }, '10.2.6.1');
+
+    const notAssigned = await linkOrder(claim.id, order.id);
+    expect(notAssigned.statusCode).toBe(403);
+    expect(notAssigned.json()).toMatchObject({ code: 'CLAIM_NOT_ASSIGNED' });
+
+    await assignToOps(claim.id);
+    const linked = await linkOrder(claim.id, order.id);
+    expect(linked.statusCode, linked.body).toBe(200);
+    expect(linked.json()).toMatchObject({
+      orderId: order.id,
+      paymentReference: order.paymentReference,
+      amount: order.amount,
+      refundOrder: true,
+    });
+    // Đơn đã có phiếu thì QR sự cố trên máy không còn hiện.
+    expect((await kioskStatus(order.id)).claimToken).toBeNull();
+
+    const payout = await asOps(
+      'POST',
+      `/refund-claims/${claim.id}/refund`,
+      { payoutReference: 'FT-MAT-DIEN-1' },
+      await reauth(app, opsToken, TEST_PASSWORD),
+    );
+    expect(payout.statusCode, payout.body).toBe(200);
+    expect(await flow.orderRow(order.id)).toMatchObject({
+      status: 'REFUNDED',
+      needs_manual_review: false,
+    });
+    expect((await claimRow(claim.id)).account_ciphertext).toBeNull();
+    const audit = await client.query(
+      `SELECT 1 FROM audit_logs
+        WHERE action = 'ord.refund_claim.order_linked' AND target_id = $1 AND actor_id = $2`,
+      [claim.id, opsUserId],
+    );
+    expect(audit.rowCount).toBe(1);
+  });
+
+  it('test_FR_ORD_42_link_rejects_unclaimable_claimed_and_kiosk_claims', async () => {
+    const claim = await openManual({}, '10.2.7.1');
+    await assignToOps(claim.id);
+
+    const served = await flow.paidOrder(1);
+    await client.query(
+      `UPDATE orders SET status = 'DISPENSED', dispensed_at = now() WHERE id = $1`,
+      [served.id],
+    );
+    expect((await linkOrder(claim.id, served.id)).json()).toMatchObject({
+      code: 'ORDER_NOT_CLAIMABLE',
+    });
+
+    const taken = await failedPaidOrder();
+    const kiosk = await openClaim(taken.id, '10.2.7.2');
+    expect((await linkOrder(claim.id, taken.id)).json()).toMatchObject({
+      code: 'CLAIM_ALREADY_OPEN',
+    });
+    expect((await linkOrder(claim.id, randomUUID())).statusCode).toBe(404);
+
+    const free = await failedPaidOrder();
+    await assignToOps(kiosk.id);
+    expect((await linkOrder(kiosk.id, free.id)).statusCode).toBe(400);
+
+    // Chọn nhầm thì chọn lại được, tới khi đã gắn bằng chứng camera của đơn đang chọn.
+    const other = await failedPaidOrder(1);
+    expect((await linkOrder(claim.id, free.id)).statusCode).toBe(200);
+    expect((await linkOrder(claim.id, other.id)).json()).toMatchObject({ orderId: other.id });
+    await attachEvidence(claim.id);
+    expect((await linkOrder(claim.id, free.id)).statusCode).toBe(400);
+  });
+
+  it('test_FR_ORD_42_unlinked_claim_cannot_be_refunded_but_can_be_rejected', async () => {
+    const claim = await openManual({}, '10.2.8.1');
+    await assignToOps(claim.id);
+    const payout = await asOps(
+      'POST',
+      `/refund-claims/${claim.id}/refund`,
+      { payoutReference: 'FT-KHONG-DON' },
+      await reauth(app, opsToken, TEST_PASSWORD),
+    );
+    expect(payout.statusCode).toBe(400);
+    expect((await claimRow(claim.id)).status).toBe('OPEN');
+
+    // CSDL tự chặn, kể cả khi code bỏ sót.
+    const violation = await client
+      .query(
+        `UPDATE refund_claims SET status = 'REFUNDED', payout_reference = 'x', closed_at = now(),
+                account_ciphertext = NULL, account_purged_at = now() WHERE id = $1`,
+        [claim.id],
+      )
+      .catch((e: { constraint?: string }) => e);
+    expect((violation as { constraint?: string }).constraint).toBe(
+      'chk_refund_claim_refunded_has_order',
+    );
+
+    // Chưa có đơn thì không có lượt xịt để trích hình — từ chối không cần bằng chứng camera.
+    const rejected = await asOps('POST', `/refund-claims/${claim.id}/reject`, {
+      reason: 'Không tìm thấy giao dịch khớp thông tin đã khai',
+    });
+    expect(rejected.statusCode, rejected.body).toBe(200);
+
+    // Đã nối đơn thì vẫn phải có bằng chứng (FR-ORD-38).
+    const linked = await openManual({}, '10.2.8.2');
+    await assignToOps(linked.id);
+    await linkOrder(linked.id, (await failedPaidOrder()).id);
+    expect(
+      (await asOps('POST', `/refund-claims/${linked.id}/reject`, { reason: 'x' })).json(),
+    ).toMatchObject({ code: 'EVIDENCE_REQUIRED' });
+  });
+
+  it('test_FR_ORD_42_unlinked_claim_raises_sla_alert', async () => {
+    const claim = await openManual({}, '10.2.9.1');
+    await client.query(
+      `UPDATE refund_claims SET created_at = now() - interval '25 hours' WHERE id = $1`,
+      [claim.id],
+    );
+    await app.get(RefundClaimsService).runMaintenance();
+    const alert = await client.query<{ machine_id: string; brand_id: string | null }>(
+      `SELECT machine_id, brand_id FROM alerts WHERE deduplication_key = $1`,
+      [`REFUND_CLAIM_SLA:${claim.id}`],
+    );
+    expect(alert.rows).toEqual([{ machine_id: fx.machineId, brand_id: null }]);
   });
 });

@@ -37,6 +37,9 @@ import {
 import { DecantService } from './decant.service.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
+import { ShipmentEvidenceService } from './shipment-evidence.service.js';
+import { RefillCompletionService } from './refill-completion.service.js';
+import { invalidField } from '../../shared/errors/index.js';
 
 const INVENTORY_DECLARE = 'inventory.declare';
 const INVENTORY_VERIFY = 'inventory.verify';
@@ -125,7 +128,8 @@ const BottleQuery = z.object({
   kind: z.enum(['ORIGINAL', 'PLATFORM']).optional(),
 });
 
-/** openapi `BottleDamageReport` — lý do rỗng sau khi cắt khoảng trắng bị service từ chối. */
+/** openapi `BottleDamageReport` — gửi dạng JSON trong trường `payload` của multipart (ADR-0049). Lý do
+ * rỗng sau khi cắt khoảng trắng bị service từ chối. */
 const BottleDamageBody = z.object({ reason: z.string().max(2000) });
 
 /** openapi `BottleCreate`. */
@@ -199,6 +203,7 @@ export class ShipmentDeclarationsController {
   constructor(
     @Inject(InvService) private readonly inv: InvService,
     @Inject(ShipmentPhotoService) private readonly photos: ShipmentPhotoService,
+    @Inject(ShipmentEvidenceService) private readonly evidence: ShipmentEvidenceService,
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
   ) {}
 
@@ -257,6 +262,37 @@ export class ShipmentDeclarationsController {
   }
 
   /** FR-INV-24, 25, 26 */
+  @Post(':id/discrepancy-evidence')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  async addDiscrepancyEvidence(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    const data = await readImageFile(
+      request,
+      this.config.constraint('SHIPMENT_EVIDENCE_VIDEO_MAX_BYTES'),
+      {
+        required: 'inv.shipmentEvidenceFileRequired',
+        tooLarge: 'inv.shipmentEvidenceTooLarge',
+      },
+    );
+    return this.evidence.add(actor, id, data);
+  }
+
+  @Delete(':id/discrepancy-evidence/:evidenceId')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  removeDiscrepancyEvidence(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    const { id, evidenceId } = parseBody(
+      z.object({ id: z.string().uuid(), evidenceId: z.string().uuid() }),
+      params,
+    );
+    return this.evidence.remove(actor, id, evidenceId);
+  }
+
   @Post(':id/receive')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
@@ -339,7 +375,10 @@ export class InventoryBatchesController {
 
 @Controller('bottles')
 export class BottlesController {
-  constructor(@Inject(InvService) private readonly inv: InvService) {}
+  constructor(
+    @Inject(InvService) private readonly inv: InvService,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
+  ) {}
 
   /** FR-INV-04, 21 */
   @Get()
@@ -357,18 +396,38 @@ export class BottlesController {
     return this.inv.registerBottle(actor, parseBody(BottleCreateBody, body));
   }
 
-  /** FR-SLT-44, ADR-0018 */
+  /**
+   * FR-SLT-44, ADR-0018, ADR-0049: multipart gồm `payload` (JSON `BottleDamageReport`) và 1 tới
+   * `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng ở `photos`.
+   */
   @Post(':id/mark-damaged')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_ADJUST)
   @RequireReauth()
-  markDamaged(
+  async markDamaged(
     @CurrentUser() actor: AuthenticatedUser,
     @Param() params: unknown,
-    @Body() body: unknown,
+    @Req() request: FastifyRequest,
   ) {
-    const { reason } = parseBody(BottleDamageBody, body);
-    return this.inv.markBottleDamaged(actor, parseBody(IdParam, params).id, reason);
+    const { id } = parseBody(IdParam, params);
+    const { fields, files } = await readImageForm(request, {
+      fileField: 'photos',
+      maxFiles: this.config.constraint('SHIPMENT_PHOTO_MAX_PER_KIND'),
+      maxBytes: this.config.constraint('SHIPMENT_PHOTO_MAX_BYTES'),
+      messages: {
+        required: 'inv.damagePhotoRequired',
+        tooLarge: 'inv.shipmentPhotoTooLarge',
+        tooMany: 'inv.damagePhotoLimit',
+      },
+    });
+    let payload: unknown;
+    try {
+      payload = JSON.parse(fields['payload'] ?? '');
+    } catch {
+      payload = undefined;
+    }
+    const { reason } = parseBody(BottleDamageBody, payload);
+    return this.inv.markBottleDamaged(actor, id, reason, files);
   }
 
   /** FR-INV-17 */
@@ -392,7 +451,11 @@ export class BottlesController {
 
 @Controller('refill-sessions')
 export class RefillSessionsController {
-  constructor(@Inject(InvService) private readonly inv: InvService) {}
+  constructor(
+    @Inject(InvService) private readonly inv: InvService,
+    @Inject(RefillCompletionService) private readonly completion: RefillCompletionService,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
+  ) {}
 
   /** FR-INV-13: Brand Admin chỉ thấy phiếu trên slot mình thuê. */
   @Get()
@@ -413,12 +476,29 @@ export class RefillSessionsController {
   @Post(':id/close')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
-  close(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
-    return this.inv.closeRefillSession(
-      actor,
-      parseBody(IdParam, params).id,
-      parseBody(RefillCloseBody, body),
-    );
+  async close(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const id = parseBody(IdParam, params).id;
+    const { fields, files } = await readImageForm(request, {
+      fileField: 'photos',
+      maxFiles: this.config.constraint('SHIPMENT_PHOTO_MAX_PER_KIND'),
+      maxBytes: this.config.constraint('SHIPMENT_PHOTO_MAX_BYTES'),
+      messages: {
+        required: 'inv.refillPhotoRequired',
+        tooLarge: 'inv.shipmentPhotoTooLarge',
+        tooMany: 'inv.refillPhotoLimit',
+      },
+    });
+    let payload: unknown;
+    try {
+      payload = JSON.parse(fields['payload'] ?? '');
+    } catch {
+      throw invalidField('payload', 'validation.required');
+    }
+    return this.completion.close(actor, id, parseBody(RefillCloseBody, payload), files);
   }
 
   /** ADR-0028 */

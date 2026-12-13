@@ -6,6 +6,18 @@ export type BottleReturn = components['schemas']['BottleReturn'];
 export type BottleReturnCreate = components['schemas']['BottleReturnCreate'];
 export type BottleReturnHandover = components['schemas']['BottleReturnHandover'];
 export type BottleReturnMethod = components['schemas']['BottleReturnMethod'];
+export type BottleReturnCandidate = components['schemas']['BottleReturnCandidate'];
+
+export function useBottleReturnCandidates(
+  query: { page: number; pageSize: number; q?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['bottle-return-candidates', query],
+    enabled,
+    queryFn: () => unwrap(api.GET('/bottle-returns/candidates', { params: { query } })),
+  });
+}
 
 export function useBottleReturns(query?: { page?: number; pageSize?: number; open?: boolean }) {
   return useQuery({
@@ -38,6 +50,7 @@ export function useCreateBottleReturn() {
     mutationFn: (body: BottleReturnCreate) => unwrap(api.POST('/bottle-returns', { body })),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['bottle-returns'] });
+      void qc.invalidateQueries({ queryKey: ['bottle-return-candidates'] });
       void qc.invalidateQueries({ queryKey: ['my-slots'] });
       void qc.invalidateQueries({ queryKey: ['slot-rentals'] });
     },

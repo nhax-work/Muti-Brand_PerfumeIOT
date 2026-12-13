@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/auth/auth_scope.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/utils/formatters.dart';
@@ -49,9 +50,10 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     with WidgetsBindingObserver {
   DeviceTestController? _controller;
   final _reason = TextEditingController();
-  final _repeatPulse = TextEditingController();
-  final _repeatTotal = TextEditingController(text: '10');
-  final _prime = TextEditingController(text: '10');
+  final _sprayPulse = TextEditingController(text: '0');
+  final _repeatPulse = TextEditingController(text: '0');
+  final _repeatTotal = TextEditingController(text: '0');
+  final _prime = TextEditingController(text: '0');
   late int _slot = widget.initialSlot;
   bool _forever = false;
   bool _leaving = false;
@@ -93,7 +95,13 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_changed);
     _controller?.dispose();
-    for (final input in [_reason, _repeatPulse, _repeatTotal, _prime]) {
+    for (final input in [
+      _reason,
+      _sprayPulse,
+      _repeatPulse,
+      _repeatTotal,
+      _prime,
+    ]) {
       input.dispose();
     }
     super.dispose();
@@ -162,15 +170,50 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
     String? hint,
     String? error,
     bool enabled = true,
-  }) => TextField(
-    controller: input,
-    enabled: enabled,
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    onChanged: (_) => setState(() {}),
-    decoration: InputDecoration(
-      labelText: label,
-      helperText: hint,
-      errorText: error,
+  }) => Focus(
+    onFocusChange: (focused) {
+      if (!focused) {
+        final value = double.tryParse(input.text);
+        if (value != null) {
+          input.text = value == value.truncateToDouble()
+              ? value.toInt().toString()
+              : value.toStringAsFixed(1);
+        }
+      }
+    },
+    child: TextField(
+      controller: input,
+      enabled: enabled,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        TextInputFormatter.withFunction((oldValue, newValue) {
+          final text = newValue.text.replaceAll(',', '.');
+          if (!RegExp(r'^\d*(?:\.\d*)?$').hasMatch(text)) return oldValue;
+          final limited = text.replaceFirstMapped(
+            RegExp(r'(\.\d)\d+'),
+            (m) => m[1]!,
+          );
+          return TextEditingValue(
+            text: limited,
+            selection: TextSelection.collapsed(offset: limited.length),
+          );
+        }),
+      ],
+      onEditingComplete: () {
+        final value = double.tryParse(input.text);
+        if (value != null) {
+          input.text = value == value.truncateToDouble()
+              ? value.toInt().toString()
+              : value.toStringAsFixed(1);
+        }
+        FocusScope.of(context).unfocus();
+      },
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: hint,
+        errorText: error,
+      ),
     ),
   );
 
@@ -194,14 +237,12 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
       if (s['slotNumber'] == _slot) selected = s;
     }
     final enabled = c.canControl && selected != null && !_leaving;
-    final pulseMs = _repeatPulse.text.trim().isEmpty
-        ? null
-        : testSeconds(_repeatPulse.text, maxMs: 3499);
-    final badPulse = _repeatPulse.text.trim().isNotEmpty && pulseMs == null;
-    final repeatMs = testSeconds(_repeatTotal.text, maxMs: 3600000, minMs: 1);
-    final primeMs = testSeconds(_prime.text, maxMs: 60000);
-    final duration =
-        ((selected?['actuatorRunMs'] as num?)?.toInt() ?? 100) / 1000;
+    final sprayMs = testSeconds(_sprayPulse.text, maxMs: 3400, minMs: 100);
+    final badSpray = sprayMs == null;
+    final pulseMs = testSeconds(_repeatPulse.text, maxMs: 3400, minMs: 100);
+    final badPulse = pulseMs == null;
+    final repeatMs = testSeconds(_repeatTotal.text, maxMs: 3600000, minMs: 100);
+    final primeMs = testSeconds(_prime.text, maxMs: 60000, minMs: 100);
     const stages = {
       'PREPARING': 'Đang kiểm tra firmware',
       'STARTING': 'Đang bật TEST',
@@ -218,7 +259,6 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
       'EXPIRED': 'Quá hạn',
       'FAILED': 'Gửi lỗi',
     };
-    final durationText = formatNumber(duration, maxDigits: 3);
     final remaining =
         device?['continuousRunning'] == true && device?['targetMs'] == 0
         ? 'Đến khi bấm Dừng'
@@ -403,17 +443,27 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                                 }
                               },
                       ),
+                      const SizedBox(height: 12),
+                      _number(
+                        _sprayPulse,
+                        'Thời gian xịt một lượt (giây)',
+                        hint:
+                            'Nhập 0,1–3,4 giây; chỉ áp dụng cho lượt thử này.',
+                        error: badSpray ? 'Nhập từ 0,1 đến 3,4 giây.' : null,
+                        enabled: enabled,
+                      ),
                       const SizedBox(height: 10),
-                      Text(
-                        'Một lượt xịt: $durationText giây theo cấu hình slot.',
+                      const Text(
+                        'Chỉ áp dụng cho nút Xịt một lượt, không đổi cấu hình slot.',
                         style: AppTheme.secondary,
                       ),
                       const SizedBox(height: 12),
                       ButtonGroup(
                         children: [
                           FilledButton(
-                            onPressed: enabled
-                                ? () => c.command('SPRAY', slot: _slot)
+                            onPressed: enabled && !badSpray
+                                ? () =>
+                                      c.spray(slot: _slot, durationMs: sprayMs)
                                 : null,
                             child: const Text('Xịt một lượt'),
                           ),
@@ -468,20 +518,17 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                       _number(
                         _repeatPulse,
                         'Thời gian một lượt REPEAT (giây)',
-                        hint:
-                            'Để trống: theo slot ($durationText giây). Nhập 0,001–3,499.',
-                        error: badPulse
-                            ? 'Nhập từ 0,001 đến 3,499 giây.'
-                            : null,
+                        hint: 'Nhập 0,1–3,4 giây; tối đa một chữ số thập phân.',
+                        error: badPulse ? 'Nhập từ 0,1 đến 3,4 giây.' : null,
                         enabled: enabled,
                       ),
                       const SizedBox(height: 12),
                       _number(
                         _repeatTotal,
                         'Tổng thời gian REPEAT (giây)',
-                        hint: '0,001–3600 giây. Ví dụ: 0,1 giây.',
+                        hint: '0,1–3600 giây. Ví dụ: 0,1 hoặc 1 giây.',
                         error: !_forever && repeatMs == null
-                            ? 'Nhập từ 0,001 đến 3600 giây.'
+                            ? 'Nhập từ 0,1 đến 3600 giây.'
                             : null,
                         enabled: enabled && !_forever,
                       ),
@@ -525,7 +572,7 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                         'Thời gian PRIME liên tục (giây)',
                         hint: 'Tối đa 60 giây, bơm chạy không nghỉ.',
                         error: primeMs == null
-                            ? 'Nhập từ 0,001 đến 60 giây.'
+                            ? 'Nhập từ 0,1 đến 60 giây.'
                             : null,
                         enabled: enabled,
                       ),

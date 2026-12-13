@@ -11,6 +11,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
+import { imageEvidence, uploadShipmentEvidence } from './helpers/shipment-evidence.js';
 import {
   cleanupIsolationFixture,
   seedIsolationFixture,
@@ -34,6 +35,7 @@ let brandA: ReturnType<typeof asUser>;
 let brandB: ReturnType<typeof asUser>;
 let superAdmin: ReturnType<typeof asUser>;
 let staff: ReturnType<typeof asUser>;
+let staffToken: string;
 
 beforeAll(async () => {
   client = await openRawClient();
@@ -46,7 +48,8 @@ beforeAll(async () => {
   brandA = asUser(app, (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken);
   brandB = asUser(app, (await login(app, fx.brandAdminBEmail, TEST_PASSWORD)).accessToken);
   superAdmin = asUser(app, (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken);
-  staff = asUser(app, (await login(app, inventoryStaff.email, TEST_PASSWORD)).accessToken);
+  staffToken = (await login(app, inventoryStaff.email, TEST_PASSWORD)).accessToken;
+  staff = asUser(app, staffToken);
   // ADR-0038 mục 4: dung tích chai khai báo lấy theo sản phẩm — sản phẩm của fixture là chai 50 ml,
   // file này dùng chai 500 ml để khai vài chai vẫn đủ SHIPMENT_MIN_TOTAL_VOLUME_ML.
   await client.query(
@@ -107,12 +110,22 @@ async function declare(quantity = 10, product = 0): Promise<Declaration> {
 }
 
 let batchSeq = 0;
-function receive(
+async function receive(
   id: string,
   receivedQuantity: number,
   discrepancyNotes?: string,
   receivedBottleVolumeMl: number | null = BOTTLE_ML,
 ) {
+  if (discrepancyNotes) {
+    const { rows } = await client.query(
+      'SELECT declared_quantity FROM brand_shipment_declarations WHERE id = $1',
+      [id],
+    );
+    if (rows[0]?.declared_quantity !== receivedQuantity) {
+      const uploaded = await uploadShipmentEvidence(app, staffToken, id, await imageEvidence());
+      expect(uploaded.statusCode, uploaded.body).toBe(200);
+    }
+  }
   batchSeq += 1;
   return staff('POST', `/shipment-declarations/${id}/receive`, {
     payload: {
@@ -710,6 +723,20 @@ describe('Dung tích thực nhận và chuỗi ml (ADR-0038 mục 4)', () => {
 });
 
 describe('Giấy tờ chính hãng của lô (FR-INV-33, 34)', () => {
+  it('tái hiện form chứng nhận xuất xứ với URL có query và lô đã có hạn', async () => {
+    const batch = await receivedBatch();
+    const res = await brandA('POST', `/inventory-batches/${batch.id}/authenticity-documents`, {
+      payload: {
+        documentUrl: 'https://translate.google.com/?sl=en&tl=vi&op=translate',
+        documentType: 'CERTIFICATE_OF_ORIGIN',
+      },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({
+      authenticityStatus: 'PENDING',
+      authenticityDocumentType: 'CERTIFICATE_OF_ORIGIN',
+    });
+  });
   it('test_FR_INV_33_submit_authenticity_documents — Brand Admin nộp, lô chuyển PENDING và ghi nhật ký', async () => {
     const batch = await receivedBatch();
     const res = await brandA('POST', `/inventory-batches/${batch.id}/authenticity-documents`, {

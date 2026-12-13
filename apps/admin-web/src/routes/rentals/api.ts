@@ -27,6 +27,7 @@ export function useAvailableSlots(params: AvailableSlotsParams = {}) {
   const { page = 1, pageSize = 20, machineId, locationId } = params;
   return useQuery({
     queryKey: ['available-slots', { page, pageSize, machineId, locationId }],
+    refetchInterval: 5000,
     queryFn: () =>
       unwrap(
         api.GET('/slots/available', {

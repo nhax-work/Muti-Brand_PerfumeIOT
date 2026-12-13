@@ -72,7 +72,7 @@ interface SubmitValues {
   documentUrl: string;
   documentType: string;
   /** Thương hiệu khai hoặc sửa hạn của lô cùng lúc nộp giấy tờ (ADR-0048). */
-  expiryDate: Dayjs;
+  expiryDate?: Dayjs;
 }
 
 /** FR-INV-01, 33, 34: Inventory Staff tạo lô thủ công; Brand Admin nộp giấy tờ; Super Admin duyệt/từ chối. */
@@ -149,8 +149,10 @@ export function BatchesTab({
       () =>
         submit.mutateAsync({
           batchId: submitting.id,
-          ...values,
-          expiryDate: values.expiryDate.format('YYYY-MM-DD'),
+          documentUrl: values.documentUrl.trim(),
+          documentType: values.documentType,
+          // Không nhập lại ngày: API giữ hạn đã lưu của lô; tránh format trên undefined.
+          ...(values.expiryDate ? { expiryDate: values.expiryDate.format('YYYY-MM-DD') } : {}),
         }),
       'inv.authenticitySubmitted',
     );
@@ -264,8 +266,8 @@ export function BatchesTab({
             submitForm.setFieldsValue({
               documentUrl: record.authenticityDocumentUrl ?? '',
               documentType: record.authenticityDocumentType ?? 'PURCHASE_INVOICE',
-              // Lô chưa có hạn phải xóa hẳn ô này, kẻo còn ngày của lô mở trước đó.
-              expiryDate: record.expiresAt ? dayjs(record.expiresAt) : undefined,
+              // Hạn đã lưu do API giữ; xóa ngày của lô cũ khi mở phiếu khác.
+              expiryDate: undefined,
             });
           },
         };
@@ -414,6 +416,16 @@ export function BatchesTab({
           <Form.Item name="documentType" label={t('ui.documentTypeLabel')}>
             <Select options={DOCUMENT_TYPES.map((d) => ({ value: d.value, label: t(d.label) }))} />
           </Form.Item>
+          {submitting && !submitting.expiresAt && (
+            <Form.Item
+              name="expiryDate"
+              label={t('ui.batchExpiresAtLabel')}
+              extra={t('ui.expirySubmitHint')}
+              rules={[{ required: true, message: t('validation.required') }]}
+            >
+              <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
 

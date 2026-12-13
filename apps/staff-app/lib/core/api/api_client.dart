@@ -232,6 +232,7 @@ class ApiClient {
     required List<({String name, List<int> bytes})> files,
     Map<String, String> fields = const {},
     Map<String, dynamic>? query,
+    String? reauthToken,
     bool retriedRefresh = false,
   }) async {
     final uri = _buildUri(path, query);
@@ -240,6 +241,9 @@ class ApiClient {
     final token = getAccessToken();
     if (token != null && token.isNotEmpty) {
       req.headers['Authorization'] = 'Bearer $token';
+    }
+    if (reauthToken != null && reauthToken.isNotEmpty) {
+      req.headers['X-Reauth-Token'] = reauthToken;
     }
     req.fields.addAll(fields);
     for (final f in files) {
@@ -267,6 +271,7 @@ class ApiClient {
           files: files,
           fields: fields,
           query: query,
+          reauthToken: reauthToken,
           retriedRefresh: true,
         );
       }

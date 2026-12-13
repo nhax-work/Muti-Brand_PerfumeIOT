@@ -23,9 +23,11 @@ void main() {
       expect(testSeconds(text, maxMs: 3499), isNull);
     }
     expect(testSeconds('0,1', maxMs: 3499), 100);
-    expect(testSeconds('3.499', maxMs: 3499), 3499);
+    expect(testSeconds('3.499', maxMs: 3499), 3400);
     expect(testSeconds('60', maxMs: 60000), 60000);
-    expect(testSeconds('60.001', maxMs: 60000), isNull);
+    expect(testSeconds('60.001', maxMs: 60000), 60000);
+    expect(testSeconds('1.19', maxMs: 60000), 1100);
+    expect(testSeconds('1.000', maxMs: 60000), 1000);
   });
   test(
     'lease hết vẫn giữ phiên TEST, tiếp tục điều khiển không tự gửi lệnh bơm',

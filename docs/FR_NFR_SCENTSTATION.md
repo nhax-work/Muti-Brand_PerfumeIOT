@@ -69,8 +69,8 @@ BR trả lời câu hỏi *tại sao xây dựng hệ thống này*. Mỗi BR m�
 | T−7 ngày | Hệ thống thông báo cho Brand Admin, kèm lời mời gia hạn |
 | T−3 ngày | Hệ thống thông báo lần hai |
 | T (ngày hết hạn) | Hóa đơn chưa gia hạn và chưa báo không gia hạn chuyển sang thời gian ân hạn, dài mặc định `GRACE_PERIOD_DEFAULT_DAYS` ngày; Platform Super Admin sửa được cho từng hóa đơn |
-| Trong ân hạn | Slot vẫn bán bình thường, doanh thu vẫn thuộc thương hiệu. Mỗi 24 giờ phát sinh một khoản phí cố định theo mức đã chụp trên hóa đơn, trừ vào kỳ chi trả (ADR-0037) |
-| Gia hạn thành công | Thương hiệu mua gói thuê mới cho chính slot đó; không phát sinh phí ân hạn mới, phí đã phát sinh vẫn trừ vào kỳ chi trả |
+| Trong ân hạn | Slot vẫn bán bình thường, doanh thu vẫn thuộc thương hiệu. Mỗi 24 giờ phát sinh một khoản phí cố định theo mức đã chụp trên hóa đơn; chưa gia hạn thì trừ vào kỳ chi trả (ADR-0037) |
+| Gia hạn thành công | Thương hiệu mua gói thuê mới cho chính slot đó; phí ân hạn còn nợ được cộng vào hóa đơn gia hạn và không trừ lại vào kỳ chi trả (ADR-0058) |
 | Hết ân hạn, không gia hạn | Toàn bộ hàng tồn chuyển sang sở hữu nền tảng, đánh dấu là hàng thanh lý |
 | Sau thanh lý | Slot tiếp tục bán; toàn bộ doanh thu thuộc nền tảng |
 
@@ -280,7 +280,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-EXP-09 | Hệ thống phải ghi nhận doanh thu phát sinh trong thời gian ân hạn thuộc về thương hiệu | BR-013 | M |
 | FR-EXP-10 | Hệ thống phải ghi một khoản phí lưu kho cố định cho mỗi 24 giờ ân hạn của hóa đơn, theo mức đã chụp trên hóa đơn và không phụ thuộc số chai (ADR-0037) | BR-013 | S |
 | FR-EXP-11 | Hệ thống phải hiển thị cho Brand Admin số phí ân hạn đã phát sinh, đã trừ, còn phải trừ và ngày kết thúc ân hạn | BR-013 | S |
-| FR-EXP-12 | Hệ thống phải trừ phí ân hạn vào kỳ chi trả doanh thu của thương hiệu, không cộng vào hóa đơn gia hạn (ADR-0037) | BR-009, BR-013 | S |
+| FR-EXP-12 | Hệ thống phải cộng phí ân hạn còn nợ vào hóa đơn gia hạn và không trừ lại khoản đã thu vào kỳ chi trả doanh thu (ADR-0058) | BR-009, BR-013 | S |
 | FR-EXP-13 | Hệ thống phải chuyển hóa đơn sang trạng thái RENEWED và dừng tính phí ân hạn khi thương hiệu gia hạn thành công, tức là khi hóa đơn gia hạn đã thanh toán bắt đầu hiệu lực | BR-013 | M |
 | FR-EXP-14 | Hệ thống phải chuyển hóa đơn sang trạng thái LIQUIDATED khi hết thời gian ân hạn mà chưa gia hạn | BR-013 | M |
 | FR-EXP-15 | Hệ thống phải chuyển quyền sở hữu toàn bộ chai còn tồn của thương hiệu tại slot đó sang nền tảng khi hóa đơn chuyển sang LIQUIDATED | BR-013 | M |
@@ -419,6 +419,8 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ORD-38 | Hệ thống phải cho Operations Staff được phân công gắn đoạn video hoặc ảnh từ camera an ninh độc lập vào phiếu khiếu nại, với khoảng thời gian ghi khớp thời gian giao dịch của đơn, và bắt buộc có ít nhất một bằng chứng trước khi từ chối phiếu khách khai không nhận được lượt xịt | BR-002 | M |
 | FR-ORD-39 | Hệ thống phải cho khách xem bằng chứng hình ảnh của phiếu bị từ chối qua liên kết trong email, bằng đường dẫn có hạn, và ghi nhật ký mỗi lần xem | BR-002, BR-008 | M |
 | FR-ORD-40 | Hệ thống phải hiển thị trên kiosk, ở trang chi tiết sản phẩm và trước khi hiện mã QR thanh toán, một cảnh báo dị ứng chung: nước hoa có thể gây kích ứng với người dị ứng, tránh xịt vào mắt và mặt | BR-001, BR-002 | M |
+| FR-ORD-41 | Hệ thống phải cho phép khách gửi khiếu nại hoàn tiền qua trang công khai mà không cần mã QR sự cố, bằng cách khai mã máy, sự cố, thời điểm trả tiền, số tiền, nội dung chuyển khoản, email, tài khoản nhận hoàn tiền và đồng ý xử lý dữ liệu cá nhân | BR-002, BR-008 | M |
+| FR-ORD-42 | Hệ thống phải gợi ý các đơn có khả năng khớp với thông tin khách khai, cho người được phân công nối phiếu với đúng một đơn được hoàn tiền, và không cho ghi nhận hoàn tiền khi phiếu chưa nối đơn | BR-002 | M |
 
 ## A12. FR-DSP — Điều khiển lượt xịt an toàn
 
@@ -705,10 +707,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 312 |
+| **M — Must** (phạm vi MVP 13 tuần) | 314 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **337** |
+| **Tổng FR** (không tính mức X) | **339** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -719,7 +721,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | Module | Số FR | Module | Số FR |
 |---|---|---|---|
 | AUTH | 12 | RFQ | 12 |
-| BND | 14 | ORD | 35 |
+| BND | 14 | ORD | 42 |
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
 | MCH | 18 | ALR | 17 |
@@ -892,3 +894,13 @@ Contract áp cùng migration `1791801140000_adr-0041-huy-phieu-chiet.sql`.
 **Ghi chú bổ sung (2026-12-11).** Áp ADR-0042: khi phiếu đã đưa máy vào bảo trì đã `PASS`, phiếu chưa xong cuối
 cùng đạt `PASS` cũng tự đưa máy về NORMAL. Viết lại AC4 của FR-MNT-12; câu FR giữ nguyên. Thống kê không đổi.
 Không đổi contract, mã lỗi hay ngưỡng.
+
+**Ghi chú bổ sung (2026-12-12).** Áp ADR-0052: khách gửi khiếu nại hoàn tiền khi không có mã QR sự cố (máy mất
+điện), nhân viên đối chiếu rồi nối đơn. Thêm FR-ORD-41, 42 và viết AC. Thống kê: M +2; dòng ORD trong bảng phân bố
+sửa thành 42 (bảng chưa cộng FR-ORD-36 ÷ 40 ở các ghi chú trước). Thêm ngưỡng `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS`,
+`REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL`, `REFUND_CLAIM_MATCH_WINDOW_HOURS`; không thêm mã lỗi. Contract áp cùng
+migration `1797066010000_adr-0052-khieu-nai-khong-can-ma.sql`.
+
+**Ghi chú bổ sung (2026-12-13).** Áp ADR-0058 và ADR-0059: phí ân hạn còn nợ cộng vào hóa đơn gia hạn, không trừ lại
+vào kỳ chi trả; hợp đồng khung v2.2 ghi cách thu này. Sửa FR-EXP-12. Thống kê không đổi. Không thêm ngưỡng hay mã lỗi.
+Contract áp cùng migration `1797235260000_renewal-grace-fees.sql`.

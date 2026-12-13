@@ -60,7 +60,20 @@ afterEach(async () => {
     `UPDATE orders SET status = 'FAILED' WHERE machine_id = $1 AND status IN ('PAID', 'DISPENSE_REQUESTED')`,
     [fx.machineId],
   );
-  await client.query(`UPDATE machines SET operating_mode = 'NORMAL' WHERE id = $1`, [fx.machineId]);
+  await client.query(
+    `UPDATE machines SET operating_mode = 'NORMAL', maintenance_ticket_id = NULL WHERE id = $1`,
+    [fx.machineId],
+  );
+  // Phiếu tự tạo khi chuyển bảo trì (ADR-0050).
+  await client.query(
+    `DELETE FROM maintenance_activities
+      WHERE ticket_id IN (SELECT id FROM maintenance_tickets WHERE machine_id = $1)`,
+    [fx.machineId],
+  );
+  await client.query(
+    `DELETE FROM maintenance_tickets WHERE machine_id = $1 AND source_alert_id IS NULL`,
+    [fx.machineId],
+  );
   // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
   await client.query(
     `DELETE FROM maintenance_tickets

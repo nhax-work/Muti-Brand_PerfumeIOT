@@ -49,6 +49,7 @@ export interface ShipmentRecord {
   /** Dung tích chai kho thực nhận (ADR-0038 mục 4). */
   readonly receivedBottleVolumeMl: string | null;
   readonly discrepancyNotes: string | null;
+  readonly discrepancyEvidence?: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
   readonly receivedBy: string | null;
   readonly receivedAt: Date | null;
   readonly resultingBatchId: string | null;
@@ -105,6 +106,7 @@ export interface BottleRecord {
   readonly bottleReturnId: string | null;
   readonly damagedAt: Date | null;
   readonly damageReason: string | null;
+  readonly damagePhotoUrls: readonly string[];
   /** ADR-0038 mục 5: chai gốc hay chai nền tảng, phiếu chiết, mã tem (không dấu gạch). */
   readonly kind: BottleKind;
   readonly decantSessionId: string | null;
@@ -112,6 +114,7 @@ export interface BottleRecord {
 }
 
 export interface RefillSessionRecord {
+  readonly completionPhotoUrls?: readonly string[];
   readonly id: string;
   readonly brandId: string;
   readonly machineId: string;
@@ -245,6 +248,7 @@ const SHIPMENT_COLUMNS = [
   'd.received_quantity',
   'd.received_bottle_volume_ml',
   'd.discrepancy_notes',
+  'd.discrepancy_evidence',
   'd.received_by',
   'd.received_at',
   'd.created_at',
@@ -456,6 +460,7 @@ export class InvQueries {
     expiryDate: string | null;
     productSku: string;
     status: ShipmentDeclarationStatus;
+    discrepancyEvidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
   } | null> {
     const row = await tx
       .selectFrom('brand_shipment_declarations as d')
@@ -467,6 +472,7 @@ export class InvQueries {
         'd.declared_quantity',
         'd.declared_bottle_volume_ml',
         'd.status',
+        'd.discrepancy_evidence',
         'p.sku',
       ])
       .select(sql<string | null>`to_char(d.expiry_date, 'YYYY-MM-DD')`.as('expiry_date'))
@@ -484,6 +490,8 @@ export class InvQueries {
           expiryDate: row.expiry_date,
           productSku: row.sku,
           status: row.status,
+          discrepancyEvidence:
+            row.discrepancy_evidence as unknown as Schema<'ShipmentDiscrepancyEvidence'>[],
         }
       : null;
   }
@@ -504,6 +512,18 @@ export class InvQueries {
       .where('kind', '=', kind)
       .executeTakeFirstOrThrow();
     return Number(row.n);
+  }
+
+  async setShipmentEvidence(
+    id: string,
+    evidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[],
+    tx: Executor,
+  ) {
+    await tx
+      .updateTable('brand_shipment_declarations')
+      .set({ discrepancy_evidence: JSON.stringify(evidence) })
+      .where('id', '=', id)
+      .execute();
   }
 
   async insertShipmentPhoto(
@@ -929,6 +949,7 @@ export class InvQueries {
         'bt.bottle_return_id',
         'bt.damaged_at',
         'bt.damage_reason',
+        'bt.damage_photos',
         'bt.kind',
         'bt.decant_session_id',
         'bt.seal_code',
@@ -1213,7 +1234,12 @@ export class InvQueries {
 
   async markBottleDamaged(
     id: string,
-    data: { readonly at: Date; readonly reason: string; readonly wasInstalled: boolean },
+    data: {
+      readonly at: Date;
+      readonly reason: string;
+      readonly wasInstalled: boolean;
+      readonly photoUrls: readonly string[];
+    },
     tx: Executor,
   ): Promise<void> {
     await tx
@@ -1222,6 +1248,7 @@ export class InvQueries {
         status: 'DAMAGED',
         damaged_at: data.at,
         damage_reason: data.reason,
+        damage_photos: JSON.stringify(data.photoUrls),
         ...(data.wasInstalled ? { removed_at: data.at } : {}),
       })
       .where('id', '=', id)
@@ -1652,6 +1679,7 @@ export class InvQueries {
       readonly newBottleId: string;
       readonly notes: string | null;
       readonly completedAt: Date;
+      readonly completionPhotoUrls: readonly string[];
     },
     tx: Executor,
   ): Promise<void> {
@@ -1664,6 +1692,7 @@ export class InvQueries {
         checklist_completed: true,
         notes: data.notes,
         completed_at: data.completedAt,
+        completion_photo_urls: JSON.stringify(data.completionPhotoUrls),
       })
       .where('id', '=', id)
       .execute();
@@ -1872,6 +1901,7 @@ function toShipment(r: {
   received_quantity: number | null;
   received_bottle_volume_ml: string | null;
   discrepancy_notes: string | null;
+  discrepancy_evidence: unknown;
   received_by: string | null;
   received_at: Date | null;
   resulting_batch_id: string | null;
@@ -1891,6 +1921,7 @@ function toShipment(r: {
     receivedQuantity: r.received_quantity,
     receivedBottleVolumeMl: r.received_bottle_volume_ml,
     discrepancyNotes: r.discrepancy_notes,
+    discrepancyEvidence: r.discrepancy_evidence as Schema<'ShipmentDiscrepancyEvidence'>[],
     receivedBy: r.received_by,
     receivedAt: r.received_at,
     resultingBatchId: r.resulting_batch_id,
@@ -1975,6 +2006,7 @@ function toBottle(r: {
   bottle_return_id: string | null;
   damaged_at: Date | null;
   damage_reason: string | null;
+  damage_photos: unknown;
   kind: BottleKind;
   decant_session_id: string | null;
   seal_code: string | null;
@@ -1996,6 +2028,7 @@ function toBottle(r: {
     bottleReturnId: r.bottle_return_id,
     damagedAt: r.damaged_at,
     damageReason: r.damage_reason,
+    damagePhotoUrls: Array.isArray(r.damage_photos) ? (r.damage_photos as string[]) : [],
     kind: r.kind,
     decantSessionId: r.decant_session_id,
     sealCode: r.seal_code,
@@ -2061,6 +2094,7 @@ function toRefillSessionView(
 }
 
 function toRefillSession(r: {
+  completion_photo_urls: unknown;
   id: string;
   brand_id: string;
   machine_id: string;
@@ -2084,6 +2118,7 @@ function toRefillSession(r: {
     performedBy: r.performed_by,
     status: r.status,
     checklistCompleted: r.checklist_completed,
+    completionPhotoUrls: r.completion_photo_urls as string[],
     notes: r.notes,
     startedAt: r.started_at,
     completedAt: r.completed_at,

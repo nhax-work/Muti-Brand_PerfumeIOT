@@ -11,6 +11,10 @@
  *
  * Khách theo dõi phiếu bằng mã khiếu nại và email (ADR-0031, FR-ORD-36, FR-ORD-37): email gửi SAU
  * khi transaction đã commit, gửi lỗi chỉ ghi log và AuditLog — không làm hỏng thao tác.
+ *
+ * Phiếu không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42): máy mất điện thì không có QR sự cố, khách điền
+ * form và phiếu mở khi CHƯA có đơn. Hệ thống chỉ gợi ý đơn; người được phân công nối đơn rồi mới ghi
+ * nhận hoàn tiền được.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -30,17 +34,20 @@ import { AppError, invalidField } from '../../../shared/errors/index.js';
 import { formatAmount, formatVnDateTime } from '../../../shared/format/index.js';
 import type { RequestOrigin } from '../../../shared/http/request-origin.js';
 import { PerMinuteRateLimiter } from '../../../shared/http/rate-limiter.js';
-import type { RefundClaimStatus } from '../../../shared/db/types.generated.js';
+import type { RefundClaimIncident, RefundClaimStatus } from '../../../shared/db/types.generated.js';
 import { AlrService } from '../../alr/index.js';
 import type { AuthenticatedUser } from '../../auth/index.js';
 import { OrdService } from '../ord.service.js';
 import {
   claimTokenFor,
   claimViewKeyFor,
+  contactDigestFor,
   formatClaimCode,
   generateClaimCode,
   isValidClaimToken,
   normalizeClaimCode,
+  normalizeTransferContent,
+  referenceInTransferContent,
   refundablePartsOf,
 } from './claimability.js';
 import {
@@ -50,9 +57,7 @@ import {
 } from './refund-claim-mailer.js';
 import { RefundClaimsQueries, type RefundClaimRecord } from './refund-claims.queries.js';
 
-export interface ClaimSubmission {
-  readonly orderId: string;
-  readonly claimToken: string;
+interface Claimant {
   /** Email nhận mã khiếu nại và kết quả (ADR-0031). */
   readonly contact: string;
   readonly locale?: Locale | undefined;
@@ -63,7 +68,24 @@ export interface ClaimSubmission {
   };
 }
 
+export interface ClaimSubmission extends Claimant {
+  readonly orderId: string;
+  readonly claimToken: string;
+}
+
+/** Form không cần mã (ADR-0052). */
+export interface ManualClaimSubmission extends Claimant {
+  readonly machineSerial: string;
+  readonly incident: RefundClaimIncident;
+  readonly paidAt: Date;
+  readonly amount: string;
+  readonly transferContent: string;
+  readonly product?: string | undefined;
+  readonly description?: string | undefined;
+}
+
 type RefundClaim = Schema<'RefundClaim'>;
+type RefundClaimDeclaration = Schema<'RefundClaimDeclaration'>;
 type RefundClaimReceipt = Schema<'RefundClaimReceipt'>;
 type RefundClaimTracking = Schema<'RefundClaimTracking'>;
 type RefundAccountView = Schema<'RefundAccountView'>;
@@ -74,6 +96,18 @@ interface AccountSecret {
   readonly accountName: string;
 }
 
+/** Phần khách gõ tự do trong form không cần mã — có thể chứa họ tên nên mã hóa cả khối. */
+interface ManualStatement {
+  readonly transferContent: string;
+  readonly product: string | null;
+  readonly description: string | null;
+}
+
+/** Kiosk chỉ bán bằng VND; loại tiền và số tiền thật lấy lại theo đơn khi nối. */
+const MANUAL_CURRENCY = 'VND';
+const CANDIDATE_LIMIT = 20;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const JOB_BATCH = 100;
 /** Số lần thử lại khi mã khiếu nại sinh ra trùng mã đã có — xác suất ~ số phiếu / 2^50. */
 const CODE_ATTEMPTS = 3;
@@ -185,14 +219,98 @@ export class RefundClaimsService {
     if (!claim) throw new AppError('CLAIM_ALREADY_OPEN', 'ord.claimAlreadyOpen');
 
     await this.notifyCustomer(claim.id, 'RECEIPT');
-    return {
-      id: claim.id,
-      code: formatClaimCode(claim.publicCode),
-      status: claim.status,
-      amount: claim.amount,
-      currency: claim.currency as RefundClaimReceipt['currency'],
-      createdAt: claim.createdAt.toISOString(),
+    return toReceipt(claim);
+  }
+
+  /**
+   * FR-ORD-41 (ADR-0052): khách không có mã QR sự cố. Phiếu mở khi chưa có đơn; câu trả lời không cho
+   * biết có đơn khớp hay không — người lạ không dò được đơn nào có thật.
+   */
+  async submitManual(
+    input: ManualClaimSubmission,
+    origin: RequestOrigin,
+  ): Promise<RefundClaimReceipt> {
+    if (!this.limiter.tryAcquire(origin.ip ?? 'unknown')) {
+      throw new AppError('RATE_LIMITED', 'ord.claimRateLimited');
+    }
+    const { key, secret } = this.requireSecrets();
+    const now = this.clock.now();
+
+    const maxDays = this.config.constraint('REFUND_CLAIM_MANUAL_MAX_AGE_DAYS');
+    if (input.paidAt.getTime() > now.getTime()) {
+      throw invalidField('paidAt', 'ord.claimPaidAtInFuture');
+    }
+    if (input.paidAt.getTime() < now.getTime() - maxDays * DAY_MS) {
+      throw invalidField('paidAt', 'ord.claimPaidAtTooOld', { days: maxDays });
+    }
+    if (input.incident === 'OTHER' && !input.description) {
+      throw invalidField('description', 'ord.claimDescriptionRequired');
+    }
+    const machineId = await this.queries.findMachineIdBySerial(input.machineSerial);
+    if (!machineId) throw invalidField('machineSerial', 'ord.claimMachineUnknown');
+
+    // Form không cần mã nên có thể bị dùng để gửi thư tới email người khác — chặn theo email.
+    const contactDigest = contactDigestFor(secret, input.contact);
+    const open = await this.queries.countOpenByContact(contactDigest);
+    if (open >= this.config.constraint('REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL')) {
+      throw new AppError('RATE_LIMITED', 'ord.claimTooManyOpen');
+    }
+
+    const statement: ManualStatement = {
+      transferContent: input.transferContent,
+      product: input.product || null,
+      description: input.description || null,
     };
+    const claim = await this.withFreshCode((publicCode) =>
+      this.queries.transaction(async (tx) => {
+        const created = await this.queries.insertManual(
+          {
+            publicCode,
+            locale: input.locale ?? DEFAULT_LOCALE,
+            currency: MANUAL_CURRENCY,
+            machineId,
+            incident: input.incident,
+            paidAt: input.paidAt,
+            amount: input.amount,
+            statementCiphertext: encryptJson(key, statement),
+            contactDigest,
+            accountCiphertext: encryptJson(key, input.refundAccount satisfies AccountSecret),
+            contactCiphertext: encryptJson(key, input.contact),
+            keyVersion: PII_KEY_VERSION,
+            consentedAt: now,
+          },
+          tx,
+        );
+        // Không ghi phần khách gõ tự do: AuditLog không xóa được, mà nội dung có thể chứa họ tên.
+        await this.audit.log(
+          {
+            actorType: 'ANONYMOUS',
+            action: 'ord.refund_claim.created',
+            targetType: 'RefundClaim',
+            targetId: created.id,
+            sourceIp: origin.ip,
+            userAgent: origin.userAgent,
+            metadata: {
+              source: created.source,
+              machineId,
+              incident: input.incident,
+              paidAt: input.paidAt.toISOString(),
+              amount: created.amount,
+            },
+          },
+          tx,
+        );
+        await this.alr.notifyPermissionHolders(
+          tx,
+          this.claimNotice(created, 'REFUND_CLAIM_SUBMITTED', 'ord.claimSubmitted', now),
+          ORDER_REFUND,
+        );
+        return created;
+      }),
+    );
+
+    await this.notifyCustomer(claim.id, 'RECEIPT');
+    return toReceipt(claim);
   }
 
   /** FR-ORD-36: tiến độ cho khách — không có tài khoản, liên hệ hay tên nhân viên. */
@@ -292,6 +410,118 @@ export class RefundClaimsService {
     return this.get(id);
   }
 
+  /** FR-ORD-42: thông tin khách khai và đơn có khả năng khớp — không có tài khoản hay email. */
+  async declaration(id: string): Promise<RefundClaimDeclaration> {
+    const { key } = this.requireSecrets();
+    const claim = await this.requireClaim(id);
+    const report = await this.queries.findManualReport(id);
+    if (!report) throw new AppError('NOT_FOUND', 'ord.claimNotManual');
+    const statement = report.statement ? decryptJson<ManualStatement>(key, report.statement) : null;
+    const transferContent = statement?.transferContent ?? '';
+
+    const maxAgeDays = this.config.constraint('REFUND_CLAIM_MANUAL_MAX_AGE_DAYS');
+    const windowMs = this.config.constraint('REFUND_CLAIM_MATCH_WINDOW_HOURS') * HOUR_MS;
+    const candidates =
+      claim.status === 'OPEN'
+        ? await this.queries.listClaimCandidates({
+            machineId: report.machineId,
+            paidAt: report.paidAt,
+            windowMs,
+            // Nới thêm khoảng giờ: khách khai đúng mốc xa nhất mà đơn thật tạo sớm hơn một chút.
+            oldest: new Date(claim.createdAt.getTime() - maxAgeDays * DAY_MS - windowMs),
+            transferContent: normalizeTransferContent(transferContent),
+            excludeClaimId: id,
+            limit: CANDIDATE_LIMIT,
+          })
+        : [];
+    return {
+      machineSerial: report.machineSerial,
+      machineName: report.machineName,
+      incident: report.incident,
+      paidAt: report.paidAt.toISOString(),
+      amount: report.amount,
+      transferContent: statement?.transferContent ?? null,
+      product: statement?.product ?? null,
+      description: statement?.description ?? null,
+      candidates: candidates.map((c) => ({
+        orderId: c.id,
+        paymentReference: c.paymentReference,
+        status: c.status,
+        amount: c.amount,
+        currency: c.currency as RefundClaim['currency'],
+        paidAt: c.settledAt.toISOString(),
+        productName: c.productName,
+        slotNumber: c.slotNumber,
+        machineSerial: c.machineSerial,
+        referenceMatched: referenceInTransferContent(c.paymentReference, transferContent),
+        claimable: refundablePartsOf(c, c.extraTransfers) !== null,
+        hasClaim: c.hasClaim,
+      })),
+    };
+  }
+
+  /** FR-ORD-42: người được phân công chọn đơn sau khi đối chiếu — số tiền hoàn lấy theo đơn. */
+  async linkOrder(actor: AuthenticatedUser, id: string, orderId: string): Promise<RefundClaim> {
+    const at = this.clock.now();
+    try {
+      await this.queries.transaction(async (tx) => {
+        const claim = await this.queries.lockById(id, tx);
+        if (!claim) throw new AppError('NOT_FOUND', 'ord.claimNotFound');
+        if (claim.assignedTo !== actor.userId) {
+          throw new AppError('CLAIM_NOT_ASSIGNED', 'ord.claimNotAssigned');
+        }
+        if (claim.status !== 'OPEN') throw new AppError('VALIDATION_ERROR', 'ord.claimClosed');
+        if (claim.source !== 'MANUAL_FORM') {
+          throw new AppError('VALIDATION_ERROR', 'ord.claimNotManual');
+        }
+        if (claim.orderId === orderId) return;
+        // Bằng chứng camera gắn theo khung giờ của đơn cũ — đổi đơn thì bằng chứng thành sai.
+        if (claim.orderId && (await this.queries.countEvidence(id, tx)).active > 0) {
+          throw new AppError('VALIDATION_ERROR', 'ord.claimRelinkHasEvidence');
+        }
+        const order = await this.queries.findClaimOrder(orderId, tx);
+        if (!order) throw new AppError('NOT_FOUND', 'ord.claimOrderNotFound');
+        if (order.hasClaim) throw new AppError('CLAIM_ALREADY_OPEN', 'ord.claimOrderTaken');
+        const parts = refundablePartsOf(order, order.extraTransfers);
+        if (!parts) throw new AppError('ORDER_NOT_CLAIMABLE', 'ord.orderNotClaimable');
+
+        await this.queries.linkOrder(
+          id,
+          {
+            orderId,
+            brandId: order.brandId,
+            refundOrder: parts.refundOrder,
+            amount: parts.amount,
+            currency: order.currency,
+            by: actor.userId,
+            at,
+          },
+          tx,
+        );
+        await this.audit.log(
+          {
+            actorType: 'USER',
+            actorId: actor.userId,
+            brandId: order.brandId,
+            action: 'ord.refund_claim.order_linked',
+            targetType: 'RefundClaim',
+            targetId: id,
+            before: { orderId: claim.orderId, amount: claim.amount },
+            after: { orderId, amount: parts.amount, refundOrder: parts.refundOrder },
+          },
+          tx,
+        );
+      });
+    } catch (err: unknown) {
+      // Đơn vừa được phiếu khác giữ trong lúc nối: CSDL chỉ cho một phiếu mỗi đơn.
+      if (isConflictOn(err, 'uq_refund_claim_order')) {
+        throw new AppError('CLAIM_ALREADY_OPEN', 'ord.claimOrderTaken');
+      }
+      throw err;
+    }
+    return this.get(id);
+  }
+
   /** Nội dung thông báo về một phiếu — hạn xử lý tính từ lúc khách gửi (FR-ORD-31). */
   private claimNotice(
     claim: Pick<
@@ -306,14 +536,16 @@ export class RefundClaimsService {
     const params = {
       amount: formatAmount(claim.amount),
       currency: claim.currency,
-      order: claim.paymentReference,
+      order: claim.paymentReference ?? '',
       deadline: formatVnDateTime(new Date(claim.createdAt.getTime() + slaMs)),
     };
+    // Phiếu chưa nối đơn (ADR-0052) thì không có mã đơn để nêu.
+    const contentKey = claim.paymentReference ? `${key}Content` : `${key}UnlinkedContent`;
     return {
       brandId: claim.brandId,
       type,
       subject: translate(DEFAULT_LOCALE, `${key}Subject` as MessageKey, params),
-      content: translate(DEFAULT_LOCALE, `${key}Content` as MessageKey, params),
+      content: translate(DEFAULT_LOCALE, contentKey as MessageKey, params),
       referenceId: claim.id,
       at,
     };
@@ -357,6 +589,8 @@ export class RefundClaimsService {
     input: { payoutReference: string; note?: string | undefined },
   ): Promise<RefundClaim> {
     await this.closeAsAssignee(actor, id, async (claim, tx, at) => {
+      // FR-ORD-42: chưa biết đơn nào thì chưa được chuyển tiền (chk_refund_claim_refunded_has_order).
+      if (!claim.orderId) throw new AppError('VALIDATION_ERROR', 'ord.claimNotLinked');
       if (claim.refundOrder) {
         await this.orders.markRefunded(tx, claim.orderId, actor.userId, { refundClaimId: id });
       } else {
@@ -386,11 +620,14 @@ export class RefundClaimsService {
     await this.closeAsAssignee(actor, id, async (claim, tx, at) => {
       // FR-ORD-38 (ADR-0032): khách nói không nhận được lượt xịt mà dữ liệu máy không đủ tin — muốn bác
       // thì phải có hình camera độc lập. Chỉ khiếu nại chuyển khoản thừa thì bằng chứng là sao kê.
-      if (claim.refundOrder && (await this.queries.countEvidence(claim.id, tx)).active === 0) {
-        throw new AppError('EVIDENCE_REQUIRED', 'evd.evidenceRequired');
+      // Phiếu chưa nối đơn (ADR-0052) thì không có lượt xịt nào để trích hình.
+      if (claim.orderId) {
+        if (claim.refundOrder && (await this.queries.countEvidence(claim.id, tx)).active === 0) {
+          throw new AppError('EVIDENCE_REQUIRED', 'evd.evidenceRequired');
+        }
+        // Đã có người xem và quyết không hoàn — đơn rời danh sách kiểm tra thủ công.
+        await this.orders.clearManualReview(tx, claim.orderId);
       }
-      // Đã có người xem và quyết không hoàn — đơn rời danh sách kiểm tra thủ công.
-      await this.orders.clearManualReview(tx, claim.orderId);
       await this.queries.close(
         id,
         { status: 'REJECTED', at, resolvedBy: actor.userId, resolutionNote: reason },
@@ -517,7 +754,10 @@ export class RefundClaimsService {
       try {
         return await work(generateClaimCode());
       } catch (err: unknown) {
-        if (attempt >= CODE_ATTEMPTS || !isPublicCodeConflict(err)) throw err;
+        // Trùng đơn khi gửi phiếu đã xử lý bằng ON CONFLICT — không tới đây.
+        if (attempt >= CODE_ATTEMPTS || !isConflictOn(err, 'uq_refund_claim_public_code')) {
+          throw err;
+        }
       }
     }
   }
@@ -605,6 +845,7 @@ export class RefundClaimsService {
     return {
       id: claim.id,
       code: formatClaimCode(claim.publicCode),
+      source: claim.source,
       orderId: claim.orderId,
       paymentReference: claim.paymentReference,
       status: claim.status,
@@ -623,12 +864,23 @@ export class RefundClaimsService {
   }
 }
 
+function toReceipt(claim: RefundClaimRecord): RefundClaimReceipt {
+  return {
+    id: claim.id,
+    code: formatClaimCode(claim.publicCode),
+    status: claim.status,
+    amount: claim.amount,
+    currency: claim.currency as RefundClaimReceipt['currency'],
+    createdAt: claim.createdAt.toISOString(),
+  };
+}
+
 function toLocale(value: string): Locale {
   return (LOCALES as readonly string[]).includes(value) ? (value as Locale) : DEFAULT_LOCALE;
 }
 
-/** 23505 trên đúng ràng buộc mã khiếu nại — trùng đơn (uq_refund_claim_order) đã xử lý bằng ON CONFLICT. */
-function isPublicCodeConflict(err: unknown): boolean {
+/** Lỗi trùng khóa (23505) trên đúng ràng buộc `constraint`. */
+function isConflictOn(err: unknown, constraint: string): boolean {
   const e = err as { code?: string; constraint?: string } | null;
-  return e?.code === '23505' && e.constraint === 'uq_refund_claim_public_code';
+  return e?.code === '23505' && e.constraint === constraint;
 }

@@ -162,6 +162,51 @@ async function sendWebhook(payload: MockWebhookBody, secret = TEST_PAYMENT_WEBHO
 }
 
 describe('FR-SLT-37 — Khởi tạo thanh toán phiên thuê slot', () => {
+  it('admin tắt slot trống thì brand không thấy chào thuê, không lấy giá và không tạo checkout được', async () => {
+    const disabled = await superAdmin('PUT', `/slots/${vacantSlot1}/enabled`, {
+      payload: { enabled: false },
+    });
+    expect(disabled.statusCode, disabled.body).toBe(200);
+    expect(disabled.json().adminEnabled).toBe(false);
+    const quote = await brandA('GET', `/slots/${vacantSlot1}/rental-quote`);
+    expect(quote.statusCode, quote.body).toBe(400);
+    // Một luồng tồn kho tự đổi status không được tự bật lại công tắc của admin.
+    await raw.query("UPDATE machine_slots SET status='AVAILABLE' WHERE id=$1", [vacantSlot1]);
+    const available = await brandA('GET', `/slots/available?machineId=${fx.machineId}`);
+    expect(available.statusCode, available.body).toBe(200);
+    expect(available.json().items.some((s: { slotId: string }) => s.slotId === vacantSlot1)).toBe(
+      false,
+    );
+    const checkout = await brandA('POST', '/rental-checkouts', {
+      payload: { items: [{ slotId: vacantSlot1, rentalPackageId: packageId, storagePlanId }] },
+    });
+    expect(checkout.statusCode, checkout.body).toBe(400);
+    const enabled = await superAdmin('PUT', `/slots/${vacantSlot1}/enabled`, {
+      payload: { enabled: true },
+    });
+    expect(enabled.statusCode, enabled.body).toBe(200);
+    const again = await brandA('GET', `/slots/available?machineId=${fx.machineId}`);
+    expect(again.json().items.some((s: { slotId: string }) => s.slotId === vacantSlot1)).toBe(true);
+  });
+  it('checkout đã tạo trước khi tắt slot cũng không được tạo thanh toán mới', async () => {
+    const created = await brandA('POST', '/rental-checkouts', {
+      payload: { items: [{ slotId: vacantSlot1, rentalPackageId: packageId, storagePlanId }] },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const id = created.json<{ id: string }>().id;
+    try {
+      await acceptAnnex(id);
+      expect(
+        (await superAdmin('PUT', `/slots/${vacantSlot1}/enabled`, { payload: { enabled: false } }))
+          .statusCode,
+      ).toBe(200);
+      const payment = await brandA('POST', `/rental-checkouts/${id}/payments`);
+      expect(payment.statusCode, payment.body).toBe(400);
+    } finally {
+      await cancelCheckoutDirectly(id);
+      await superAdmin('PUT', `/slots/${vacantSlot1}/enabled`, { payload: { enabled: true } });
+    }
+  });
   it('test_FR_SLT_37_initiate_invoice_payment', async () => {
     // Tạo phiên thanh toán cho slot 1
     const checkoutRes = await brandA('POST', '/rental-checkouts', {

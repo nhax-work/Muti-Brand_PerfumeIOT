@@ -19,6 +19,24 @@ vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+vi.mock('@/routes/brands/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/routes/brands/api')>()),
+  useBrand: (id?: string) => ({
+    isLoading: false,
+    data: id
+      ? {
+          id,
+          name: 'Maison Aurore',
+          payoutAccount: {
+            bankCode: 'VCB',
+            accountNumber: '0011001234567',
+            accountHolder: 'CONG TY MAISON',
+          },
+        }
+      : undefined,
+  }),
+}));
+
 const PENDING = {
   id: 'c-1',
   brandId: 'b-1',
@@ -30,6 +48,8 @@ const PENDING = {
   invoiceNumber: 'HD-2026-0001',
   storagePlanName: 'Bảo quản tiêu chuẩn',
   damagedAt: '2026-10-26T03:00:00Z',
+  damageReason: 'Vỡ nắp khi vận chuyển',
+  damagePhotoUrls: ['https://cdn.test/damages/bt-1.webp'],
   bottleRetailPrice: '2400000.0000',
   coveragePercent: 60,
   amount: '1440000.0000',
@@ -49,6 +69,7 @@ const BOTTLE = {
   currentEstimatedMl: 50,
   installedSlotId: null,
   expiresAt: null,
+  damagePhotoUrls: [],
 };
 
 const mockPayout = vi
@@ -90,6 +111,11 @@ describe('StorageCompensationsPage (FR-SLT-44 ÷ 46)', () => {
 
     fireEvent.click(screen.getByText('Chi tiết'));
     const reference = await screen.findByPlaceholderText('Mã giao dịch');
+    expect(screen.getByText('VCB')).toBeTruthy();
+    expect(screen.getByText('0011001234567')).toBeTruthy();
+    expect(screen.getByText('CONG TY MAISON')).toBeTruthy();
+    expect(screen.getByText('Vỡ nắp khi vận chuyển')).toBeTruthy();
+    expect(screen.getByAltText('Ảnh hư hỏng 1')).toBeTruthy();
     fireEvent.change(reference, { target: { value: ' FT26300123 ' } });
     fireEvent.click(screen.getAllByText('Ghi nhận đã chi trả').at(-1)!.closest('button')!);
     await waitFor(() =>
@@ -97,18 +123,20 @@ describe('StorageCompensationsPage (FR-SLT-44 ÷ 46)', () => {
     );
   });
 
-  it('Brand Admin: chỉ có tab khoản bồi thường, không có nút chi trả hay ghi nhận hư hỏng', async () => {
+  it('Brand Admin: chỉ có tab khoản bồi thường, xem được lý do và ảnh hư hỏng, không có nút chi trả hay ghi nhận hư hỏng', async () => {
     mockUser = { id: 'ba', brandId: 'b-1', roles: ['BRAND_ADMIN'], permissions: ['report.brand'] };
     renderScreen(<StorageCompensationsPage />);
     expect(screen.getByText('BTL-001')).toBeTruthy();
     expect(screen.queryByText('Ghi nhận chai hư hỏng')).toBeNull();
     fireEvent.click(screen.getByText('Chi tiết'));
-    // Ngăn chi tiết đã mở (tên gói bảo quản chỉ có trong ngăn) mà không có ô nhập mã giao dịch.
+    // Ngăn chi tiết đã mở (tên gói bảo quản chỉ có trong ngăn) kèm ảnh và lý do hư hỏng, không có ô nhập mã giao dịch.
     await screen.findByText('Bảo quản tiêu chuẩn');
+    expect(screen.getByText('Vỡ nắp khi vận chuyển')).toBeTruthy();
+    expect(screen.getByAltText('Ảnh hư hỏng 1')).toBeTruthy();
     expect(screen.queryByPlaceholderText('Mã giao dịch')).toBeNull();
   });
 
-  it('Inventory Staff: ghi nhận chai hư hỏng kèm lý do, báo khoản bồi thường máy chủ trả về', async () => {
+  it('Inventory Staff: ghi nhận chai hư hỏng bắt buộc lý do và ảnh, báo khoản bồi thường máy chủ trả về', async () => {
     mockUser = {
       id: 'inv',
       brandId: null,
@@ -120,11 +148,24 @@ describe('StorageCompensationsPage (FR-SLT-44 ÷ 46)', () => {
     expect(screen.getByText('BTL-002')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Ghi nhận hư hỏng'));
-    const reason = await screen.findByPlaceholderText('Mô tả tình trạng hư hỏng');
+    const dialog = await screen.findByRole('dialog');
+    const reason = within(dialog).getByPlaceholderText('Mô tả tình trạng hư hỏng');
     fireEvent.change(reason, { target: { value: 'Nứt thân chai' } });
-    fireEvent.click(screen.getAllByText('Ghi nhận hư hỏng').at(-1)!.closest('button')!);
+    const submitBtn = screen.getAllByText('Ghi nhận hư hỏng').at(-1)!.closest('button')!;
+    expect(submitBtn.disabled).toBe(true);
+
+    const file = new File(['img'], 'broken.jpg', { type: 'image/jpeg' });
+    const input = dialog.querySelector<HTMLInputElement>('input[type=file]')!;
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(submitBtn.disabled).toBe(false));
+    fireEvent.click(submitBtn);
     await waitFor(() =>
-      expect(mockMark).toHaveBeenCalledWith({ id: 'bt-2', reason: 'Nứt thân chai' }),
+      expect(mockMark).toHaveBeenCalledWith({
+        id: 'bt-2',
+        reason: 'Nứt thân chai',
+        photos: [file],
+      }),
     );
   });
 });

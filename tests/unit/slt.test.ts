@@ -94,6 +94,7 @@ function rental(id: string, overrides: Partial<SlotRentalRecord> = {}): SlotRent
 }
 
 class FakeSltQueries {
+  async assertCheckoutSlotsEnabled(_checkoutId: string) {}
   rentals: SlotRentalRecord[] = [];
   products: Array<{ id: string; brandId: string; status: string; defaultPrice: string }> = [];
   /** ADR-0035: lý do khóa đổi sản phẩm theo id hóa đơn — CSDL thật tính ở test tích hợp. */

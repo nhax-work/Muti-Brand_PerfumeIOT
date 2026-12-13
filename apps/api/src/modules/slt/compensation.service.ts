@@ -236,6 +236,8 @@ export function toCompensationDto(r: CompensationRecord): StorageCompensation {
     invoiceNumber: r.invoiceNumber,
     ...(r.storagePlanName !== null ? { storagePlanName: r.storagePlanName } : {}),
     damagedAt: r.damagedAt?.toISOString() ?? null,
+    damageReason: r.damageReason,
+    damagePhotoUrls: [...r.damagePhotoUrls],
     bottleRetailPrice: r.bottleRetailPrice,
     coveragePercent: Number(r.coveragePercent),
     amount: r.amount,

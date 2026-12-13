@@ -65,6 +65,46 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Popup Select được portal ra body, dùng chung cho trang, modal và drawer.
+   Nhãn nhiều dòng và dấu chọn cùng màu với dòng được tô xám; bỏ qua lựa chọn bị khóa. */
+.ant-select-dropdown
+  .ant-select-item-option:is(.ant-select-item-option-selected, .ant-select-item-option-active):not(
+    .ant-select-item-option-disabled
+  ) {
+  color: var(--on-ink);
+  background-color: #52525b;
+}
+
+.ant-select-dropdown
+  .ant-select-item-option:is(.ant-select-item-option-selected, .ant-select-item-option-active):not(
+    .ant-select-item-option-disabled
+  )
+  :is(.ant-typography, .ant-select-item-option-state) {
+  color: inherit;
+}
+
+/* DatePicker/TimePicker cũng portal ra body: ô giờ/phút đang chọn phải đủ tương phản. */
+.ant-picker-dropdown
+  .ant-picker-time-panel-cell:not(.ant-picker-time-panel-cell-disabled):is(
+    .ant-picker-time-panel-cell-selected,
+    :hover
+  )
+  .ant-picker-time-panel-cell-inner,
+.ant-picker-dropdown
+  .ant-picker-cell:not(.ant-picker-cell-disabled):is(
+    .ant-picker-cell-selected,
+    .ant-picker-cell-range-start,
+    .ant-picker-cell-range-end
+  )
+  .ant-picker-cell-inner,
+.ant-picker-dropdown
+  .ant-picker-cell:not(.ant-picker-cell-disabled):not(.ant-picker-cell-in-range):hover
+  .ant-picker-cell-inner {
+  /* antd gắn style động sau stylesheet; chỉ ưu tiên màu của ô có thể tương tác. */
+  color: #ffffff !important;
+  background-color: #52525b !important;
+}
+
 .admin-layout {
   height: 100vh;
   overflow: hidden;
@@ -307,6 +347,10 @@ body {
 
 .agreement-paper--compact .agreement-paper-scroll {
   max-height: 320px;
+}
+
+.agreement-paper--full .agreement-paper-scroll {
+  max-height: none;
 }
 
 .agreement-paper--loading {
@@ -573,9 +617,8 @@ body {
 }
 
 .admin-content {
-  flex: 1;
+  flex: 1 0 auto;
   margin: 24px var(--page-pad);
-  min-height: 0;
   min-width: 0;
 }
 
@@ -1860,7 +1903,9 @@ button.rent-bay.is-selected:hover {
 
 .rent-cart {
   position: sticky;
-  top: 88px;
+  top: 76px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
 }
 
 .rent-cart-list {

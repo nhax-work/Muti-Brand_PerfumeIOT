@@ -178,7 +178,12 @@ export class SltService {
     const slot = await this.mchQueries.findSlotById(slotId);
     if (!slot) throw notFoundFor(actor);
 
-    if (!slot.monthlyRentPrice) {
+    if (
+      !slot.monthlyRentPrice ||
+      slot.adminEnabled === false ||
+      slot.status === 'DISABLED' ||
+      slot.status === 'MAINTENANCE'
+    ) {
       throw invalidField('slotId', 'slt.slotNotForRent');
     }
 
@@ -277,7 +282,13 @@ export class SltService {
       }
 
       const slot = await this.mchQueries.findSlotById(item.slotId);
-      if (!slot || !slot.monthlyRentPrice) {
+      if (
+        !slot ||
+        !slot.monthlyRentPrice ||
+        slot.adminEnabled === false ||
+        slot.status === 'DISABLED' ||
+        slot.status === 'MAINTENANCE'
+      ) {
         throw invalidField('slotId', 'slt.slotNotForRent');
       }
 
@@ -429,6 +440,9 @@ export class SltService {
         ) {
           throw new AppError('RENTAL_NOT_ACTIVE', 'slt.rentalNotActive');
         }
+
+        // Chặn cả checkout tạo trước khi admin tắt slot; không tạo QR mới từ trang brand cũ.
+        await this.queries.assertCheckoutSlotsEnabled(checkout.id, tx);
 
         // FR-SLT-50 (ADR-0013): Brand Admin phải đồng ý phụ lục trước khi thanh toán
         if (checkout.agreementVersionId) {
@@ -1408,7 +1422,13 @@ export class SltService {
     }
 
     const slot = await this.mchQueries.findSlotById(h1.slotId);
-    if (!slot || !slot.monthlyRentPrice) {
+    if (
+      !slot ||
+      !slot.monthlyRentPrice ||
+      slot.adminEnabled === false ||
+      slot.status === 'DISABLED' ||
+      slot.status === 'MAINTENANCE'
+    ) {
       throw invalidField('slotId', 'slt.slotNotForRent');
     }
 
@@ -1419,7 +1439,7 @@ export class SltService {
     const rentAmount = (monthlyRent * duration * (1 - discount / 100)).toFixed(4);
     const storageAmount = (Number(plan.monthly_price) * duration).toFixed(4);
     const isGrace = h1.status === 'GRACE';
-    // FR-EXP-12 (ADR-0037): phí ân hạn trừ vào kỳ chi trả, không cộng vào hóa đơn gia hạn.
+    // ADR-0058: phần phí còn nợ được cộng trong createRenewalCheckoutTx dưới khóa sổ phí.
     const itemTotal = (Number(rentAmount) + Number(storageAmount)).toFixed(4);
 
     const now = this.clock.now();
@@ -1477,7 +1497,8 @@ export class SltService {
       after: {
         id: result.checkout.id,
         brandId: scope.brandId,
-        totalAmount: itemTotal,
+        totalAmount: result.checkout.totalAmount,
+        graceFeeAmount: result.item.graceFeeAmount,
         previousRentalId: h1.id,
       },
     });
@@ -1879,9 +1900,19 @@ export function buildAnnexContent(
       `- Mức bồi thường tối đa: ${formatMoneyAmount(item.storageCoverageCap)} ${item.currency} (${item.storageCoveragePercent ?? '0'}%)`,
     );
     lines.push(`- Tiền bảo quản: ${formatMoneyAmount(item.storageAmount)} ${item.currency}`);
-    lines.push(
-      `- Phí lưu kho ân hạn: ${formatMoneyAmount(item.graceFeePerDay)} ${item.currency}/ngày, trừ vào kỳ chi trả doanh thu`,
-    );
+    if (Number(item.graceFeeAmount ?? 0) > 0) {
+      lines.push(
+        `- Phí lưu kho ân hạn: ${formatMoneyAmount(item.graceFeePerDay)} ${item.currency}/ngày; phần còn nợ được thu cùng gia hạn, không trừ lại khoản đã thu vào kỳ chi trả`,
+      );
+      lines.push(
+        `- Phí ân hạn thu trong hóa đơn này: ${formatMoneyAmount(item.graceFeeAmount)} ${item.currency}`,
+      );
+    } else {
+      // Giữ nguyên văn bản/hash của các phụ lục không thu phí qua gia hạn đã có trước ADR-0058.
+      lines.push(
+        `- Phí lưu kho ân hạn: ${formatMoneyAmount(item.graceFeePerDay)} ${item.currency}/ngày, trừ vào kỳ chi trả doanh thu`,
+      );
+    }
     lines.push(`- Tổng cộng hóa đơn: ${formatMoneyAmount(item.totalAmount)} ${item.currency}`);
     lines.push(``);
   }

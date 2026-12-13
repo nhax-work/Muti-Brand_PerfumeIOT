@@ -39,20 +39,21 @@ class _TicketsTabState extends State<TicketsTab> {
     });
     try {
       final results = await Future.wait([
-        auth.api.get('/maintenance-tickets', query: {
-          'page': 1,
-          'pageSize': 50,
-          if (_statusFilter != 'ALL') 'status': _statusFilter,
-          if (_onlyMine && auth.user != null) 'assignedTo': auth.user!.id,
-        }),
+        auth.api.get(
+          '/maintenance-tickets',
+          query: {
+            'page': 1,
+            'pageSize': 50,
+            if (_statusFilter != 'ALL') 'status': _statusFilter,
+            if (_onlyMine && auth.user != null) 'assignedTo': auth.user!.id,
+          },
+        ),
         auth.api.get('/machines', query: {'page': 1, 'pageSize': 200}),
       ]);
       final tRes = results[0] as Map<String, dynamic>;
       final mRes = results[1] as Map<String, dynamic>;
       final mList = List<Map<String, dynamic>>.from(mRes['items'] as List? ?? []);
-      final mMap = <String, String>{
-        for (final m in mList) m['id'] as String: machineName(m),
-      };
+      final mMap = <String, String>{for (final m in mList) m['id'] as String: machineName(m)};
 
       if (!mounted) return;
       setState(() {
@@ -77,7 +78,6 @@ class _TicketsTabState extends State<TicketsTab> {
     String severity = 'HIGH';
     String priority = 'HIGH';
     final descCtrl = TextEditingController();
-    final warrantyCtrl = TextEditingController();
 
     final created = await showDialog<bool>(
       context: context,
@@ -91,11 +91,7 @@ class _TicketsTabState extends State<TicketsTab> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: NoticeBox.text(error!),
-                    ),
+                  if (error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: NoticeBox.text(error!)),
                   DropdownButtonFormField<String>(
                     initialValue: selectedMachineId,
                     isExpanded: true,
@@ -122,13 +118,6 @@ class _TicketsTabState extends State<TicketsTab> {
                     ],
                     onChanged: (v) => setDialogState(() => category = v ?? category),
                   ),
-                  if (category == 'WARRANTY') ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: warrantyCtrl,
-                      decoration: const InputDecoration(labelText: 'Nhà cung cấp bảo hành *'),
-                    ),
-                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -138,10 +127,22 @@ class _TicketsTabState extends State<TicketsTab> {
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Mức độ'),
                           items: const [
-                            DropdownMenuItem(value: 'CRITICAL', child: Text('Nghiêm trọng', overflow: TextOverflow.ellipsis)),
-                            DropdownMenuItem(value: 'HIGH', child: Text('Cao', overflow: TextOverflow.ellipsis)),
-                            DropdownMenuItem(value: 'WARNING', child: Text('Cảnh báo', overflow: TextOverflow.ellipsis)),
-                            DropdownMenuItem(value: 'INFO', child: Text('Thông tin', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(
+                              value: 'CRITICAL',
+                              child: Text('Nghiêm trọng', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 'HIGH',
+                              child: Text('Cao', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 'WARNING',
+                              child: Text('Cảnh báo', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 'INFO',
+                              child: Text('Thông tin', overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           onChanged: (v) => setDialogState(() => severity = v ?? severity),
                         ),
@@ -153,10 +154,22 @@ class _TicketsTabState extends State<TicketsTab> {
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Ưu tiên'),
                           items: const [
-                            DropdownMenuItem(value: 'CRITICAL', child: Text('Khẩn cấp', overflow: TextOverflow.ellipsis)),
-                            DropdownMenuItem(value: 'HIGH', child: Text('Cao', overflow: TextOverflow.ellipsis)),
-                            DropdownMenuItem(value: 'MEDIUM', child: Text('Trung bình', overflow: TextOverflow.ellipsis)),
-                            DropdownMenuItem(value: 'LOW', child: Text('Thấp', overflow: TextOverflow.ellipsis)),
+                            DropdownMenuItem(
+                              value: 'CRITICAL',
+                              child: Text('Khẩn cấp', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 'HIGH',
+                              child: Text('Cao', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 'MEDIUM',
+                              child: Text('Trung bình', overflow: TextOverflow.ellipsis),
+                            ),
+                            DropdownMenuItem(
+                              value: 'LOW',
+                              child: Text('Thấp', overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           onChanged: (v) => setDialogState(() => priority = v ?? priority),
                         ),
@@ -167,9 +180,7 @@ class _TicketsTabState extends State<TicketsTab> {
                   TextField(
                     controller: descCtrl,
                     maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Mô tả sự cố',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Mô tả sự cố'),
                   ),
                 ],
               ),
@@ -180,23 +191,21 @@ class _TicketsTabState extends State<TicketsTab> {
                 onPressed: saving
                     ? null
                     : () async {
-                        if (category == 'WARRANTY' && warrantyCtrl.text.trim().isEmpty) {
-                          setDialogState(() => error = 'Nhập nhà cung cấp bảo hành');
-                          return;
-                        }
                         setDialogState(() {
                           saving = true;
                           error = null;
                         });
                         try {
-                          await AuthScope.of(context).api.post('/maintenance-tickets', body: {
-                            'machineId': selectedMachineId,
-                            'category': category,
-                            'severity': severity,
-                            'priority': priority,
-                            if (category == 'WARRANTY') 'warrantyProvider': warrantyCtrl.text.trim(),
-                            if (descCtrl.text.trim().isNotEmpty) 'description': descCtrl.text.trim(),
-                          });
+                          await AuthScope.of(context).api.post(
+                            '/maintenance-tickets',
+                            body: {
+                              'machineId': selectedMachineId,
+                              'category': category,
+                              'severity': severity,
+                              'priority': priority,
+                              if (descCtrl.text.trim().isNotEmpty) 'description': descCtrl.text.trim(),
+                            },
+                          );
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         } on ApiException catch (e) {
                           setDialogState(() {
@@ -252,10 +261,7 @@ class _TicketsTabState extends State<TicketsTab> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Chỉ phiếu giao cho tôi',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-              ),
+              title: const Text('Chỉ phiếu giao cho tôi', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
               value: _onlyMine,
               onChanged: (v) {
                 setState(() => _onlyMine = v);

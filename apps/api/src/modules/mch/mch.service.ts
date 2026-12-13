@@ -91,9 +91,10 @@ function toMachineDto(r: MachineRecord): MachineDto {
 function toSlotDto(r: MachineSlotRecord): MachineSlotDto {
   return {
     id: r.id,
+    adminEnabled: r.adminEnabled ?? true,
     machineId: r.machineId,
     slotNumber: r.slotNumber,
-    status: r.status,
+    status: r.adminEnabled === false && r.status === 'AVAILABLE' ? 'UNAVAILABLE' : r.status,
     calibratedDosageMl: r.calibratedDosageMl,
     actuatorRunMs: r.actuatorRunMs,
     lowStockThresholdMl: r.lowStockThresholdMl,
@@ -640,8 +641,12 @@ export class MchService {
     }
 
     if (enabled) {
-      if (slot.status === 'AVAILABLE') return toSlotDto(slot);
-      if (slot.status !== 'UNAVAILABLE' && slot.status !== 'MAINTENANCE') {
+      if (slot.status === 'AVAILABLE' && slot.adminEnabled !== false) return toSlotDto(slot);
+      if (
+        slot.status !== 'AVAILABLE' &&
+        slot.status !== 'UNAVAILABLE' &&
+        slot.status !== 'MAINTENANCE'
+      ) {
         throw invalidField('enabled', 'mch.slotNotDirectlyEnableable', {
           status: translate(DEFAULT_LOCALE, `slotStatus.${slot.status}`),
         });
@@ -650,12 +655,13 @@ export class MchService {
       if (!machine || machine.operatingMode === 'DISABLED') {
         throw invalidField('enabled', 'mch.machineDisabledCannotEnableSlot');
       }
-    } else if (slot.status !== 'AVAILABLE') {
+    } else if (slot.status === 'DISABLED' || slot.adminEnabled === false) {
       return toSlotDto(slot);
     }
 
     const newStatus = enabled ? 'AVAILABLE' : 'UNAVAILABLE';
-    const updated = await this.changeSlotStatus(slot, newStatus);
+    const updated = await this.queries.updateSlotStatus(slot.id, newStatus, slot.version, enabled);
+    if (!updated) throw invalidField('id', 'mch.slotChangedConcurrently');
 
     await this.audit.log({
       actorType: 'USER',
@@ -664,8 +670,8 @@ export class MchService {
       targetType: 'machine_slot',
       targetId: id,
       severity: !enabled && slot.currentRentalId ? 'WARNING' : 'INFO',
-      before: { status: slot.status },
-      after: { status: updated.status },
+      before: { status: slot.status, adminEnabled: slot.adminEnabled ?? true },
+      after: { status: updated.status, adminEnabled: enabled },
       metadata: { reason: reason ?? null, currentRentalId: slot.currentRentalId },
     });
     return toSlotDto(updated);

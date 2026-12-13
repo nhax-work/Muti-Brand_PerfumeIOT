@@ -41,6 +41,8 @@ const ENUM_MAP: Record<string, string> = {
   CredentialStatus: 'credential_status',
   StorageCompensationStatus: 'storage_compensation_status',
   RefundClaimStatus: 'refund_claim_status',
+  RefundClaimSource: 'refund_claim_source',
+  RefundClaimIncident: 'refund_claim_incident',
   AgreementKind: 'agreement_kind',
   BrandPayoutStatus: 'brand_payout_status',
   BottleReturnMethod: 'bottle_return_method',
@@ -79,7 +81,7 @@ const sqlEnums = parseSqlEnums(readFileSync('spec/contracts/schema.sql', 'utf8')
 const openapi = loadYaml(readFileSync('spec/contracts/openapi.yaml', 'utf8')) as OpenApiDoc;
 
 describe('openapi.yaml khớp schema.sql', () => {
-  it('schema.sql khai báo đủ 40 enum', () => {
+  it('schema.sql khai báo đủ 42 enum', () => {
     // 24 enum ban đầu + storage_compensation_status (ADR-0006) + refund_claim_status (ADR-0012)
     // + agreement_kind, brand_payout_status (ADR-0013) + bottle_return_method (ADR-0014)
     // + batch_authenticity_status (ADR-0017) + shipment_photo_kind (ADR-0024)
@@ -87,7 +89,8 @@ describe('openapi.yaml khớp schema.sql', () => {
     // + machine_outage_status, rental_relocation_status, return_damage_report_status (ADR-0037).
     // + bottle_kind (ADR-0038).
     // + brand_complaint_category, brand_complaint_status, brand_complaint_author_side (ADR-0039).
-    expect(sqlEnums.size).toBe(40);
+    // + refund_claim_source, refund_claim_incident (ADR-0052).
+    expect(sqlEnums.size).toBe(42);
   });
 
   it('mọi enum trong schema.sql đều có schema tương ứng trong openapi.yaml', () => {

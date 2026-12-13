@@ -17,6 +17,8 @@ import { DecantService } from './decant.service.js';
 import { InvQueries } from './inv.queries.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
+import { ShipmentEvidenceService } from './shipment-evidence.service.js';
+import { RefillCompletionService } from './refill-completion.service.js';
 
 @Module({
   // Chai hư hỏng sinh khoản bồi thường; phiếu nạp nối yêu cầu bổ sung và kích hoạt hóa đơn khi lắp
@@ -36,6 +38,8 @@ import { ShipmentPhotoService } from './shipment-photo.service.js';
     InvQueries,
     InvService,
     ShipmentPhotoService,
+    ShipmentEvidenceService,
+    RefillCompletionService,
     BatchExpiryService,
     DecantQueries,
     DecantService,

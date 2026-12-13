@@ -872,6 +872,7 @@ export interface paths {
          * Đổi chế độ hoạt động của máy
          * @description FR-MCH-11, FR-MNT-05, FR-MNT-12, FR-MNT-17: Operations Staff bật/tắt máy hoặc yêu cầu bảo trì. KHÔNG trở lại NORMAL được khi máy còn phiếu bảo trì chưa xong, hoặc đã vào MAINTENANCE mà chưa có phiếu nào đạt PASS sau lần vào gần nhất — trả MACHINE_IN_MAINTENANCE (FR-MNT-12, ADR-0037).
          *     Yêu cầu MAINTENANCE (ADR-0015): máy vào DRAINING — không nhận đơn mới (MACHINE_IN_MAINTENANCE, FR-MNT-06) nhưng phục vụ nốt đơn đã trả tiền và lệnh đang chạy; khi không còn lệnh CUSTOMER hiệu lực, đơn chờ thanh toán hay đơn chờ lượt thì hệ thống tự chuyển sang MAINTENANCE. Phản hồi trả operatingMode = DRAINING, hoặc MAINTENANCE nếu máy đã rảnh ngay lúc gọi. force = true kèm reason chuyển thẳng sang MAINTENANCE (FR-MNT-17); thiếu reason trả REASON_REQUIRED. Khi ép: đơn PAID đang chờ lượt → FAILED mã FORCED_MAINTENANCE kèm kiểm tra thủ công; đơn chờ thanh toán bị hủy link ở cổng rồi chuyển EXPIRED; đơn đang có lệnh xịt đi theo FR-ORD-19 khi thiết bị từ chối; sinh cảnh báo mức máy (ADR-0017). Gửi DRAINING trực tiếp trả VALIDATION_ERROR.
+         *     Yêu cầu hoặc ép bảo trì khi máy không có phiếu chưa xong thì hệ thống tự tạo phiếu `OPERATOR_MAINTENANCE`; phiếu đạt PASS và máy không còn phiếu chưa xong thì máy tự về NORMAL. Rút yêu cầu lúc máy còn DRAINING thì phiếu chưa ai bắt đầu được đóng (ADR-0050).
          *     Vào MAINTENANCE thì thông báo cho mọi Brand Admin có slot trên máy (FR-MNT-07). Thao tác nhạy cảm — cần xác thực lại (FR-AUTH-09). Ghi lịch sử mọi lần chuyển, kể cả DRAINING → MAINTENANCE tự động (FR-MCH-13).
          */
         put: operations["setMachineMode"];
@@ -2223,6 +2224,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shipment-declarations/{id}/discrepancy-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải bằng chứng chênh lệch khi đối soát
+         * @description inventory.manage, chỉ khi khai báo DECLARED. Tối đa 3 tệp; ảnh JPEG/PNG/WebP tối đa 5 MiB, chuẩn hóa WebP; video MP4/MOV tối đa 50 MiB, kiểm container và track video. Giới hạn kiểm trên máy chủ. Không tin tên tệp hoặc MIME từ trình duyệt. Sau tiếp nhận không thêm/xóa bằng chứng.
+         */
+        post: operations["addShipmentDiscrepancyEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipment-declarations/{id}/discrepancy-evidence/{evidenceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Xóa bằng chứng đối soát trước khi xác nhận tiếp nhận
+         * @description inventory.manage; chỉ xóa khi DECLARED (ADR-0055).
+         */
+        delete: operations["deleteShipmentDiscrepancyEvidence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shipment-declarations/{id}/photos": {
         parameters: {
             query?: never;
@@ -2401,7 +2447,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi nhận chai hư hỏng
-         * @description FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký.
+         * @description FR-SLT-44, ADR-0018: chuyển chai sang DAMAGED và, nếu chai được bảo hiểm, tạo khoản bồi thường PENDING trong cùng transaction. Chai đang lắp thì máy phải rảnh (MACHINE_BUSY) và slot được gỡ chai. Chai đã DAMAGED hoặc đã bàn giao trả thương hiệu trả VALIDATION_ERROR. Thao tác nhạy cảm nhóm "điều chỉnh tồn kho" — cần xác thực lại (FR-AUTH-09). Ghi nhật ký. ADR-0049: bắt buộc 1 tới `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng, cùng cách kiểm và giới hạn với ảnh gửi hàng; thương hiệu và Super Admin xem ảnh trên khoản bồi thường.
          */
         post: operations["markBottleDamaged"];
         delete?: never;
@@ -2584,7 +2630,7 @@ export interface paths {
         put?: never;
         /**
          * Đóng phiếu nạp
-         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07).
+         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07). ADR-0056: bắt buộc multipart kèm ít nhất một ảnh chứng minh đã nạp.
          */
         post: operations["closeRefillSession"];
         delete?: never;
@@ -2767,6 +2813,26 @@ export interface paths {
          * @description FR-EXP-26 (ADR-0014): Inventory Staff tháo chai của hóa đơn đã báo không gia hạn. Cùng transaction: ghi lượng còn lại ước tính từng chai, chai → RETURNED_TO_BRAND, hóa đơn → CLOSED, slot → UNAVAILABLE, lập phiếu với pickupDeadline = readyAt + RETURN_PICKUP_MAX_DAYS, thông báo và gửi email cho Brand Admin kèm danh sách chai (FR-ALR-16). Nhận thêm hóa đơn TERMINATED do gỡ máy đã chọn hoàn tiền (ADR-0037): dùng cách nhận hàng đã chọn và giữ TERMINATED. Hóa đơn chưa báo không gia hạn, không ở ACTIVE/EXPIRING hoặc còn chờ chọn khi gỡ máy trả RENTAL_NOT_ACTIVE; chai không thuộc hóa đơn trả BOTTLE_NOT_OWNED. Ghi nhật ký (FR-AUD-07).
          */
         post: operations["createBottleReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bottle-returns/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hợp đồng hết hạn hoặc đã báo không gia hạn còn chai để trả
+         * @description Dành cho inventory.manage, không cấp quyền đọc toàn bộ hợp đồng. Trả mã hợp đồng, thương hiệu, máy/slot, ngày hết hạn và chai còn sở hữu bởi thương hiệu, chưa thuộc phiếu trả hoặc đang lắp ở slot của hợp đồng. Chai trong kho là tồn chung của thương hiệu, không tự gán cho hợp đồng. Bao gồm hợp đồng hết hạn chưa báo không gia hạn với canCreate=false để kho biết cần xử lý. Không lấy hợp đồng đã đóng, đã gia hạn hoặc đã thanh lý; không lấy chai đã chiết hết/thanh lý/đã trả.
+         */
+        get: operations["listBottleReturnCandidates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3345,6 +3411,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/manual-refund-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Khách gửi khiếu nại hoàn tiền khi không có mã QR sự cố
+         * @description FR-ORD-41 (ADR-0052): trang công khai /claim/manual, dùng khi máy mất điện hoặc khách không kịp quét QR sự cố. Phiếu mở khi chưa biết đơn; câu trả lời không cho biết có tìm thấy đơn hay không. Mã máy không tồn tại hoặc thời điểm trả tiền ngoài khoảng cho phép trả VALIDATION_ERROR. Dùng chung giới hạn REFUND_CLAIM_RATE_LIMIT_PER_MIN với POST /public/refund-claims.
+         */
+        post: operations["createManualRefundClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/refund-claims/{code}": {
         parameters: {
             query?: never;
@@ -3454,6 +3540,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/refund-claims/{id}/declaration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Thông tin khách khai và đơn có khả năng khớp
+         * @description FR-ORD-42 (ADR-0052): chỉ có ở phiếu MANUAL_FORM, phiếu khác trả NOT_FOUND. Gợi ý đơn đã trả tiền có mã thanh toán nằm trong nội dung chuyển khoản, hoặc trên đúng máy trong khoảng REFUND_CLAIM_MATCH_WINDOW_HOURS giờ trước và sau giờ khách khai.
+         */
+        get: operations["getRefundClaimDeclaration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/refund-claims/{id}/link-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nối phiếu không cần mã với đơn
+         * @description FR-ORD-42 (ADR-0052): người được phân công chọn đơn sau khi đối chiếu. Số tiền hoàn lấy theo đơn. Đơn không được hoàn trả ORDER_NOT_CLAIMABLE, đơn đã có phiếu khác trả CLAIM_ALREADY_OPEN. Chọn lại được khi phiếu còn mở và chưa có bằng chứng camera (VALIDATION_ERROR).
+         */
+        post: operations["linkRefundClaimOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/refund-claims/{id}/refund-account": {
         parameters: {
             query?: never;
@@ -3501,7 +3631,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi nhận đã hoàn tiền
-         * @description FR-ORD-20: người được phân công nhập mã giao dịch chuyển khoản. Phiếu đóng REFUNDED, tài khoản bị xóa (FR-ORD-31); nếu refundOrder thì đơn chuyển REFUNDED. Ghi AuditLog (FR-AUD-06).
+         * @description FR-ORD-20: người được phân công nhập mã giao dịch chuyển khoản. Phiếu đóng REFUNDED, tài khoản bị xóa (FR-ORD-31); nếu refundOrder thì đơn chuyển REFUNDED. Ghi AuditLog (FR-AUD-06). Phiếu chưa nối đơn trả VALIDATION_ERROR (FR-ORD-42).
          */
         post: operations["recordRefundClaimPayout"];
         delete?: never;
@@ -3523,7 +3653,7 @@ export interface paths {
         put?: never;
         /**
          * Từ chối phiếu khiếu nại
-         * @description Người được phân công từ chối kèm lý do (khách đọc được ở trang tra cứu, ADR-0031). Phiếu đóng REJECTED, tài khoản bị xóa. Phiếu refundOrder = true phải có ít nhất một bằng chứng camera, thiếu thì EVIDENCE_REQUIRED (FR-ORD-38, ADR-0032).
+         * @description Người được phân công từ chối kèm lý do (khách đọc được ở trang tra cứu, ADR-0031). Phiếu đóng REJECTED, tài khoản bị xóa. Phiếu refundOrder = true phải có ít nhất một bằng chứng camera, thiếu thì EVIDENCE_REQUIRED (FR-ORD-38, ADR-0032); phiếu chưa nối đơn thì không cần (ADR-0052).
          */
         post: operations["rejectRefundClaim"];
         delete?: never;
@@ -4147,7 +4277,7 @@ export interface paths {
         put?: never;
         /**
          * Phân công phiếu bảo trì
-         * @description FR-MNT-02: phân công cho một tài khoản Operations Staff cụ thể của nền tảng. Nền tảng có thể có nhiều Operations Staff phụ trách máy/địa điểm khác nhau (FR-AUTH-12).
+         * @description FR-MNT-02: phân công cho một tài khoản Operations Staff cụ thể của nền tảng. Nền tảng có thể có nhiều Operations Staff phụ trách máy/địa điểm khác nhau (FR-AUTH-12). ADR-0057: chỉ Platform Super Admin được phân công; Operations Staff không tự phân công.
          */
         post: operations["assignMaintenanceTicket"];
         delete?: never;
@@ -4169,7 +4299,7 @@ export interface paths {
         put?: never;
         /**
          * Ghi kết quả xử lý phiếu bảo trì
-         * @description FR-MNT-10, FR-MNT-13: ghi kết quả chẩn đoán, nguyên nhân, biện pháp xử lý và linh kiện đã thay. Không đóng được phiếu khi chưa ghi nhận kết quả xử lý.
+         * @description FR-MNT-10, FR-MNT-13: ghi kết quả chẩn đoán, nguyên nhân, biện pháp xử lý và linh kiện đã thay. Không đóng được phiếu khi chưa ghi nhận kết quả xử lý. ADR-0057: chỉ nhận khi phiếu đã mở tại máy (IN_PROGRESS) hoặc đang POST_TEST; các trạng thái chưa bắt đầu trả 400.
          */
         post: operations["resolveMaintenanceTicket"];
         delete?: never;
@@ -4763,6 +4893,16 @@ export interface components {
          */
         RefundClaimStatus: "OPEN" | "REFUNDED" | "REJECTED" | "EXPIRED";
         /**
+         * @description KIOSK_QR = khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM = khách điền form không cần mã, nhân viên nối đơn sau (ADR-0052).
+         * @enum {string}
+         */
+        RefundClaimSource: "KIOSK_QR" | "MANUAL_FORM";
+        /**
+         * @description Sự cố khách chọn trong form không cần mã (ADR-0052).
+         * @enum {string}
+         */
+        RefundClaimIncident: "POWER_LOSS" | "SCREEN_FROZEN" | "NO_SPRAY" | "OTHER";
+        /**
          * @description Lần đồng ý hợp đồng khung (một lần cho mỗi phiên bản) hay phụ lục của một phiên thanh toán (ADR-0013).
          * @enum {string}
          */
@@ -5319,7 +5459,10 @@ export interface components {
             latestTelemetry: components["schemas"]["MqttTraceMessage"] | null;
             messages: components["schemas"]["MqttTraceMessage"][];
         };
+        /** @description Công tắc adminEnabled độc lập trạng thái phục vụ; false chặn thuê và bán mới. */
         MachineSlot: {
+            /** @description Bật/tắt thủ công từ quản lý máy; mặc định true. */
+            adminEnabled?: boolean;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -5468,7 +5611,7 @@ export interface components {
             storageCoverageCap?: components["schemas"]["Money"] | null;
             rentAmount?: components["schemas"]["Money"] | null;
             storageAmount?: components["schemas"]["Money"] | null;
-            /** @description Phí ân hạn cộng vào hóa đơn theo cách cũ. Hóa đơn mới luôn 0 (ADR-0037). */
+            /** @description Phí ân hạn còn nợ chốt vào hóa đơn gia hạn, không thu lại phần đã trừ qua kỳ chi trả (ADR-0058). */
             graceFeeAmount?: components["schemas"]["Money"];
             /** @description Ảnh chụp phí lưu kho mỗi ngày lúc tạo hóa đơn (FR-SLT-33). Null = hóa đơn cũ, không phát sinh phí. */
             graceFeePerDay?: components["schemas"]["Money"] | null;
@@ -5922,7 +6065,7 @@ export interface components {
             discountPercent: number;
             rentAmount: components["schemas"]["Money"];
             storageAmount: components["schemas"]["Money"];
-            /** @description Phí ân hạn cộng vào hóa đơn theo cách cũ. Hóa đơn mới luôn 0 (ADR-0037). */
+            /** @description Phí ân hạn còn nợ chốt vào hóa đơn gia hạn, không thu lại phần đã trừ qua kỳ chi trả (ADR-0058). */
             graceFeeAmount: components["schemas"]["Money"];
             /** @description Ảnh chụp phí lưu kho mỗi ngày. Null = hóa đơn cũ, không phát sinh phí. */
             graceFeePerDay?: components["schemas"]["Money"] | null;
@@ -5941,12 +6084,13 @@ export interface components {
             /** Format: date-time */
             graceEndsAt?: string | null;
         };
-        /** @description Phí lưu kho ân hạn của một hóa đơn (FR-EXP-11, ADR-0037). Phí trừ vào kỳ chi trả, không nằm trong totalAmount. accrued = deducted + outstanding, không gồm phần được miễn. */
+        /** @description Phí lưu kho ân hạn của một hóa đơn (FR-EXP-11, ADR-0058). accrued = deducted + paidViaRenewal + outstanding, không gồm phần được miễn. Chỉ phần còn nợ được thu cùng gia hạn. */
         RentalGraceFeeSummary: {
             /** @description Số ngày ân hạn đã tính phí, không gồm ngày được miễn. */
             days: number;
             accrued: components["schemas"]["Money"];
             deducted: components["schemas"]["Money"];
+            paidViaRenewal?: components["schemas"]["Money"];
             outstanding: components["schemas"]["Money"];
         };
         /** @enum {string} */
@@ -6128,6 +6272,10 @@ export interface components {
             storagePlanName?: string;
             /** Format: date-time */
             damagedAt?: string | null;
+            /** @description Lý do kho nhập lúc ghi nhận hư hỏng — căn cứ của khoản bồi thường. */
+            damageReason?: string | null;
+            /** @description Ảnh hư hỏng kho chụp (ADR-0049). Thương hiệu theo dõi được; Super Admin dùng làm căn cứ trước khi chi trả. Rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng. */
+            damagePhotoUrls?: string[];
             bottleRetailPrice: components["schemas"]["Money"];
             coveragePercent: number;
             amount: components["schemas"]["Money"];
@@ -6314,6 +6462,8 @@ export interface components {
             /** @description Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. */
             receivedBottleVolumeMl?: number | null;
             discrepancyNotes?: string | null;
+            /** @description Ảnh/video đối soát do kho tải; thương hiệu sở hữu khai báo được xem (ADR-0055). */
+            discrepancyEvidence?: components["schemas"]["ShipmentDiscrepancyEvidence"][];
             /** Format: uuid */
             receivedBy?: string | null;
             /** Format: date-time */
@@ -6324,6 +6474,18 @@ export interface components {
             createdAt: string;
             /** @description Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
             photos?: components["schemas"]["ShipmentPhoto"][];
+        };
+        ShipmentDiscrepancyEvidence: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url: string;
+            /** @enum {string} */
+            mediaType: "IMAGE" | "VIDEO";
+            /** @enum {string} */
+            contentType: "image/webp" | "video/mp4" | "video/quicktime";
+            /** Format: date-time */
+            createdAt: string;
         };
         ShipmentPhoto: {
             /** Format: uuid */
@@ -6348,7 +6510,7 @@ export interface components {
              */
             expiryDate: string;
         };
-        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của khai báo; kho chỉ xem, không nhập (ADR-0048). */
+        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của khai báo; kho chỉ xem, không nhập (ADR-0048). Lệch số lượng bắt buộc đã tải ít nhất một bằng chứng ảnh/video qua endpoint discrepancy-evidence trước khi xác nhận; thiếu trả VALIDATION_ERROR (ADR-0055). Lệch riêng dung tích giữ yêu cầu ghi chú hiện có. */
         ShipmentReceive: {
             /** @description Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025). */
             receivedQuantity: number;
@@ -6453,6 +6615,8 @@ export interface components {
             /** Format: date-time */
             damagedAt?: string | null;
             damageReason?: string | null;
+            /** @description Ảnh hư hỏng kho chụp lúc ghi nhận (ADR-0049). Rỗng khi chai chưa hỏng. */
+            damagePhotoUrls?: string[];
             kind: components["schemas"]["BottleKind"];
             /**
              * Format: uuid
@@ -6462,7 +6626,7 @@ export interface components {
             /** @description Mã tem niêm phong của chai nền tảng, dạng XXXXX-XXXXX (ADR-0038 mục 5.3). Luôn null với Brand Admin và với chai gốc. */
             sealCode?: string | null;
         };
-        /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. */
+        /** @description Inventory Staff ghi nhận chai hư hỏng (FR-SLT-44, ADR-0018). Lý do là căn cứ của khoản bồi thường. Gửi dạng JSON trong trường `payload` của multipart/form-data, kèm ảnh ở trường `photos` (ADR-0049). */
         BottleDamageReport: {
             reason: string;
         };
@@ -6561,6 +6725,32 @@ export interface components {
         ReturnDamageReject: {
             reason: string;
         };
+        BottleReturnCandidate: {
+            /** Format: uuid */
+            slotRentalId: string;
+            invoiceNumber: string | null;
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            machineName: string;
+            machineSerial: string;
+            slotNumber: number;
+            /** Format: date-time */
+            endsAt: string;
+            status: string;
+            canCreate: boolean;
+            /** @enum {string|null} */
+            blockedReason: "AWAITING_RELOCATION" | "NON_RENEWAL_REQUIRED" | null;
+            bottles: {
+                /** Format: uuid */
+                id: string;
+                identifier: string;
+                status: string;
+                currentEstimatedMl: number;
+                /** @enum {string} */
+                location: "WAREHOUSE" | "SLOT";
+            }[];
+        };
         /** @description Inventory Staff tháo chai của hóa đơn đã báo không gia hạn (FR-EXP-26). Lượng còn lại từng chai lấy theo ước tính `currentEstimatedMl`, không nhập tay (FR-INV-15, ADR-0019). Cùng transaction: chai → RETURNED_TO_BRAND, hóa đơn → CLOSED, slot → UNAVAILABLE (FR-MCH-17), thông báo Brand Admin. */
         BottleReturnCreate: {
             /** Format: uuid */
@@ -6606,6 +6796,8 @@ export interface components {
             performedBy: string;
             status: components["schemas"]["RefillStatus"];
             checklistCompleted?: boolean;
+            /** @description Ảnh do nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát. Phiếu cũ có thể không có ảnh. */
+            completionPhotoUrls?: string[];
             notes?: string | null;
             /** Format: date-time */
             startedAt: string;
@@ -6819,7 +7011,7 @@ export interface components {
             /** Format: uuid */
             newBottleId: string;
             /**
-             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0049).
+             * @description Người thực hiện xác nhận đã test máy trước khi mở checklist (ADR-0051).
              * @constant
              */
             machineTestConfirmed: true;
@@ -7092,6 +7284,35 @@ export interface components {
              */
             consent: true;
         };
+        /** @description Form khiếu nại không cần mã QR sự cố (ADR-0052). Nội dung chuyển khoản, nước hoa và mô tả được mã hóa, xóa cùng lúc với liên hệ. */
+        ManualRefundClaimCreate: {
+            /** @description Mã in trên tem dán máy — số sê-ri, không phân biệt hoa thường. */
+            machineSerial: string;
+            incident: components["schemas"]["RefundClaimIncident"];
+            /**
+             * Format: date-time
+             * @description Thời điểm trả tiền khách nhớ. Không ở tương lai, không quá REFUND_CLAIM_MANUAL_MAX_AGE_DAYS ngày.
+             */
+            paidAt: string;
+            /** @description Số tiền đã chuyển (VND), số nguyên. */
+            amount: string;
+            /** @description Nội dung chuyển khoản trong ứng dụng ngân hàng của khách. */
+            transferContent: string;
+            /** @description Tên nước hoa hoặc số nút khách đã chọn. */
+            product?: string;
+            /** @description Mô tả thêm. Bắt buộc khi incident = OTHER. */
+            description?: string;
+            /** Format: email */
+            contact: string;
+            /**
+             * @default vi
+             * @enum {string}
+             */
+            locale: "vi" | "en";
+            refundAccount: components["schemas"]["RefundAccountInput"];
+            /** @constant */
+            consent: true;
+        };
         /**
          * @description Mã khiếu nại cho khách (ADR-0031): 10 ký tự Crockford Base32 ngẫu nhiên. Khi nhập, không phân biệt hoa thường, bỏ qua dấu gạch và khoảng trắng; I/L đọc thành 1, O đọc thành 0.
          * @example KN-7F3K9-2QDXA
@@ -7113,12 +7334,17 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: components["schemas"]["RefundClaimCode"];
-            /** Format: uuid */
-            orderId: string;
-            paymentReference: string;
+            source: components["schemas"]["RefundClaimSource"];
+            /**
+             * Format: uuid
+             * @description null khi phiếu MANUAL_FORM chưa được nối đơn (ADR-0052).
+             */
+            orderId: string | null;
+            paymentReference: string | null;
             status: components["schemas"]["RefundClaimStatus"];
             /** @description true = hoàn cả tiền đơn; false = chỉ hoàn tiền chuyển khoản thừa. */
             refundOrder: boolean;
+            /** @description Số tiền phải hoàn. Phiếu chưa nối đơn thì là số khách khai (ADR-0052). */
             amount: components["schemas"]["Money"];
             currency: components["schemas"]["Currency"];
             hasRefundAccount: boolean;
@@ -7138,6 +7364,40 @@ export interface components {
              * @description createdAt + REFUND_CLAIM_SLA_HOURS — mục tiêu xử lý của BR-002.
              */
             slaDueAt: string;
+        };
+        /** @description Thông tin khách khai trong form không cần mã và các đơn có khả năng khớp (FR-ORD-42, ADR-0052). Không chứa tài khoản nhận hoàn tiền hay email. */
+        RefundClaimDeclaration: {
+            machineSerial: string;
+            machineName: string;
+            incident: components["schemas"]["RefundClaimIncident"];
+            /** Format: date-time */
+            paidAt: string;
+            amount: components["schemas"]["Money"];
+            /** @description null khi đã xóa theo hạn giữ dữ liệu cá nhân. */
+            transferContent?: string | null;
+            product?: string | null;
+            description?: string | null;
+            /** @description Đơn khớp nội dung chuyển khoản trước, rồi tới đơn gần giờ khách khai nhất. Rỗng khi phiếu đã đóng. */
+            candidates: components["schemas"]["RefundClaimCandidate"][];
+        };
+        RefundClaimCandidate: {
+            /** Format: uuid */
+            orderId: string;
+            paymentReference: string;
+            status: components["schemas"]["OrderStatus"];
+            amount: components["schemas"]["Money"];
+            currency: components["schemas"]["Currency"];
+            /** Format: date-time */
+            paidAt: string;
+            productName: string;
+            slotNumber: number;
+            machineSerial: string;
+            /** @description Mã thanh toán của đơn nằm trong nội dung chuyển khoản khách khai. */
+            referenceMatched: boolean;
+            /** @description Đơn thuộc trường hợp được hoàn tiền (ADR-0012). */
+            claimable: boolean;
+            /** @description Đơn đã có một phiếu khác. */
+            hasClaim: boolean;
         };
         /** @description Tiến độ phiếu cho khách tra cứu bằng mã khiếu nại (FR-ORD-36, ADR-0031). Không bao giờ chứa tài khoản ngân hàng, thông tin liên hệ hay tên nhân viên. */
         RefundClaimTracking: {
@@ -7294,6 +7554,10 @@ export interface components {
              * @description Tài khoản Operations Staff nhận xử lý
              */
             assigneeId: string;
+        };
+        RefundClaimLinkOrder: {
+            /** Format: uuid */
+            orderId: string;
         };
         RefundClaimPayout: {
             /** @description Mã giao dịch chuyển khoản hoàn tiền */
@@ -7487,7 +7751,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT` và `MACHINE_OFFLINE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038). Phiếu `WARRANTY` bắt buộc có `warrantyProvider`; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
+        /** @description `category` là chuỗi; web chọn `REPAIR`, `WARRANTY` hoặc `OTHER`. `PERIODIC_INSPECTION`, `CONSECUTIVE_DISPENSE_FAILURES`, `ACTUATOR_FAULT`, `MACHINE_OFFLINE` và `OPERATOR_MAINTENANCE` chỉ hệ thống tạo, gửi lên thì trả VALIDATION_ERROR (ADR-0038, ADR-0050). Phiếu `WARRANTY` không bắt buộc thông tin nhà cung cấp khi tạo; phiếu khác gửi `warrantyProvider` hoặc `warrantyReference` thì trả VALIDATION_ERROR (FR-MNT-20). */
         MaintenanceTicketCreate: {
             /** Format: uuid */
             machineId: string;
@@ -7516,7 +7780,7 @@ export interface components {
         /** @description Checklist kiểm tra sau bảo trì (FR-MNT-11, FR-MNT-12). */
         PostTestSubmit: {
             /**
-             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0049).
+             * @description Người thực hiện xác nhận đã test máy sau xử lý và trước checklist (ADR-0051).
              * @constant
              */
             machineTestConfirmed: true;
@@ -11050,6 +11314,83 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    addShipmentDiscrepancyEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Khai báo kèm bằng chứng đã tải */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDeclaration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Tệp vượt giới hạn */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tệp không phải ảnh hoặc video được hỗ trợ */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteShipmentDiscrepancyEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Khai báo sau khi xóa bằng chứng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDeclaration"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     addShipmentDeclarationPhoto: {
         parameters: {
             query: {
@@ -11351,7 +11692,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BottleDamageReport"];
+                "multipart/form-data": {
+                    /** @description JSON của BottleDamageReport. */
+                    payload: string;
+                    photos: string[];
+                };
             };
         };
         responses: {
@@ -11368,6 +11713,24 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            /** @description Tệp vượt `SHIPMENT_PHOTO_MAX_BYTES` (FILE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Không phải ảnh JPEG, PNG hay WebP hợp lệ (UNSUPPORTED_MEDIA_TYPE) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getBottleHistory: {
@@ -11656,7 +12019,12 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RefillSessionClose"];
+                "multipart/form-data": {
+                    /** @description JSON theo RefillSessionClose. Xác nhận test máy trước checklist 4 bước. */
+                    payload: string;
+                    /** @description Ảnh JPEG/PNG/WebP chứng minh đã lắp chai, tối đa 5 MB mỗi ảnh. Máy chủ kiểm nội dung và chuẩn hóa WebP. */
+                    photos: string[];
+                };
             };
         };
         responses: {
@@ -11986,6 +12354,37 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listBottleReturnCandidates: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách phục vụ lập phiếu trả hàng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BottleReturnCandidate"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getBottleReturn: {
@@ -12800,6 +13199,38 @@ export interface operations {
             };
         };
     };
+    createManualRefundClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRefundClaimCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tiếp nhận khiếu nại */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundClaimReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Vượt REFUND_CLAIM_RATE_LIMIT_PER_MIN cho địa chỉ IP này, hoặc email đã có REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL phiếu loại này đang mở — mã RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     trackRefundClaim: {
         parameters: {
             query?: never;
@@ -12950,6 +13381,60 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getRefundClaimDeclaration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin khách khai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundClaimDeclaration"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    linkRefundClaimOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundClaimLinkOrder"];
+            };
+        };
+        responses: {
+            /** @description Đã nối đơn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundClaim"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getRefundClaimAccount: {

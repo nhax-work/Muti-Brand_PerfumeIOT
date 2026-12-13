@@ -145,6 +145,91 @@ const HAS_PENDING_REPORT = sql<boolean>`exists (
 
 @Injectable()
 export class ExpQueries {
+  /** Chỉ lộ dữ liệu cần cho kho trả hàng, không lộ giá thuê hay nội dung hợp đồng. */
+  async listReturnCandidates(filters: { page: number; pageSize: number; q?: string }, now: Date) {
+    type CandidateRow = {
+      id: string;
+      invoice_number: string | null;
+      brand_name: string;
+      brand_id: string;
+      machine_name: string;
+      machine_serial: string;
+      slot_number: number;
+      ends_at: Date;
+      status: string;
+      non_renewal: boolean;
+      refunded: boolean;
+      pending: boolean;
+      bottles: Array<{
+        id: string;
+        identifier: string;
+        status: string;
+        currentEstimatedMl: number;
+        location: 'WAREHOUSE' | 'SLOT';
+      }>;
+    };
+    const result = await sql<{ items: CandidateRow[]; total: string }>`
+      WITH candidates AS (
+        SELECT r.id, r.invoice_number, r.brand_id, br.name AS brand_name,
+               m.display_name AS machine_name, m.serial_number AS machine_serial,
+               s.slot_number, r.ends_at, r.status,
+               r.non_renewal_requested_at IS NOT NULL AS non_renewal,
+               EXISTS (SELECT 1 FROM rental_relocations rr WHERE rr.slot_rental_id = r.id
+                         AND rr.status IN ('REFUND_PENDING', 'REFUNDED')) AS refunded,
+               ${relocationPending('r.id')} AS pending,
+               stock.bottles
+          FROM slot_rentals r
+          JOIN brands br ON br.id = r.brand_id
+          JOIN machine_slots s ON s.id = r.slot_id
+          JOIN machines m ON m.id = s.machine_id
+          CROSS JOIN LATERAL (
+            SELECT jsonb_agg(jsonb_build_object(
+                     'id', b.id, 'identifier', b.identifier, 'status', b.status,
+                     'currentEstimatedMl', b.current_estimated_ml,
+                     'location', CASE WHEN s.active_bottle_id = b.id THEN 'SLOT' ELSE 'WAREHOUSE' END)
+                     ORDER BY b.identifier) AS bottles
+              FROM bottles b
+             WHERE b.brand_id = r.brand_id AND b.owner = 'BRAND' AND b.bottle_return_id IS NULL
+               AND b.status IN ('IN_STOCK', 'INSTALLED', 'LOW', 'EMPTY', 'EXPIRED', 'DAMAGED')
+               AND (s.active_bottle_id = b.id OR
+                    (b.status <> 'INSTALLED' AND NOT EXISTS
+                      (SELECT 1 FROM machine_slots other_slot WHERE other_slot.active_bottle_id = b.id)))
+          ) stock
+         WHERE r.status IN ('ACTIVE', 'EXPIRING', 'GRACE', 'TERMINATED')
+           AND (r.ends_at <= ${now} OR r.non_renewal_requested_at IS NOT NULL OR r.status = 'TERMINATED')
+           AND stock.bottles IS NOT NULL
+           AND (${filters.q ?? ''} = '' OR concat_ws(' ', r.id::text, r.invoice_number,
+                 br.name, m.display_name, m.serial_number) ILIKE ${'%' + (filters.q ?? '') + '%'})
+      ), paged AS (
+        SELECT * FROM candidates ORDER BY ends_at, id
+         LIMIT ${filters.pageSize} OFFSET ${(filters.page - 1) * filters.pageSize}
+      )
+      SELECT coalesce(jsonb_agg(paged ORDER BY ends_at, id), '[]'::jsonb) AS items,
+             (SELECT count(*) FROM candidates) AS total FROM paged
+    `.execute(this.db);
+    return {
+      items: (result.rows[0]?.items ?? []).map((r) => ({
+        slotRentalId: r.id,
+        invoiceNumber: r.invoice_number,
+        brandId: r.brand_id,
+        brandName: r.brand_name,
+        machineName: r.machine_name,
+        machineSerial: r.machine_serial,
+        slotNumber: r.slot_number,
+        endsAt: new Date(r.ends_at).toISOString(),
+        status: r.status,
+        canCreate: !r.pending && (r.non_renewal || (r.status === 'TERMINATED' && r.refunded)),
+        blockedReason: r.pending
+          ? ('AWAITING_RELOCATION' as const)
+          : !r.non_renewal && !(r.status === 'TERMINATED' && r.refunded)
+            ? ('NON_RENEWAL_REQUIRED' as const)
+            : null,
+        bottles: r.bottles,
+      })),
+      total: Number(result.rows[0]?.total ?? 0),
+    };
+  }
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(MEDIA_STORAGE) private readonly media: MediaStorage,
@@ -236,8 +321,11 @@ export class ExpQueries {
     return mapReturnRow(row as Record<string, unknown>, bottles, this.media);
   }
 
-  async findRentalForReturn(slotRentalId: string): Promise<RentalForReturnInfo | null> {
-    const row = await this.db
+  async findRentalForReturn(
+    slotRentalId: string,
+    executor: Executor = this.db,
+  ): Promise<RentalForReturnInfo | null> {
+    const row = await executor
       .selectFrom('slot_rentals')
       .innerJoin('brands', 'brands.id', 'slot_rentals.brand_id')
       .leftJoin('rental_relocations as rl', (join) =>
@@ -312,6 +400,36 @@ export class ExpQueries {
       .selectFrom('bottles')
       .selectAll('bottles')
       .where('id', 'in', [...bottleIds])
+      .execute();
+  }
+
+  async lockReturnableBottles(
+    bottleIds: readonly string[],
+    brandId: string,
+    slotId: string,
+    tx: Executor,
+  ) {
+    return tx
+      .selectFrom('bottles as b')
+      .select('b.id')
+      .where('b.id', 'in', [...bottleIds])
+      .where('b.brand_id', '=', brandId)
+      .where('b.owner', '=', 'BRAND')
+      .where('b.bottle_return_id', 'is', null)
+      .where('b.status', 'in', ['IN_STOCK', 'INSTALLED', 'LOW', 'EMPTY', 'EXPIRED', 'DAMAGED'])
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('machine_slots as ms')
+              .select('ms.id')
+              .whereRef('ms.active_bottle_id', '=', 'b.id')
+              .where('ms.id', '<>', slotId),
+          ),
+        ),
+      )
+      .orderBy('b.id')
+      .forUpdate()
       .execute();
   }
 

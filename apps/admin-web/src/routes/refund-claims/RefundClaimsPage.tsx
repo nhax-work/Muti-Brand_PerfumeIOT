@@ -37,6 +37,7 @@ import {
   useRejectClaim,
   useRevealAccount,
 } from './api';
+import { ManualClaimPanel } from './ManualClaimPanel';
 import { formatDateTime, formatVnd } from '@/shared/format';
 
 const STATUS_TAGS: Record<RefundClaimStatus, { color: string; label: MessageKey }> = {
@@ -102,7 +103,8 @@ export default function RefundClaimsPage() {
       title: t('ui.claimPaymentReference'),
       dataIndex: 'paymentReference',
       key: 'paymentReference',
-      render: (ref: string) => <Typography.Text>{ref}</Typography.Text>,
+      render: (ref: string | null) =>
+        ref ? <Typography.Text>{ref}</Typography.Text> : <NoOrderTag />,
     },
     {
       title: t('ui.claimAmount'),
@@ -213,6 +215,12 @@ export default function RefundClaimsPage() {
   );
 }
 
+/** Phiếu khách gửi không có mã QR, chưa được nối với đơn (ADR-0052). */
+function NoOrderTag() {
+  const { t } = useI18n();
+  return <Tag color="gold">{t('ui.claimNoOrder')}</Tag>;
+}
+
 function ClaimDrawer({
   claim,
   isOps,
@@ -259,7 +267,7 @@ function ClaimDrawer({
           <Typography.Text copyable>{claim.code}</Typography.Text>
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimPaymentReference')}>
-          {claim.paymentReference}
+          {claim.paymentReference ?? <NoOrderTag />}
         </Descriptions.Item>
         <Descriptions.Item label={t('ui.claimAmount')}>
           {money(claim.amount, claim.currency)}
@@ -289,7 +297,16 @@ function ClaimDrawer({
       </Descriptions>
 
       {/* Đối chiếu máy có thật sự xịt hay không trước khi hoàn hoặc từ chối. */}
-      <OrderDispenseCommand orderId={claim.orderId} />
+      {claim.orderId && <OrderDispenseCommand orderId={claim.orderId} />}
+
+      {claim.source === 'MANUAL_FORM' && (
+        <ManualClaimPanel
+          claim={claim}
+          canLink={open && mine}
+          onLinked={() => void message.success(t('ui.claimOrderLinked'))}
+          onError={report}
+        />
+      )}
 
       {open && isOps && !mine && currentUserId && (
         <Button
@@ -333,17 +350,19 @@ function ClaimDrawer({
       )}
 
       {/* ADR-0032: hình camera độc lập — điều kiện để bác khiếu nại "không nhận được lượt xịt". */}
-      <div className="claim-evidence">
-        {open && mine && claim.refundOrder && (
-          <Alert type="info" showIcon title={t('ui.evidenceRequiredHint')} />
-        )}
-        <EvidencePanel
-          target={{ kind: 'claim', id: claim.id }}
-          canUpload={open && mine}
-          closed={!open}
-          currentUserId={currentUserId}
-        />
-      </div>
+      {claim.orderId && (
+        <div className="claim-evidence">
+          {open && mine && claim.refundOrder && (
+            <Alert type="info" showIcon title={t('ui.evidenceRequiredHint')} />
+          )}
+          <EvidencePanel
+            target={{ kind: 'claim', id: claim.id }}
+            canUpload={open && mine}
+            closed={!open}
+            currentUserId={currentUserId}
+          />
+        </div>
+      )}
 
       {open && mine && (
         <Space direction="vertical" style={{ width: '100%', marginTop: 24 }} size="middle">
@@ -377,32 +396,38 @@ function ClaimDrawer({
             </Button>
           )}
 
-          <Input
-            placeholder={t('ui.claimPayoutReference')}
-            value={payoutReference}
-            maxLength={100}
-            onChange={(e) => setPayoutReference(e.target.value)}
-          />
-          <Button
-            type="primary"
-            block
-            disabled={!payoutReference.trim()}
-            loading={payout.isPending}
-            onClick={() =>
-              payout.mutate(
-                { id: claim.id, payoutReference: payoutReference.trim() },
-                {
-                  onSuccess: () => {
-                    void message.success(t('ui.claimPayoutRecorded'));
-                    close();
-                  },
-                  onError: report,
-                },
-              )
-            }
-          >
-            {t('ui.claimRecordPayout')}
-          </Button>
+          {claim.orderId ? (
+            <>
+              <Input
+                placeholder={t('ui.claimPayoutReference')}
+                value={payoutReference}
+                maxLength={100}
+                onChange={(e) => setPayoutReference(e.target.value)}
+              />
+              <Button
+                type="primary"
+                block
+                disabled={!payoutReference.trim()}
+                loading={payout.isPending}
+                onClick={() =>
+                  payout.mutate(
+                    { id: claim.id, payoutReference: payoutReference.trim() },
+                    {
+                      onSuccess: () => {
+                        void message.success(t('ui.claimPayoutRecorded'));
+                        close();
+                      },
+                      onError: report,
+                    },
+                  )
+                }
+              >
+                {t('ui.claimRecordPayout')}
+              </Button>
+            </>
+          ) : (
+            <Alert type="info" showIcon title={t('ui.claimChooseOrderFirst')} />
+          )}
 
           <Input.TextArea
             placeholder={t('ui.claimRejectReasonForCustomer')}

@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Phiếu nạp trên PostgreSQL thật (FR-INV-29 ÷ 32, 35; ADR-0006, ADR-0015, ADR-0017):
  *   - mở phiếu: máy suy từ slot, chặn máy bận, chặn slot chưa có hóa đơn đã thanh toán, một phiếu mở
@@ -104,16 +105,20 @@ async function close(
   checklistCompleted: boolean = true,
   sealCode?: string,
 ) {
-  return staff('POST', `/refill-sessions/${sessionId}/close`, {
-    payload: {
-      newBottleId,
-      machineTestConfirmed: true,
-      checklistCompleted,
-      notes: 'Thay chai',
-      sealCode: sealCode ?? (await sealCodeOf(client, newBottleId)),
-      sealIntact: true,
-    },
-  });
+  return staff(
+    'POST',
+    `/refill-sessions/${sessionId}/close`,
+    await refillCloseForm({
+      payload: {
+        newBottleId,
+        machineTestConfirmed: true,
+        checklistCompleted,
+        notes: 'Thay chai',
+        sealCode: sealCode ?? (await sealCodeOf(client, newBottleId)),
+        sealIntact: true,
+      },
+    }),
+  );
 }
 
 /**
@@ -193,15 +198,19 @@ describe('Mở phiếu nạp (FR-INV-29, 30, 32)', () => {
   it('checklist không thay cho xác nhận đã test máy trước khi đóng phiếu nạp', async () => {
     const session = await openOk(0);
     for (const confirmation of [{}, { machineTestConfirmed: false }]) {
-      const result = await staff('POST', `/refill-sessions/${session.id}/close`, {
-        payload: {
-          ...confirmation,
-          newBottleId: fx.bottles[0],
-          checklistCompleted: true,
-          sealCode: 'ab3k7-9xq2m',
-          sealIntact: true,
-        },
-      });
+      const result = await staff(
+        'POST',
+        `/refill-sessions/${session.id}/close`,
+        await refillCloseForm({
+          payload: {
+            ...confirmation,
+            newBottleId: fx.bottles[0],
+            checklistCompleted: true,
+            sealCode: 'ab3k7-9xq2m',
+            sealIntact: true,
+          },
+        }),
+      );
       expect(result.statusCode).toBe(400);
     }
     const row = await client.query('SELECT status FROM refill_sessions WHERE id=$1', [session.id]);
@@ -398,15 +407,19 @@ describe('Đóng phiếu nạp (FR-INV-31, 35; FR-INV-06, 07, 08)', () => {
 
     // Tem rách → nhân viên không tích "tem còn nguyên" → API từ chối.
     const code = await sealCodeOf(client, bottle);
-    const torn = await staff('POST', `/refill-sessions/${session.id}/close`, {
-      payload: {
-        newBottleId: bottle,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        sealCode: code,
-        sealIntact: false,
-      },
-    });
+    const torn = await staff(
+      'POST',
+      `/refill-sessions/${session.id}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: bottle,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          sealCode: code,
+          sealIntact: false,
+        },
+      }),
+    );
     expect(torn.statusCode).toBe(400);
 
     const typed = `${code.slice(0, 5).toLowerCase()}-${code.slice(5).toLowerCase()}`;
@@ -474,5 +487,73 @@ describe('Đóng phiếu nạp (FR-INV-31, 35; FR-INV-06, 07, 08)', () => {
       expect(bad.statusCode).toBe(400);
       expect(bad.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
     }
+  });
+});
+
+describe('Ảnh hoàn tất nạp (ADR-0056)', () => {
+  it('không có ảnh hoặc dùng JSON cũ đều không đóng phiếu', async () => {
+    const session = await openOk(0);
+    const payload = {
+      newBottleId: fx.bottles[0],
+      machineTestConfirmed: true,
+      checklistCompleted: true,
+      sealCode: 'ABCDE-12345',
+      sealIntact: true,
+    };
+    for (const opts of [{ payload }, await refillCloseForm({ payload }, [])]) {
+      const res = await staff('POST', `/refill-sessions/${session.id}/close`, opts);
+      expect(res.statusCode, res.body).toBe(400);
+    }
+    expect(
+      (await client.query('SELECT status FROM refill_sessions WHERE id=$1', [session.id])).rows[0]
+        .status,
+    ).toBe('STARTED');
+  });
+  it('từ chối ảnh giả và không thay chai hay trạng thái phiếu', async () => {
+    const session = await openOk(0);
+    const res = await staff(
+      'POST',
+      `/refill-sessions/${session.id}/close`,
+      await refillCloseForm(
+        {
+          payload: {
+            newBottleId: fx.bottles[0],
+            machineTestConfirmed: true,
+            checklistCompleted: true,
+            sealCode: 'ABCDE-12345',
+            sealIntact: true,
+          },
+        },
+        [Buffer.from('fake PNG')],
+      ),
+    );
+    expect(res.statusCode, res.body).toBe(415);
+    const row = (
+      await client.query('SELECT status, completion_photo_urls FROM refill_sessions WHERE id=$1', [
+        session.id,
+      ])
+    ).rows[0];
+    expect(row).toMatchObject({ status: 'STARTED', completion_photo_urls: [] });
+  });
+  it('ảnh chuẩn hóa được lưu cùng phiếu, thương hiệu đúng được xem và hãng khác không thấy', async () => {
+    const batch = randomUUID();
+    await client.query(
+      `INSERT INTO inventory_batches (id, brand_id, fragrance_product_id, batch_number, received_at, expires_at, quantity_received, created_by) VALUES ($1,$2,$3,$4,now(),now()+interval '18 months',5,$5)`,
+      [batch, fx.brandA, fx.products[0], `LOT-${fx.runId}-PHOTO`, fx.superAdminId],
+    );
+    await approveBatch(batch);
+    const session = await openOk(0);
+    const bottleId = await spareBottle(batch);
+    const result = await close(session.id, bottleId);
+    expect(result.statusCode, result.body).toBe(200);
+    const urls = result.json().completionPhotoUrls;
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/\/refill-completions\/.+\.webp$/);
+    const own = await brandA('GET', `/refill-sessions?machineId=${fx.machineId}&pageSize=100`);
+    expect(
+      own.json().items.find((s: { id: string }) => s.id === session.id).completionPhotoUrls,
+    ).toEqual(urls);
+    const other = await brandB('GET', `/refill-sessions?machineId=${fx.machineId}&pageSize=100`);
+    expect(other.json().items.find((s: { id: string }) => s.id === session.id)).toBeUndefined();
   });
 });

@@ -84,7 +84,7 @@ afterEach(async () => {
     }
     if (vacantSlots?.length > 0) {
       await raw.query(
-        `UPDATE machine_slots SET active_bottle_id = NULL, status = 'AVAILABLE' WHERE id = ANY($1::uuid[])`,
+        `UPDATE machine_slots SET active_bottle_id = NULL, status = 'AVAILABLE', admin_enabled = true WHERE id = ANY($1::uuid[])`,
         [vacantSlots],
       );
     }
@@ -844,31 +844,46 @@ describe('FR-SLT-55: Đổi slot trong 48 giờ sau thanh toán', () => {
     await deleteCheckouts([checkoutId1, checkoutId2]);
   });
 
-  it('test_FR_SLT_55_swap_slot_disabled_target_rejected', async () => {
-    const res = await brandA('POST', '/rental-checkouts', {
-      payload: {
-        items: [{ slotId: vacantSlots[0], rentalPackageId: packageId, storagePlanId }],
-      },
-    });
-    const checkoutId = res.json<{ id: string }>().id;
-    await payCheckoutFully(checkoutId, brandA);
-    const rentalId = (
-      await raw.query<{ id: string }>(`SELECT id FROM slot_rentals WHERE checkout_id = $1`, [
-        checkoutId,
-      ])
-    ).rows[0]!.id;
+  it.each([
+    { name: 'đã xóa', status: 'DISABLED', adminEnabled: true },
+    { name: 'admin tắt', status: 'AVAILABLE', adminEnabled: false },
+    { name: 'bảo trì', status: 'MAINTENANCE', adminEnabled: true },
+  ])(
+    'test_FR_SLT_55_swap_slot_disabled_target_rejected ($name)',
+    async ({ status, adminEnabled }) => {
+      const res = await brandA('POST', '/rental-checkouts', {
+        payload: {
+          items: [{ slotId: vacantSlots[0], rentalPackageId: packageId, storagePlanId }],
+        },
+      });
+      const checkoutId = res.json<{ id: string }>().id;
+      await payCheckoutFully(checkoutId, brandA);
+      const rentalId = (
+        await raw.query<{ id: string }>(`SELECT id FROM slot_rentals WHERE checkout_id = $1`, [
+          checkoutId,
+        ])
+      ).rows[0]!.id;
 
-    // Slot DISABLED (đã xóa) không còn chào thuê (FR-SLT-19) nên không phải đích đổi hợp lệ
-    await raw.query(`UPDATE machine_slots SET status = 'DISABLED' WHERE id = $1`, [vacantSlots[1]]);
+      // Slot đã xóa, bị admin tắt hoặc đang bảo trì đều không phải đích đổi hợp lệ.
+      await raw.query(`UPDATE machine_slots SET status = $2, admin_enabled = $3 WHERE id = $1`, [
+        vacantSlots[1],
+        status,
+        adminEnabled,
+      ]);
 
-    const swapRes = await brandA('POST', `/slot-rentals/${rentalId}/swap-slot`, {
-      payload: { targetSlotId: vacantSlots[1] },
-    });
-    expect(swapRes.statusCode).toBe(409);
-    expect(swapRes.json()).toMatchObject({ code: 'SLOT_SWAP_NOT_ALLOWED' });
+      const swapRes = await brandA('POST', `/slot-rentals/${rentalId}/swap-slot`, {
+        payload: { targetSlotId: vacantSlots[1] },
+      });
+      expect(swapRes.statusCode).toBe(409);
+      expect(swapRes.json()).toMatchObject({ code: 'SLOT_SWAP_NOT_ALLOWED' });
+      expect(
+        (await raw.query('SELECT slot_id FROM slot_rentals WHERE id = $1', [rentalId])).rows[0]
+          .slot_id,
+      ).toBe(vacantSlots[0]);
 
-    await deleteCheckouts([checkoutId]);
-  });
+      await deleteCheckouts([checkoutId]);
+    },
+  );
 
   it('test_FR_SLT_55_swap_vs_concurrent_checkout', async () => {
     const res = await brandA('POST', '/rental-checkouts', {

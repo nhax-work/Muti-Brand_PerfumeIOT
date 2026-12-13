@@ -57,6 +57,7 @@ import { SlotConfigModal } from './components/SlotConfigModal';
 import { StatusHistoryCard } from './components/StatusHistoryCard';
 import { TelemetryCard } from './components/TelemetryCard';
 import { MqttMonitorCard } from './components/MqttMonitorCard';
+import { MachineWifiStatus } from './components/MachineWifiStatus';
 import { DeviceTestDrawer } from './components/DeviceTestDrawer';
 import {
   MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
@@ -151,11 +152,10 @@ export default function MachineDetailPage() {
     return map;
   }, [productsData]);
 
-  const rentalsBySlotId = useMemo(() => {
+  const rentalsById = useMemo(() => {
     const map = new Map<string, SlotRental>();
     if (rentalsData?.items) {
       for (const r of rentalsData.items) {
-        map.set(r.slotId, r);
         if (r.id) {
           map.set(r.id, r);
         }
@@ -172,7 +172,7 @@ export default function MachineDetailPage() {
     let totalSprays = 0;
 
     for (const s of slots) {
-      if (s.currentRentalId || rentalsBySlotId.has(s.id)) {
+      if (s.currentRentalId) {
         rented++;
       }
       totalMl += s.estimatedRemainingMl ?? 0;
@@ -185,17 +185,15 @@ export default function MachineDetailPage() {
       totalMl: formatMl(totalMl),
       totalSprays,
     };
-  }, [slots, rentalsBySlotId]);
+  }, [slots]);
 
   // Ghép nối slot với thông tin thương hiệu thuê và loại nước hoa đang lắp
   const slotsWithRentals = useMemo(() => {
     if (!slots) return [];
     return slots.map((slot) => {
-      // Chỉ hiển thị dữ liệu thật: slot không có hóa đơn đang giữ là slot trống, không suy đoán
-      // thương hiệu hay sản phẩm theo số slot.
-      const rental =
-        (slot.currentRentalId ? rentalsBySlotId.get(slot.currentRentalId) : undefined) ??
-        rentalsBySlotId.get(slot.id);
+      // Chỉ hiển thị dữ liệu thật: slot không có hóa đơn đang giữ là slot trống, không lấy lại
+      // đơn đã hủy hoặc đã kết thúc theo slotId.
+      const rental = slot.currentRentalId ? rentalsById.get(slot.currentRentalId) : undefined;
       const brand = rental ? brandsMap.get(rental.brandId) : undefined;
       const assigned = rental?.fragranceProductId
         ? productsMap.get(rental.fragranceProductId)
@@ -211,7 +209,7 @@ export default function MachineDetailPage() {
 
       return { slot, rental, brand, product };
     });
-  }, [slots, brandsMap, rentalsBySlotId, productsMap]);
+  }, [slots, brandsMap, rentalsById, productsMap]);
 
   if (loadingMachine) {
     return (
@@ -509,6 +507,9 @@ export default function MachineDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.lastSeenAt')}>
               {machine.lastSeenAt ? formatDateTime(machine.lastSeenAt) : t('ui.never')}
+            </Descriptions.Item>
+            <Descriptions.Item label={t('ui.machineWifi')}>
+              <MachineWifiStatus machineId={machine.id} status={machine.status} />
             </Descriptions.Item>
           </Descriptions>
         </Card>

@@ -79,6 +79,10 @@ export type RefillRequestStatus = "ACCEPTED" | "CANCELLED" | "COMPLETED" | "REJE
 
 export type RefillStatus = "CANCELLED" | "COMPLETED" | "STARTED";
 
+export type RefundClaimIncident = "NO_SPRAY" | "OTHER" | "POWER_LOSS" | "SCREEN_FROZEN";
+
+export type RefundClaimSource = "KIOSK_QR" | "MANUAL_FORM";
+
 export type RefundClaimStatus = "EXPIRED" | "OPEN" | "REFUNDED" | "REJECTED";
 
 export type RentalRelocationStatus = "PENDING" | "REFUND_PENDING" | "REFUNDED" | "RELOCATED";
@@ -260,6 +264,10 @@ export interface Bottles {
   created_at: Generated<Timestamp>;
   current_estimated_ml: Numeric;
   /**
+   * Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu).
+   */
+  damage_photos: Generated<Json>;
+  /**
    * Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44).
    */
   damage_reason: string | null;
@@ -430,6 +438,10 @@ export interface BrandShipmentDeclarations {
   declared_bottle_volume_ml: Numeric;
   declared_by: string;
   declared_quantity: number;
+  /**
+   * Bằng chứng ảnh/video do kho tải khi đối soát (ADR-0055). Lệch số lượng phải có ít nhất một tệp; phiếu cũ giữ mảng rỗng.
+   */
+  discrepancy_evidence: Generated<Json>;
   /**
    * Bắt buộc khi received_quantity khác declared_quantity, hoặc received_bottle_volume_ml khác declared_bottle_volume_ml (FR-INV-25, ADR-0038 mục 4).
    */
@@ -826,6 +838,7 @@ export interface Machines {
    */
   last_periodic_reminder_for: Timestamp | null;
   last_seen_at: Timestamp | null;
+  last_uptime_sec: Int8 | null;
   location_id: string;
   /**
    * Phiếu đã đưa máy từ NORMAL vào bảo trì (ADR-0037 mục 1.1). NULL khi máy vào bảo trì theo đường khác hoặc đã về NORMAL. Chỉ phiếu này đạt PASS mới tự đưa máy về NORMAL.
@@ -863,6 +876,10 @@ export interface MachineSlots {
    * ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms.
    */
   actuator_run_ms: number | null;
+  /**
+   * Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán.
+   */
+  admin_enabled: Generated<boolean>;
   calibrated_dosage_ml: Numeric | null;
   created_at: Generated<Timestamp>;
   estimated_remaining_ml: Generated<Numeric>;
@@ -941,7 +958,7 @@ export interface MaintenanceTickets {
   ticket_number: string;
   updated_at: Generated<Timestamp>;
   /**
-   * Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20).
+   * Nhà cung cấp bảo hành, tùy chọn khi tạo phiếu WARRANTY.
    */
   warranty_provider: string | null;
   /**
@@ -1134,6 +1151,10 @@ export interface RefillSessions {
    */
   checklist_completed: Generated<boolean>;
   completed_at: Timestamp | null;
+  /**
+   * Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát.
+   */
+  completion_photo_urls: Generated<Json>;
   id: Generated<string>;
   machine_id: string;
   /**
@@ -1170,12 +1191,12 @@ export interface RefundClaims {
   account_ciphertext: Buffer | null;
   account_purged_at: Timestamp | null;
   /**
-   * Số tiền phải hoàn, tính lúc tạo phiếu: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa.
+   * Số tiền phải hoàn: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa, tính lúc tạo phiếu hoặc lúc nối đơn. Phiếu MANUAL_FORM chưa nối đơn thì là số khách khai (ADR-0052).
    */
   amount: Numeric;
   assigned_at: Timestamp | null;
   assigned_to: string | null;
-  brand_id: string;
+  brand_id: string | null;
   closed_at: Timestamp | null;
   /**
    * Thời điểm khách tick đồng ý xử lý dữ liệu cá nhân trên trang khiếu nại.
@@ -1185,15 +1206,24 @@ export interface RefundClaims {
    * Email liên hệ (phiếu trước ADR-0031 có thể là số điện thoại), mã hóa riêng. Giữ thêm REFUND_CLAIM_CONTACT_RETENTION_DAYS ngày sau khi đóng phiếu rồi job xóa.
    */
   contact_ciphertext: Buffer | null;
+  /**
+   * HMAC của email viết thường — đếm phiếu đang mở của một email mà không cần giải mã. Xóa cùng lúc với contact_ciphertext (ADR-0052).
+   */
+  contact_digest: Buffer | null;
   contact_purged_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   currency: string;
   id: Generated<string>;
+  linked_at: Timestamp | null;
+  /**
+   * Nhân viên đã đối chiếu và nối phiếu với đơn (ADR-0052).
+   */
+  linked_by: string | null;
   /**
    * Ngôn ngữ trang khiếu nại lúc khách gửi — email gửi khách theo ngôn ngữ này (FR-ORD-37).
    */
   locale: Generated<string>;
-  order_id: string;
+  order_id: string | null;
   /**
    * Mã giao dịch chuyển khoản hoàn tiền nhân viên nhập khi ghi nhận đã hoàn. Bắt buộc khi REFUNDED.
    */
@@ -1210,8 +1240,32 @@ export interface RefundClaims {
    * TRUE: hoàn cả tiền đơn (khách không nhận được lượt xịt) — ghi nhận hoàn thì đơn chuyển REFUNDED. FALSE: chỉ hoàn tiền chuyển khoản thừa (EXTRA_TRANSFER), trạng thái đơn giữ nguyên.
    */
   refund_order: boolean;
+  /**
+   * Số tiền khách khai đã chuyển. Số tiền phải hoàn là amount, lấy theo đơn khi nối (ADR-0052).
+   */
+  reported_amount: Numeric | null;
+  /**
+   * Sự cố khách chọn trong form không cần mã (ADR-0052).
+   */
+  reported_incident: RefundClaimIncident | null;
+  /**
+   * Máy khách khai trong form không cần mã (ADR-0052).
+   */
+  reported_machine_id: string | null;
+  /**
+   * Thời điểm trả tiền khách khai — dùng để tìm đơn có khả năng khớp (ADR-0052).
+   */
+  reported_paid_at: Timestamp | null;
   resolution_note: string | null;
   resolved_by: string | null;
+  /**
+   * KIOSK_QR: khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM: khách điền form không cần mã (ADR-0052), order_id và brand_id NULL cho tới khi nhân viên nối đơn.
+   */
+  source: Generated<RefundClaimSource>;
+  /**
+   * Phần khách gõ tự do (nội dung chuyển khoản, nước hoa, mô tả), AES-256-GCM tầng ứng dụng vì có thể chứa họ tên. Xóa cùng lúc với contact_ciphertext (ADR-0052).
+   */
+  statement_ciphertext: Buffer | null;
   status: Generated<RefundClaimStatus>;
   updated_at: Generated<Timestamp>;
 }
@@ -1262,6 +1316,14 @@ export interface RentalGraceFees {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   period_start: Timestamp;
+  /**
+   * ADR-0058: phí thu qua gia hạn, không trừ lại vào chi trả. Có thể nhỏ hơn amount vì đã trừ một phần qua chi trả.
+   */
+  renewal_amount: Generated<Numeric>;
+  /**
+   * ADR-0058: phiên gia hạn giữ phần phí chưa thu; paid_at của phiên xác định đã thu. Phiên hết hạn/hủy giải phóng phần giữ.
+   */
+  renewal_checkout_id: string | null;
   slot_rental_id: string;
   waived_at: Timestamp | null;
   /**
@@ -1413,7 +1475,7 @@ export interface SlotRentals {
    */
   grace_ends_at: Timestamp | null;
   /**
-   * Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees.
+   * Phí ân hạn chốt vào hóa đơn gia hạn (ADR-0058); phần đã thu qua kỳ chi trả không cộng lại.
    */
   grace_fee_amount: Generated<Numeric>;
   /**

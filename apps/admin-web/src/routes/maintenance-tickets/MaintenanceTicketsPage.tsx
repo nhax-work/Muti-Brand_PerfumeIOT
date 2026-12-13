@@ -51,6 +51,7 @@ import { useI18n } from '@/shared/i18n';
 import { useRecordParam } from '@/shared/record-param';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
 import { useAssignableStaff } from '@/shared/lookups';
+import { useAuth } from '@/shared/auth';
 import {
   type AlertSeverity,
   type MaintenanceTicket,
@@ -118,6 +119,7 @@ const CATEGORY_LABELS: Partial<Record<string, MessageKey>> = {
   CONSECUTIVE_DISPENSE_FAILURES: 'ticketCategory.CONSECUTIVE_DISPENSE_FAILURES',
   ACTUATOR_FAULT: 'ticketCategory.ACTUATOR_FAULT',
   MACHINE_OFFLINE: 'ticketCategory.MACHINE_OFFLINE',
+  OPERATOR_MAINTENANCE: 'ticketCategory.OPERATOR_MAINTENANCE',
 };
 
 /** Còn gửi bảo hành được: chưa ghi kết quả, chưa PASS, chưa đóng (khớp API). */
@@ -138,12 +140,15 @@ const ACTIVITY_LABELS: Partial<Record<string, MessageKey>> = {
   POST_TEST: 'maintenanceActivity.POST_TEST',
   EVIDENCE_UPLOADED: 'maintenanceActivity.EVIDENCE_UPLOADED',
   WARRANTY_SENT: 'maintenanceActivity.WARRANTY_SENT',
+  CANCELLED: 'maintenanceActivity.CANCELLED',
 };
 
 export default function MaintenanceTicketsPage() {
   const [testFor, setTestFor] = useState<MaintenanceTicket | null>(null);
   const [checklistTestFor, setChecklistTestFor] = useState<MaintenanceTicket | null>(null);
   const { t } = useI18n();
+  const { user } = useAuth();
+  const canAssign = user?.roles.includes('PLATFORM_SUPER_ADMIN') ?? false;
 
   // Filters
   const [machineId, setMachineId] = useState<string | undefined>(undefined);
@@ -194,7 +199,6 @@ export default function MaintenanceTicketsPage() {
   const [resolveForm] = Form.useForm<MaintenanceTicketResolve & { costAmount?: string }>();
   const [postTestForm] = Form.useForm<PostTestSubmit>();
   const [warrantyForm] = Form.useForm<MaintenanceTicketWarranty>();
-  const createCategory = Form.useWatch('category', createForm);
 
   const tickets = useMemo(() => ticketsRes?.items ?? [], [ticketsRes]);
 
@@ -212,12 +216,6 @@ export default function MaintenanceTicketsPage() {
         priority: values.priority,
         description: values.description,
         dueAt: values.dueAtDate ? values.dueAtDate.toISOString() : undefined,
-        ...(values.category === WARRANTY
-          ? {
-              warrantyProvider: values.warrantyProvider?.trim(),
-              warrantyReference: values.warrantyReference?.trim() || undefined,
-            }
-          : {}),
       });
       message.success(t('ui.success'));
       setIsCreateOpen(false);
@@ -234,8 +232,6 @@ export default function MaintenanceTicketsPage() {
       await warrantyMutation.mutateAsync({
         id: warrantyTicketId,
         body: {
-          warrantyProvider: values.warrantyProvider?.trim() || undefined,
-          warrantyReference: values.warrantyReference?.trim() || undefined,
           notes: values.notes?.trim() || undefined,
         },
       });
@@ -514,7 +510,7 @@ export default function MaintenanceTicketsPage() {
               key: 'resolve',
               label: t('ui.ticketResolve'),
               icon: <ToolOutlined />,
-              visible: record.status !== 'CLOSED' && record.status !== 'RESOLVED',
+              visible: ['IN_PROGRESS', 'POST_TEST'].includes(record.status),
               onClick: () => {
                 setResolveTicketId(record.id);
                 resolveForm.setFieldsValue({
@@ -539,7 +535,7 @@ export default function MaintenanceTicketsPage() {
               key: 'assign',
               label: t('ui.ticketAssign'),
               icon: <UserOutlined />,
-              visible: record.status !== 'CLOSED',
+              visible: canAssign && !['CLOSED', 'RESOLVED'].includes(record.status),
               onClick: () => {
                 setAssignTicketId(record.id);
                 assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
@@ -553,8 +549,6 @@ export default function MaintenanceTicketsPage() {
               onClick: () => {
                 setWarrantyTicketId(record.id);
                 warrantyForm.setFieldsValue({
-                  warrantyProvider: record.warrantyProvider ?? undefined,
-                  warrantyReference: record.warrantyReference ?? undefined,
                   notes: undefined,
                 });
               },
@@ -680,36 +674,6 @@ export default function MaintenanceTicketsPage() {
                 options={USER_CATEGORIES.map((c) => ({ label: categoryLabel(c), value: c }))}
               />
             </Form.Item>
-            {createCategory === WARRANTY && (
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Form.Item
-                    name="warrantyProvider"
-                    label={t('ui.ticketWarrantyProvider')}
-                    rules={[
-                      {
-                        required: true,
-                        whitespace: true,
-                        message: t('ui.ticketWarrantyProviderRequired'),
-                      },
-                      { max: 200 },
-                    ]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="warrantyReference"
-                    label={t('ui.ticketWarrantyReference')}
-                    extra={t('ui.ticketWarrantyReferenceHint')}
-                    rules={[{ max: 100 }]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-              </Row>
-            )}
             <Row gutter={16}>
               <Col span={12}>
                 <Form.Item
@@ -770,28 +734,6 @@ export default function MaintenanceTicketsPage() {
             style={{ marginBottom: 16 }}
           />
           <Form form={warrantyForm} layout="vertical">
-            <Form.Item
-              name="warrantyProvider"
-              label={t('ui.ticketWarrantyProvider')}
-              rules={[
-                {
-                  required: true,
-                  whitespace: true,
-                  message: t('ui.ticketWarrantyProviderRequired'),
-                },
-                { max: 200 },
-              ]}
-            >
-              <Input />
-            </Form.Item>
-            <Form.Item
-              name="warrantyReference"
-              label={t('ui.ticketWarrantyReference')}
-              extra={t('ui.ticketWarrantyReferenceHint')}
-              rules={[{ max: 100 }]}
-            >
-              <Input />
-            </Form.Item>
             <Form.Item name="notes" label={t('ui.notes')} rules={[{ max: 1000 }]}>
               <Input.TextArea rows={2} />
             </Form.Item>

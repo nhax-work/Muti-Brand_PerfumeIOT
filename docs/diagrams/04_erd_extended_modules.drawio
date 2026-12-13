@@ -1,0 +1,44 @@
+<mxfile host="drawio">
+  <diagram id="erd-extended" name="ERD Extended Modules (v2.0)">
+    <mxGraphModel dx="1400" dy="920" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1320" pageHeight="860" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="eg1" value="&lt;b&gt;Inventory Decanting &amp; Camera Evidence (INV / EVD)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="30" y="30" width="610" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="t_ship" value="&lt;b&gt;brand_shipment_declarations&lt;/b&gt;&#xa;+ received_bottle_volume_ml" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="55" y="75" width="220" height="55" as="geometry" /></mxCell>
+        <mxCell id="t_sphoto" value="&lt;b&gt;shipment_declaration_photos&lt;/b&gt;&#xa;declaration_id, kind, storage_key" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="350" y="75" width="240" height="55" as="geometry" /></mxCell>
+        <mxCell id="t_decant" value="&lt;b&gt;decant_sessions&lt;/b&gt;&#xa;batch_id, original_count, volume_in/out/loss,&#xa;photos, performed_by" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="55" y="165" width="240" height="65" as="geometry" /></mxCell>
+        <mxCell id="t_bottle" value="&lt;b&gt;bottles&lt;/b&gt;&#xa;+ kind (ORIGINAL|PLATFORM),&#xa;+ seal_code, decant_session_id, DECANTED" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="350" y="165" width="250" height="65" as="geometry" /></mxCell>
+        <mxCell id="t_cam" value="&lt;b&gt;camera_evidence&lt;/b&gt;&#xa;target_type (REFUND_CLAIM|REFILL_SESSION),&#xa;recorded_from/to, clock_offset_sec, storage_key" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="55" y="280" width="265" height="65" as="geometry" /></mxCell>
+        <mxCell id="t_freq" value="&lt;b&gt;footage_requests&lt;/b&gt;&#xa;refill_session_id, brand_id, status,&#xa;requested_by, resolved_by" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="360" y="280" width="240" height="65" as="geometry" /></mxCell>
+
+        <mxCell id="eg2" value="&lt;b&gt;Grace Fees, Outages, Relocations &amp; Return Damage (SLT / REV / EXP)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="670" y="30" width="620" height="390" as="geometry" />
+        </mxCell>
+        <mxCell id="t_grace" value="&lt;b&gt;rental_grace_fees&lt;/b&gt;&#xa;slot_rental_id, period_start, amount,&#xa;waived_at, waived_reason" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="695" y="75" width="250" height="60" as="geometry" /></mxCell>
+        <mxCell id="t_pgrace" value="&lt;b&gt;brand_payout_grace_fees&lt;/b&gt;&#xa;payout_id, rental_grace_fee_id, amount" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="1000" y="75" width="250" height="60" as="geometry" /></mxCell>
+        <mxCell id="t_outage" value="&lt;b&gt;machine_outages&lt;/b&gt;&#xa;machine_id, started_at, ended_at,&#xa;status (PENDING|APPROVED|REJECTED)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="695" y="170" width="250" height="60" as="geometry" /></mxCell>
+        <mxCell id="t_ext" value="&lt;b&gt;rental_extensions&lt;/b&gt;&#xa;outage_id, slot_rental_id, days,&#xa;previous_ends_at, new_ends_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="1000" y="170" width="250" height="60" as="geometry" /></mxCell>
+        <mxCell id="t_reloc" value="&lt;b&gt;rental_relocations&lt;/b&gt;&#xa;slot_rental_id, status, remaining_days/value,&#xa;to_slot_id, refund_reference" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="695" y="275" width="265" height="65" as="geometry" /></mxCell>
+        <mxCell id="t_rdmg" value="&lt;b&gt;bottle_return_damage_reports&lt;/b&gt;&#xa;bottle_return_id, bottle_id, evidence_url,&#xa;status (PENDING|APPROVED|REJECTED)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1"><mxGeometry x="1000" y="275" width="260" height="65" as="geometry" /></mxCell>
+
+        <mxCell id="eg3" value="&lt;b&gt;Authentication &amp; Brand Complaints (AUTH / BND)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f9f9f9;strokeColor=#666666;verticalAlign=top;spacingTop=6;" vertex="1" parent="1">
+          <mxGeometry x="30" y="450" width="1260" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="t_pwd" value="&lt;b&gt;password_reset_tokens&lt;/b&gt;&#xa;user_id, token_hash, expires_at, used_at" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="60" y="500" width="280" height="60" as="geometry" /></mxCell>
+        <mxCell id="t_cmp" value="&lt;b&gt;brand_complaints&lt;/b&gt;&#xa;complaint_number, brand_id, category,&#xa;subject, status (OPEN|ANSWERED|CLOSED)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="450" y="495" width="310" height="70" as="geometry" /></mxCell>
+        <mxCell id="t_cmsg" value="&lt;b&gt;brand_complaint_messages&lt;/b&gt;&#xa;complaint_id, author_user_id,&#xa;author_side (BRAND|PLATFORM), body" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="860" y="495" width="310" height="70" as="geometry" /></mxCell>
+
+        <!-- Relationships with proper mxGeometry -->
+        <mxCell id="r1" edge="1" parent="1" source="t_ship" target="t_sphoto" style="html=1;labelBackgroundColor=#ffffff;" value="1..N"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r2" edge="1" parent="1" source="t_decant" target="t_bottle" style="html=1;labelBackgroundColor=#ffffff;" value="1..N"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r3" edge="1" parent="1" source="t_grace" target="t_pgrace" style="html=1;labelBackgroundColor=#ffffff;" value="1..N"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r4" edge="1" parent="1" source="t_outage" target="t_ext" style="html=1;labelBackgroundColor=#ffffff;" value="1..N"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="r5" edge="1" parent="1" source="t_cmp" target="t_cmsg" style="html=1;labelBackgroundColor=#ffffff;" value="1..N"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -6,7 +6,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../../shared/db/index.js';
-import type { OrderStatus, RefundClaimStatus } from '../../../shared/db/types.generated.js';
+import type {
+  OrderStatus,
+  RefundClaimIncident,
+  RefundClaimSource,
+  RefundClaimStatus,
+} from '../../../shared/db/types.generated.js';
 
 type Executor = Kysely<DB>;
 
@@ -28,9 +33,11 @@ export interface RefundClaimRecord {
   /** Mã khiếu nại dạng lưu, 10 ký tự (ADR-0031). */
   readonly publicCode: string;
   readonly locale: string;
-  readonly orderId: string;
-  readonly brandId: string;
-  readonly paymentReference: string;
+  readonly source: RefundClaimSource;
+  /** `null` cùng `brandId`, `paymentReference` khi phiếu không cần mã chưa được nối đơn (ADR-0052). */
+  readonly orderId: string | null;
+  readonly brandId: string | null;
+  readonly paymentReference: string | null;
   readonly status: RefundClaimStatus;
   readonly refundOrder: boolean;
   readonly amount: string;
@@ -56,6 +63,41 @@ export interface NewRefundClaim {
   readonly contactCiphertext: Buffer;
   readonly keyVersion: number;
   readonly consentedAt: Date;
+}
+
+export interface NewManualClaim {
+  readonly publicCode: string;
+  readonly locale: string;
+  readonly currency: string;
+  readonly machineId: string;
+  readonly incident: RefundClaimIncident;
+  readonly paidAt: Date;
+  readonly amount: string;
+  readonly statementCiphertext: Buffer;
+  readonly contactDigest: Buffer;
+  readonly accountCiphertext: Buffer;
+  readonly contactCiphertext: Buffer;
+  readonly keyVersion: number;
+  readonly consentedAt: Date;
+}
+
+/** Thông tin khách khai trong form không cần mã (ADR-0052) — `statement` còn mã hóa. */
+export interface ManualReportRecord {
+  readonly machineId: string;
+  readonly machineSerial: string;
+  readonly machineName: string;
+  readonly incident: RefundClaimIncident;
+  readonly paidAt: Date;
+  readonly amount: string;
+  readonly statement: Buffer | null;
+}
+
+export interface ClaimCandidateRecord extends ClaimOrderRecord {
+  readonly paymentReference: string;
+  readonly settledAt: Date;
+  readonly productName: string;
+  readonly slotNumber: number;
+  readonly machineSerial: string;
 }
 
 export interface ClaimListFilter {
@@ -154,10 +196,214 @@ export class RefundClaimsQueries {
     return inserted ? this.findById(inserted.id, executor) : null;
   }
 
+  // -----------------------------------------------------------------------------------
+  // Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)
+  // -----------------------------------------------------------------------------------
+
+  async findMachineIdBySerial(serialNumber: string): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('machines')
+      .select('id')
+      .where(sql`lower(serial_number)`, '=', serialNumber.toLowerCase())
+      .executeTakeFirst();
+    return row?.id ?? null;
+  }
+
+  async countOpenByContact(contactDigest: Buffer): Promise<number> {
+    const row = await this.db
+      .selectFrom('refund_claims')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('contact_digest', '=', contactDigest)
+      .where('status', '=', 'OPEN')
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  }
+
+  async insertManual(claim: NewManualClaim, executor: Executor): Promise<RefundClaimRecord> {
+    const inserted = await executor
+      .insertInto('refund_claims')
+      .values({
+        public_code: claim.publicCode,
+        locale: claim.locale,
+        source: 'MANUAL_FORM',
+        refund_order: true,
+        amount: claim.amount,
+        currency: claim.currency,
+        reported_machine_id: claim.machineId,
+        reported_incident: claim.incident,
+        reported_paid_at: claim.paidAt,
+        reported_amount: claim.amount,
+        statement_ciphertext: claim.statementCiphertext,
+        contact_digest: claim.contactDigest,
+        account_ciphertext: claim.accountCiphertext,
+        contact_ciphertext: claim.contactCiphertext,
+        pii_key_version: claim.keyVersion,
+        consented_at: claim.consentedAt,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return (await this.findById(inserted.id, executor))!;
+  }
+
+  /** `null` nếu phiếu mở từ QR sự cố. */
+  async findManualReport(claimId: string): Promise<ManualReportRecord | null> {
+    const row = await this.db
+      .selectFrom('refund_claims as rc')
+      .innerJoin('machines as m', 'm.id', 'rc.reported_machine_id')
+      .select([
+        'm.id as machine_id',
+        'm.serial_number',
+        'm.display_name',
+        'rc.reported_incident',
+        'rc.reported_paid_at',
+        'rc.reported_amount',
+        'rc.statement_ciphertext',
+      ])
+      .where('rc.id', '=', claimId)
+      .executeTakeFirst();
+    if (!row) return null;
+    // chk_refund_claim_manual_report: bốn cột reported_* luôn có cùng nhau.
+    return {
+      machineId: row.machine_id,
+      machineSerial: row.serial_number,
+      machineName: row.display_name,
+      incident: row.reported_incident!,
+      paidAt: row.reported_paid_at!,
+      amount: row.reported_amount!,
+      statement: row.statement_ciphertext,
+    };
+  }
+
+  /**
+   * Đơn khách đã trả tiền có khả năng khớp: mã thanh toán nằm trong `transferContent` (đã chuẩn hóa, mọi
+   * máy — khách có thể khai nhầm máy), hoặc trên đúng máy trong khoảng giờ. Khớp mã trước, đơn đã phục vụ xong sau cùng, rồi gần giờ nhất.
+   */
+  async listClaimCandidates(search: {
+    readonly machineId: string;
+    readonly paidAt: Date;
+    readonly windowMs: number;
+    readonly oldest: Date;
+    readonly transferContent: string;
+    readonly excludeClaimId: string;
+    readonly limit: number;
+  }): Promise<ClaimCandidateRecord[]> {
+    // Tiền về sau khi đơn hết hạn thì mốc trả tiền có thể chỉ nằm ở payments.
+    const settledAt = sql<Date>`coalesce(o.paid_at,
+      (SELECT max(p.paid_at) FROM payments p WHERE p.order_id = o.id))`;
+    const matched = sql<boolean>`(
+      position(replace(o.payment_reference, '-', '') in ${search.transferContent}::text) > 0
+      OR position(left(o.payment_reference, 3) || right(o.payment_reference, 6)
+                  in ${search.transferContent}::text) > 0)`;
+    const from = new Date(search.paidAt.getTime() - search.windowMs);
+    const to = new Date(search.paidAt.getTime() + search.windowMs);
+    const rows = await this.db
+      .selectFrom('orders as o')
+      .innerJoin('machines as m', 'm.id', 'o.machine_id')
+      .innerJoin('machine_slots as ms', 'ms.id', 'o.slot_id')
+      .select([
+        'o.id',
+        'o.brand_id',
+        'o.machine_id',
+        'o.status',
+        'o.paid_at',
+        'o.needs_manual_review',
+        'o.amount',
+        'o.currency',
+        'o.payment_reference',
+        'o.product_name_snapshot',
+        'ms.slot_number',
+        'm.serial_number',
+        settledAt.as('settled_at'),
+      ])
+      .select((eb) => [
+        eb
+          .selectFrom('payment_events as pe')
+          .innerJoin('payments as p', 'p.id', 'pe.payment_id')
+          .whereRef('p.order_id', '=', 'o.id')
+          .where('pe.processing_result', '=', EXTRA_TRANSFER_RESULT)
+          .select((e) => e.fn.countAll<string>().as('n'))
+          .as('extra_transfers'),
+        eb
+          .exists(
+            eb
+              .selectFrom('refund_claims as rc')
+              .whereRef('rc.order_id', '=', 'o.id')
+              .where('rc.id', '<>', search.excludeClaimId)
+              .select('rc.id'),
+          )
+          .as('has_claim'),
+      ])
+      .where('o.created_at', '>=', search.oldest)
+      .where(sql<boolean>`${settledAt} IS NOT NULL`)
+      .where((eb) =>
+        eb.or([
+          matched,
+          eb.and([
+            eb('o.machine_id', '=', search.machineId),
+            eb(settledAt, '>=', from),
+            eb(settledAt, '<=', to),
+          ]),
+        ]),
+      )
+      .orderBy(matched, 'desc')
+      // Máy đông khách: đơn đã phục vụ xong không được chiếm hết `limit` của đơn cần hoàn.
+      .orderBy(sql`o.status IN ('DISPENSED', 'FORFEITED', 'REFUNDED')`)
+      .orderBy(sql`abs(extract(epoch FROM (${settledAt} - ${search.paidAt}::timestamptz)))`)
+      .limit(search.limit)
+      .execute();
+    return rows.map((row) => ({
+      id: row.id,
+      brandId: row.brand_id,
+      machineId: row.machine_id,
+      status: row.status,
+      paidAt: row.paid_at,
+      needsManualReview: row.needs_manual_review,
+      amount: row.amount,
+      currency: row.currency,
+      extraTransfers: Number(row.extra_transfers ?? 0),
+      hasClaim: Boolean(row.has_claim),
+      paymentReference: row.payment_reference,
+      settledAt: row.settled_at,
+      productName: row.product_name_snapshot,
+      slotNumber: row.slot_number,
+      machineSerial: row.serial_number,
+    }));
+  }
+
+  /** Nối phiếu với đơn. Đơn đã có phiếu khác thì CSDL báo trùng `uq_refund_claim_order`. */
+  async linkOrder(
+    id: string,
+    link: {
+      readonly orderId: string;
+      readonly brandId: string;
+      readonly refundOrder: boolean;
+      readonly amount: string;
+      readonly currency: string;
+      readonly by: string;
+      readonly at: Date;
+    },
+    tx: Executor,
+  ): Promise<void> {
+    await tx
+      .updateTable('refund_claims')
+      .set({
+        order_id: link.orderId,
+        brand_id: link.brandId,
+        refund_order: link.refundOrder,
+        amount: link.amount,
+        currency: link.currency,
+        linked_by: link.by,
+        linked_at: link.at,
+      })
+      .where('id', '=', id)
+      .where('status', '=', 'OPEN')
+      .execute();
+  }
+
   async list(filter: ClaimListFilter): Promise<{ items: RefundClaimRecord[]; total: number }> {
     let base = this.db
       .selectFrom('refund_claims as rc')
-      .innerJoin('orders as o', 'o.id', 'rc.order_id');
+      .leftJoin('orders as o', 'o.id', 'rc.order_id');
     if (filter.status) base = base.where('rc.status', '=', filter.status);
     if (filter.assignedTo) base = base.where('rc.assigned_to', '=', filter.assignedTo);
     if (filter.publicCode) base = base.where('rc.public_code', '=', filter.publicCode);
@@ -176,7 +422,7 @@ export class RefundClaimsQueries {
   async findById(id: string, executor: Executor = this.db): Promise<RefundClaimRecord | null> {
     const row = await executor
       .selectFrom('refund_claims as rc')
-      .innerJoin('orders as o', 'o.id', 'rc.order_id')
+      .leftJoin('orders as o', 'o.id', 'rc.order_id')
       .select(PUBLIC_COLUMNS)
       .where('rc.id', '=', id)
       .executeTakeFirst();
@@ -187,7 +433,7 @@ export class RefundClaimsQueries {
   async findByCode(code: string): Promise<RefundClaimRecord | null> {
     const row = await this.db
       .selectFrom('refund_claims as rc')
-      .innerJoin('orders as o', 'o.id', 'rc.order_id')
+      .leftJoin('orders as o', 'o.id', 'rc.order_id')
       .select(PUBLIC_COLUMNS)
       .where('rc.public_code', '=', code)
       .executeTakeFirst();
@@ -304,10 +550,16 @@ export class RefundClaimsQueries {
     return rows.map((r) => r.id);
   }
 
+  /** Phần khách gõ tự do và `contact_digest` (ADR-0052) xóa cùng lúc — chk_refund_claim_statement_purge. */
   async purgeContacts(closedBefore: Date, at: Date): Promise<number> {
     const result = await this.db
       .updateTable('refund_claims')
-      .set({ contact_ciphertext: null, contact_purged_at: at })
+      .set({
+        contact_ciphertext: null,
+        statement_ciphertext: null,
+        contact_digest: null,
+        contact_purged_at: at,
+      })
       .where('status', '<>', 'OPEN')
       .where('closed_at', '<=', closedBefore)
       .where('contact_ciphertext', 'is not', null)
@@ -315,14 +567,18 @@ export class RefundClaimsQueries {
     return Number(result.numUpdatedRows);
   }
 
-  /** Phiếu mở quá SLA, kèm máy của đơn để gắn cảnh báo (alerts.machine_id NOT NULL). */
+  /**
+   * Phiếu mở quá SLA, kèm máy để gắn cảnh báo (alerts.machine_id NOT NULL): máy của đơn, hoặc máy khách
+   * khai khi chưa nối đơn (ADR-0052).
+   */
   async listSlaBreaches(
     openedBefore: Date,
-  ): Promise<{ id: string; brandId: string; machineId: string; createdAt: Date }[]> {
+  ): Promise<{ id: string; brandId: string | null; machineId: string; createdAt: Date }[]> {
     const rows = await this.db
       .selectFrom('refund_claims as rc')
-      .innerJoin('orders as o', 'o.id', 'rc.order_id')
-      .select(['rc.id', 'rc.brand_id', 'o.machine_id', 'rc.created_at'])
+      .leftJoin('orders as o', 'o.id', 'rc.order_id')
+      .select(['rc.id', 'rc.brand_id', 'rc.created_at'])
+      .select(sql<string>`coalesce(o.machine_id, rc.reported_machine_id)`.as('machine_id'))
       .where('rc.status', '=', 'OPEN')
       .where('rc.created_at', '<=', openedBefore)
       .execute();
@@ -339,6 +595,7 @@ const PUBLIC_COLUMNS = [
   'rc.id',
   'rc.public_code',
   'rc.locale',
+  'rc.source',
   'rc.order_id',
   'rc.brand_id',
   'o.payment_reference',
@@ -359,9 +616,10 @@ function toRecord(row: {
   id: string;
   public_code: string;
   locale: string;
-  order_id: string;
-  brand_id: string;
-  payment_reference: string;
+  source: RefundClaimSource;
+  order_id: string | null;
+  brand_id: string | null;
+  payment_reference: string | null;
   status: RefundClaimStatus;
   refund_order: boolean;
   amount: string;
@@ -378,6 +636,7 @@ function toRecord(row: {
     id: row.id,
     publicCode: row.public_code,
     locale: row.locale,
+    source: row.source,
     orderId: row.order_id,
     brandId: row.brand_id,
     paymentReference: row.payment_reference,

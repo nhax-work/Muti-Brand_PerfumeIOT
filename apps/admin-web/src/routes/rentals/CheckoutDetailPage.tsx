@@ -337,6 +337,13 @@ export default function CheckoutDetailPage() {
                                 amount: formatVnd(item.storageAmount || 0),
                               })}
                             </div>
+                            {Number(item.graceFeeAmount ?? 0) > 0 && (
+                              <div>
+                                {t('ui.checkoutItemGrace', {
+                                  amount: formatVnd(item.graceFeeAmount!),
+                                })}
+                              </div>
+                            )}
                           </div>
                         }
                       />

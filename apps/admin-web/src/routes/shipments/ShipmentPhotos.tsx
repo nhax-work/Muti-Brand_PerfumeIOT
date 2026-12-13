@@ -28,6 +28,7 @@ import {
   PHOTO_MAX_PER_KIND,
   usePhotoKindText,
 } from './shipment-photos';
+import { ShipmentEvidenceGallery } from './ShipmentEvidence';
 
 /** Kiểm tệp ở trình duyệt; sai thì báo lỗi và trả `false`. Máy chủ vẫn kiểm lại theo nội dung tệp. */
 function useCheckPhoto() {
@@ -182,6 +183,7 @@ export function ShipmentPhotosModal({
       {declaration && (
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <Typography.Text type="secondary">{declaration.productName}</Typography.Text>
+          <ShipmentEvidenceGallery evidence={declaration.discrepancyEvidence ?? []} />
           {!editable && declaration.status !== 'DECLARED' && (
             <Alert type="info" showIcon title={t('ui.shipmentPhotosLocked')} />
           )}

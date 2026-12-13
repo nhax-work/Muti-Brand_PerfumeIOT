@@ -482,6 +482,7 @@ function makeBottle(overrides: Partial<BottleRecord> = {}): BottleRecord {
     bottleReturnId: null,
     damagedAt: null,
     damageReason: null,
+    damagePhotoUrls: [],
     kind: 'PLATFORM',
     decantSessionId: 'decant-1',
     sealCode: 'AB3K79XQ2M',
@@ -535,6 +536,7 @@ beforeEach(() => {
     audit as unknown as never,
     {} as AppConfig,
     { now: () => new Date('2026-10-19T10:00:00Z') },
+    {} as never,
   );
 });
 
@@ -723,7 +725,7 @@ describe('INV controllers — quyền, xác thực lại và validate HTTP', () 
       targetType: 'Bottle',
       targetId: BOTTLE_1,
     });
-    const ctrl = new BottlesController(service);
+    const ctrl = new BottlesController(service, {} as AppConfig);
     const res = await ctrl.history(
       inventoryStaff,
       { kind: 'UNRESTRICTED' },

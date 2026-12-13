@@ -3,7 +3,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "ValveDriver.h"
-#include "WifiRetry.h"
+#include "WifiFailover.h"
 #include "MqttLink.h"
 #include "DevicePolicy.h"
 #include "SlotCycle.h"
@@ -31,6 +31,14 @@
 #include "config.h"
 #else
 #error "Copy config.example.h to config.h and configure this device before compiling."
+#endif
+
+// Existing private configurations remain compatible until a backup is explicitly configured.
+#ifndef WIFI_BACKUP_SSID
+#define WIFI_BACKUP_SSID ""
+#endif
+#ifndef WIFI_BACKUP_PASSWORD
+#define WIFI_BACKUP_PASSWORD ""
 #endif
 
 #ifndef PCF_DOOR_ALARM_ENABLED
@@ -217,7 +225,12 @@ unsigned long telemetryMs = 60000;
 unsigned long pressWindowMs = 60000;
 unsigned long lastHeartbeat = 0;
 unsigned long lastTelemetry = 0;
-WifiRetry wifiRetry;
+WifiFailover wifiFailover(WIFI_BACKUP_SSID[0] != '\0' && strcmp(WIFI_SSID, WIFI_BACKUP_SSID) != 0);
+bool wifiAutoScanActive = false;
+unsigned long wifiAutoScanAt = 0;
+bool wifiBeginPending = false;
+bool wifiAttempted = false;
+unsigned long wifiDisconnectAt = 0;
 bool wifiScanActive = false;
 bool wifiScanStarted = false;
 unsigned long wifiScanRequestedAt = 0;
@@ -950,6 +963,9 @@ void printWifiStatus() {
   Serial.printf("WiFi status=%d (%s) connected=%u scan=%u\n",
                 int(status), wifiStatusName(status), unsigned(status == WL_CONNECTED),
                 unsigned(wifiScanActive));
+  Serial.printf("WiFi target=%s backupConfigured=%u primaryScan=%u switchPending=%u\n",
+                wifiFailover.network() == WifiFailover::Network::Primary ? "PRIMARY" : "BACKUP",
+                unsigned(wifiFailover.backupEnabled()), unsigned(wifiAutoScanActive), unsigned(wifiBeginPending));
   if (status == WL_CONNECTED)
     Serial.printf("WiFi RSSI=%ld dBm channel=%ld MQTT=%u\n",
                   long(WiFi.RSSI()), long(WiFi.channel()), unsigned(mqtt.connected()));
@@ -964,7 +980,7 @@ void cancelWifiScan() {
   wifiScanActive = false;
   wifiScanStarted = false;
   // Reconnect on the normal 30-second schedule after scanning, not during it.
-  wifiRetry.next(millis(), true);
+  wifiFailover.resumeAfterManualScan(millis());
   // A button held during scanning must be released before it can run a test.
   for (uint8_t i = 0; i < SLOT_COUNT; ++i)
     buttons[i] = {static_cast<uint8_t>(digitalRead(BUTTON_PINS[i])), LOW, millis(), false};
@@ -996,14 +1012,20 @@ void serviceWifiScan() {
     return;
   }
   unsigned int matches = 0;
+  unsigned int backupMatches = 0;
   for (int16_t i = 0; i < count; ++i) {
-    if (WiFi.SSID(i) != WIFI_SSID) continue;
-    ++matches;
-    Serial.printf("Configured WiFi FOUND: RSSI=%ld dBm channel=%ld auth=%u\n",
-                  long(WiFi.RSSI(i)), long(WiFi.channel(i)), unsigned(WiFi.encryptionType(i)));
+    const bool primary = WiFi.SSID(i) == WIFI_SSID;
+    const bool backup = wifiFailover.backupEnabled() && WiFi.SSID(i) == WIFI_BACKUP_SSID;
+    if (!primary && !backup) continue;
+    if (primary) ++matches;
+    if (backup) ++backupMatches;
+    Serial.printf("Configured WiFi %s FOUND: RSSI=%ld dBm channel=%ld auth=%u\n",
+                  primary ? "PRIMARY" : "BACKUP", long(WiFi.RSSI(i)), long(WiFi.channel(i)),
+                  unsigned(WiFi.encryptionType(i)));
   }
-  Serial.printf("WiFi scan complete: %d AP(s), configured SSID %s; loads OFF\n",
-                count, matches ? "FOUND" : "NOT FOUND");
+  Serial.printf("WiFi scan complete: %d AP(s), primary=%s backup=%s; loads OFF\n",
+                count, matches ? "FOUND" : "NOT FOUND",
+                !wifiFailover.backupEnabled() ? "DISABLED" : backupMatches ? "FOUND" : "NOT FOUND");
   cancelWifiScan();
 }
 
@@ -1032,6 +1054,13 @@ bool processTestCommand(String line, bool fromSerial = false) {
       return false;
     }
     stopOutputs();
+    if (wifiAutoScanActive) {
+      esp_wifi_scan_stop();
+      WiFi.scanDelete();
+      wifiAutoScanActive = false;
+      wifiFailover.scanFinished(millis(), false);
+    }
+    wifiBeginPending = false;
     if (!WiFi.disconnect(false, false)) {
       Serial.println("WiFi disconnect failed; scan not started"); return false;
     }
@@ -1458,6 +1487,22 @@ void publishTelemetry() {
   JsonDocument doc;
   commonFields(doc);
   doc["door_open"] = doorOpen();
+  const bool wifiConnected = WiFi.status() == WL_CONNECTED;
+  JsonObject wifi = doc["wifi"].to<JsonObject>();
+  wifi["connected"] = wifiConnected;
+  if (wifiConnected) {
+    const String ssid = WiFi.SSID();
+    wifi["ssid"] = ssid;
+    wifi["role"] = ssid == WIFI_SSID ? "PRIMARY" :
+      (wifiFailover.backupEnabled() && ssid == WIFI_BACKUP_SSID ? "BACKUP" : "UNKNOWN");
+    wifi["rssi_dbm"] = WiFi.RSSI();
+    wifi["channel"] = WiFi.channel();
+  } else {
+    wifi["ssid"] = nullptr;
+    wifi["role"] = "UNKNOWN";
+    wifi["rssi_dbm"] = nullptr;
+    wifi["channel"] = nullptr;
+  }
   doc["door_alarm"]["sensor_present"] = PCF_DOOR_ALARM_ENABLED || DOOR_SENSOR_PIN >= 0;
   doc["door_alarm"]["authorized"] = doorAlarm.authorized(millis());
   doc["door_alarm"]["buzzer_on"] = buzzerOn;
@@ -1484,7 +1529,7 @@ void publishHealth() {
   if (millis() - lastHeartbeat >= heartbeatMs) {
     JsonDocument doc;
     commonFields(doc);
-    doc["firmware_version"] = "scentstation-fp2-service-test-6";
+    doc["firmware_version"] = "scentstation-fp2-service-test-8";
     doc["configuration_version"] = configurationVersion;
     doc["operating_mode"] = operatingMode;
     doc["uptime_sec"] = millis() / 1000;
@@ -1494,24 +1539,82 @@ void publishHealth() {
   publishTelemetry();
 }
 
+// Never intentionally leave a working path while a paid button press or test is in progress.
+bool wifiMayChangeNetwork() {
+  return state == DeviceState::IDLE && !valveTransition && !testPumpRunning &&
+    !serviceContinuousRunning && !primeActive && !repeatCycle.active() &&
+    !slotCycle.waiting() && !slotCycle.running() &&
+    (managedTestSession.isEmpty() || testControlPaused);
+}
+
+bool serviceWifiFailover() {
+  const unsigned long now = millis();
+  const bool idle = wifiMayChangeNetwork();
+  const bool connected = WiFi.status() == WL_CONNECTED && WiFi.SSID() ==
+    (wifiFailover.network() == WifiFailover::Network::Primary ? WIFI_SSID : WIFI_BACKUP_SSID);
+  if (wifiAutoScanActive) {
+    const int16_t count = WiFi.scanComplete();
+    if (!idle || !connected || now - wifiAutoScanAt >= 10000 || count != WIFI_SCAN_RUNNING) {
+      bool found = false;
+      if (idle && connected && count >= 0)
+        for (int16_t i = 0; i < count; ++i) if (WiFi.SSID(i) == WIFI_SSID) found = true;
+      if (count == WIFI_SCAN_RUNNING) esp_wifi_scan_stop();
+      WiFi.scanDelete();
+      wifiAutoScanActive = false;
+      wifiFailover.scanFinished(now, found);
+      Serial.printf("WiFi primary probe: %s; current path kept until an idle switch\n",
+                    found ? "FOUND" : "not found, cancelled or scan failed");
+    }
+  }
+  if (wifiBeginPending) {
+    // Stop the old STA attempt before setting another SSID. No blocking wait loop.
+    if (!idle || now - wifiDisconnectAt < 250) return false;
+    wifiBeginPending = false;
+    const bool primary = wifiFailover.network() == WifiFailover::Network::Primary;
+    wifiFailover.attemptStarted(now);
+    WiFi.begin(primary ? WIFI_SSID : WIFI_BACKUP_SSID, primary ? WIFI_PASSWORD : WIFI_BACKUP_PASSWORD);
+    Serial.printf("WiFi connect requested: %s; attempt window=30 s, USB test remains available\n",
+                  primary ? "PRIMARY" : "BACKUP");
+    return false;
+  }
+  const auto action = wifiFailover.next(now, connected, connected && mqtt.connected(), idle);
+  if (action == WifiFailover::Action::ScanPrimary) {
+    // Background scan while backup stays associated. No SSIDs/passwords are logged.
+    const int16_t result = WiFi.scanNetworks(true, true, false, 120, 0, WIFI_SSID);
+    if (result == WIFI_SCAN_RUNNING) {
+      wifiAutoScanActive = true;
+      wifiAutoScanAt = now;
+      Serial.println("WiFi primary probe started; backup remains connected");
+    } else {
+      WiFi.scanDelete();
+      wifiFailover.scanFinished(now, false);
+      Serial.println("WiFi primary probe unavailable; backup retained");
+    }
+  } else if (action != WifiFailover::Action::None) {
+    if (wifiAutoScanActive) {
+      esp_wifi_scan_stop();
+      WiFi.scanDelete();
+      wifiAutoScanActive = false;
+    }
+    mqtt.stop();
+    transport.stop();
+    if (wifiAttempted && !WiFi.disconnect(false, false)) {
+      Serial.println("WiFi disconnect not accepted; connection attempt deferred 30 s");
+      return false;
+    }
+    wifiAttempted = true;
+    wifiDisconnectAt = now;
+    wifiBeginPending = true;
+    Serial.printf("WiFi switching target=%s; no automatic actuation\n",
+                  wifiFailover.network() == WifiFailover::Network::Primary ? "PRIMARY" : "BACKUP");
+    return false;
+  }
+  return connected;
+}
+
 void connectNetwork() {
   const unsigned long now = millis();
-  const bool wifiConnected = WiFi.status() == WL_CONNECTED;
-  const WifiRetry::Action wifiAction = wifiRetry.next(now, wifiConnected);
-  if (!wifiConnected) {
-    if (wifiAction == WifiRetry::Action::Begin) {
-      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-      Serial.println("WiFi connection started; USB test remains available");
-    } else if (wifiAction == WifiRetry::Action::Reconnect) {
-      // Stop an unfinished attempt before reconnecting with the saved config.
-      // Repeating begin() while STA is connecting causes 'cannot set config'.
-      const bool disconnected = WiFi.disconnect(false, false);
-      const bool reconnecting = disconnected && WiFi.reconnect();
-      Serial.printf("WiFi retry: status=%d (%s) accepted=%u; request only, next retry in 30 s\n",
-                    int(WiFi.status()), wifiStatusName(WiFi.status()), unsigned(reconnecting));
-    }
-    return;
-  }
+  if (!serviceWifiFailover()) return;
   if (!mqttLink.connectDue(now, mqtt.connected(), clockReady, state == DeviceState::WAITING)) return;
   const bool connected = mqtt.connect(MQTT_HOST, MQTT_PORT);
   mqttLink.attemptFinished(millis());
@@ -1581,8 +1684,9 @@ void setup() {
     timerAlarm(cutoffTimer, ACTUATOR_MAX_MS * 1000, false, 0);
     timerStop(cutoffTimer);
   }
+  WiFi.persistent(false); // Repeated failover must not rewrite SSID/passwords to Wi-Fi NVS.
   WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(false); // connectNetwork() owns the bounded retry schedule.
+  WiFi.setAutoReconnect(false); // connectNetwork() owns primary/backup retry scheduling.
 #if MQTT_USE_TLS
   transport.setCACert(MQTT_ROOT_CA);
   transport.setConnectionTimeout(MqttLink::TLS_CONNECT_MS);

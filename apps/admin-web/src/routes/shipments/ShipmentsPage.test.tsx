@@ -23,6 +23,16 @@ async function confirmMachineTestBeforeChecklist() {
   fireEvent.click(next);
 }
 
+function completeRefillChecks(dialog: HTMLElement) {
+  for (const label of [
+    'Đã mở cửa máy an toàn, không còn khách đang dùng',
+    'Đã tháo chai cũ (nếu có) và đối chiếu mã chai',
+    'Đã lắp chai mới đúng khớp nối, kiểm tra không rò rỉ',
+    'Đã đóng kín cửa máy và kiểm tra đèn sẵn sàng',
+  ])
+    fireEvent.click(within(dialog).getByText(label));
+}
+
 interface MockUser {
   id: string;
   brandId: string | null;
@@ -257,6 +267,8 @@ vi.mock('./api', async (importOriginal) => ({
   useCreateShipmentDeclaration: () => ({ mutateAsync: mockCreate, isPending: false }),
   useAddShipmentPhoto: () => ({ mutateAsync: mockAddPhoto, isPending: false }),
   useDeleteShipmentPhoto: () => mutation(),
+  useAddShipmentEvidence: () => mutation(),
+  useDeleteShipmentEvidence: () => mutation(),
   useReceiveShipment: () => ({ mutateAsync: mockReceive, isPending: false }),
   useRejectShipment: () => ({ mutateAsync: mockRejectShipment, isPending: false }),
   useSubmitAuthenticity: () => mutation(),
@@ -407,7 +419,10 @@ describe('ShipmentsPage', () => {
     fireEvent.click(within(row).getByText('Hoàn tất nạp'));
     await confirmMachineTestBeforeChecklist();
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByText('Đã hoàn tất kiểm tra an toàn theo checklist'));
+    completeRefillChecks(dialog);
+    const photo = new File(['refill'], 'da-nap.jpg', { type: 'image/jpeg' });
+    fireEvent.change(dialog.querySelector('input[type=file]')!, { target: { files: [photo] } });
+    await within(dialog).findByText('da-nap.jpg');
     fireEvent.change(within(dialog).getByPlaceholderText('XXXXX-XXXXX'), {
       target: { value: 'ab3k7-9xq2m' },
     });
@@ -421,6 +436,7 @@ describe('ShipmentsPage', () => {
           newBottleId: 'bottle-low',
           sealCode: 'ab3k7-9xq2m',
           sealIntact: true,
+          photos: [photo],
         }),
       ),
     );
@@ -433,10 +449,37 @@ describe('ShipmentsPage', () => {
     fireEvent.click(within(row).getByText('Hoàn tất nạp'));
     await confirmMachineTestBeforeChecklist();
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByText('Đã hoàn tất kiểm tra an toàn theo checklist'));
+    completeRefillChecks(dialog);
     fireEvent.click(within(dialog).getByText('OK'));
     await waitFor(() =>
       expect(within(dialog).getByText('Phải xác nhận tem còn nguyên vẹn')).toBeTruthy(),
+    );
+    expect(mockCloseRefill).not.toHaveBeenCalled();
+  });
+
+  it('hoàn tất nạp phải đủ 4 bước và ít nhất một ảnh', async () => {
+    mockCloseRefill.mockClear();
+    renderScreen(<ShipmentsPage />);
+    fireEvent.click(within(screen.getByText('SEN-1-004').closest('tr')!).getByText('Hoàn tất nạp'));
+    await confirmMachineTestBeforeChecklist();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByPlaceholderText('XXXXX-XXXXX'), {
+      target: { value: 'ab3k7-9xq2m' },
+    });
+    fireEvent.click(within(dialog).getByText('Tem còn nguyên vẹn, không có chữ VOID'));
+    fireEvent.click(within(dialog).getByText('OK'));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText('Cần ít nhất một ảnh chứng minh đã nạp trước khi hoàn tất phiếu.'),
+      ).toBeTruthy(),
+    );
+    expect(mockCloseRefill).not.toHaveBeenCalled();
+    completeRefillChecks(dialog);
+    fireEvent.click(within(dialog).getByText('OK'));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText('Cần ít nhất một ảnh chứng minh đã nạp trước khi hoàn tất phiếu.'),
+      ).toBeTruthy(),
     );
     expect(mockCloseRefill).not.toHaveBeenCalled();
   });

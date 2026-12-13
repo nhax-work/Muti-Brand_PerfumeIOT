@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **61 bảng**, **40 kiểu enum**.
+Tổng: **61 bảng**, **42 kiểu enum**.
 
 ---
 
@@ -51,6 +51,8 @@ Tổng: **61 bảng**, **40 kiểu enum**.
 | `refill_request_reason` | `LOW_STOCK` · `EXPIRING` · `PRODUCT_CHANGE` |
 | `refill_request_status` | `SUBMITTED` · `ACCEPTED` · `REJECTED` · `SCHEDULED` · `COMPLETED` · `CANCELLED` |
 | `refill_status` | `STARTED` · `COMPLETED` · `CANCELLED` |
+| `refund_claim_incident` | `POWER_LOSS` · `SCREEN_FROZEN` · `NO_SPRAY` · `OTHER` |
+| `refund_claim_source` | `KIOSK_QR` · `MANUAL_FORM` |
 | `refund_claim_status` | `OPEN` · `REFUNDED` · `REJECTED` · `EXPIRED` |
 | `rental_relocation_status` | `PENDING` · `RELOCATED` · `REFUND_PENDING` · `REFUNDED` |
 | `return_damage_report_status` | `PENDING` · `APPROVED` · `REJECTED` |
@@ -462,6 +464,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `outage_tracked_since` | `timestamp with time zone` | — | `now()` | Chỉ tính lần ngừng bán bắt đầu sau mốc này (FR-SLT-57, ADR-0037 mục 5). Không sửa. |
 | `decommissioned_at` | `timestamp with time zone` | có |  | Lúc báo gỡ máy (FR-SLT-59). Không hủy được; slot của máy không cho thuê, gia hạn hay lắp chai. |
 | `decommission_reason` | `character varying(30)` | có |  |  |
+| `last_uptime_sec` | `bigint` | có |  |  |
 
 **Ràng buộc kiểm tra**
 
@@ -502,6 +505,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `monthly_rent_price` | `numeric(19,4)` | có |  | Giá thuê niêm yết mỗi tháng (FR-SLT-32). NULL = slot chưa mở cho thuê, không hiện trong danh sách slot trống (FR-SLT-19). |
 | `grace_fee_per_day` | `numeric(19,4)` | — | `0` | Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11). |
 | `actuator_run_ms` | `integer` | có |  | ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms. |
+| `admin_enabled` | `boolean` | — | `true` | Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán. |
 
 **Ràng buộc kiểm tra**
 
@@ -714,7 +718,7 @@ Hóa đơn thuê slot: một lần thương hiệu mua gói thuê một slot (AD
 | `storage_coverage_cap` | `numeric(19,4)` | có |  |  |
 | `rent_amount` | `numeric(19,4)` | có |  |  |
 | `storage_amount` | `numeric(19,4)` | có |  |  |
-| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees. |
+| `grace_fee_amount` | `numeric(19,4)` | — | `0` | Phí ân hạn chốt vào hóa đơn gia hạn (ADR-0058); phần đã thu qua kỳ chi trả không cộng lại. |
 | `total_amount` | `numeric(19,4)` | có |  |  |
 | `paid_at` | `timestamp with time zone` | có |  | Thời điểm thanh toán được xác nhận (FR-SLT-38) — ghi cùng lúc với rental_checkouts.paid_at của phiên. DRAFT + paid_at NULL = chờ thanh toán; DRAFT + paid_at khác NULL = chờ nạp hàng. |
 | `cancelled_at` | `timestamp with time zone` | có |  |  |
@@ -918,11 +922,13 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `received_bottle_volume_ml` | `numeric(14,4)` | có |  | Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). Khác declared_bottle_volume_ml thì khai báo vào DISCREPANCY. Chai sinh lúc nhận lấy số này làm initial_volume_ml. NULL với phiếu chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. |
 | `expiry_date` | `date` | có |  | Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048. |
+| `discrepancy_evidence` | `jsonb` | — | `'[]'::jsonb` | Bằng chứng ảnh/video do kho tải khi đối soát (ADR-0055). Lệch số lượng phải có ít nhất một tệp; phiếu cũ giữ mảng rỗng. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_declared_quantity_positive` — `CHECK ((declared_quantity > 0))`
 - `chk_received_bottle_volume_positive` — `CHECK (((received_bottle_volume_ml IS NULL) OR (received_bottle_volume_ml > (0)::numeric)))`
+- `chk_shipment_discrepancy_evidence` — `CHECK (((jsonb_typeof(discrepancy_evidence) = 'array'::text) AND (jsonb_array_length(discrepancy_evidence) <= 3)))`
 
 **Khóa ngoại**
 
@@ -1036,10 +1042,12 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `decant_session_id` | `uuid` | có |  | Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó. |
 | `seal_code` | `character varying(16)` | có |  | Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3). |
 | `pre_decant_ml` | `numeric(14,4)` | có |  | Chai gốc đã chiết: current_estimated_ml ngay trước khi chiết, để hủy phiếu chiết trả lại đúng số ml (ADR-0041). NULL với chai chưa chiết và chai nền tảng. |
+| `damage_photos` | `jsonb` | — | `'[]'::jsonb` | Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_bottle_current_nonnegative` — `CHECK ((current_estimated_ml >= (0)::numeric))`
+- `chk_bottle_damage_photos` — `CHECK ((jsonb_typeof(damage_photos) = 'array'::text))`
 - `chk_bottle_initial_nonnegative` — `CHECK ((initial_volume_ml >= (0)::numeric))`
 - `chk_bottle_original_decanted` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((seal_code IS NULL) AND ((decant_session_id IS NOT NULL) = ((status)::text = 'DECANTED'::text)))))`
 - `chk_bottle_platform_sealed` — `CHECK (((kind = 'ORIGINAL'::bottle_kind) OR ((decant_session_id IS NOT NULL) AND (seal_code IS NOT NULL) AND ((status)::text <> 'DECANTED'::text))))`
@@ -1085,6 +1093,11 @@ Hàng này CHÍNH LÀ phiếu nạp. status=STARTED/started_at = mở phiếu (F
 | `notes` | `text` | có |  |  |
 | `started_at` | `timestamp with time zone` | — | `now()` |  |
 | `completed_at` | `timestamp with time zone` | có |  |  |
+| `completion_photo_urls` | `jsonb` | — | `'[]'::jsonb` | Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát. |
+
+**Ràng buộc kiểm tra**
+
+- `ck_refill_completion_photos` — `CHECK (((jsonb_typeof(completion_photo_urls) = 'array'::text) AND (jsonb_array_length(completion_photo_urls) <= 3)))`
 
 **Khóa ngoại**
 
@@ -1497,11 +1510,11 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 | Cột | Kiểu | Null | Mặc định | Mô tả |
 |---|---|---|---|---|
 | `id` | `uuid` | — | `gen_random_uuid()` |  |
-| `order_id` | `uuid` | — |  |  |
-| `brand_id` | `uuid` | — |  |  |
+| `order_id` | `uuid` | có |  |  |
+| `brand_id` | `uuid` | có |  |  |
 | `status` | `refund_claim_status` | — | `'OPEN'::refund_claim_status` |  |
 | `refund_order` | `boolean` | — |  | TRUE: hoàn cả tiền đơn (khách không nhận được lượt xịt) — ghi nhận hoàn thì đơn chuyển REFUNDED. FALSE: chỉ hoàn tiền chuyển khoản thừa (EXTRA_TRANSFER), trạng thái đơn giữ nguyên. |
-| `amount` | `numeric(19,4)` | — |  | Số tiền phải hoàn, tính lúc tạo phiếu: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa. |
+| `amount` | `numeric(19,4)` | — |  | Số tiền phải hoàn: tiền đơn (nếu refund_order) cộng các khoản chuyển thừa, tính lúc tạo phiếu hoặc lúc nối đơn. Phiếu MANUAL_FORM chưa nối đơn thì là số khách khai (ADR-0052). |
 | `currency` | `character(3)` | — |  |  |
 | `account_ciphertext` | `bytea` | có |  | Tài khoản nhận hoàn tiền (mã ngân hàng, số tài khoản, tên chủ tài khoản), AES-256-GCM tầng ứng dụng. Chỉ Operations Staff được phân công giải mã, sau khi xác thực lại. NULL ngay khi phiếu đóng. |
 | `contact_ciphertext` | `bytea` | có |  | Email liên hệ (phiếu trước ADR-0031 có thể là số điện thoại), mã hóa riêng. Giữ thêm REFUND_CLAIM_CONTACT_RETENTION_DAYS ngày sau khi đóng phiếu rồi job xóa. |
@@ -1519,6 +1532,15 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 | `contact_purged_at` | `timestamp with time zone` | có |  |  |
 | `public_code` | `character(10)` | — |  | Mã khiếu nại khách dùng để tra cứu (ADR-0031): 10 ký tự Crockford Base32 ngẫu nhiên, hiển thị dạng KN-XXXXX-XXXXX. Không phải dữ liệu cá nhân — không bị xóa khi xóa khối tài khoản hay liên hệ. |
 | `locale` | `character varying(5)` | — | `'vi'::character varying` | Ngôn ngữ trang khiếu nại lúc khách gửi — email gửi khách theo ngôn ngữ này (FR-ORD-37). |
+| `source` | `refund_claim_source` | — | `'KIOSK_QR'::refund_claim_source` | KIOSK_QR: khách quét QR sự cố trên máy, phiếu có đơn ngay. MANUAL_FORM: khách điền form không cần mã (ADR-0052), order_id và brand_id NULL cho tới khi nhân viên nối đơn. |
+| `reported_machine_id` | `uuid` | có |  | Máy khách khai trong form không cần mã (ADR-0052). |
+| `reported_incident` | `refund_claim_incident` | có |  | Sự cố khách chọn trong form không cần mã (ADR-0052). |
+| `reported_paid_at` | `timestamp with time zone` | có |  | Thời điểm trả tiền khách khai — dùng để tìm đơn có khả năng khớp (ADR-0052). |
+| `reported_amount` | `numeric(19,4)` | có |  | Số tiền khách khai đã chuyển. Số tiền phải hoàn là amount, lấy theo đơn khi nối (ADR-0052). |
+| `statement_ciphertext` | `bytea` | có |  | Phần khách gõ tự do (nội dung chuyển khoản, nước hoa, mô tả), AES-256-GCM tầng ứng dụng vì có thể chứa họ tên. Xóa cùng lúc với contact_ciphertext (ADR-0052). |
+| `contact_digest` | `bytea` | có |  | HMAC của email viết thường — đếm phiếu đang mở của một email mà không cần giải mã. Xóa cùng lúc với contact_ciphertext (ADR-0052). |
+| `linked_by` | `uuid` | có |  | Nhân viên đã đối chiếu và nối phiếu với đơn (ADR-0052). |
+| `linked_at` | `timestamp with time zone` | có |  |  |
 
 **Ràng buộc kiểm tra**
 
@@ -1527,22 +1549,31 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 - `chk_refund_claim_assignment` — `CHECK (((assigned_to IS NULL) = (assigned_at IS NULL)))`
 - `chk_refund_claim_closed_at` — `CHECK (((status = 'OPEN'::refund_claim_status) = (closed_at IS NULL)))`
 - `chk_refund_claim_contact_purge` — `CHECK (((contact_purged_at IS NULL) OR (contact_ciphertext IS NULL)))`
+- `chk_refund_claim_kiosk_has_order` — `CHECK (((source <> 'KIOSK_QR'::refund_claim_source) OR (order_id IS NOT NULL)))`
 - `chk_refund_claim_locale` — `CHECK (((locale)::text = ANY ((ARRAY['vi'::character varying, 'en'::character varying])::text[])))`
+- `chk_refund_claim_manual_link` — `CHECK ((num_nonnulls(linked_by, linked_at) = CASE WHEN ((source = 'MANUAL_FORM'::refund_claim_source) AND (order_id IS NOT NULL)) THEN 2 ELSE 0 END))`
+- `chk_refund_claim_manual_report` — `CHECK ((num_nonnulls(reported_machine_id, reported_incident, reported_paid_at, reported_amount) = CASE source WHEN 'MANUAL_FORM'::refund_claim_source THEN 4 ELSE 0 END))`
 - `chk_refund_claim_open_has_account` — `CHECK (((status <> 'OPEN'::refund_claim_status) OR (account_ciphertext IS NOT NULL)))`
+- `chk_refund_claim_order_has_brand` — `CHECK (((order_id IS NULL) = (brand_id IS NULL)))`
 - `chk_refund_claim_public_code` — `CHECK ((public_code ~ '^[0-9A-HJKMNP-TV-Z]{10}$'::text))`
+- `chk_refund_claim_refunded_has_order` — `CHECK (((status <> 'REFUNDED'::refund_claim_status) OR (order_id IS NOT NULL)))`
 - `chk_refund_claim_refunded_has_payout` — `CHECK (((status <> 'REFUNDED'::refund_claim_status) OR (payout_reference IS NOT NULL)))`
 - `chk_refund_claim_rejected_has_note` — `CHECK (((status <> 'REJECTED'::refund_claim_status) OR (resolution_note IS NOT NULL)))`
+- `chk_refund_claim_statement_purge` — `CHECK (((contact_purged_at IS NULL) OR ((statement_ciphertext IS NULL) AND (contact_digest IS NULL))))`
 
 **Khóa ngoại**
 
 - `fk_refund_claim_order_same_brand` — `FOREIGN KEY (order_id, brand_id) REFERENCES orders(id, brand_id)` — *ràng buộc cùng thương hiệu*
 - `refund_claims_assigned_to_fkey` — `FOREIGN KEY (assigned_to) REFERENCES users(id)`
 - `refund_claims_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `refund_claims_linked_by_fkey` — `FOREIGN KEY (linked_by) REFERENCES users(id)`
+- `refund_claims_reported_machine_id_fkey` — `FOREIGN KEY (reported_machine_id) REFERENCES machines(id)`
 - `refund_claims_resolved_by_fkey` — `FOREIGN KEY (resolved_by) REFERENCES users(id)`
 
 **Index**
 
 - `idx_refund_claims_assigned` — `USING btree (assigned_to, status)`
+- `idx_refund_claims_contact_digest` — `USING btree (contact_digest) WHERE ((status = 'OPEN'::refund_claim_status) AND (contact_digest IS NOT NULL))`
 - `idx_refund_claims_contact_purge` — `USING btree (closed_at) WHERE (contact_ciphertext IS NOT NULL)`
 - `idx_refund_claims_status` — `USING btree (status, created_at)`
 - `refund_claims_pkey` (UNIQUE) — `USING btree (id)`
@@ -1711,14 +1742,14 @@ Cảnh báo, bảo trì, yêu cầu bổ sung, thông báo và nhật ký kiểm
 | `downtime_minutes` | `integer` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
-| `warranty_provider` | `character varying(200)` | có |  | Nhà cung cấp nhận sửa theo bảo hành. Bắt buộc với phiếu WARRANTY, NULL với phiếu khác (FR-MNT-20). |
+| `warranty_provider` | `character varying(200)` | có |  | Nhà cung cấp bảo hành, tùy chọn khi tạo phiếu WARRANTY. |
 | `warranty_reference` | `character varying(100)` | có |  | Mã phiếu bảo hành của nhà cung cấp, nhập khi gửi bảo hành. Chỉ phiếu WARRANTY có (FR-MNT-20). |
 
 **Ràng buộc kiểm tra**
 
 - `chk_downtime_nonnegative` — `CHECK (((downtime_minutes IS NULL) OR (downtime_minutes >= 0)))`
 - `chk_ticket_cost_nonnegative` — `CHECK (((cost IS NULL) OR (cost >= (0)::numeric)))`
-- `chk_ticket_warranty_provider` — `CHECK ((((category)::text = 'WARRANTY'::text) = (warranty_provider IS NOT NULL)))`
+- `chk_ticket_warranty_provider` — `CHECK (((warranty_provider IS NULL) OR ((category)::text = 'WARRANTY'::text)))`
 - `chk_ticket_warranty_reference` — `CHECK (((warranty_reference IS NULL) OR ((category)::text = 'WARRANTY'::text)))`
 
 **Khóa ngoại**
@@ -2223,19 +2254,24 @@ Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tín
 | `waived_at` | `timestamp with time zone` | có |  |  |
 | `waived_reason` | `character varying(30)` | có |  | SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư sau khi chốt tháng hết ân hạn của hóa đơn đã thanh lý. |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `renewal_checkout_id` | `uuid` | có |  | ADR-0058: phiên gia hạn giữ phần phí chưa thu; paid_at của phiên xác định đã thu. Phiên hết hạn/hủy giải phóng phần giữ. |
+| `renewal_amount` | `numeric(19,4)` | — | `0` | ADR-0058: phí thu qua gia hạn, không trừ lại vào chi trả. Có thể nhỏ hơn amount vì đã trừ một phần qua chi trả. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_rental_grace_fee_amount` — `CHECK ((amount >= (0)::numeric))`
 - `chk_rental_grace_fee_waived` — `CHECK (((waived_at IS NULL) = (waived_reason IS NULL)))`
 - `chk_rental_grace_fee_waived_reason` — `CHECK (((waived_reason)::text = ANY ((ARRAY['SUSPENDED'::character varying, 'COMPENSATED'::character varying, 'LIQUIDATED'::character varying])::text[])))`
+- `ck_grace_fee_renewal_amount` — `CHECK (((renewal_amount >= (0)::numeric) AND (renewal_amount <= amount) AND (((renewal_checkout_id IS NULL) AND (renewal_amount = (0)::numeric)) OR ((renewal_checkout_id IS NOT NULL) AND (renewal_amount > (0)::numeric)))))`
 
 **Khóa ngoại**
 
+- `fk_grace_fee_checkout_brand` — `FOREIGN KEY (renewal_checkout_id, brand_id) REFERENCES rental_checkouts(id, brand_id)`
 - `fk_rental_grace_fee_rental_brand` — `FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals(id, brand_id)`
 
 **Index**
 
+- `idx_grace_fee_renewal_checkout` — `USING btree (renewal_checkout_id) WHERE (renewal_checkout_id IS NOT NULL)`
 - `idx_rental_grace_fees_open` — `USING btree (brand_id, period_start) WHERE (waived_at IS NULL)`
 - `rental_grace_fees_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_rental_grace_fee_brand` (UNIQUE) — `USING btree (id, brand_id)`

@@ -173,12 +173,9 @@ export class MntService {
     if (!category || SYSTEM_TICKET_CATEGORIES.has(category)) {
       throw new AppError('VALIDATION_ERROR', 'mnt.systemCategory');
     }
-    // FR-MNT-20: phiếu bảo hành bắt buộc có nhà cung cấp; phiếu khác không có trường bảo hành.
+    // Nhà cung cấp/mã bảo hành là thông tin bổ sung khi gửi đi, không bắt buộc lúc tạo phiếu.
     const warrantyProvider = trimmed(input.warrantyProvider);
     const warrantyReference = trimmed(input.warrantyReference);
-    if (category === WARRANTY && !warrantyProvider) {
-      throw new AppError('VALIDATION_ERROR', 'mnt.warrantyProviderRequired');
-    }
     if (
       category !== WARRANTY &&
       (input.warrantyProvider !== undefined || input.warrantyReference !== undefined)
@@ -292,6 +289,9 @@ export class MntService {
     id: string,
     input: AlertAssign & { notes?: string },
   ): Promise<MaintenanceTicket> {
+    if (!actor.roles.includes('PLATFORM_SUPER_ADMIN')) {
+      throw new AppError('FORBIDDEN_SCOPE', 'auth.missingPermission');
+    }
     const ticket = await this.queries.findTicketById(id);
     if (!ticket) {
       throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
@@ -408,6 +408,9 @@ export class MntService {
       if (isFinished(ticket)) {
         throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotResolveClosed');
       }
+      if (ticket.status !== 'IN_PROGRESS' && ticket.status !== 'POST_TEST') {
+        throw new AppError('VALIDATION_ERROR', 'mnt.startRequired');
+      }
       const resolved = await this.queries.resolveTicket(
         id,
         actor.userId,
@@ -455,7 +458,7 @@ export class MntService {
       if (isFinished(ticket)) {
         throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.ticketClosed');
       }
-      // ADR-0049: lưu kết quả xử lý trước khi test và gửi checklist PASS/FAIL.
+      // ADR-0051: lưu kết quả xử lý trước khi test và gửi checklist PASS/FAIL.
       if (!ticket.correctiveAction?.trim()) {
         throw new AppError('VALIDATION_ERROR', 'mnt.resultRequiredBeforePass');
       }

@@ -135,4 +135,5 @@
   * **AC5 (Thanh lý):** Given hóa đơn đã thanh lý (kể cả đã `CLOSED` sau đó) còn phí chưa trừ hết,
     When tháng chứa lúc hết ân hạn đã chốt, kể cả khi thương hiệu không có kỳ chi trả,
     Then phần dư được miễn với lý do `LIQUIDATED`; phần đã trừ vẫn là số đã thu. Tháng đó chưa chốt thì chưa miễn, để phí của tháng trước còn được trừ vào doanh thu tháng hết ân hạn.
+  * **AC6 (ADR-0058):** Given phí đã thu qua gia hạn hoặc đang được giữ cho QR gia hạn còn hạn, When chốt kỳ chi trả, Then không phân bổ phần đó. Tổng đã thu qua cả hai nguồn không vượt số phí chưa miễn.
 * **Test:** `test_FR_REV_08_*` trong `tests/integration/test_exp_grace_fees.test.ts`

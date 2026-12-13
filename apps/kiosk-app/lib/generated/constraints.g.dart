@@ -50,6 +50,9 @@ abstract final class SpecConstraints {
   static const int REFUND_CLAIM_RATE_LIMIT_PER_MIN = 5;
   static const int REFUND_CLAIM_CONTACT_RETENTION_DAYS = 30;
   static const int REFUND_CLAIM_LOOKUP_RATE_LIMIT_PER_MIN = 10;
+  static const int REFUND_CLAIM_MANUAL_MAX_AGE_DAYS = 30;
+  static const int REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL = 3;
+  static const int REFUND_CLAIM_MATCH_WINDOW_HOURS = 3;
   static const int DOOR_OPEN_ALERT_MIN = 5;
   static const int CONSECUTIVE_FAIL_ALERT = 3;
   static const int ALERT_ESCALATE_AFTER_HOURS = 24;
@@ -60,6 +63,8 @@ abstract final class SpecConstraints {
   static const int SHIPMENT_PHOTO_MAX_PER_KIND = 3;
   static const int SHIPMENT_PHOTO_MAX_BYTES = 5242880;
   static const int SHIPMENT_PHOTO_MAX_EDGE_PX = 1600;
+  static const int SHIPMENT_EVIDENCE_MAX_FILES = 3;
+  static const int SHIPMENT_EVIDENCE_VIDEO_MAX_BYTES = 52428800;
   static const int SHIPMENT_RECEIVE_MAX_BOTTLES = 2000;
   static const int SHIPMENT_MIN_TOTAL_VOLUME_ML = 500;
   static const int PLATFORM_BOTTLE_MAX_ML = 500;

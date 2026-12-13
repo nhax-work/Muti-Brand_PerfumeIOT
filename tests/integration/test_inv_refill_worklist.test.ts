@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Việc cần nạp (ADR-0026) trên PostgreSQL thật: máy chủ tính từng việc từ hóa đơn, yêu cầu bổ sung,
  * tồn kho và lô — lắp chai đầu tiên, theo yêu cầu bổ sung, sắp hết — kèm lý do chưa làm được và chai
@@ -203,15 +204,19 @@ describe('Việc cần nạp (ADR-0026)', () => {
     expect((await itemFor(extraSlot))?.openRefillSessionId).toBe(session.id);
 
     // Chai gợi ý lắp được thật — máy chủ không từ chối.
-    const closed = await staff('POST', `/refill-sessions/${session.id}/close`, {
-      payload: {
-        newBottleId: item!.suggestedBottle!.id,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        sealCode: await sealCodeOf(client, item!.suggestedBottle!.id),
-        sealIntact: true,
-      },
-    });
+    const closed = await staff(
+      'POST',
+      `/refill-sessions/${session.id}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: item!.suggestedBottle!.id,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          sealCode: await sealCodeOf(client, item!.suggestedBottle!.id),
+          sealIntact: true,
+        },
+      }),
+    );
     expect(closed.statusCode, closed.body).toBe(200);
     expect(await itemFor(extraSlot)).toBeUndefined();
   });
