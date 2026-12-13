@@ -17,9 +17,9 @@ describe('navigation', () => {
       'finance',
       'administration',
     ]);
-    // Không mất màn hình nào so với danh sách gốc, trừ hai màn chỉ dành cho Brand Admin.
+    // Không mất màn hình nào so với danh sách gốc, trừ các màn chỉ dành cho Brand Admin.
     const expected = allPaths(NAV_GROUPS).filter(
-      (p) => p !== '/my-slots' && p !== '/brand-profile',
+      (p) => !['/my-slots', '/my-agreement', '/brand-profile'].includes(p),
     );
     expect(allPaths(groups).sort()).toEqual(expected.sort());
   });
@@ -38,6 +38,9 @@ describe('navigation', () => {
     expect(groups.find((g) => g.key === 'sales')?.children.map((c) => c.path)).toEqual(['/orders']);
     expect(allPaths(groups)).not.toContain('/users');
     expect(allPaths(groups)).not.toContain('/machines');
+    // Xem lại hợp đồng khung thì có, quản lý phiên bản hợp đồng thì không (FR-SLT-48, FR-SLT-49).
+    expect(allPaths(groups)).toContain('/my-agreement');
+    expect(allPaths(groups)).not.toContain('/agreements');
   });
 
   it('kho ưu tiên Kho & bổ sung, thấy máy để TEST nhưng không thấy thao tác vận hành khác', () => {

@@ -3139,6 +3139,15 @@ export const en: SameKeysAs<typeof vi> = {
       'The refund amount will follow the order: {amount}. Choose this order?',
     claimChooseOrderFirst: "Choose the customer's order above before recording the refund.",
     claimOrderLinked: 'Order chosen for this claim',
+    // Brand reviews the framework agreement (FR-SLT-49, ADR-0013)
+    myAgreement: 'Framework agreement',
+    myAgreementSubtitle:
+      'Review the framework agreement in effect and when your brand accepted it.',
+    myAgreementAccepted: 'Your brand has accepted this framework agreement',
+    myAgreementPending:
+      'Your brand has not accepted the framework agreement in effect. Acceptance is required before renting new slots.',
+    myAgreementAcceptedAt: 'Accepted at',
+    myAgreementEmpty: 'The platform has not published a framework agreement yet.',
   },
 
   kiosk: {

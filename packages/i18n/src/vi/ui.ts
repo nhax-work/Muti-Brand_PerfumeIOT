@@ -2193,4 +2193,12 @@ export const ui = {
   refillCompletionPhotos: 'Ảnh chứng minh đã nạp',
   refillCompletionPhotosHelp:
     'Chụp rõ chai đã lắp và vị trí slot. Tối đa {max} ảnh JPEG/PNG/WebP, mỗi ảnh 5 MB.',
+  // Thương hiệu xem lại hợp đồng khung (FR-SLT-49, ADR-0013)
+  myAgreement: 'Hợp đồng khung',
+  myAgreementSubtitle: 'Xem lại bản hợp đồng khung đang áp dụng và thời điểm thương hiệu đồng ý.',
+  myAgreementAccepted: 'Thương hiệu đã đồng ý hợp đồng khung này',
+  myAgreementPending:
+    'Thương hiệu chưa đồng ý bản hợp đồng khung đang áp dụng. Cần đồng ý trước khi thuê slot mới.',
+  myAgreementAcceptedAt: 'Đồng ý lúc',
+  myAgreementEmpty: 'Nền tảng chưa công bố hợp đồng khung nào.',
 } as const;

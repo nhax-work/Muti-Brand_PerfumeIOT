@@ -963,7 +963,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     Then hệ thống từ chối với HTTP 403 `AGREEMENT_NOT_ACCEPTED`.
   * **AC7 (Phân quyền):** Given tài khoản mức nền tảng gọi `POST /agreements/{version}/accept`,  
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
-* **Test:** `tests/unit/slt.test.ts` — `test_FR_SLT_49_accept_agreement_idempotent`, `test_FR_SLT_49_accept_rejects_non_current_version_or_changed_content`, `test_FR_SLT_49_checkout_rejected_*`; `tests/integration/test_slt_checkout_payment.test.ts` — `test_FR_SLT_49_new_version_requires_reaccept`
+  * **AC8 (Xem lại trên web):** Given Brand Admin đã đăng nhập,  
+    When mở mục "Hợp đồng khung" (`/my-agreement`),  
+    Then trang hiện toàn văn bản hiện hành, thời điểm công bố và thời điểm thương hiệu đã đồng ý; chưa đồng ý bản hiện hành thì hiện nút mở hộp thoại đồng ý.
+* **Test:** `tests/unit/slt.test.ts` — `test_FR_SLT_49_accept_agreement_idempotent`, `test_FR_SLT_49_accept_rejects_non_current_version_or_changed_content`, `test_FR_SLT_49_checkout_rejected_*`; `tests/integration/test_slt_checkout_payment.test.ts` — `test_FR_SLT_49_new_version_requires_reaccept`; `apps/admin-web/src/routes/my-agreement/MyAgreementPage.test.tsx` — `test_FR_SLT_49_brand_reviews_accepted_agreement`, `test_FR_SLT_49_brand_accepts_pending_agreement_from_page`
 
 ---
 
