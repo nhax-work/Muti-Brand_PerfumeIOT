@@ -211,6 +211,11 @@ export const router = createBrowserRouter([
           import('@/routes/agreements/AgreementsPage').then((m) => ({ Component: m.default })),
       },
       {
+        path: '/my-agreement',
+        lazy: () =>
+          import('@/routes/my-agreement/MyAgreementPage').then((m) => ({ Component: m.default })),
+      },
+      {
         path: '/my-slots',
         lazy: () => import('@/routes/my-slots/MySlotsPage').then((m) => ({ Component: m.default })),
       },
