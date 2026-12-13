@@ -6,6 +6,13 @@
  * dù giao diện đang ở tiếng Việt.
  */
 export const ui = {
+  shipmentEvidenceTitle: 'Bằng chứng chênh lệch',
+  shipmentEvidenceHelp:
+    'Bắt buộc khi lệch số lượng. Tối đa 3 tệp: ảnh JPEG/PNG/WebP (5 MB/tệp) hoặc video MP4/MOV (50 MB/tệp).',
+  shipmentEvidenceAdd: 'Thêm ảnh hoặc video',
+  shipmentEvidenceView: 'Xem bằng chứng',
+  shipmentEvidenceUploading: 'Đang tải bằng chứng…',
+  shipmentEvidenceRemove: 'Xóa bằng chứng',
   returnCandidatesTitle: 'Hợp đồng hết hạn / không gia hạn còn chai',
   returnCandidatesHelp:
     'Chọn hợp đồng và chai để lập phiếu trả hàng. Hợp đồng hết hạn chưa báo không gia hạn cần thương hiệu xác nhận trước khi lập phiếu.',
@@ -1003,8 +1010,8 @@ export const ui = {
   rejectAuthenticity: 'Từ chối duyệt',
   openRefillSession: 'Mở phiếu nạp',
   closeRefillSession: 'Hoàn tất nạp',
-  declaredQuantity: 'SL khai báo',
-  receivedQuantity: 'SL thực nhận',
+  declaredQuantity: 'Số lượng khai báo',
+  receivedQuantity: 'Số lượng thực nhận',
   bottleVolume: 'Thể tích chai (ml)',
   // ADR-0038 mục 4: dung tích theo sản phẩm, dung tích thực nhận, chuỗi ml của lô
   bottleVolumeFromProduct: 'Lấy theo dung tích sản phẩm; muốn đổi thì sửa sản phẩm.',

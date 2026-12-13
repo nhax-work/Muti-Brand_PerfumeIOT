@@ -435,6 +435,10 @@ export interface BrandShipmentDeclarations {
   declared_by: string;
   declared_quantity: number;
   /**
+   * Bằng chứng ảnh/video do kho tải khi đối soát (ADR-0055). Lệch số lượng phải có ít nhất một tệp; phiếu cũ giữ mảng rỗng.
+   */
+  discrepancy_evidence: Generated<Json>;
+  /**
    * Bắt buộc khi received_quantity khác declared_quantity, hoặc received_bottle_volume_ml khác declared_bottle_volume_ml (FR-INV-25, ADR-0038 mục 4).
    */
   discrepancy_notes: string | null;

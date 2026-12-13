@@ -13,6 +13,37 @@ export type ShipmentDeclaration = components['schemas']['ShipmentDeclaration'];
 export type ShipmentStatus = components['schemas']['ShipmentDeclarationStatus'];
 export type ShipmentPhoto = components['schemas']['ShipmentPhoto'];
 export type ShipmentPhotoKind = components['schemas']['ShipmentPhotoKind'];
+export type ShipmentEvidence = components['schemas']['ShipmentDiscrepancyEvidence'];
+
+export function useAddShipmentEvidence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      const body = new FormData();
+      body.append('file', file);
+      return unwrap(
+        api.POST('/shipment-declarations/{id}/discrepancy-evidence', {
+          params: { path: { id } },
+          body: body as unknown as { file: string },
+        }),
+      );
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['shipments'] }),
+  });
+}
+
+export function useDeleteShipmentEvidence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, evidenceId }: { id: string; evidenceId: string }) =>
+      unwrap(
+        api.DELETE('/shipment-declarations/{id}/discrepancy-evidence/{evidenceId}', {
+          params: { path: { id, evidenceId } },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['shipments'] }),
+  });
+}
 export type InventoryBatch = components['schemas']['InventoryBatch'];
 export type InventoryBatchCreate = components['schemas']['InventoryBatchCreate'];
 export type AuthenticityStatus = components['schemas']['BatchAuthenticityStatus'];

@@ -49,6 +49,7 @@ export interface ShipmentRecord {
   /** Dung tích chai kho thực nhận (ADR-0038 mục 4). */
   readonly receivedBottleVolumeMl: string | null;
   readonly discrepancyNotes: string | null;
+  readonly discrepancyEvidence?: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
   readonly receivedBy: string | null;
   readonly receivedAt: Date | null;
   readonly resultingBatchId: string | null;
@@ -246,6 +247,7 @@ const SHIPMENT_COLUMNS = [
   'd.received_quantity',
   'd.received_bottle_volume_ml',
   'd.discrepancy_notes',
+  'd.discrepancy_evidence',
   'd.received_by',
   'd.received_at',
   'd.created_at',
@@ -457,6 +459,7 @@ export class InvQueries {
     expiryDate: string | null;
     productSku: string;
     status: ShipmentDeclarationStatus;
+    discrepancyEvidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
   } | null> {
     const row = await tx
       .selectFrom('brand_shipment_declarations as d')
@@ -468,6 +471,7 @@ export class InvQueries {
         'd.declared_quantity',
         'd.declared_bottle_volume_ml',
         'd.status',
+        'd.discrepancy_evidence',
         'p.sku',
       ])
       .select(sql<string | null>`to_char(d.expiry_date, 'YYYY-MM-DD')`.as('expiry_date'))
@@ -485,6 +489,8 @@ export class InvQueries {
           expiryDate: row.expiry_date,
           productSku: row.sku,
           status: row.status,
+          discrepancyEvidence:
+            row.discrepancy_evidence as unknown as Schema<'ShipmentDiscrepancyEvidence'>[],
         }
       : null;
   }
@@ -505,6 +511,18 @@ export class InvQueries {
       .where('kind', '=', kind)
       .executeTakeFirstOrThrow();
     return Number(row.n);
+  }
+
+  async setShipmentEvidence(
+    id: string,
+    evidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[],
+    tx: Executor,
+  ) {
+    await tx
+      .updateTable('brand_shipment_declarations')
+      .set({ discrepancy_evidence: JSON.stringify(evidence) })
+      .where('id', '=', id)
+      .execute();
   }
 
   async insertShipmentPhoto(
@@ -1859,6 +1877,7 @@ function toShipment(r: {
   received_quantity: number | null;
   received_bottle_volume_ml: string | null;
   discrepancy_notes: string | null;
+  discrepancy_evidence: unknown;
   received_by: string | null;
   received_at: Date | null;
   resulting_batch_id: string | null;
@@ -1878,6 +1897,7 @@ function toShipment(r: {
     receivedQuantity: r.received_quantity,
     receivedBottleVolumeMl: r.received_bottle_volume_ml,
     discrepancyNotes: r.discrepancy_notes,
+    discrepancyEvidence: r.discrepancy_evidence as Schema<'ShipmentDiscrepancyEvidence'>[],
     receivedBy: r.received_by,
     receivedAt: r.received_at,
     resultingBatchId: r.resulting_batch_id,

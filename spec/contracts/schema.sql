@@ -878,6 +878,7 @@ CREATE TABLE brand_shipment_declarations (
     status                    shipment_declaration_status NOT NULL DEFAULT 'DECLARED',
     received_quantity         int,
     discrepancy_notes         text,
+    discrepancy_evidence      jsonb                       NOT NULL DEFAULT '[]',
     received_by               uuid                        REFERENCES users (id),
     received_at               timestamptz,
     declared_by               uuid                        NOT NULL REFERENCES users (id),
@@ -887,6 +888,8 @@ CREATE TABLE brand_shipment_declarations (
     expiry_date               date,
 
     CONSTRAINT chk_declared_quantity_positive CHECK (declared_quantity > 0),
+    CONSTRAINT chk_shipment_discrepancy_evidence
+        CHECK (jsonb_typeof(discrepancy_evidence) = 'array' AND jsonb_array_length(discrepancy_evidence) <= 3),
     -- ADR-0038 mục 4.
     CONSTRAINT chk_received_bottle_volume_positive
         CHECK (received_bottle_volume_ml IS NULL OR received_bottle_volume_ml > 0)

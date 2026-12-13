@@ -2,6 +2,14 @@
  * Tồn kho, Khai báo gửi hàng, Giấy tờ chính hãng và Phiếu nạp (FR-INV-01..35).
  */
 export const inv = {
+  shipmentEvidenceRequired:
+    'Số lượng thực nhận khác khai báo: cần ít nhất một ảnh hoặc video bằng chứng.',
+  shipmentEvidenceUnsupported:
+    'Chỉ nhận ảnh JPEG, PNG, WebP hoặc video MP4/MOV có track video hợp lệ.',
+  shipmentEvidenceFileRequired: 'Chọn một ảnh hoặc video bằng chứng.',
+  shipmentEvidenceTooLarge: 'Video bằng chứng vượt quá {maxMb} MB.',
+  shipmentEvidenceLimit: 'Mỗi phiếu tối đa {max} tệp bằng chứng.',
+  shipmentEvidenceNotFound: 'Không tìm thấy bằng chứng đối soát.',
   shipmentVolumeMinimum: 'Tổng dung tích lô hàng (ml/chai × số lượng) phải tối thiểu {min} ml',
   // ADR-0038 mục 4: dung tích chai theo sản phẩm
   productVolumeMissing:

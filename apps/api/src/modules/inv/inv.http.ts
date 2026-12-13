@@ -37,6 +37,7 @@ import {
 import { DecantService } from './decant.service.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
+import { ShipmentEvidenceService } from './shipment-evidence.service.js';
 
 const INVENTORY_DECLARE = 'inventory.declare';
 const INVENTORY_VERIFY = 'inventory.verify';
@@ -200,6 +201,7 @@ export class ShipmentDeclarationsController {
   constructor(
     @Inject(InvService) private readonly inv: InvService,
     @Inject(ShipmentPhotoService) private readonly photos: ShipmentPhotoService,
+    @Inject(ShipmentEvidenceService) private readonly evidence: ShipmentEvidenceService,
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
   ) {}
 
@@ -258,6 +260,37 @@ export class ShipmentDeclarationsController {
   }
 
   /** FR-INV-24, 25, 26 */
+  @Post(':id/discrepancy-evidence')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  async addDiscrepancyEvidence(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    const data = await readImageFile(
+      request,
+      this.config.constraint('SHIPMENT_EVIDENCE_VIDEO_MAX_BYTES'),
+      {
+        required: 'inv.shipmentEvidenceFileRequired',
+        tooLarge: 'inv.shipmentEvidenceTooLarge',
+      },
+    );
+    return this.evidence.add(actor, id, data);
+  }
+
+  @Delete(':id/discrepancy-evidence/:evidenceId')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  removeDiscrepancyEvidence(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    const { id, evidenceId } = parseBody(
+      z.object({ id: z.string().uuid(), evidenceId: z.string().uuid() }),
+      params,
+    );
+    return this.evidence.remove(actor, id, evidenceId);
+  }
+
   @Post(':id/receive')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)

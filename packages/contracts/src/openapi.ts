@@ -2224,6 +2224,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shipment-declarations/{id}/discrepancy-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải bằng chứng chênh lệch khi đối soát
+         * @description inventory.manage, chỉ khi khai báo DECLARED. Tối đa 3 tệp; ảnh JPEG/PNG/WebP tối đa 5 MiB, chuẩn hóa WebP; video MP4/MOV tối đa 50 MiB, kiểm container và track video. Giới hạn kiểm trên máy chủ. Không tin tên tệp hoặc MIME từ trình duyệt. Sau tiếp nhận không thêm/xóa bằng chứng.
+         */
+        post: operations["addShipmentDiscrepancyEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipment-declarations/{id}/discrepancy-evidence/{evidenceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Xóa bằng chứng đối soát trước khi xác nhận tiếp nhận
+         * @description inventory.manage; chỉ xóa khi DECLARED (ADR-0055).
+         */
+        delete: operations["deleteShipmentDiscrepancyEvidence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shipment-declarations/{id}/photos": {
         parameters: {
             query?: never;
@@ -6342,6 +6387,8 @@ export interface components {
             /** @description Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. */
             receivedBottleVolumeMl?: number | null;
             discrepancyNotes?: string | null;
+            /** @description Ảnh/video đối soát do kho tải; thương hiệu sở hữu khai báo được xem (ADR-0055). */
+            discrepancyEvidence?: components["schemas"]["ShipmentDiscrepancyEvidence"][];
             /** Format: uuid */
             receivedBy?: string | null;
             /** Format: date-time */
@@ -6352,6 +6399,18 @@ export interface components {
             createdAt: string;
             /** @description Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
             photos?: components["schemas"]["ShipmentPhoto"][];
+        };
+        ShipmentDiscrepancyEvidence: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url: string;
+            /** @enum {string} */
+            mediaType: "IMAGE" | "VIDEO";
+            /** @enum {string} */
+            contentType: "image/webp" | "video/mp4" | "video/quicktime";
+            /** Format: date-time */
+            createdAt: string;
         };
         ShipmentPhoto: {
             /** Format: uuid */
@@ -6376,7 +6435,7 @@ export interface components {
              */
             expiryDate: string;
         };
-        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của khai báo; kho chỉ xem, không nhập (ADR-0048). */
+        /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của khai báo; kho chỉ xem, không nhập (ADR-0048). Lệch số lượng bắt buộc đã tải ít nhất một bằng chứng ảnh/video qua endpoint discrepancy-evidence trước khi xác nhận; thiếu trả VALIDATION_ERROR (ADR-0055). Lệch riêng dung tích giữ yêu cầu ghi chú hiện có. */
         ShipmentReceive: {
             /** @description Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025). */
             receivedQuantity: number;
@@ -11103,6 +11162,83 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addShipmentDiscrepancyEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Khai báo kèm bằng chứng đã tải */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDeclaration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Tệp vượt giới hạn */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tệp không phải ảnh hoặc video được hỗ trợ */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteShipmentDiscrepancyEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Khai báo sau khi xóa bằng chứng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDeclaration"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
     };

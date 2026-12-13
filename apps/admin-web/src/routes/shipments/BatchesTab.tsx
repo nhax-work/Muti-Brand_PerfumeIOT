@@ -72,7 +72,7 @@ interface SubmitValues {
   documentUrl: string;
   documentType: string;
   /** Thương hiệu khai hoặc sửa hạn của lô cùng lúc nộp giấy tờ (ADR-0048). */
-  expiryDate: Dayjs;
+  expiryDate?: Dayjs;
 }
 
 /** FR-INV-01, 33, 34: Inventory Staff tạo lô thủ công; Brand Admin nộp giấy tờ; Super Admin duyệt/từ chối. */
@@ -149,8 +149,10 @@ export function BatchesTab({
       () =>
         submit.mutateAsync({
           batchId: submitting.id,
-          ...values,
-          expiryDate: values.expiryDate.format('YYYY-MM-DD'),
+          documentUrl: values.documentUrl.trim(),
+          documentType: values.documentType,
+          // Không nhập lại ngày: API giữ hạn đã lưu của lô; tránh format trên undefined.
+          ...(values.expiryDate ? { expiryDate: values.expiryDate.format('YYYY-MM-DD') } : {}),
         }),
       'inv.authenticitySubmitted',
     );
@@ -418,7 +420,7 @@ export function BatchesTab({
             name="expiryDate"
             label={t('ui.batchExpiresAtLabel')}
             extra={t('ui.expirySubmitHint')}
-            rules={[{ required: true, message: t('validation.required') }]}
+            rules={[{ required: !submitting?.expiresAt, message: t('validation.required') }]}
           >
             <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
           </Form.Item>

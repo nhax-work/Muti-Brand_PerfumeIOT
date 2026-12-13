@@ -2440,6 +2440,11 @@ components:
             Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). null khi chưa nhận, nhận 0 chai
             hoặc nhận trước ADR-0038.
         discrepancyNotes: { type: [string, 'null'] }
+        discrepancyEvidence:
+          type: array
+          maxItems: 3
+          description: Ảnh/video đối soát do kho tải; thương hiệu sở hữu khai báo được xem (ADR-0055).
+          items: { $ref: '#/components/schemas/ShipmentDiscrepancyEvidence' }
         receivedBy: { type: [string, 'null'], format: uuid }
         receivedAt: { type: [string, 'null'], format: date-time }
         resultingBatchId: { type: [string, 'null'], format: uuid }
@@ -2448,6 +2453,15 @@ components:
           type: array
           description: Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024).
           items: { $ref: '#/components/schemas/ShipmentPhoto' }
+    ShipmentDiscrepancyEvidence:
+      type: object
+      required: [id, url, mediaType, contentType, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        mediaType: { type: string, enum: [IMAGE, VIDEO] }
+        contentType: { type: string, enum: [image/webp, video/mp4, video/quicktime] }
+        createdAt: { type: string, format: date-time }
     ShipmentPhoto:
       type: object
       required: [id, kind, url, createdAt]
@@ -2487,6 +2501,8 @@ components:
         thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi
         chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của
         khai báo; kho chỉ xem, không nhập (ADR-0048).
+        Lệch số lượng bắt buộc đã tải ít nhất một bằng chứng ảnh/video qua endpoint discrepancy-evidence
+        trước khi xác nhận; thiếu trả VALIDATION_ERROR (ADR-0055). Lệch riêng dung tích giữ yêu cầu ghi chú hiện có.
       properties:
         receivedQuantity:
           type: integer
@@ -7056,6 +7072,69 @@ paths:
                       - type: 'null'
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /shipment-declarations/{id}/discrepancy-evidence:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Tải bằng chứng chênh lệch khi đối soát
+      operationId: addShipmentDiscrepancyEvidence
+      description: >-
+        inventory.manage, chỉ khi khai báo DECLARED. Tối đa 3 tệp; ảnh JPEG/PNG/WebP tối đa 5 MiB,
+        chuẩn hóa WebP; video MP4/MOV tối đa 50 MiB, kiểm container và track video. Giới hạn kiểm trên
+        máy chủ. Không tin tên tệp hoặc MIME từ trình duyệt. Sau tiếp nhận không thêm/xóa bằng chứng.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Khai báo kèm bằng chứng đã tải
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShipmentDeclaration' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Tệp vượt giới hạn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Tệp không phải ảnh hoặc video được hỗ trợ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /shipment-declarations/{id}/discrepancy-evidence/{evidenceId}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - name: evidenceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [INV]
+      summary: Xóa bằng chứng đối soát trước khi xác nhận tiếp nhận
+      operationId: deleteShipmentDiscrepancyEvidence
+      description: inventory.manage; chỉ xóa khi DECLARED (ADR-0055).
+      responses:
+        '200':
+          description: Khai báo sau khi xóa bằng chứng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShipmentDeclaration' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
   /shipment-declarations/{id}/photos:

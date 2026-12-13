@@ -283,6 +283,12 @@ export class InvService {
       if (discrepancy && !notes) {
         throw invalidField('discrepancyNotes', 'inv.discrepancyNotesRequired');
       }
+      if (
+        input.receivedQuantity !== shipment.declaredQuantity &&
+        shipment.discrepancyEvidence.length === 0
+      ) {
+        throw invalidField('discrepancyEvidence', 'inv.shipmentEvidenceRequired');
+      }
       // ADR-0025: mỗi chai nhận về thành một dòng `bottles` — chặn số liệu nhập nhầm sinh hàng loạt.
       if (input.receivedQuantity > this.config.constraint('SHIPMENT_RECEIVE_MAX_BOTTLES')) {
         throw invalidField('receivedQuantity', 'inv.receivedQuantityTooLarge');
@@ -1538,6 +1544,7 @@ export function toShipmentDto(r: ShipmentRecord): ShipmentDeclaration {
     receivedBottleVolumeMl:
       r.receivedBottleVolumeMl === null ? null : Number(r.receivedBottleVolumeMl),
     discrepancyNotes: r.discrepancyNotes,
+    discrepancyEvidence: [...(r.discrepancyEvidence ?? [])],
     receivedBy: r.receivedBy,
     receivedAt: iso(r.receivedAt),
     resultingBatchId: r.resultingBatchId,
