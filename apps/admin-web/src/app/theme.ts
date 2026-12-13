@@ -1,11 +1,20 @@
 import type { ThemeConfig } from 'antd';
 
+/** Dòng Select đang chọn hoặc được trỏ tới: chữ trắng trên nền xám. */
+const SELECT_HIGHLIGHT_THEME = {
+  optionSelectedColor: '#ffffff',
+  optionSelectedBg: '#52525b',
+  optionActiveBg: '#52525b',
+  controlItemBgActiveHover: '#3f3f46',
+};
+
 /**
  * Theme antd riêng cho các trang xác thực (AuthLayout): đen trắng, góc vuông, cùng nhận diện với kiosk
- * và landing. Phần quản trị bên trong vẫn dùng theme mặc định. Giá trị khớp biến `--auth-*` trong
+ * và landing. Phần quản trị bên trong dùng ADMIN_THEME. Giá trị khớp biến `--auth-*` trong
  * `styles/global.css`.
  */
 export const AUTH_THEME: ThemeConfig = {
+  components: { Select: SELECT_HIGHLIGHT_THEME },
   token: {
     colorPrimary: '#000000',
     colorLink: '#000000',
@@ -36,6 +45,7 @@ export const ADMIN_THEME: ThemeConfig = {
       "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   },
   components: {
+    Select: SELECT_HIGHLIGHT_THEME,
     // Mặc định antd tô thanh tiến độ xanh dương.
     Progress: { defaultColor: '#111111' },
   },

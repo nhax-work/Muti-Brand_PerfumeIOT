@@ -185,6 +185,8 @@ vi.mock('./api', async (importOriginal) => ({
   useCreateShipmentDeclaration: () => noopMutation(),
   useAddShipmentPhoto: () => noopMutation(),
   useDeleteShipmentPhoto: () => noopMutation(),
+  useAddShipmentEvidence: () => noopMutation(),
+  useDeleteShipmentEvidence: () => noopMutation(),
   useReceiveShipment: () => noopMutation(),
   useInventoryBatches: () => ({ data: { items: BATCHES }, isLoading: false }),
   useAllBrands: (enabled: boolean) => ({
@@ -341,7 +343,7 @@ describe('ShipmentsPage — Quản lý lô thủ công & Vòng đời chai (FR-I
     fireEvent.change(within(dialog).getByLabelText(/Số hiệu lô/), {
       target: { value: 'BATCH-MANUAL-01' },
     });
-    fireEvent.change(within(dialog).getByLabelText(/SL thực nhận/), {
+    fireEvent.change(within(dialog).getByLabelText(/Số lượng thực nhận/), {
       target: { value: '12' },
     });
 

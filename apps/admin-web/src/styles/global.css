@@ -65,6 +65,24 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Popup Select được portal ra body, dùng chung cho trang, modal và drawer.
+   Nhãn nhiều dòng và dấu chọn cùng màu với dòng được tô xám; bỏ qua lựa chọn bị khóa. */
+.ant-select-dropdown
+  .ant-select-item-option:is(.ant-select-item-option-selected, .ant-select-item-option-active):not(
+    .ant-select-item-option-disabled
+  ) {
+  color: var(--on-ink);
+  background-color: #52525b;
+}
+
+.ant-select-dropdown
+  .ant-select-item-option:is(.ant-select-item-option-selected, .ant-select-item-option-active):not(
+    .ant-select-item-option-disabled
+  )
+  :is(.ant-typography, .ant-select-item-option-state) {
+  color: inherit;
+}
+
 .admin-layout {
   height: 100vh;
   overflow: hidden;

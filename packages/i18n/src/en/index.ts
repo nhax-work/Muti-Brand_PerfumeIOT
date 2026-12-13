@@ -950,6 +950,13 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    shipmentEvidenceTitle: 'Discrepancy evidence',
+    shipmentEvidenceHelp:
+      'Required for quantity differences. Up to 3 files: JPEG/PNG/WebP images (5 MB each) or MP4/MOV videos (50 MB each).',
+    shipmentEvidenceAdd: 'Add image or video',
+    shipmentEvidenceView: 'View evidence',
+    shipmentEvidenceUploading: 'Uploading evidence…',
+    shipmentEvidenceRemove: 'Remove evidence',
     returnCandidatesTitle: 'Expired / non-renewed rentals with bottles',
     returnCandidatesHelp:
       'Select a rental and bottles to create a return. Expired rentals without a non-renewal request require brand confirmation first.',
@@ -1960,8 +1967,8 @@ export const en: SameKeysAs<typeof vi> = {
     rejectAuthenticity: 'Reject Authenticity',
     openRefillSession: 'Open Refill Session',
     closeRefillSession: 'Close Refill Session',
-    declaredQuantity: 'Declared Qty',
-    receivedQuantity: 'Received Qty',
+    declaredQuantity: 'Declared quantity',
+    receivedQuantity: 'Received quantity',
     bottleVolume: 'Bottle Volume (ml)',
     bottleVolumeFromProduct: 'Taken from the product volume; edit the product to change it.',
     receivedBottleVolume: 'Volume on the received bottle label (ml)',
@@ -3284,6 +3291,14 @@ export const en: SameKeysAs<typeof vi> = {
     shipmentPhotoUnsupported: 'Only valid JPEG, PNG or WebP images are accepted',
     shipmentPhotoLimit: 'At most {max} photos per kind',
     shipmentPhotoNotFound: 'Photo of the declaration not found',
+    shipmentEvidenceRequired:
+      'Received quantity differs from the declaration: at least one evidence image or video is required.',
+    shipmentEvidenceUnsupported:
+      'Only JPEG, PNG, WebP images or MP4/MOV files with a valid video track are accepted.',
+    shipmentEvidenceFileRequired: 'Choose an evidence image or video.',
+    shipmentEvidenceTooLarge: 'Evidence video exceeds {maxMb} MB.',
+    shipmentEvidenceLimit: 'Each declaration allows up to {max} evidence files.',
+    shipmentEvidenceNotFound: 'Shipment discrepancy evidence not found.',
     discrepancyNotesRequired:
       'The received bottle count or bottle volume differs from the declaration — a note is required',
     batchNumberTaken: "This batch number already exists for the brand's product",
