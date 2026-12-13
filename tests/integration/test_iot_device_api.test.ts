@@ -85,6 +85,39 @@ afterAll(async () => {
 });
 
 describe('Telemetry (FR-IOT-04)', () => {
+  it('lưu Wi-Fi thực tế bền vững và đọc qua API theo quyền machine.view', async () => {
+    const ts = new Date(Date.now() - 3600000).toISOString();
+    const wifi = { connected: true, ssid: 'Backup 4G', role: 'BACKUP', rssi_dbm: -51, channel: 6 };
+    expect(
+      await app.get(IotService).telemetry(
+        TelemetryMessage.parse({
+          schema_version: 1,
+          machine_serial: fx.machineSerial,
+          ts,
+          door_open: false,
+          power_status: 'AC',
+          slots: [],
+          wifi,
+        }),
+      ),
+    ).toBe(true);
+    const path = `/machines/${fx.machineId}/sensor-readings?readingType=WIFI_STATUS&pageSize=1`;
+    for (const actor of [opsUser, inventoryUser, superAdmin]) {
+      const response = await actor('GET', path);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json<Page<Reading>>().items[0]).toMatchObject({
+        machineId: fx.machineId,
+        slotId: null,
+        readingType: 'WIFI_STATUS',
+        numericValue: 1,
+        payload: wifi,
+        measuredAt: ts,
+      });
+    }
+    const denied = await brandA('GET', path);
+    expect([403, 404]).toContain(denied.statusCode);
+  });
+
   it('test_FR_IOT_04_list_sensor_readings — bản tin telemetry lưu đủ cửa, nguồn và cơ cấu từng slot', async () => {
     const ts = new Date(Date.now() - 60_000).toISOString();
     // Dựng qua đúng schema mà gateway MQTT dùng để kiểm bản tin thiết bị (mqtt.md).

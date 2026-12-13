@@ -15,6 +15,19 @@ export const HeartbeatMessage = Common.extend({
 
 export const TelemetryMessage = Common.extend({
   door_open: z.boolean(),
+  wifi: z
+    .object({
+      connected: z.boolean(),
+      ssid: z.string().min(1).max(32).nullable(),
+      role: z.enum(['PRIMARY', 'BACKUP', 'UNKNOWN']),
+      rssi_dbm: z.number().int().min(-127).max(0).nullable().optional(),
+      channel: z.number().int().min(1).max(14).nullable().optional(),
+    })
+    .refine(
+      (wifi) => wifi.connected === (wifi.ssid !== null),
+      'SSID must match Wi-Fi connection state',
+    )
+    .optional(),
   door_alarm: z
     .object({
       sensor_present: z.boolean(),

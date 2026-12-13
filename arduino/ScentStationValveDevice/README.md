@@ -1,8 +1,10 @@
 # Firmware cho bảng mạch Rev C hiện tại
 
+Từ bản `scentstation-fp2-service-test-8`, telemetry gửi tên Wi-Fi đang kết nối, nhãn PRIMARY/BACKUP, RSSI/kênh để hiển thị tại web **Chi tiết máy → Thông tin máy → Wi-Fi của ESP**. Không gửi mật khẩu; cần backend/web hỗ trợ ADR-0053. Mẫu được lưu có timestamp, không coi tên mạng cũ là kết nối hiện tại khi máy offline.
+
 ## TEST từ web (ADR-0047)
 
-Bản `scentstation-fp2-service-test-6` nhận các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm và thời gian mỗi lượt tùy chỉnh, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. **Trong TEST USB/web được chạy khi cửa mở và còi tạm tắt**, trạng thái cảm biến vẫn báo thật; ngoài TEST, luồng khách/DIAGNOSTIC vẫn kiểm tra cửa đóng. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này để dùng hành vi mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; service liên tục dùng ISR lease 8 giây được gia hạn, giữ watchdog và lỗi driver.
+Bản `scentstation-fp2-service-test-7` bổ sung Wi-Fi dự phòng và ưu tiên quay về mạng chính; giữ các phiên TEST có chữ ký/lease từ admin web: xịt một lượt, chờ nút, đèn, lặp có bộ đếm và thời gian mỗi lượt tùy chỉnh, PRIME tối đa 60 giây ON không nghỉ và giữ ON tới STOP. **Trong TEST USB/web được chạy khi cửa mở và còi tạm tắt**, trạng thái cảm biến vẫn báo thật; ngoài TEST, luồng khách/DIAGNOSTIC vẫn kiểm tra cửa đóng. Xem [hướng dẫn web và triển khai](../../docs/HUONG_DAN_TEST_WEB_VA_GIAM_SAT_MQTT.md). Nạp bản này để dùng hành vi mới; giữ `config.h` riêng và khóa công khai đúng backend. PRIME/FLOW USB cũ vẫn có nghỉ, không đồng nghĩa PRIME/CONTINUOUS có giám sát từ web. Cutoff lượt khách/xịt lẻ vẫn 3500 ms; service liên tục dùng ISR lease 8 giây được gia hạn, giữ watchdog và lỗi driver.
 
 Từ bản `service-test-2`, lịch sử 500 mã lệnh chống phát lại được nạp từ LittleFS vào RAM một lần lúc khởi động (Serial in `Replay history: ... tokens loaded in ... ms`), nên TEST ON và lệnh xịt không phải quét flash mỗi lần. Lịch sử cũ trên bo vẫn được giữ; không cần xóa bộ nhớ khi nạp.
 
@@ -46,7 +48,11 @@ Trong lúc bơm chạy không poll mạng hay ghi flash; vẫn phục vụ kiể
 
 ## Kết nối Wi-Fi và lỗi `sta is connecting, cannot set config`
 
-Firmware chỉ gọi `WiFi.begin()` một lần để cấu hình kết nối. Nếu chưa kết nối được, lịch thử lại chờ ít nhất 30 giây, dừng lần kết nối cũ rồi gọi `WiFi.reconnect()` với cấu hình đã lưu; không gọi lại `begin()` mỗi 5 giây khi STA còn đang kết nối. Tự nối lại của SDK được tắt để lịch ứng dụng quản lý các lần thử lại.
+Firmware dùng lịch `WifiFailover`: bắt đầu ở mạng chính, mỗi lần thử kết nối có cửa sổ 30 giây. Nếu cấu hình `WIFI_BACKUP_SSID` và `WIFI_BACKUP_PASSWORD`, mạng chính không kết nối được thì chuyển sang backup; backup cũng lỗi thì thử lại mạng chính. Mỗi lần đổi cấu hình đều dừng STA cũ và tách bước `begin()` sang vòng lặp sau ít nhất 250 ms, không gọi lại mỗi 5 giây trong lúc STA còn đang kết nối. Tự nối lại của SDK được tắt để lịch ứng dụng quản lý các lần thử lại. Nếu không cấu hình backup, chỉ thử lại mạng chính.
+
+Khi backup hoạt động và tới được MQTT, ESP quét nền tìm mạng chính mỗi 120 giây. Nếu thấy thì thử quay lại khi máy rảnh; nếu không vào được trong 30 giây hoặc không tới cloud được trong 60 giây sau khi đã kết nối Wi-Fi thì trở lại backup. Không quét/đổi mạng khi đang chờ khách bấm nút, chạy tải hoặc có bài TEST đang giữ quyền; chuyển chủ động được hoãn tới khi rảnh. Wi-Fi chính/backup vẫn kết nối nhưng MQTT không tới được liên tục 60 giây cũng kích hoạt thử đường còn lại. Đây là dấu hiệu mất liên lạc cloud, không chứng minh ISP lỗi thay vì broker/khóa/TLS.
+
+ESP chỉ dùng một Wi-Fi tại một thời điểm: quét tìm không ngắt backup, nhưng lần thử kết nối lại mạng chính có gián đoạn ngắn. Xem [cấu hình và bài kiểm tra chuyển mạng](../../docs/HUONG_DAN_WIFI_DU_PHONG.md). `WIFI` in `target=PRIMARY/BACKUP`, `backupConfigured`, `primaryScan`, `switchPending`; không in tên/mật khẩu Wi-Fi.
 
 Không có vòng chờ Wi-Fi trong lịch này. Test cục bộ qua Serial vẫn nhận `SHOW`/`TEST ON` khi chưa có mạng; các điều kiện PCF, khóa tải và bộ ngắt thời gian vẫn áp dụng. Lỗi kết nối Wi-Fi không tự chứng minh PCF hoặc MOSFET bị hỏng. Nếu mạng vẫn không lên, kiểm tra SSID/mật khẩu và Wi-Fi 2,4 GHz; log retry không in mật khẩu.
 
@@ -54,11 +60,11 @@ Không có vòng chờ Wi-Fi trong lịch này. Test cục bộ qua Serial vẫn
 
 Gửi `WIFI` trong Serial Monitor **115200 baud, Newline** để xem trạng thái hiện tại. Khi đã kết nối, lệnh in RSSI (dBm), kênh và trạng thái MQTT. Khi chưa kết nối, RSSI báo `N/A`, không dùng số đo giả hoặc giá trị cũ.
 
-Để kiểm tra ESP có nhìn thấy đúng mạng cấu hình hay không, gửi lần lượt `TEST ON`, `WIFISCAN` khi bo đang rảnh. Quét bất đồng bộ tạm ngắt Wi-Fi, giữ tải tắt và vẫn phục vụ watchdog/Serial; chỉ dùng qua USB, không dùng giữa đơn khách hoặc phiên test MQTT. Trong lúc quét, lệnh chạy tải và nút vật lý bị chặn; `STOP`/`TEST OFF` vẫn hủy được. Kết quả chỉ in RSSI, kênh, mã bảo mật của AP trùng SSID cấu hình và tổng số AP, không in tên mạng xung quanh hoặc mật khẩu. Chờ tối đa 10 giây; quét lỗi khác với quét thành công nhưng không tìm thấy SSID. Sau quét, kết nối được thử lại theo lịch 30 giây; không tự chạy tải. Nút giữ trong lúc quét phải nhả trước khi thử bơm.
+Để kiểm tra ESP có nhìn thấy đúng mạng cấu hình hay không, gửi lần lượt `TEST ON`, `WIFISCAN` khi bo đang rảnh. Quét bất đồng bộ tạm ngắt Wi-Fi, giữ tải tắt và vẫn phục vụ watchdog/Serial; chỉ dùng qua USB, không dùng giữa đơn khách hoặc phiên test MQTT. Trong lúc quét, lệnh chạy tải và nút vật lý bị chặn; `STOP`/`TEST OFF` vẫn hủy được. Kết quả chỉ in RSSI, kênh, mã bảo mật của AP trùng SSID chính/backup và tổng số AP, không in tên mạng xung quanh hoặc mật khẩu. Chờ tối đa 10 giây; quét lỗi khác với quét thành công nhưng không tìm thấy SSID. Sau quét, lịch thử lại chờ 30 giây; không tự chạy tải. Nút giữ trong lúc quét phải nhả trước khi thử bơm.
 
 Nếu `NOT FOUND`, kiểm tra tên mạng phân biệt hoa/thường, bật 2,4 GHz và thử để ESP gần router/hotspot; SSID ẩn cũng có thể làm việc đối chiếu tên trong kết quả quét không thành công. Nếu `FOUND` mà chưa kết nối, RSSI chứng minh ESP nhận được AP tại thời điểm quét, chưa xác minh mật khẩu, chế độ bảo mật hoặc cấp IP. Gửi lại log `WIFI` và `WIFISCAN` để khoanh vùng tiếp.
 
-Kiểm tra hành vi lịch thử lại nằm trong `tests/firmware/wifi_retry_test.cpp`: lần khởi tạo duy nhất, không thử lại sớm, khôi phục sau mất mạng và tràn bộ đếm `millis()`. Các `static_assert` được kiểm chứng bằng trình biên dịch C++ ESP32, không cần nạp bo.
+Kiểm tra lịch cũ nằm trong `tests/firmware/wifi_retry_test.cpp`; `tests/firmware/wifi_failover_test.cpp` kiểm lịch hiện tại: ưu tiên primary, fallback, mất cloud khi Wi-Fi còn kết nối, probe không thấy chính, probe thất bại, hoãn khi bận, không có backup và tràn `millis()`. CI biên dịch các `static_assert` và nguyên sketch; chưa thay cho thử router/bo thật.
 
 ## Mất kết nối MQTT khi Wi-Fi vẫn còn
 

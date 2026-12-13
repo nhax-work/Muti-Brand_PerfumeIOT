@@ -608,6 +608,23 @@ export function useMachineStatusHistory(machineId: string | undefined, page: num
 }
 
 /** FR-IOT-04: số đo cảm biến của máy, mới nhất trước. */
+export function useMachineWifi(machineId: string) {
+  return useQuery({
+    queryKey: ['machine-wifi', machineId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/machines/{id}/sensor-readings', {
+          params: {
+            path: { id: machineId },
+            query: { readingType: 'WIFI_STATUS', page: 1, pageSize: 1 },
+          },
+        }),
+      ),
+    refetchInterval: 5000,
+  });
+}
+
+/** FR-IOT-04: số đo cảm biến của máy, mới nhất trước. */
 export function useSensorReadings(
   machineId: string | undefined,
   params: { page: number; slotId?: string; readingType?: string },
