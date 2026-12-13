@@ -35,8 +35,8 @@ interface SlotConfigForm {
   totalSprays: number;
 }
 
-/** Nhóm đo tay: chai 500 ml xịt được 2933 lượt, mỗi lượt 0,5 giây. */
-const MEASURED = { actuatorRunSeconds: 0.5, bottleMl: 500, totalSprays: 2933 } as const;
+/** Nhóm đo tay đã xác nhận: chai 500 ml xịt được 2933 lượt, mỗi lượt 0,1 giây. */
+const MEASURED = { actuatorRunSeconds: 0.1, bottleMl: 500, totalSprays: 2933 } as const;
 /** Lệch quá số lần này so với mức đo thì nhiều khả năng gõ nhầm dấu thập phân (0,017 thay vì 0,17). */
 const SUSPICIOUS_RATIO = 3;
 const DEFAULT_THRESHOLD_ML = 5;

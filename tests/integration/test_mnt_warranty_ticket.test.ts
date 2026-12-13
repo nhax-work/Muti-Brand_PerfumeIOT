@@ -91,10 +91,13 @@ async function createWarranty(extra: Record<string, unknown> = {}): Promise<stri
 const sendToWarranty = (id: string, payload: Record<string, unknown> = {}) =>
   ops('POST', `/maintenance-tickets/${id}/warranty`, { payload });
 const start = (id: string) => ops('POST', `/maintenance-tickets/${id}/start`);
-const resolve = (id: string) =>
-  ops('POST', `/maintenance-tickets/${id}/resolve`, {
+const resolve = async (id: string) => {
+  const ticket = (await ops('GET', `/maintenance-tickets/${id}`)).json();
+  if (['OPEN', 'ASSIGNED', 'REOPENED', 'WAITING_PART'].includes(ticket.status)) await start(id);
+  return ops('POST', `/maintenance-tickets/${id}/resolve`, {
     payload: { diagnosis: 'Bơm hỏng', correctiveAction: 'Lắp bơm nhà cung cấp đổi bảo hành' },
   });
+};
 const postTest = (id: string) =>
   ops('POST', `/maintenance-tickets/${id}/post-test`, {
     payload: { machineTestConfirmed: true, checklistCompleted: true, result: 'PASS' },

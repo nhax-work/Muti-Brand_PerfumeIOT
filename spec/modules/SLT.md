@@ -655,7 +655,7 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
     Then không trừ ưu đãi `5%` của gói thuê.
   * **AC3 (Hóa đơn gia hạn):** Given hóa đơn gia hạn `H2` của `H1`, `H1` đã phát sinh phí ân hạn (FR-EXP-10),  
     When tính tổng tiền `H2`,  
-    Then tổng = phí thuê + phí bảo quản và `grace_fee_amount = 0`; phí ân hạn trừ vào kỳ chi trả (ADR-0037).
+    Then tổng = phí thuê + phí bảo quản + phí ân hạn còn nợ tại lúc tạo checkout; `grace_fee_amount` là phần chưa được miễn/thu/trừ. Khoản đã thu qua gia hạn không trừ lại vào kỳ chi trả (ADR-0058).
   * **AC4 (Kiểu số):** Given phép nhân với tỷ lệ ưu đãi cho ra phần thập phân,  
     When lưu số tiền,  
     Then lưu bằng `numeric`, không dùng kiểu dấu phẩy động (NFR-DAT-02).

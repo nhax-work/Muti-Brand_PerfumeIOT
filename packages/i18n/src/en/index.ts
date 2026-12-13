@@ -950,6 +950,14 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   ui: {
+    refillChecklistTitle: 'Steps completed',
+    refillCheckSafe: 'Machine opened safely with no customer using it',
+    refillCheckOldBottle: 'Old bottle removed (if any) and bottle identifier checked',
+    refillCheckConnection: 'New bottle connected correctly and checked for leaks',
+    refillCheckReady: 'Machine doors closed and ready light checked',
+    refillCompletionPhotos: 'Refill completion photos',
+    refillCompletionPhotosHelp:
+      'Show the installed bottle and slot clearly. Up to {max} JPEG/PNG/WebP photos, 5 MB each.',
     shipmentEvidenceTitle: 'Discrepancy evidence',
     shipmentEvidenceHelp:
       'Required for quantity differences. Up to 3 files: JPEG/PNG/WebP images (5 MB each) or MP4/MOV videos (50 MB each).',
@@ -1421,7 +1429,9 @@ export const en: SameKeysAs<typeof vi> = {
     graceFeePerDayShort: 'Grace: {price}/day',
     graceFeeAccrued: 'Grace fees accrued ({days} days)',
     graceFeeDeducted: 'Deducted from payouts',
-    graceFeeOutstanding: 'Still to be deducted',
+    graceFeeOutstanding: 'Outstanding grace fees',
+    graceFeePaidViaRenewal: 'Paid with renewal',
+    checkoutItemGrace: 'Outstanding grace fees: {amount}',
     totalFee: 'Total Fee',
     cancelCheckout: 'Cancel Checkout',
     cancelCheckoutConfirm:
@@ -2718,7 +2728,7 @@ export const en: SameKeysAs<typeof vi> = {
       'Renew slot #{slotNumber} at {location}. After choosing the packages you will go to the payment page.',
     graceFeeEstimate: 'Grace fees accrued so far: {amount}',
     graceFeeEstimateDesc:
-      'This is deducted from your revenue payouts, not added to the renewal invoice. No more fees accrue once you renew.',
+      'Outstanding grace fees are included when the renewal checkout is created and are not deducted again from payouts. Fees accruing while payment is pending are recorded separately.',
     rentalBrandColumn: 'Brand',
     checkoutInvoiceLine: '{slot} • Total: {amount}',
     checkoutCancelledDesc:
@@ -3262,6 +3272,9 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   inv: {
+    refillPhotoRequired: 'At least one refill completion photo is required.',
+    refillPhotoLimit: 'Up to {max} photos per refill session.',
+    refillPhotoUnsupported: 'Refill photos must be valid JPEG, PNG or WebP images.',
     shipmentVolumeMinimum: 'Total shipment volume (ml/bottle × quantity) must be at least {min} ml',
     productVolumeMissing:
       'The product has no bottle volume yet. Update the product volume before declaring a shipment',
@@ -3501,6 +3514,7 @@ export const en: SameKeysAs<typeof vi> = {
   },
 
   mnt: {
+    startRequired: 'Start the ticket at the machine before recording the repair result.',
     ticketNotFound: 'Maintenance ticket not found',
     cannotAssignClosed: 'Cannot assign a closed ticket',
     cannotResolveClosed: 'Cannot resolve a closed ticket',

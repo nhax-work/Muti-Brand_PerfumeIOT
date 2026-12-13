@@ -6,6 +6,36 @@ import 'device_test_screen_test.dart' show mountTest, reveal, unmount;
 import 'support/device_test_backend.dart';
 
 void main() {
+  testWidgets(
+    'Ops không phân công và chỉ ghi kết quả sau khi mở phiếu tại máy',
+    (tester) async {
+      for (final status in ['OPEN', 'IN_PROGRESS']) {
+        final backend = TestBackend();
+        backend.routes['GET /maintenance-tickets/t1'] = {
+          'id': 't1',
+          'machineId': 'm1',
+          'ticketNumber': 'BT-001',
+          'status': status,
+          'assignedTo': 'someone-else',
+        };
+        backend.routes['GET /maintenance-tickets/t1/activities'] = <Object>[];
+        await mountTest(
+          tester,
+          backend,
+          home: const TicketDetailScreen(
+            ticketId: 't1',
+            machineName: 'Máy thử',
+          ),
+        );
+        expect(find.text('Nhận xử lý phiếu này'), findsNothing);
+        expect(
+          find.text('Ghi kết quả xử lý'),
+          status == 'IN_PROGRESS' ? findsOneWidget : findsNothing,
+        );
+        await unmount(tester);
+      }
+    },
+  );
   testWidgets('bảo trì sau xử lý: xác nhận test trước, rồi mới mở checklist', (
     tester,
   ) async {

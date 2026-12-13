@@ -59,7 +59,8 @@ export type CheckoutPaymentOutcome =
    */
   | {
       readonly kind: 'REFUND_PENDING';
-      readonly reason: 'CHECKOUT_CANCELLED' | 'CHECKOUT_ALREADY_PAID';
+      readonly reason:
+        'CHECKOUT_CANCELLED' | 'CHECKOUT_ALREADY_PAID' | 'CHECKOUT_GRACE_FEE_CHANGED';
     };
 
 export interface RentalCheckoutPaymentHandler {

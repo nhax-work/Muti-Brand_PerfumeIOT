@@ -1,0 +1,4177 @@
+{
+  "source": "AI gen\\Outputs\\RevC-USB20-HCT-FP2\\KiCad\\scentstation-rev-c.kicad_pcb",
+  "thickness": 1.6,
+  "edges": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      136.0,
+      0.0
+    ],
+    [
+      0.0,
+      166.0
+    ],
+    [
+      0.0,
+      0.0
+    ],
+    [
+      136.0,
+      0.0
+    ],
+    [
+      136.0,
+      166.0
+    ],
+    [
+      136.0,
+      166.0
+    ],
+    [
+      0.0,
+      166.0
+    ]
+  ],
+  "footprints": [
+    {
+      "ref": "JBUCKIN1",
+      "value": "TO_BUCK_INPUT",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        103.04,
+        38.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "CB2",
+      "value": "1u",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        93.6,
+        41.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JSTOP1",
+      "value": "INTERLOCK_NC_REQUIRED",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        88.392,
+        11.176,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D12",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        49.6,
+        156.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JLIGHT5",
+      "value": "LIGHT5_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        104.5,
+        153.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RG9",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        79.0,
+        111.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q7",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        41.5,
+        114.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "H7",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        4.0,
+        120.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "Q13",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        64.5,
+        144.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q12",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        41.5,
+        144.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "U6",
+      "value": "CD74HC123E",
+      "footprint": "DIP-16_W7.62mm",
+      "at": [
+        76.2,
+        24.13,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_DIP.3dshapes/DIP-16_W7.62mm.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q2",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        41.5,
+        91.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CBTN1",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        9.5,
+        15.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD15",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        103.0,
+        144.5,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JVALVE2",
+      "value": "VALVE2_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        35.5,
+        123.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "Q3",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        64.5,
+        91.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "QEN3",
+      "value": "2N3904",
+      "footprint": "TO-92_Inline_Wide",
+      "at": [
+        75.0,
+        33.02
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_THT.3dshapes/TO-92_Inline_Wide.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JLIGHT4",
+      "value": "LIGHT4_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        81.5,
+        153.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "Q5",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        110.5,
+        91.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN23",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        18.6,
+        35.052
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG8",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        56.0,
+        111.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RENB2",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        85.04,
+        28.3
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D6",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        26.6,
+        126.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JPCF1",
+      "value": "PCF8575_EXTERNAL_3V3",
+      "footprint": "PinHeader_1x10_P2.54mm_Vertical",
+      "at": [
+        48.768,
+        5.08,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x10_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG15",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        102.0,
+        141.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RI2C2",
+      "value": "4.7k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        56.388,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RBTN4",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        9.5,
+        43.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CBTN3",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        9.5,
+        35.8
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RENP3",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        77.54,
+        37.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPCF5",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        71.628,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG1",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        10.0,
+        88.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D10",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        118.6,
+        126.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JBTN4",
+      "value": "BUTTON_COM_NO",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        4.318,
+        43.2
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN12",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.4,
+        32.512,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q9",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        87.5,
+        114.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPCF3",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        66.548,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D3",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        72.6,
+        103.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "U2",
+      "value": "SN74HCT245NSR",
+      "footprint": "Package_SO:SO-20_5.3x12.6mm_P1.27mm",
+      "at": [
+        84.836,
+        49.022,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_SO.3dshapes/SO-20_5.3x12.6mm_P1.27mm.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D14",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        95.6,
+        156.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JVALVE4",
+      "value": "VALVE4_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        81.5,
+        123.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "Q11",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        18.5,
+        144.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "H2",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        132.0,
+        4.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RPD1",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        11.0,
+        91.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPCF1",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        61.468,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JPUMP2",
+      "value": "PUMP2_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        35.5,
+        100.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "D9",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        95.6,
+        126.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RENB3",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        77.54,
+        28.3
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JBTN2",
+      "value": "BUTTON_COM_NO",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        4.318,
+        22.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD2",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.0,
+        91.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CBTN2",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        9.5,
+        25.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q15",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        110.5,
+        144.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG3",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        56.0,
+        88.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JPUMP4",
+      "value": "PUMP4_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        81.5,
+        100.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "JPUMP3",
+      "value": "PUMP3_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        58.5,
+        100.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RPD4",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        80.0,
+        91.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q6",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        18.5,
+        114.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD3",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        57.0,
+        91.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG7",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        33.0,
+        111.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CWD1",
+      "value": "1u_X7R",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        83.2,
+        11.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD6",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        11.0,
+        114.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RBTN5",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        9.5,
+        53.8
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN24",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.4,
+        14.732,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN15",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.4,
+        17.272,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JLIGHT1",
+      "value": "LIGHT1_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        12.5,
+        153.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RPD12",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.0,
+        144.5,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JBTN5",
+      "value": "BUTTON_COM_NO",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        4.318,
+        53.6
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RENP1",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        92.54,
+        37.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JPUMP1",
+      "value": "PUMP1_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        12.5,
+        100.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "C12",
+      "value": "1000u_35V",
+      "footprint": "CP_Radial_D12.5mm_P5.00mm",
+      "at": [
+        119.0,
+        25.5,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_THT.3dshapes/CP_Radial_D12.5mm_P5.00mm.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CBTN4",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        9.5,
+        46.2
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "U1",
+      "value": "SN74HCT245NSR",
+      "footprint": "Package_SO:SO-20_5.3x12.6mm_P1.27mm",
+      "at": [
+        57.912,
+        49.022,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_SO.3dshapes/SO-20_5.3x12.6mm_P1.27mm.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JLIGHT2",
+      "value": "LIGHT2_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        35.5,
+        153.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "CU1",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        69.342,
+        41.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "QEN2",
+      "value": "2N3904",
+      "footprint": "TO-92_Inline_Wide",
+      "at": [
+        82.5,
+        33.02
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_THT.3dshapes/TO-92_Inline_Wide.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RRUN1",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        96.6,
+        28.3
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JVALVE3",
+      "value": "VALVE3_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        58.5,
+        123.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "H6",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        88.5,
+        135.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RG5",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        102.0,
+        88.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RENB1",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        92.54,
+        28.3
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CU2",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        91.0,
+        41.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D1",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        26.6,
+        103.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN11",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        18.6,
+        32.512
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q4",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        87.5,
+        91.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q1",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        18.5,
+        91.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RBTN1",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        9.5,
+        12.2
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPCF0",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        58.928,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D11",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        26.6,
+        156.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q10",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        110.5,
+        114.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG6",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        10.0,
+        111.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CPCF1",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        48.768,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD13",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        57.0,
+        144.5,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "C5",
+      "value": "470u_10V",
+      "footprint": "CP_Radial_D8.0mm_P3.50mm",
+      "at": [
+        116.5,
+        38.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_THT.3dshapes/CP_Radial_D8.0mm_P3.50mm.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D13",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        72.6,
+        156.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CBTN5",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        9.5,
+        56.6
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "F1",
+      "value": "MINI_BLADE_OEM_5A",
+      "footprint": "ScentStation_Local:MiniBlade_OEM_14.8x4.8_Inline4_P3.7_4.3_3.7",
+      "at": [
+        126.5,
+        12.0,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RPD14",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        80.0,
+        144.5,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPCF4",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        69.088,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN14",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.4,
+        24.892,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG14",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        79.0,
+        141.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "H5",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        42.5,
+        135.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "JBTN1",
+      "value": "BUTTON_COM_NO",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        4.318,
+        12.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG2",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        33.0,
+        88.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "QEN1",
+      "value": "2N3904",
+      "footprint": "TO-92_Inline_Wide",
+      "at": [
+        90.0,
+        33.02
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_THT.3dshapes/TO-92_Inline_Wide.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CB1",
+      "value": "1u",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        71.882,
+        41.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D15",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        118.6,
+        156.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JESPL1",
+      "value": "ESP32_1x19_SPACING_25_MEASURED",
+      "footprint": "PinSocket_1x19_P2.54mm_Vertical",
+      "at": [
+        14.0,
+        12.192
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x19_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CU5",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        52.8,
+        18.5,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D2",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        49.6,
+        103.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG13",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        56.0,
+        141.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RENP2",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        85.04,
+        37.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "Q14",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        87.5,
+        144.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG11",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        10.0,
+        141.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RWD1",
+      "value": "470k_1pct",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        79.4,
+        11.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD7",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.0,
+        114.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD9",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        80.0,
+        114.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN13",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        34.4,
+        29.972,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN25",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        18.6,
+        27.432
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "CU6",
+      "value": "100n",
+      "footprint": "C_0805_2012Metric",
+      "at": [
+        75.6,
+        11.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "H1",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        4.0,
+        4.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RIN27",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        18.6,
+        47.752
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RHB1",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        73.0,
+        28.4,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JBTN3",
+      "value": "BUTTON_COM_NO",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        4.318,
+        32.8
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD8",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        57.0,
+        114.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D5",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        118.6,
+        103.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "J5",
+      "value": "FROM_BUCK_5V",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        103.04,
+        50.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "D7",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        49.6,
+        126.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JVALVE1",
+      "value": "VALVE1_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        12.5,
+        123.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "Q8",
+      "value": "AOD4184",
+      "footprint": "TO-252-2",
+      "at": [
+        64.5,
+        114.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_TO_SOT_SMD.3dshapes/TO-252-2.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JESPR1",
+      "value": "ESP32_1x19_SPACING_25_MEASURED",
+      "footprint": "PinSocket_1x19_P2.54mm_Vertical",
+      "at": [
+        39.0,
+        12.192
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x19_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD10",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        103.0,
+        114.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "H4",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        132.0,
+        162.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "D8",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        72.6,
+        126.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "U5",
+      "value": "74HCT04D",
+      "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+      "at": [
+        64.008,
+        19.05,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Package_SO.3dshapes/SOIC-14_3.9x8.7mm_P1.27mm.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RI2C1",
+      "value": "4.7k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        53.848,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RBTN3",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        9.5,
+        33.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RBTN2",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        9.5,
+        22.6
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "J12",
+      "value": "12V_INPUT",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        113.0,
+        12.0,
+        180.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "RPD5",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        103.0,
+        91.0,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPD11",
+      "value": "100k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        11.0,
+        144.5,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG12",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        33.0,
+        141.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JVALVE5",
+      "value": "VALVE5_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        104.5,
+        123.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "H8",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        132.0,
+        120.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "H3",
+      "value": "M3",
+      "footprint": "MountingHole_3.2mm_M3",
+      "at": [
+        4.0,
+        162.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "ROE1",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        96.6,
+        37.4
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "D4",
+      "value": "SR560_5A_60V",
+      "footprint": "D_DO-201AD_P12.70mm_Horizontal",
+      "at": [
+        95.6,
+        103.0,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_THT.3dshapes/D_DO-201AD_P12.70mm_Horizontal.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JPUMP5",
+      "value": "PUMP5_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        104.5,
+        100.0
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "JP5",
+      "value": "REMOVE_FOR_USB",
+      "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+      "at": [
+        117.0,
+        47.5
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RPCF2",
+      "value": "10k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        64.008,
+        9.6,
+        90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG10",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        102.0,
+        111.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RIN26",
+      "value": "47k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        18.6,
+        29.972
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "RG4",
+      "value": "1k",
+      "footprint": "R_0805_2012Metric",
+      "at": [
+        79.0,
+        88.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JLIGHT3",
+      "value": "LIGHT3_PLUS_MINUS",
+      "footprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+      "at": [
+        58.5,
+        153.5
+      ],
+      "layer": "F.Cu",
+      "models": []
+    },
+    {
+      "ref": "DTVS1",
+      "value": "SMBJ15A",
+      "footprint": "D_SMB",
+      "at": [
+        131.46,
+        20.5,
+        -90.0
+      ],
+      "layer": "F.Cu",
+      "models": [
+        {
+          "path": "Diode_SMD.3dshapes/D_SMB.step",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "rotate": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    }
+  ]
+}

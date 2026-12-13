@@ -1,4 +1,5 @@
 export const mnt = {
+  startRequired: 'Mở phiếu tại máy trước khi ghi kết quả xử lý.',
   ticketNotFound: 'Không tìm thấy phiếu bảo trì',
   cannotAssignClosed: 'Không thể phân công phiếu đã đóng',
   cannotResolveClosed: 'Không thể xử lý phiếu đã đóng',

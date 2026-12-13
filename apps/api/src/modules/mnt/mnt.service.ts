@@ -289,6 +289,9 @@ export class MntService {
     id: string,
     input: AlertAssign & { notes?: string },
   ): Promise<MaintenanceTicket> {
+    if (!actor.roles.includes('PLATFORM_SUPER_ADMIN')) {
+      throw new AppError('FORBIDDEN_SCOPE', 'auth.missingPermission');
+    }
     const ticket = await this.queries.findTicketById(id);
     if (!ticket) {
       throw new AppError('NOT_FOUND', 'mnt.ticketNotFound');
@@ -404,6 +407,9 @@ export class MntService {
       // vừa gửi PASS (FR-MNT-12).
       if (isFinished(ticket)) {
         throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotResolveClosed');
+      }
+      if (ticket.status !== 'IN_PROGRESS' && ticket.status !== 'POST_TEST') {
+        throw new AppError('VALIDATION_ERROR', 'mnt.startRequired');
       }
       const resolved = await this.queries.resolveTicket(
         id,

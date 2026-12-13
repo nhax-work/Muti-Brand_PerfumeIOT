@@ -1,0 +1,239 @@
+[
+  {
+    "ref": "JBUCKIN1",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JLIGHT5",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JVALVE2",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JLIGHT4",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "U2",
+    "originalFootprint": "Package_SO:SO-20_5.3x12.6mm_P1.27mm",
+    "libraryModel": "Package_SO.3dshapes/SOIC-20W_7.5x12.8mm_P1.27mm.wrl",
+    "note": "20-pin 1.27 mm pitch library package. Body 7.5 x 12.8 mm differs from original 5.3 x 12.6 mm; visualization only.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JVALVE4",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JPUMP2",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JPUMP4",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JPUMP3",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JLIGHT1",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JPUMP1",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "U1",
+    "originalFootprint": "Package_SO:SO-20_5.3x12.6mm_P1.27mm",
+    "libraryModel": "Package_SO.3dshapes/SOIC-20W_7.5x12.8mm_P1.27mm.wrl",
+    "note": "20-pin 1.27 mm pitch library package. Body 7.5 x 12.8 mm differs from original 5.3 x 12.6 mm; visualization only.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JLIGHT2",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JVALVE3",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "F1",
+    "originalFootprint": "ScentStation_Local:MiniBlade_OEM_14.8x4.8_Inline4_P3.7_4.3_3.7",
+    "libraryModel": "Fuse.3dshapes/Fuseholder_Blade_Mini_Keystone_3568.wrl",
+    "note": "Keystone mini blade fuse holder, illustrative replacement for OEM 4-pin holder; geometry and pinout differ.",
+    "offset": [
+      -4.959,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "J5",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JVALVE1",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "J12",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JVALVE5",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JPUMP5",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "JLIGHT3",
+    "originalFootprint": "ScentStation_Local:KF2EDG_2P_P5.08_Vertical_D1.60",
+    "libraryModel": "Connector_Phoenix_MSTB.3dshapes/PhoenixContact_MSTBVA_2,5_2-G-5,08_1x02_P5.08mm_Vertical.wrl",
+    "note": "Phoenix MSTBVA 2-pin 5.08 mm vertical, illustrative replacement for KF2EDG; not the mating plug.",
+    "offset": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "ref": "ESP32 assembly",
+    "libraryModel": "Adom ESP32-DevKitC v0.2.0",
+    "source": "https://wiki.adom.inc/adom/esp32-devkitc/files/esp32-devkitc.glb",
+    "note": "38-pin library DevKitC on JESPL1/JESPR1. Model header row spacing 25.4 mm, FP2 measured socket spacing 25 mm; centered without resizing. Assembly height illustrative."
+  }
+]

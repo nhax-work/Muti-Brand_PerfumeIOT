@@ -844,7 +844,7 @@ COMMENT ON COLUMN slot_rentals.grace_fee_per_day IS
     'Ảnh chụp phí lưu kho mỗi ngày của slot lúc tạo hóa đơn (FR-SLT-33). Chỉ ghi một lần. NULL = hóa đơn '
     'tạo trước ADR-0037, không phát sinh phí.';
 COMMENT ON COLUMN slot_rentals.grace_fee_amount IS
-    'Phí ân hạn cộng vào hóa đơn theo cách cũ. Từ ADR-0037 luôn 0; phí nằm ở rental_grace_fees.';
+    'Phí ân hạn chốt vào hóa đơn gia hạn (ADR-0058); phần đã thu qua kỳ chi trả không cộng lại.';
 COMMENT ON COLUMN slot_rentals.paid_at IS
     'Thời điểm thanh toán được xác nhận (FR-SLT-38) — ghi cùng lúc với rental_checkouts.paid_at của '
     'phiên. DRAFT + paid_at NULL = chờ thanh toán; DRAFT + paid_at khác NULL = chờ nạp hàng.';
@@ -1152,9 +1152,13 @@ CREATE TABLE refill_sessions (
     performed_by         uuid          NOT NULL REFERENCES users (id),
     status               refill_status NOT NULL DEFAULT 'STARTED',
     checklist_completed  boolean       NOT NULL DEFAULT false,
+    completion_photo_urls jsonb        NOT NULL DEFAULT '[]'::jsonb,
     notes                text,
     started_at           timestamptz   NOT NULL DEFAULT now(),
-    completed_at         timestamptz
+    completed_at         timestamptz,
+    CONSTRAINT ck_refill_completion_photos CHECK (
+      jsonb_typeof(completion_photo_urls) = 'array' AND jsonb_array_length(completion_photo_urls) <= 3
+    )
 );
 
 CREATE INDEX idx_refill_sessions_brand_machine ON refill_sessions (brand_id, machine_id, started_at);
@@ -1172,6 +1176,8 @@ COMMENT ON COLUMN refill_sessions.new_bottle_id IS
     'đảm NOT NULL trước khi status chuyển COMPLETED — xem §13.';
 COMMENT ON COLUMN refill_sessions.checklist_completed IS
     'Cổng chặn của FR-INV-14: phải true trước khi đóng phiếu.';
+COMMENT ON COLUMN refill_sessions.completion_photo_urls IS
+    'Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát.';
 
 CREATE TABLE device_test_sessions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -2568,6 +2574,8 @@ CREATE TABLE rental_grace_fees (
     brand_id       uuid          NOT NULL,
     period_start   timestamptz   NOT NULL,
     amount         numeric(19,4) NOT NULL,
+    renewal_checkout_id uuid,
+    renewal_amount numeric(19,4) NOT NULL DEFAULT 0,
     waived_at      timestamptz,
     waived_reason  varchar(30),
     created_at     timestamptz   NOT NULL DEFAULT now(),
@@ -2577,6 +2585,10 @@ CREATE TABLE rental_grace_fees (
     CONSTRAINT fk_rental_grace_fee_rental_brand
         FOREIGN KEY (slot_rental_id, brand_id) REFERENCES slot_rentals (id, brand_id),
     CONSTRAINT chk_rental_grace_fee_amount CHECK (amount >= 0),
+    CONSTRAINT ck_grace_fee_renewal_amount CHECK (
+      renewal_amount >= 0 AND renewal_amount <= amount AND
+      ((renewal_checkout_id IS NULL AND renewal_amount = 0) OR (renewal_checkout_id IS NOT NULL AND renewal_amount > 0))
+    ),
     CONSTRAINT chk_rental_grace_fee_waived_reason
         CHECK (waived_reason IN ('SUSPENDED', 'COMPENSATED', 'LIQUIDATED')),
     CONSTRAINT chk_rental_grace_fee_waived
@@ -2585,10 +2597,15 @@ CREATE TABLE rental_grace_fees (
 
 CREATE INDEX idx_rental_grace_fees_open
     ON rental_grace_fees (brand_id, period_start) WHERE waived_at IS NULL;
+ALTER TABLE rental_grace_fees ADD CONSTRAINT fk_grace_fee_checkout_brand
+  FOREIGN KEY (renewal_checkout_id, brand_id) REFERENCES rental_checkouts (id, brand_id);
+CREATE INDEX idx_grace_fee_renewal_checkout ON rental_grace_fees (renewal_checkout_id) WHERE renewal_checkout_id IS NOT NULL;
+COMMENT ON COLUMN rental_grace_fees.renewal_checkout_id IS 'ADR-0058: phiên gia hạn giữ phần phí chưa thu; paid_at của phiên xác định đã thu. Phiên hết hạn/hủy giải phóng phần giữ.';
+COMMENT ON COLUMN rental_grace_fees.renewal_amount IS 'ADR-0058: phí thu qua gia hạn, không trừ lại vào chi trả. Có thể nhỏ hơn amount vì đã trừ một phần qua chi trả.';
 
 COMMENT ON TABLE rental_grace_fees IS
     'Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tính từ ends_at là một dòng, ghi khi '
-    'khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees; '
+    'khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees và renewal_amount khi checkout đã trả; '
     'khoản đã miễn có dư nợ 0.';
 COMMENT ON COLUMN rental_grace_fees.waived_reason IS
     'SUSPENDED: khoảng bắt đầu lúc thương hiệu bị giữ. COMPENSATED: được bù ngày thuê. LIQUIDATED: còn dư '

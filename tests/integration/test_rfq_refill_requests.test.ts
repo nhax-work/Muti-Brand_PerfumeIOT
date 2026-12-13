@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Yêu cầu bổ sung nước hoa trên PostgreSQL thật (FR-RFQ-01 ÷ 12, ADR-0018):
  *   - thương hiệu tạo yêu cầu cho slot mình đang thuê, lý do trong danh mục, mỗi slot một yêu cầu mở;
@@ -435,15 +436,19 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
     const sessionId = opened.json<{ id: string }>().id;
 
     const bottle = await spareBottle();
-    const closed = await staff('POST', `/refill-sessions/${sessionId}/close`, {
-      payload: {
-        newBottleId: bottle,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        sealCode: await sealCodeOf(client, bottle),
-        sealIntact: true,
-      },
-    });
+    const closed = await staff(
+      'POST',
+      `/refill-sessions/${sessionId}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: bottle,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          sealCode: await sealCodeOf(client, bottle),
+          sealIntact: true,
+        },
+      }),
+    );
     expect(closed.statusCode, closed.body).toBe(200);
 
     const list = await brandA('GET', '/refill-requests');
@@ -476,7 +481,7 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
     const closed = await brandA(
       'POST',
       `/refill-sessions/${session.json<{ id: string }>().id}/close`,
-      {
+      await refillCloseForm({
         payload: {
           newBottleId: randomUUID(),
           machineTestConfirmed: true,
@@ -484,7 +489,7 @@ describe('Liên kết phiếu nạp (FR-RFQ-08, 09, 11)', () => {
           sealCode: '0000000000',
           sealIntact: true,
         },
-      },
+      }),
     );
     expect(closed.statusCode).toBe(403);
     expect(closed.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });

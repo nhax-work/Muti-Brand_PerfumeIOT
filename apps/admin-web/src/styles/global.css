@@ -83,6 +83,28 @@ body {
   color: inherit;
 }
 
+/* DatePicker/TimePicker cũng portal ra body: ô giờ/phút đang chọn phải đủ tương phản. */
+.ant-picker-dropdown
+  .ant-picker-time-panel-cell:not(.ant-picker-time-panel-cell-disabled):is(
+    .ant-picker-time-panel-cell-selected,
+    :hover
+  )
+  .ant-picker-time-panel-cell-inner,
+.ant-picker-dropdown
+  .ant-picker-cell:not(.ant-picker-cell-disabled):is(
+    .ant-picker-cell-selected,
+    .ant-picker-cell-range-start,
+    .ant-picker-cell-range-end
+  )
+  .ant-picker-cell-inner,
+.ant-picker-dropdown
+  .ant-picker-cell:not(.ant-picker-cell-disabled):not(.ant-picker-cell-in-range):hover
+  .ant-picker-cell-inner {
+  /* antd gắn style động sau stylesheet; chỉ ưu tiên màu của ô có thể tương tác. */
+  color: #ffffff !important;
+  background-color: #52525b !important;
+}
+
 .admin-layout {
   height: 100vh;
   overflow: hidden;

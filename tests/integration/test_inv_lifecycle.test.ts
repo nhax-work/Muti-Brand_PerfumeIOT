@@ -1,3 +1,4 @@
+import { refillCloseForm } from './helpers/refill-close.js';
 /**
  * Integration tests cho 4 API còn lại của TV4 trong module INV:
  * - POST /inventory-batches        (FR-INV-01)
@@ -570,16 +571,20 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     expect(openRefill.statusCode, openRefill.body).toBe(201);
     const refillId = openRefill.json<{ id: string }>().id;
 
-    const closeRefill = await invStaff('POST', `/refill-sessions/${refillId}/close`, {
-      payload: {
-        newBottleId: b1Id,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        notes: 'Lắp mới cho kiểm thử',
-        sealCode: b1Seal,
-        sealIntact: true,
-      },
-    });
+    const closeRefill = await invStaff(
+      'POST',
+      `/refill-sessions/${refillId}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: b1Id,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          notes: 'Lắp mới cho kiểm thử',
+          sealCode: b1Seal,
+          sealIntact: true,
+        },
+      }),
+    );
     expect(closeRefill.statusCode, closeRefill.body).toBe(200);
 
     // Điều chỉnh tồn kho b1 -> inv.inventory.adjusted
@@ -602,15 +607,19 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     });
     expect(open2.statusCode, open2.body).toBe(201);
     const refill2Id = open2.json<{ id: string }>().id;
-    const close2 = await invStaff('POST', `/refill-sessions/${refill2Id}/close`, {
-      payload: {
-        newBottleId: b1Id,
-        machineTestConfirmed: true,
-        checklistCompleted: true,
-        sealCode: b1Seal,
-        sealIntact: true,
-      },
-    });
+    const close2 = await invStaff(
+      'POST',
+      `/refill-sessions/${refill2Id}/close`,
+      await refillCloseForm({
+        payload: {
+          newBottleId: b1Id,
+          machineTestConfirmed: true,
+          checklistCompleted: true,
+          sealCode: b1Seal,
+          sealIntact: true,
+        },
+      }),
+    );
     expect(close2.statusCode, close2.body).toBe(200);
 
     const dmgPhoto = await sharp({
@@ -649,7 +658,7 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
     const close3 = await invStaff(
       'POST',
       `/refill-sessions/${open3.json<{ id: string }>().id}/close`,
-      {
+      await refillCloseForm({
         payload: {
           newBottleId: b2Id,
           machineTestConfirmed: true,
@@ -657,7 +666,7 @@ describe('Lịch sử vòng đời từng chai (FR-INV-17)', () => {
           sealCode: b2Seal,
           sealIntact: true,
         },
-      },
+      }),
     );
     expect(close3.statusCode, close3.body).toBe(200);
 

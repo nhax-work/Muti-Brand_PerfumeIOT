@@ -585,7 +585,7 @@ export class MntQueries {
       .set({
         status: nextStatus,
         started_at: sql`COALESCE(started_at, now())`,
-        assigned_to: sql`COALESCE(assigned_to, ${actorId}::uuid)`,
+        // ADR-0057: mở phiếu không tự phân công; người mở được ghi trong activity STARTED.
         updated_at: sql`now()`,
       })
       .where('id', '=', ticketId)

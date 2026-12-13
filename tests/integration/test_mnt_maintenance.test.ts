@@ -147,10 +147,13 @@ async function createTicket(extra: Record<string, unknown> = {}): Promise<string
 }
 
 const start = (id: string) => ops('POST', `/maintenance-tickets/${id}/start`);
-const resolve = (id: string) =>
-  ops('POST', `/maintenance-tickets/${id}/resolve`, {
+const resolve = async (id: string) => {
+  const ticket = (await ops('GET', `/maintenance-tickets/${id}`)).json();
+  if (['OPEN', 'ASSIGNED', 'REOPENED', 'WAITING_PART'].includes(ticket.status)) await start(id);
+  return ops('POST', `/maintenance-tickets/${id}/resolve`, {
     payload: { diagnosis: 'Vòi nghẹt', correctiveAction: 'Đã thay vòi' },
   });
+};
 const postTest = (id: string, result: 'PASS' | 'FAIL' = 'PASS') =>
   ops('POST', `/maintenance-tickets/${id}/post-test`, {
     payload: { machineTestConfirmed: true, checklistCompleted: true, result },
@@ -264,7 +267,14 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
   it('test_FR_MNT_02_assign_operations_staff — chỉ giao cho nhân sự nền tảng xử lý được bảo trì', async () => {
     const id = await createTicket();
     const assign = (assignedTo: string) =>
-      ops('POST', `/maintenance-tickets/${id}/assign`, { payload: { assignedTo } });
+      superAdmin('POST', `/maintenance-tickets/${id}/assign`, { payload: { assignedTo } });
+    expect(
+      (
+        await ops('POST', `/maintenance-tickets/${id}/assign`, {
+          payload: { assignedTo: opsStaff.userId },
+        })
+      ).statusCode,
+    ).toBe(403);
     const { rows } = await client.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [
       fx.brandAdminAEmail,
     ]);
@@ -275,7 +285,7 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
 
   it('test_FR_MNT_14_maintenance_history — nhật ký phân công ghi tên nhân viên, không ghi ID', async () => {
     const id = await createTicket();
-    await ops('POST', `/maintenance-tickets/${id}/assign`, {
+    await superAdmin('POST', `/maintenance-tickets/${id}/assign`, {
       payload: { assignedTo: opsStaff.userId },
     });
     const activities = (await ops('GET', `/maintenance-tickets/${id}/activities`)).json<
@@ -288,6 +298,17 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
 });
 
 describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 mục 1.1, ADR-0042)', () => {
+  it('phiếu chưa mở tại máy không được ghi kết quả xử lý', async () => {
+    const id = await createTicket();
+    const res = await ops('POST', `/maintenance-tickets/${id}/resolve`, {
+      payload: { diagnosis: 'Vòi nghẹt', correctiveAction: 'Thay vòi' },
+    });
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json().details.messageKey).toBe('mnt.startRequired');
+    expect((await ops('GET', `/maintenance-tickets/${id}`)).json().status).toBe('OPEN');
+    await start(id);
+    expect((await ops('GET', `/maintenance-tickets/${id}`)).json().assignedTo).toBeUndefined();
+  });
   it('test_FR_MNT_12_forced_maintenance_not_auto_restored — ép bảo trì rồi phiếu cũ PASS thì máy vẫn dừng', async () => {
     const id = await createTicket();
     await start(id);

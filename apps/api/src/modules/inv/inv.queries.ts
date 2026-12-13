@@ -114,6 +114,7 @@ export interface BottleRecord {
 }
 
 export interface RefillSessionRecord {
+  readonly completionPhotoUrls?: readonly string[];
   readonly id: string;
   readonly brandId: string;
   readonly machineId: string;
@@ -1657,6 +1658,7 @@ export class InvQueries {
       readonly newBottleId: string;
       readonly notes: string | null;
       readonly completedAt: Date;
+      readonly completionPhotoUrls: readonly string[];
     },
     tx: Executor,
   ): Promise<void> {
@@ -1669,6 +1671,7 @@ export class InvQueries {
         checklist_completed: true,
         notes: data.notes,
         completed_at: data.completedAt,
+        completion_photo_urls: JSON.stringify(data.completionPhotoUrls),
       })
       .where('id', '=', id)
       .execute();
@@ -2070,6 +2073,7 @@ function toRefillSessionView(
 }
 
 function toRefillSession(r: {
+  completion_photo_urls: unknown;
   id: string;
   brand_id: string;
   machine_id: string;
@@ -2093,6 +2097,7 @@ function toRefillSession(r: {
     performedBy: r.performed_by,
     status: r.status,
     checklistCompleted: r.checklist_completed,
+    completionPhotoUrls: r.completion_photo_urls as string[],
     notes: r.notes,
     startedAt: r.started_at,
     completedAt: r.completed_at,

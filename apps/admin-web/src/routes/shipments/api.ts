@@ -273,8 +273,21 @@ export function useOpenRefillSession() {
 export function useCloseRefillSession() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string } & components['schemas']['RefillSessionClose']) =>
-      unwrap(api.POST('/refill-sessions/{id}/close', { params: { path: { id } }, body })),
+    mutationFn: ({
+      id,
+      photos,
+      ...payload
+    }: { id: string; photos: File[] } & components['schemas']['RefillSessionClose']) => {
+      const form = new FormData();
+      form.append('payload', JSON.stringify(payload));
+      for (const photo of photos) form.append('photos', photo);
+      return unwrap(
+        api.POST('/refill-sessions/{id}/close', {
+          params: { path: { id } },
+          body: form as unknown as { payload: string; photos: string[] },
+        }),
+      );
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['refill-sessions'] });
       void queryClient.invalidateQueries({ queryKey: ['refill-worklist'] });

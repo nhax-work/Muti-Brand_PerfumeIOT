@@ -23,7 +23,7 @@ const slot = (n: number): MachineSlot => ({
   machineId: 'm-1',
   slotNumber: n,
   status: 'AVAILABLE',
-  actuatorRunMs: 500,
+  actuatorRunMs: 100,
   calibratedDosageMl: 0.12,
   lowStockThresholdMl: 5,
   estimatedRemainingMl: 48,
@@ -83,7 +83,7 @@ describe('SlotConfigModal (FR-MCH-06)', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(put).toHaveBeenCalledExactlyOnceWith('/slots/{id}/config', {
       params: { path: { id: 's-1' }, header: { 'X-Reauth-Token': 'token-1' } },
-      body: { calibratedDosageMl: 0.1705, actuatorRunMs: 500, lowStockThresholdMl: 5 },
+      body: { calibratedDosageMl: 0.1705, actuatorRunMs: 100, lowStockThresholdMl: 5 },
     });
   });
 
@@ -107,7 +107,7 @@ describe('SlotConfigModal (FR-MCH-06)', () => {
     fireEvent.click(screen.getByText(/Đo thực tế/));
     expect(field(TOTAL).value).toBe('2933');
     expect(field(DOSAGE).value).toBe('0.1705');
-    expect(field(PUMP).value).toBe('0.500');
+    expect(field(PUMP).value).toBe('0.100');
   });
 
   it('test_FR_MCH_06_warns_wrong_decimal — gõ 0,017 thay vì 0,17 thì cảnh báo', async () => {
@@ -119,10 +119,12 @@ describe('SlotConfigModal (FR-MCH-06)', () => {
     await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
   });
 
-  it('test_FR_MCH_06_warns_dosage_not_matching_pump_time — 0,17 ml đo ở 0,5 giây không hợp với 0,1 giây', async () => {
+  it('test_FR_MCH_06_warns_dosage_not_matching_pump_time — 0,17 ml đo ở 0,1 giây không hợp với 0,5 giây', async () => {
     openOne({ actuatorRunMs: null, calibratedDosageMl: 0.1705 });
-    expect(await screen.findByText(WARNING)).toBeTruthy();
+    expect(screen.queryByText(WARNING)).toBeNull();
     type(PUMP, '0.5');
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    type(PUMP, '0.1');
     await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
   });
 

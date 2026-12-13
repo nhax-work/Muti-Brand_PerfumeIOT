@@ -193,6 +193,7 @@
 
 - AC1: Cho Inventory Staff đang thực hiện phiên nạp, Khi mở quy trình nạp, Thì hệ thống cung cấp checklist tương ứng.
 - AC2: Cho checklist còn mục chưa hoàn thành, Khi Inventory Staff yêu cầu kết thúc phiên nạp, Thì hệ thống từ chối kết thúc phiên.
+- AC3 (ADR-0056): Web và app hiển thị 4 bước kiểm tra. Hoàn tất nạp phải có ít nhất 1 ảnh chứng minh đã lắp chai; tối đa 3 ảnh, 5 MB mỗi ảnh. Ảnh được lưu cùng phiếu và xem lại trong lịch sử.
 
 **Kiểm tra:** `test_FR_INV_14_refill_checklist`
 

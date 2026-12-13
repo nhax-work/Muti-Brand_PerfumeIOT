@@ -14,7 +14,11 @@ class PendingPhoto {
 
 /// Thu nhỏ ảnh trước khi gửi: máy chủ cũng chỉ giữ cạnh dài tối đa 1600 px.
 Future<PendingPhoto?> pickPhoto(ImageSource source) async {
-  final picked = await ImagePicker().pickImage(source: source, imageQuality: 85, maxWidth: 1600);
+  final picked = await ImagePicker().pickImage(
+    source: source,
+    imageQuality: 85,
+    maxWidth: 1600,
+  );
   if (picked == null) return null;
   return PendingPhoto(name: picked.name, bytes: await picked.readAsBytes());
 }
@@ -24,6 +28,7 @@ class PhotoPickerSection extends StatelessWidget {
   final String label;
   final List<PendingPhoto> photos;
   final int max;
+  final bool enabled;
   final VoidCallback onChanged;
 
   const PhotoPickerSection({
@@ -32,32 +37,61 @@ class PhotoPickerSection extends StatelessWidget {
     required this.photos,
     required this.onChanged,
     this.max = 5,
+    this.enabled = true,
   });
 
-  Future<void> _pick(ImageSource source) async {
-    final photo = await pickPhoto(source);
-    if (photo == null) return;
-    photos.add(photo);
-    onChanged();
+  Future<void> _pick(BuildContext context, ImageSource source) async {
+    try {
+      final photo = await pickPhoto(source);
+      if (!context.mounted ||
+          photo == null ||
+          !enabled ||
+          photos.length >= max) {
+        return;
+      }
+      if (photo.bytes.length > 5 * 1024 * 1024) {
+        showMessage(
+          context,
+          'Ảnh vượt quá 5 MB. Vui lòng chọn ảnh nhỏ hơn.',
+          error: true,
+        );
+        return;
+      }
+      photos.add(photo);
+      onChanged();
+    } catch (_) {
+      if (context.mounted) {
+        showMessage(
+          context,
+          'Không mở được camera hoặc thư viện. Kiểm tra quyền truy cập rồi thử lại.',
+          error: true,
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final full = photos.length >= max;
+    final full = !enabled || photos.length >= max;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
         const SizedBox(height: 8),
         ButtonGroup(
           children: [
             OutlinedButton.icon(
-              onPressed: full ? null : () => _pick(ImageSource.camera),
+              onPressed: full ? null : () => _pick(context, ImageSource.camera),
               icon: const Icon(Icons.camera_alt_outlined, size: 18),
               label: const Text('Chụp ảnh'),
             ),
             OutlinedButton.icon(
-              onPressed: full ? null : () => _pick(ImageSource.gallery),
+              onPressed: full
+                  ? null
+                  : () => _pick(context, ImageSource.gallery),
               icon: const Icon(Icons.photo_library_outlined, size: 18),
               label: const Text('Thư viện'),
             ),
@@ -85,17 +119,23 @@ class PhotoPickerSection extends StatelessWidget {
                       top: 2,
                       right: 2,
                       child: GestureDetector(
-                        onTap: () {
-                          photos.removeAt(idx);
-                          onChanged();
-                        },
+                        onTap: !enabled
+                            ? null
+                            : () {
+                                photos.removeAt(idx);
+                                onChanged();
+                              },
                         child: Container(
                           decoration: const BoxDecoration(
                             color: AppTheme.scrim,
                             shape: BoxShape.circle,
                           ),
                           padding: const EdgeInsets.all(2),
-                          child: const Icon(Icons.close, size: 14, color: AppTheme.onInk),
+                          child: const Icon(
+                            Icons.close,
+                            size: 14,
+                            color: AppTheme.onInk,
+                          ),
                         ),
                       ),
                     ),
@@ -125,7 +165,9 @@ class PhotoStrip extends StatelessWidget {
         for (int i = 0; i < urls.length; i++)
           GestureDetector(
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => _PhotoViewer(urls: urls, initial: i)),
+              MaterialPageRoute<void>(
+                builder: (_) => _PhotoViewer(urls: urls, initial: i),
+              ),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppTheme.radius),
@@ -134,8 +176,10 @@ class PhotoStrip extends StatelessWidget {
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
-                loadingBuilder: (_, child, progress) => progress == null ? child : _placeholder(null),
-                errorBuilder: (_, _, _) => _placeholder(Icons.broken_image_outlined),
+                loadingBuilder: (_, child, progress) =>
+                    progress == null ? child : _placeholder(null),
+                errorBuilder: (_, _, _) =>
+                    _placeholder(Icons.broken_image_outlined),
               ),
             ),
           ),
@@ -144,11 +188,11 @@ class PhotoStrip extends StatelessWidget {
   }
 
   Widget _placeholder(IconData? icon) => Container(
-        width: size,
-        height: size,
-        color: AppTheme.background,
-        child: icon == null ? null : Icon(icon, color: AppTheme.textSecondary),
-      );
+    width: size,
+    height: size,
+    color: AppTheme.background,
+    child: icon == null ? null : Icon(icon, color: AppTheme.textSecondary),
+  );
 }
 
 class _PhotoViewer extends StatefulWidget {
@@ -186,8 +230,10 @@ class _PhotoViewerState extends State<_PhotoViewer> {
                 child: Image.network(
                   url,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
-                      const Text('Không tải được ảnh', style: AppTheme.secondary),
+                  errorBuilder: (_, _, _) => const Text(
+                    'Không tải được ảnh',
+                    style: AppTheme.secondary,
+                  ),
                 ),
               ),
             ),

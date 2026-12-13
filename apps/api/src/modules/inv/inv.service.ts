@@ -1006,10 +1006,11 @@ export class InvService {
     actor: AuthenticatedUser,
     sessionId: string,
     input: CloseRefillInput,
+    completionPhotoUrls: readonly string[] = [],
   ): Promise<RefillSession> {
     if (input.machineTestConfirmed !== true)
       throw new AppError('VALIDATION_ERROR', 'ui.serviceTestRequired');
-    await this.queries.transaction(async (tx) => {
+    return this.queries.transaction(async (tx) => {
       const session = await this.queries.lockRefillSession(sessionId, tx);
       if (!session) throw new AppError('NOT_FOUND', 'inv.refillSessionNotFound');
       if (session.status !== 'STARTED') {
@@ -1051,6 +1052,7 @@ export class InvService {
           newBottleId: bottle.id,
           notes: input.notes?.trim() || null,
           completedAt: now,
+          completionPhotoUrls,
         },
         tx,
       );
@@ -1134,12 +1136,14 @@ export class InvService {
             activeBottleId: bottle.id,
             rentalId: rental.id,
             machineTestConfirmed: true,
+            completionPhotoCount: completionPhotoUrls.length,
           },
         },
         tx,
       );
+      // Đọc DTO trước khi commit: lỗi đọc không được khiến lớp lưu ảnh xóa ảnh đã gắn thành công.
+      return toRefillDto((await this.queries.findRefillSession(sessionId, tx))!);
     });
-    return toRefillDto((await this.queries.findRefillSession(sessionId))!);
   }
 
   /**
@@ -1631,6 +1635,7 @@ export function toRefillDto(r: RefillSessionRecord | RefillSessionView): RefillS
     performedBy: r.performedBy,
     status: r.status,
     checklistCompleted: r.checklistCompleted,
+    completionPhotoUrls: [...(r.completionPhotoUrls ?? [])],
     notes: r.notes,
     startedAt: r.startedAt.toISOString(),
     completedAt: iso(r.completedAt),
