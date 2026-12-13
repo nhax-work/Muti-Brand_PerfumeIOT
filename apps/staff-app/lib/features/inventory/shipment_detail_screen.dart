@@ -27,6 +27,7 @@ class ShipmentDetailScreen extends StatelessWidget {
           if (s != null) ...[
             _declaration(s),
             _photos(context, s),
+            if ((s['discrepancyEvidence'] as List?)?.isNotEmpty ?? false) _evidence(context, s),
           ],
           if (b != null) _batch(b),
           if (s == null)
@@ -99,6 +100,28 @@ class ShipmentDetailScreen extends StatelessWidget {
         const Text('Ảnh thương hiệu gửi', style: AppTheme.cardTitle),
         group('Lô hàng trước khi đóng gói', ofKind('BEFORE_PACKING')),
         group('Kiện hàng đã đóng gói', ofKind('PACKED')),
+      ],
+    );
+  }
+
+  /// Bằng chứng kho gửi khi số chai thực nhận khác khai báo (ADR-0055). App chưa phát được video.
+  Widget _evidence(BuildContext context, Map<String, dynamic> s) {
+    final api = AuthScope.of(context).api;
+    final evidence = List<Map<String, dynamic>>.from(s['discrepancyEvidence'] as List);
+    final images = [
+      for (final e in evidence)
+        if (e['mediaType'] != 'VIDEO') api.resolveMediaUrl(e['url'] as String),
+    ];
+    final videos = evidence.length - images.length;
+    return AppCard(
+      children: [
+        const Text('Bằng chứng chênh lệch', style: AppTheme.cardTitle),
+        const SizedBox(height: 12),
+        if (images.isNotEmpty) PhotoStrip(images, size: 96),
+        if (videos > 0) ...[
+          if (images.isNotEmpty) const SizedBox(height: 8),
+          Text('Có $videos video, xem trên web quản trị.', style: AppTheme.secondary),
+        ],
       ],
     );
   }

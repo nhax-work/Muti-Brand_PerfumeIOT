@@ -16,4 +16,9 @@ của thương hiệu mình qua luồng danh sách đã phân phạm vi, Invento
 
 UI hiện ô bằng chứng khi lệch số lượng; khi xem phiếu có thể mở ảnh hoặc phát video. Lệch riêng dung
 tích giữ luật ghi chú hiện tại. Cần migration `1797148800000_shipment-discrepancy-evidence.sql` trước khi
-deploy API/web. Cấu hình reverse proxy phải cho phép multipart 50 MiB cộng overhead nếu đang đặt giới hạn nhỏ hơn.
+deploy API/web.
+
+App nhân viên cũng gửi được bằng chứng ở màn Tiếp nhận lô hàng, chỉ nhận ảnh (chụp hoặc chọn thư viện); video gửi từ
+web. Ảnh tải lên trước rồi mới gọi tiếp nhận; lỗi giữa chừng thì ảnh đã tải được giữ lại, không gửi trùng.
+
+Cấu hình reverse proxy phải cho phép multipart 50 MiB cộng overhead nếu đang đặt giới hạn nhỏ hơn.
