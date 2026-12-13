@@ -69,8 +69,8 @@ BR trả lời câu hỏi *tại sao xây dựng hệ thống này*. Mỗi BR m�
 | T−7 ngày | Hệ thống thông báo cho Brand Admin, kèm lời mời gia hạn |
 | T−3 ngày | Hệ thống thông báo lần hai |
 | T (ngày hết hạn) | Hóa đơn chưa gia hạn và chưa báo không gia hạn chuyển sang thời gian ân hạn, dài mặc định `GRACE_PERIOD_DEFAULT_DAYS` ngày; Platform Super Admin sửa được cho từng hóa đơn |
-| Trong ân hạn | Slot vẫn bán bình thường, doanh thu vẫn thuộc thương hiệu. Mỗi 24 giờ phát sinh một khoản phí cố định theo mức đã chụp trên hóa đơn, trừ vào kỳ chi trả (ADR-0037) |
-| Gia hạn thành công | Thương hiệu mua gói thuê mới cho chính slot đó; không phát sinh phí ân hạn mới, phí đã phát sinh vẫn trừ vào kỳ chi trả |
+| Trong ân hạn | Slot vẫn bán bình thường, doanh thu vẫn thuộc thương hiệu. Mỗi 24 giờ phát sinh một khoản phí cố định theo mức đã chụp trên hóa đơn; chưa gia hạn thì trừ vào kỳ chi trả (ADR-0037) |
+| Gia hạn thành công | Thương hiệu mua gói thuê mới cho chính slot đó; phí ân hạn còn nợ được cộng vào hóa đơn gia hạn và không trừ lại vào kỳ chi trả (ADR-0058) |
 | Hết ân hạn, không gia hạn | Toàn bộ hàng tồn chuyển sang sở hữu nền tảng, đánh dấu là hàng thanh lý |
 | Sau thanh lý | Slot tiếp tục bán; toàn bộ doanh thu thuộc nền tảng |
 
@@ -280,7 +280,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-EXP-09 | Hệ thống phải ghi nhận doanh thu phát sinh trong thời gian ân hạn thuộc về thương hiệu | BR-013 | M |
 | FR-EXP-10 | Hệ thống phải ghi một khoản phí lưu kho cố định cho mỗi 24 giờ ân hạn của hóa đơn, theo mức đã chụp trên hóa đơn và không phụ thuộc số chai (ADR-0037) | BR-013 | S |
 | FR-EXP-11 | Hệ thống phải hiển thị cho Brand Admin số phí ân hạn đã phát sinh, đã trừ, còn phải trừ và ngày kết thúc ân hạn | BR-013 | S |
-| FR-EXP-12 | Hệ thống phải trừ phí ân hạn vào kỳ chi trả doanh thu của thương hiệu, không cộng vào hóa đơn gia hạn (ADR-0037) | BR-009, BR-013 | S |
+| FR-EXP-12 | Hệ thống phải cộng phí ân hạn còn nợ vào hóa đơn gia hạn và không trừ lại khoản đã thu vào kỳ chi trả doanh thu (ADR-0058) | BR-009, BR-013 | S |
 | FR-EXP-13 | Hệ thống phải chuyển hóa đơn sang trạng thái RENEWED và dừng tính phí ân hạn khi thương hiệu gia hạn thành công, tức là khi hóa đơn gia hạn đã thanh toán bắt đầu hiệu lực | BR-013 | M |
 | FR-EXP-14 | Hệ thống phải chuyển hóa đơn sang trạng thái LIQUIDATED khi hết thời gian ân hạn mà chưa gia hạn | BR-013 | M |
 | FR-EXP-15 | Hệ thống phải chuyển quyền sở hữu toàn bộ chai còn tồn của thương hiệu tại slot đó sang nền tảng khi hóa đơn chuyển sang LIQUIDATED | BR-013 | M |
@@ -900,3 +900,7 @@ Không đổi contract, mã lỗi hay ngưỡng.
 sửa thành 42 (bảng chưa cộng FR-ORD-36 ÷ 40 ở các ghi chú trước). Thêm ngưỡng `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS`,
 `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL`, `REFUND_CLAIM_MATCH_WINDOW_HOURS`; không thêm mã lỗi. Contract áp cùng
 migration `1797066010000_adr-0052-khieu-nai-khong-can-ma.sql`.
+
+**Ghi chú bổ sung (2026-12-13).** Áp ADR-0058 và ADR-0059: phí ân hạn còn nợ cộng vào hóa đơn gia hạn, không trừ lại
+vào kỳ chi trả; hợp đồng khung v2.2 ghi cách thu này. Sửa FR-EXP-12. Thống kê không đổi. Không thêm ngưỡng hay mã lỗi.
+Contract áp cùng migration `1797235260000_renewal-grace-fees.sql`.

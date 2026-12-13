@@ -14,7 +14,7 @@ chạy thử ngày 2026-12-07 trên dữ liệu mẫu mới nạp.
 ### 0.1. Dữ liệu và dịch vụ
 
 Chạy một lần trước buổi demo. `db:reset` **xóa sạch** DB dev rồi nạp lại dữ liệu mẫu; bắt buộc nếu DB
-còn dữ liệu trước ADR-0038. Seed nạp sẵn hợp đồng khung v2.1 (ADR-0051).
+còn dữ liệu trước ADR-0038. Seed nạp sẵn hợp đồng khung v2.2 (ADR-0059).
 
 ```powershell
 docker compose up -d
