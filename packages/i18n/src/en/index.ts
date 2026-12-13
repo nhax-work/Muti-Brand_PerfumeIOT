@@ -397,6 +397,7 @@ export const en: SameKeysAs<typeof vi> = {
     inv_shipment_photo_added: 'Shipment photo added',
     inv_shipment_photo_removed: 'Shipment photo removed',
     inv_shipment_received: 'Shipment received',
+    inv_shipment_rejected: 'Shipment declaration rejected',
     iot_config_pushed: 'Configuration pushed to machine',
     mch_machine_camera_label_changed: 'Camera label changed',
     mch_machine_credential_issued: 'Machine key issued',
@@ -1932,9 +1933,18 @@ export const en: SameKeysAs<typeof vi> = {
     bottleKindPlatform: 'Platform bottle',
     bottleKindLoaded: 'Loaded bottle',
     warehouseStockLabel: 'Warehouse stock',
-    warehouseStockCounts: '{{original}} original · {{platform}} platform',
+    warehouseStockCounts: '{original} original · {platform} platform',
     notifyRestockButton: 'Request restock',
     notifyRestockSuccess: 'Restock reminder sent to brand',
+    shipmentExistingStockWarningTitle: 'Stock still available in warehouse',
+    shipmentExistingStockWarningDesc:
+      'The warehouse currently holds {count} bottles ({ml} ml: {original} original, {platform} platform). If you still send more, warehouse staff may accept or reject the shipment.',
+    shipmentConfirmOverstockTitle: 'Confirm sending more while stock remains',
+    shipmentConfirmOverstockSubmit: 'Send anyway',
+    rejectShipment: 'Reject',
+    rejectShipmentModalTitle: 'Reject shipment declaration',
+    rejectShipmentReasonLabel: 'Rejection reason',
+    rejectShipmentReasonPlaceholder: 'Enter the reason for rejecting this shipment...',
     sealCodeValue: 'Seal: {code}',
     bottleKindAll: 'All bottle types',
     bottleKindFilter: 'Bottle type',
@@ -3162,6 +3172,7 @@ export const en: SameKeysAs<typeof vi> = {
     productNotFound: 'Fragrance product not found',
     expiryDateNotFuture: 'The expiry date must be after today',
     expiryBeforeShipDate: 'The expiry date must be after the expected ship date',
+    expectedShipDatePast: 'The expected ship date must be today or in the future',
     batchExpiryRequired:
       'This batch has no expiry date yet — enter the date printed on the bottles to submit documents',
     slotEmpty: 'Slot currently has no active bottle installed',
@@ -3255,6 +3266,10 @@ export const en: SameKeysAs<typeof vi> = {
     shipmentDiscrepancySubject: 'Received goods differ from the declaration: {product}',
     shipmentDiscrepancyContent:
       'You declared {declared} bottles of {product} ({declaredVolume} ml each); the warehouse received {received} bottles ({receivedVolume} ml each). Warehouse note: {notes}',
+    shipmentRejected: 'Shipment declaration rejected',
+    shipmentRejectedSubject: 'Shipment declaration rejected: {product}',
+    shipmentRejectedContent:
+      'The warehouse rejected your shipment declaration of {declared} bottles of {product}. Reason: {reason}',
   },
 
   shipmentStatus: {

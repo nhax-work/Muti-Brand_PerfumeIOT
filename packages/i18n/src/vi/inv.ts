@@ -38,6 +38,7 @@ export const inv = {
   productNotFound: 'Không tìm thấy sản phẩm nước hoa',
   expiryDateNotFuture: 'Hạn sử dụng phải sau ngày hôm nay',
   expiryBeforeShipDate: 'Hạn sử dụng phải sau ngày gửi dự kiến',
+  expectedShipDatePast: 'Ngày gửi dự kiến phải là hôm nay hoặc trong tương lai',
   batchExpiryRequired: 'Lô chưa có hạn sử dụng — nhập hạn in trên chai để nộp giấy tờ',
   slotEmpty: 'Slot hiện không có chai nào đang lắp',
   rentalNonRenewalUseReturn:
@@ -128,6 +129,9 @@ export const inv = {
   shipmentDiscrepancySubject: 'Hàng nhận về lệch khai báo: {product}',
   shipmentDiscrepancyContent:
     'Bạn khai gửi {declared} chai {product} loại {declaredVolume} ml, kho nhận {received} chai loại {receivedVolume} ml. Ghi chú của kho: {notes}',
+  shipmentRejected: 'Đã từ chối khai báo gửi hàng',
+  shipmentRejectedSubject: 'Khai báo gửi hàng bị từ chối: {product}',
+  shipmentRejectedContent: 'Kho đã từ chối khai báo gửi {declared} chai {product}. Lý do: {reason}',
 } as const;
 
 export const shipmentStatus = {

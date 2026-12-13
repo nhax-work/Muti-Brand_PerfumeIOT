@@ -5,7 +5,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/shared/i18n';
 import { clickRowAction, installDomStubs, renderScreen } from '@/test-utils';
 import ShipmentsPage from './ShipmentsPage';
-import type { InventoryBatch, RefillSession, RefillWorkItem, ShipmentDeclaration } from './api';
+import type {
+  Bottle,
+  InventoryBatch,
+  RefillSession,
+  RefillWorkItem,
+  ShipmentDeclaration,
+} from './api';
 
 async function confirmMachineTestBeforeChecklist() {
   const dialog = await screen.findByRole('dialog', { name: 'Test máy trước checklist' });
@@ -225,10 +231,12 @@ const list = <T,>(items: T[]) => ({
 const mutation = () => ({ mutateAsync: vi.fn(), isPending: false });
 const mockCreate = vi.fn().mockResolvedValue({ id: 'decl-new' });
 const mockReceive = vi.fn().mockResolvedValue({ batch: null });
+const mockRejectShipment = vi.fn().mockResolvedValue({ id: 'decl-1', status: 'CANCELLED' });
 const mockAddPhoto = vi.fn().mockResolvedValue({});
 const mockOpenRefill = vi.fn().mockResolvedValue({});
 const mockCloseRefill = vi.fn().mockResolvedValue({});
 const mockCancelRefill = vi.fn().mockResolvedValue({});
+let mockProductInStock: Bottle[] = [];
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -237,6 +245,7 @@ vi.mock('./api', async (importOriginal) => ({
   useRefillSessions: () => list(sessions),
   useRefillWorklist: () => ({ data: { items: worklist }, isLoading: false }),
   useStockBottles: () => list([]),
+  useProductInStockBottles: () => list(mockProductInStock),
   useBrandProducts: () =>
     list([
       { id: 'prod-1', name: 'Aurore Matinale', fullBottleVolumeMl: 75 },
@@ -249,6 +258,7 @@ vi.mock('./api', async (importOriginal) => ({
   useAddShipmentPhoto: () => ({ mutateAsync: mockAddPhoto, isPending: false }),
   useDeleteShipmentPhoto: () => mutation(),
   useReceiveShipment: () => ({ mutateAsync: mockReceive, isPending: false }),
+  useRejectShipment: () => ({ mutateAsync: mockRejectShipment, isPending: false }),
   useSubmitAuthenticity: () => mutation(),
   useApproveAuthenticity: () => mutation(),
   useRejectAuthenticity: () => mutation(),
@@ -308,6 +318,8 @@ describe('ShipmentsPage', () => {
   afterEach(() => {
     cleanup();
     mockUser = INVENTORY_STAFF;
+    mockProductInStock = [];
+    mockRejectShipment.mockClear();
   });
 
   it('Inventory Staff vào được màn, tiếp nhận khai báo DECLARED, không khai báo thay thương hiệu', () => {
@@ -470,8 +482,10 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
   afterEach(() => {
     cleanup();
     mockUser = INVENTORY_STAFF;
+    mockProductInStock = [];
     mockCreate.mockClear();
     mockAddPhoto.mockClear();
+    mockRejectShipment.mockClear();
   });
 
   function renderAt(entry: string) {
@@ -651,5 +665,78 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     mockUser = BRAND_ADMIN;
     renderScreen(<ShipmentsPage />);
     expect(buttonsLabelled('Bổ sung ảnh')).toHaveLength(1);
+  });
+
+  it('test_FR_INV_22_warns_and_confirms_when_stock_remains — kho còn hàng thì hiện cảnh báo và bắt xác nhận trước khi gửi', async () => {
+    mockCreate.mockClear();
+    mockAddPhoto.mockClear();
+    mockUser = BRAND_ADMIN;
+    mockProductInStock = [
+      {
+        id: 'btl-stock-1',
+        brandId: 'brand-1',
+        fragranceProductId: 'prod-1',
+        batchId: 'batch-approved',
+        identifier: 'AM-001',
+        kind: 'ORIGINAL',
+        initialVolumeMl: 75,
+        currentEstimatedMl: 75,
+        status: 'IN_STOCK',
+        owner: 'BRAND',
+        slotId: null,
+        expiresAt: null,
+        createdAt: '2026-10-20T09:00:00Z',
+      } as Bottle,
+    ];
+    renderAt('/shipments?declare=1&product=prod-1');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Kho vẫn còn hàng của sản phẩm này')).toBeTruthy();
+
+    fillNumbers(dialog);
+    const inputs = dialog.querySelectorAll<HTMLInputElement>('input[type=file]');
+    fireEvent.change(inputs[0]!, {
+      target: { files: [new File(['a'], 'lo-hang.jpg', { type: 'image/jpeg' })] },
+    });
+    fireEvent.change(inputs[1]!, {
+      target: { files: [new File(['b'], 'kien-hang.png', { type: 'image/png' })] },
+    });
+    await waitFor(() => expect(within(dialog).getByText('lo-hang.jpg')).toBeTruthy());
+
+    fireEvent.click(within(dialog).getByText('Khai báo'));
+    const confirmTitle = await screen.findByText('Xác nhận gửi thêm khi kho vẫn còn hàng');
+    const confirmDialog = confirmTitle.closest<HTMLElement>('[role="dialog"]')!;
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirmDialog).getByText('Vẫn gửi hàng'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+  });
+
+  it('test_FR_INV_24_staff_rejects_shipment_with_reason — kho từ chối khai báo kèm lý do bắt buộc', async () => {
+    renderScreen(<ShipmentsPage />);
+    openTab(/Khai báo gửi hàng/);
+    fireEvent.click(buttonsLabelled('Từ chối')[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Từ chối khai báo gửi hàng' });
+    fireEvent.click(
+      within(dialog)
+        .getAllByText('Từ chối')
+        .find((el) => el.closest('button'))!,
+    );
+    expect(await within(dialog).findByText('Bắt buộc nhập lý do')).toBeTruthy();
+    expect(mockRejectShipment).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Lý do từ chối/ }), {
+      target: { value: 'Kho hiện vẫn còn đủ chai dự trữ' },
+    });
+    fireEvent.click(
+      within(dialog)
+        .getAllByText('Từ chối')
+        .find((el) => el.closest('button'))!,
+    );
+    await waitFor(() =>
+      expect(mockRejectShipment).toHaveBeenCalledWith({
+        id: 'decl-1',
+        reason: 'Kho hiện vẫn còn đủ chai dự trữ',
+      }),
+    );
   });
 });

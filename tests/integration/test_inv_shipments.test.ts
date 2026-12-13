@@ -98,7 +98,7 @@ async function declare(quantity = 10, product = 0): Promise<Declaration> {
     payload: {
       fragranceProductId: fx.products[product],
       declaredQuantity: quantity,
-      expectedShipDate: '2026-11-01',
+      expectedShipDate: '2029-11-01',
       expiryDate: EXPIRY_DATE,
     },
   });

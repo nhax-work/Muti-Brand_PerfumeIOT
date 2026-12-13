@@ -194,6 +194,9 @@ export class InvService {
         throw invalidField('declaredBottleVolumeMl', 'inv.shipmentVolumeMinimum', { min });
       }
       const now = this.clock.now();
+      if (input.expectedShipDate !== undefined && input.expectedShipDate < vnDateString(now)) {
+        throw invalidField('expectedShipDate', 'inv.expectedShipDatePast');
+      }
       assertExpiryInFuture(input.expiryDate, now);
       if (input.expectedShipDate !== undefined && input.expiryDate <= input.expectedShipDate) {
         throw invalidField('expiryDate', 'inv.expiryBeforeShipDate');
@@ -391,6 +394,70 @@ export class InvService {
     const declaration = toShipmentDto((await this.queries.findShipment(shipmentId))!);
     const batch = batchId ? await this.queries.findBatch(batchId, { kind: 'UNRESTRICTED' }) : null;
     return { declaration, batch: batch ? toBatchDto(batch) : null };
+  }
+
+  /**
+   * Nhân sự kho từ chối tiếp nhận khai báo gửi hàng kèm lý do bắt buộc (ví dụ kho vẫn còn hàng hoặc
+   * quá sức chứa), chuyển sang CANCELLED và thông báo cho Brand Admin.
+   */
+  async rejectShipment(
+    actor: AuthenticatedUser,
+    shipmentId: string,
+    reason: string | undefined,
+  ): Promise<ShipmentDeclaration> {
+    const trimmed = reason?.trim();
+    if (!trimmed) throw new AppError('REASON_REQUIRED', 'inv.reasonRequired');
+
+    await this.queries.transaction(async (tx) => {
+      const shipment = await this.queries.lockShipment(shipmentId, tx);
+      if (!shipment) throw new AppError('NOT_FOUND', 'inv.shipmentNotFound');
+      if (shipment.status !== 'DECLARED') {
+        throw new AppError('SHIPMENT_ALREADY_PROCESSED', 'inv.shipmentAlreadyProcessed');
+      }
+
+      const now = this.clock.now();
+      await this.queries.markShipmentRejected(
+        shipment.id,
+        { reason: trimmed, rejectedBy: actor.userId, rejectedAt: now },
+        tx,
+      );
+
+      await this.audit.log(
+        {
+          actorType: 'USER',
+          actorId: actor.userId,
+          brandId: shipment.brandId,
+          action: 'inv.shipment.rejected',
+          targetType: 'ShipmentDeclaration',
+          targetId: shipment.id,
+          severity: 'WARNING',
+          before: { status: shipment.status },
+          after: { status: 'CANCELLED', reason: trimmed },
+        },
+        tx,
+      );
+
+      const detail = (await this.queries.findShipment(shipment.id, tx))!;
+      const params = {
+        product: detail.productName,
+        declared: shipment.declaredQuantity,
+        reason: trimmed,
+      };
+      await this.alr.notifyBrandAdmins(
+        tx,
+        {
+          brandId: shipment.brandId,
+          type: 'SHIPMENT_REJECTED',
+          subject: translate(DEFAULT_LOCALE, 'inv.shipmentRejectedSubject', params),
+          content: translate(DEFAULT_LOCALE, 'inv.shipmentRejectedContent', params),
+          referenceId: shipment.id,
+          at: now,
+        },
+        ['IN_APP', 'EMAIL'],
+      );
+    });
+
+    return toShipmentDto((await this.queries.findShipment(shipmentId))!);
   }
 
   // -----------------------------------------------------------------------------------

@@ -27,7 +27,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
 import { formatDate } from '@/shared/format';
@@ -35,13 +35,16 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { type RowAction, RowActions } from '@/shared/table';
 import {
+  type Bottle,
   type ShipmentDeclaration,
   type ShipmentPhotoKind,
   type ShipmentStatus,
   useAddShipmentPhoto,
   useBrandProducts,
   useCreateShipmentDeclaration,
+  useProductInStockBottles,
   useReceiveShipment,
+  useRejectShipment,
   useShipmentDeclarations,
 } from './api';
 import { hasAllPhotoKinds, usePhotoKindText } from './shipment-photos';
@@ -51,8 +54,28 @@ const STATUS_TAGS: Record<ShipmentStatus, { color: string; icon: React.ReactNode
   DECLARED: { color: 'blue', icon: <ClockCircleOutlined /> },
   RECEIVED: { color: 'green', icon: <CheckCircleOutlined /> },
   DISCREPANCY: { color: 'gold', icon: <ExclamationCircleOutlined /> },
-  CANCELLED: { color: 'default', icon: <CloseCircleOutlined /> },
+  CANCELLED: { color: 'red', icon: <CloseCircleOutlined /> },
 };
+
+function summarizeInStockBottles(items: readonly Bottle[] | undefined) {
+  let original = 0;
+  let platform = 0;
+  let totalMl = 0;
+  const now = dayjs();
+  for (const b of items ?? []) {
+    if (b.currentEstimatedMl <= 0) continue;
+    if (b.expiresAt && dayjs(b.expiresAt).isBefore(now)) continue;
+    if (b.kind === 'ORIGINAL') original += 1;
+    else if (b.kind === 'PLATFORM') platform += 1;
+    totalMl += b.currentEstimatedMl;
+  }
+  return {
+    count: original + platform,
+    original,
+    platform,
+    ml: Math.round(totalMl * 100) / 100,
+  };
+}
 
 /** Giá trị DatePicker của antd — chỉ dùng phương thức này, không kéo thêm kiểu của dayjs. */
 interface PickedDate {
@@ -101,11 +124,18 @@ export function ShipmentsTab({
   const products = useBrandProducts(canDeclare);
   const create = useCreateShipmentDeclaration();
   const receive = useReceiveShipment();
+  const reject = useRejectShipment();
   const addPhoto = useAddShipmentPhoto();
 
   const [declareOpen, setDeclareOpen] = useState(() => canDeclare && initialDeclare !== undefined);
   const [declareForm] = Form.useForm<DeclareValues>();
+  const [confirmOverstockValues, setConfirmOverstockValues] = useState<DeclareValues | null>(null);
   const declareProductId = Form.useWatch('fragranceProductId', declareForm);
+  const declareStock = useProductInStockBottles(declareProductId, canDeclare && declareOpen);
+  const declareStockSummary = useMemo(
+    () => summarizeInStockBottles(declareStock.data?.items),
+    [declareStock.data?.items],
+  );
   // Thể tích chai là dung tích sản phẩm, không sửa ở đây (ADR-0038 mục 4.1) — ô chỉ để xem và để kiểm
   // tổng tối thiểu. Chạy cả khi danh sách sản phẩm về sau sản phẩm chọn sẵn từ luồng cấu hình slot.
   // Sản phẩm chưa có dung tích thì ô trống và báo phải sửa sản phẩm trước.
@@ -122,6 +152,16 @@ export function ShipmentsTab({
   const [photosOf, setPhotosOf] = useState<string | null>(null);
   const [receiving, setReceiving] = useState<ShipmentDeclaration | null>(null);
   const [receiveForm] = Form.useForm<ReceiveValues>();
+  const [rejecting, setRejecting] = useState<ShipmentDeclaration | null>(null);
+  const [rejectForm] = Form.useForm<{ reason: string }>();
+  const receivingStock = useProductInStockBottles(
+    receiving?.fragranceProductId,
+    Boolean(receiving),
+  );
+  const receivingStockSummary = useMemo(
+    () => summarizeInStockBottles(receivingStock.data?.items),
+    [receivingStock.data?.items],
+  );
   const receivedQuantity = Form.useWatch('receivedQuantity', receiveForm);
   // Lệch số chai hoặc lệch dung tích đều phải ghi chú (FR-INV-25, ADR-0038 mục 4.2). Đọc giá trị lúc
   // kiểm tra, không đọc từ lần render trước.
@@ -134,9 +174,7 @@ export function ShipmentsTab({
         volume !== receiving.declaredBottleVolumeMl));
   const receiveBatchNumber = Form.useWatch('batchNumber', receiveForm);
 
-  const handleDeclare = async () => {
-    const values = await declareForm.validateFields().catch(() => null);
-    if (!values) return;
+  const submitDeclare = async (values: DeclareValues) => {
     let declared: ShipmentDeclaration;
     try {
       declared = await create.mutateAsync({
@@ -165,9 +203,34 @@ export function ShipmentsTab({
     } catch (error) {
       void message.error(t('ui.shipmentPhotoUploadFailed', { reason: errorMessage(error, t) }));
     }
+    setConfirmOverstockValues(null);
     setDeclareOpen(false);
     declareForm.resetFields();
     if (initialDeclare?.returnTo) void navigate(initialDeclare.returnTo);
+  };
+
+  const handleDeclare = async () => {
+    const values = await declareForm.validateFields().catch(() => null);
+    if (!values) return;
+    if (declareStockSummary.count > 0) {
+      setConfirmOverstockValues(values);
+      return;
+    }
+    await submitDeclare(values);
+  };
+
+  const handleReject = async () => {
+    if (!rejecting) return;
+    const values = await rejectForm.validateFields().catch(() => null);
+    if (!values) return;
+    try {
+      await reject.mutateAsync({ id: rejecting.id, reason: values.reason });
+      void message.success(t('inv.shipmentRejected'));
+      setRejecting(null);
+      rejectForm.resetFields();
+    } catch (error) {
+      void message.error(errorMessage(error, t));
+    }
   };
 
   const handleReceive = async () => {
@@ -220,7 +283,9 @@ export function ShipmentsTab({
             </Tag>
             {missing && <Tag color="gold">{t('ui.shipmentPhotosMissing')}</Tag>}
             {record.discrepancyNotes && (
-              <Typography.Text type="warning">{record.discrepancyNotes}</Typography.Text>
+              <Typography.Text type={status === 'CANCELLED' ? 'danger' : 'warning'}>
+                {record.discrepancyNotes}
+              </Typography.Text>
             )}
           </Space>
         );
@@ -276,7 +341,7 @@ export function ShipmentsTab({
     {
       title: t('ui.actions'),
       key: 'actions',
-      width: 280,
+      width: 340,
       render: (_: unknown, record: ShipmentDeclaration) => {
         const missing = record.status === 'DECLARED' && !hasAllPhotoKinds(record);
         const photos: RowAction = {
@@ -290,26 +355,39 @@ export function ShipmentsTab({
         };
         if (!(canReceive && record.status === 'DECLARED')) return <RowActions primary={photos} />;
         return (
-          <RowActions
-            primary={{
-              key: 'receive',
-              label: t('ui.receiveShipment'),
-              icon: <AuditOutlined />,
-              onClick: () => {
-                setReceiving(record);
-                const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
-                receiveForm.setFieldsValue({
-                  receivedQuantity: record.declaredQuantity,
-                  receivedBottleVolumeMl: record.declaredBottleVolumeMl,
-                  batchNumber: `LOT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
-                  ...(declExpiresAt
-                    ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
-                    : {}),
-                });
-              },
-            }}
-            actions={[photos]}
-          />
+          <Space size={6} wrap>
+            <RowActions
+              primary={{
+                key: 'receive',
+                label: t('ui.receiveShipment'),
+                icon: <AuditOutlined />,
+                onClick: () => {
+                  setReceiving(record);
+                  const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
+                  receiveForm.setFieldsValue({
+                    receivedQuantity: record.declaredQuantity,
+                    receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                    batchNumber: `LOT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+                    ...(declExpiresAt
+                      ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
+                      : {}),
+                  });
+                },
+              }}
+              actions={[photos]}
+            />
+            <Button
+              size="small"
+              danger
+              icon={<CloseCircleOutlined />}
+              onClick={() => {
+                setRejecting(record);
+                rejectForm.resetFields();
+              }}
+            >
+              {t('ui.rejectShipment')}
+            </Button>
+          </Space>
         );
       },
     },
@@ -329,7 +407,7 @@ export function ShipmentsTab({
         loading={shipments.isLoading}
         pagination={{ pageSize: 10 }}
         tableLayout="fixed"
-        scroll={{ x: 1255 }}
+        scroll={{ x: 1315 }}
       />
 
       <Modal
@@ -371,6 +449,15 @@ export function ShipmentsTab({
               options={(products.data?.items ?? []).map((p) => ({ label: p.name, value: p.id }))}
             />
           </Form.Item>
+          {declareStockSummary.count > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={t('ui.shipmentExistingStockWarningTitle')}
+              description={t('ui.shipmentExistingStockWarningDesc', declareStockSummary)}
+            />
+          )}
           <Form.Item
             name="declaredQuantity"
             label={t('ui.declaredQuantity')}
@@ -408,8 +495,21 @@ export function ShipmentsTab({
           >
             <InputNumber readOnly style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="expectedShipDate" label={t('ui.expectedShipDate')}>
-            <DatePicker style={{ width: '100%' }} />
+          <Form.Item
+            name="expectedShipDate"
+            label={t('ui.expectedShipDate')}
+            rules={[
+              {
+                validator(_, value: PickedDate | null | undefined) {
+                  if (!value) return Promise.resolve();
+                  return value.format('YYYY-MM-DD') < dayjs().format('YYYY-MM-DD')
+                    ? Promise.reject(new Error(t('inv.expectedShipDatePast')))
+                    : Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <DatePicker minDate={dayjs().startOf('day')} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name="expiryDate"
@@ -449,11 +549,55 @@ export function ShipmentsTab({
         </Form>
       </Modal>
 
+      <Modal
+        title={t('ui.shipmentConfirmOverstockTitle')}
+        open={confirmOverstockValues !== null}
+        onOk={() => (confirmOverstockValues ? submitDeclare(confirmOverstockValues) : undefined)}
+        okText={t('ui.shipmentConfirmOverstockSubmit')}
+        cancelText={t('ui.cancel')}
+        confirmLoading={create.isPending || addPhoto.isPending}
+        onCancel={() => setConfirmOverstockValues(null)}
+        destroyOnHidden
+      >
+        <Alert
+          type="warning"
+          showIcon
+          title={t('ui.shipmentExistingStockWarningTitle')}
+          description={t('ui.shipmentExistingStockWarningDesc', declareStockSummary)}
+        />
+      </Modal>
+
       <ShipmentPhotosModal
         declaration={(shipments.data?.items ?? []).find((d) => d.id === photosOf) ?? null}
         canEdit={canDeclare}
         onClose={() => setPhotosOf(null)}
       />
+
+      <Modal
+        title={t('ui.rejectShipmentModalTitle')}
+        open={rejecting !== null}
+        onOk={handleReject}
+        okText={t('ui.rejectShipment')}
+        okButtonProps={{ danger: true }}
+        cancelText={t('ui.cancel')}
+        confirmLoading={reject.isPending}
+        onCancel={() => setRejecting(null)}
+        destroyOnHidden
+      >
+        <Form form={rejectForm} layout="vertical">
+          <Form.Item
+            name="reason"
+            label={t('ui.rejectShipmentReasonLabel')}
+            rules={[{ required: true, whitespace: true, message: t('inv.reasonRequired') }]}
+          >
+            <Input.TextArea
+              rows={3}
+              maxLength={2000}
+              placeholder={t('ui.rejectShipmentReasonPlaceholder')}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       <Modal
         title={t('ui.receiveShipment')}
@@ -484,6 +628,14 @@ export function ShipmentsTab({
         )}
         {receiving && (
           <Space orientation="vertical" size="middle" style={{ width: '100%', marginBottom: 16 }}>
+            {receivingStockSummary.count > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title={t('ui.shipmentExistingStockWarningTitle')}
+                description={t('ui.shipmentExistingStockWarningDesc', receivingStockSummary)}
+              />
+            )}
             {!hasAllPhotoKinds(receiving) && (
               <Alert type="warning" showIcon title={t('ui.shipmentPhotosMissingWarning')} />
             )}
