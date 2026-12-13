@@ -1999,6 +1999,8 @@ export const ui = {
   authFooter: '© {year} ScentStation. Bảo lưu mọi quyền.',
   loginHeading: 'Truy cập bảng điều khiển',
   loginSubmit: 'Đăng nhập vào bảng điều khiển',
+  loginSignedOutElsewhere:
+    'Tab này đã đăng xuất vì có tab khác trên cùng trình duyệt vừa đăng nhập.',
   loginNoAccount: 'Chưa có tài khoản thương hiệu?',
   loginRegisterNow: 'Đăng ký ngay',
   authBackHome: 'Về trang chủ',

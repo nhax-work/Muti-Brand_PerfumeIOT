@@ -2967,6 +2967,8 @@ export const en: SameKeysAs<typeof vi> = {
     authFooter: '© {year} ScentStation. All rights reserved.',
     loginHeading: 'Access the dashboard',
     loginSubmit: 'Sign in to the dashboard',
+    loginSignedOutElsewhere:
+      'This tab was signed out because another tab in this browser just signed in.',
     loginNoAccount: "Don't have a brand account?",
     loginRegisterNow: 'Register now',
     authBackHome: 'Back to home',

@@ -15,6 +15,11 @@ let refreshing: Promise<boolean> | null = null;
 export function refreshSession(): Promise<boolean> {
   const refreshToken = sessionStore.get()?.refreshToken ?? sessionStore.savedRefreshToken();
   if (!refreshToken) return Promise.resolve(false);
+  // Tab bị trình duyệt cho ngủ có thể lỡ tin báo: không để nó mở lại phiên đã bị tab khác thay (ADR-0060).
+  if (sessionStore.isSuperseded()) {
+    sessionStore.clear();
+    return Promise.resolve(false);
+  }
 
   refreshing ??= fetch(`${config.apiBaseUrl}/auth/refresh`, {
     method: 'POST',
@@ -26,7 +31,14 @@ export function refreshSession(): Promise<boolean> {
         sessionStore.clear();
         return false;
       }
-      sessionStore.set((await response.json()) as TokenPair);
+      const pair = (await response.json()) as TokenPair;
+      // Tab khác đăng nhập đúng lúc đang chờ: ghi cặp token này vào là tab đã thoát sống lại.
+      if (sessionStore.isSuperseded()) {
+        sessionStore.clear();
+        void revokeSession(pair.accessToken);
+        return false;
+      }
+      sessionStore.set(pair);
       return true;
     })
     .catch(() => false)
@@ -34,6 +46,17 @@ export function refreshSession(): Promise<boolean> {
       refreshing = null;
     });
   return refreshing;
+}
+
+/**
+ * Thu hồi trên máy chủ một phiên mà tab này đã bỏ. Gọi thẳng bằng token được đưa vào, không qua `api`,
+ * vì kho phiên lúc này đã trống. Hỏng thì thôi: token đã xóa khỏi trình duyệt và tự hết hạn.
+ */
+export async function revokeSession(accessToken: string): Promise<void> {
+  await fetch(`${config.apiBaseUrl}/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  }).catch(() => undefined);
 }
 
 function withBearer(request: Request): Request {
