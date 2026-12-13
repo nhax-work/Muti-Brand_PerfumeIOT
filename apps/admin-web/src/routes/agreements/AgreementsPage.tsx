@@ -1,4 +1,5 @@
-import { CheckCircleOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, PlusOutlined, SendOutlined, UploadOutlined } from '@ant-design/icons';
+import type { MessageKey } from '@scentstation/i18n';
 import {
   Alert,
   Button,
@@ -13,6 +14,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Upload,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -31,12 +33,22 @@ import {
   useCreateAgreementVersion,
   usePublishAgreementVersion,
 } from './api';
+import { docxToAgreement, type DocxWarning, InvalidDocxError } from './docxToAgreement';
+
+const IMPORT_WARNINGS: Record<DocxWarning, MessageKey> = {
+  numbering: 'ui.agreementImportWarnNumbering',
+  tracked: 'ui.agreementImportWarnTracked',
+  table: 'ui.agreementImportWarnTable',
+  note: 'ui.agreementImportWarnNote',
+  image: 'ui.agreementImportWarnImage',
+};
 
 /**
  * Quản lý phiên bản hợp đồng khung của Platform Super Admin (FR-SLT-48, ADR-0013).
  *
  * - Liệt kê toàn bộ phiên bản (nháp, đang hiện hành, đã công bố cũ) kèm số thương hiệu đã đồng ý.
  * - Soạn bản nháp mới (`POST /agreements`): máy chủ tự tính `contentHash` SHA-256 hex.
+ * - Nhập nội dung từ file Word: đọc ngay trong trình duyệt rồi điền vào ô soạn, không gửi file lên máy chủ.
  * - Công bố phiên bản (`POST /agreements/{version}/publish`): yêu cầu xác nhận và xác thực lại mật khẩu
  *   (`FR-AUTH-09` AC4, header `X-Reauth-Token`). Phiên bản đã công bố bất biến nội dung.
  */
@@ -53,8 +65,48 @@ export default function AgreementsPage() {
   const [form] = Form.useForm<AgreementVersionCreate>();
   const draftContent = Form.useWatch('content', form);
 
+  const [importWarnings, setImportWarnings] = useState<DocxWarning[]>([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
   const openCreateModal = () => {
+    setImportWarnings([]);
+    setPreviewOpen(false);
     setCreateOpen(true);
+  };
+
+  const importDocx = async (file: File) => {
+    let imported;
+    try {
+      imported = docxToAgreement(new Uint8Array(await file.arrayBuffer()));
+    } catch (error) {
+      if (!(error instanceof InvalidDocxError)) console.error(error);
+      message.error(t('ui.agreementImportInvalid'));
+      return;
+    }
+    const { content, warnings } = imported;
+    if (!content) {
+      message.error(t('ui.agreementImportEmpty'));
+      return;
+    }
+
+    const apply = () => {
+      form.setFieldValue('content', content);
+      void form.validateFields(['content']);
+      setImportWarnings(warnings);
+      setPreviewOpen(true);
+      message.success(t('ui.agreementImportSuccess', { file: file.name }));
+    };
+    if (!form.getFieldValue('content')?.trim()) {
+      apply();
+      return;
+    }
+    Modal.confirm({
+      title: t('ui.agreementImportReplaceTitle'),
+      content: t('ui.agreementImportReplaceText', { file: file.name }),
+      okText: t('ui.agreementImportReplaceOk'),
+      cancelText: t('ui.cancel'),
+      onOk: apply,
+    });
   };
 
   const viewingTitle = viewingVersion
@@ -262,6 +314,34 @@ export default function AgreementsPage() {
             >
               <Input maxLength={200} placeholder={t('ui.agreementTitlePlaceholder')} />
             </Form.Item>
+            <Space wrap style={{ marginBottom: 12 }}>
+              <Upload
+                accept=".docx"
+                showUploadList={false}
+                beforeUpload={(file) => {
+                  void importDocx(file);
+                  return false;
+                }}
+              >
+                <Button icon={<UploadOutlined />}>{t('ui.agreementImportDocx')}</Button>
+              </Upload>
+              <Typography.Text type="secondary">{t('ui.agreementImportHint')}</Typography.Text>
+            </Space>
+            {importWarnings.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message={t('ui.agreementImportWarningTitle')}
+                description={
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {importWarnings.map((warning) => (
+                      <li key={warning}>{t(IMPORT_WARNINGS[warning])}</li>
+                    ))}
+                  </ul>
+                }
+              />
+            )}
             <Form.Item
               name="content"
               label={t('ui.agreementContentLabel')}
@@ -273,6 +353,8 @@ export default function AgreementsPage() {
           </Form>
           <Collapse
             size="small"
+            activeKey={previewOpen ? ['preview'] : []}
+            onChange={(keys) => setPreviewOpen(keys.includes('preview'))}
             items={[
               {
                 key: 'preview',

@@ -55,7 +55,9 @@ export function NotificationBell() {
       <List
         size="small"
         loading={latest.isLoading}
-        dataSource={latest.data ? [...latest.data.items] : []}
+        dataSource={
+          latest.data ? latest.data.items.filter((item) => item.channel === 'IN_APP') : []
+        }
         locale={{
           emptyText: (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('ui.notificationsEmpty')} />

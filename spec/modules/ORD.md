@@ -635,3 +635,33 @@
     When khách mở trang chi tiết,  
     Then cảnh báo hiện bằng tiếng Anh; đổi ngôn ngữ thì cảnh báo đổi ngay không cần tải lại (NFR-USA-07).
 * **Test:** `test_FR_ORD_40_kiosk_allergy_warning_before_qr`
+
+---
+
+## FR-ORD-41 — Khách gửi khiếu nại khi không có mã QR sự cố
+* **Statement:** Hệ thống phải cho phép khách gửi khiếu nại hoàn tiền qua trang công khai mà không cần mã QR sự cố, bằng cách khai mã máy, sự cố, thời điểm trả tiền, số tiền, nội dung chuyển khoản, email, tài khoản nhận hoàn tiền và đồng ý xử lý dữ liệu cá nhân.
+* **Traces:** BR-002, BR-008 · **Priority:** M · ADR-0052
+* **API:** `POST /public/manual-refund-claims`
+* **Acceptance criteria:**
+  * **AC1:** Given máy mất điện sau khi khách trả tiền, When khách gửi form đủ thông tin, Then trả 201 với mã `KN-XXXXX-XXXXX`, gửi email xác nhận, báo người có quyền `order.refund`; khách tra cứu được như phiếu thường (FR-ORD-36).
+  * **AC2 (Không lộ đơn):** Phản hồi giống nhau dù có hay không có đơn khớp, và không chứa mã đơn.
+  * **AC3 (Kiểm dữ liệu):** Given mã máy không tồn tại, thời điểm trả tiền ở tương lai hoặc quá `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS` ngày, hoặc chọn sự cố `OTHER` mà không mô tả, When gửi, Then trả 400 `VALIDATION_ERROR` chỉ rõ ô sai. Thiếu đồng ý thì 400.
+  * **AC4 (Dữ liệu cá nhân):** Tài khoản, email và phần khách gõ tự do lưu dạng mã hóa, không có trong `audit_logs`, `notifications`, `alerts`. Phần gõ tự do và `contact_digest` bị xóa cùng lúc với liên hệ (FR-ORD-31).
+  * **AC5 (Chống lạm dụng):** Given một email đã có `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL` phiếu loại này đang mở, hoặc một địa chỉ IP vượt `REFUND_CLAIM_RATE_LIMIT_PER_MIN`, When gửi thêm, Then trả 429 `RATE_LIMITED`.
+  * **AC6 (Mở form):** Mở `/claim/manual?m=<số sê-ri>` thì mã máy điền sẵn; trang `/claim` thiếu mã có nút dẫn tới form này.
+* **Test:** `test_FR_ORD_41_customer_submits_claim_without_code`, `test_FR_ORD_41_rejects_unknown_machine_and_bad_declaration`, `test_FR_ORD_41_limits_open_claims_per_email`, `test_FR_ORD_41_statement_encrypted_and_purged_with_contact`, `test_FR_ORD_41_manual_form_submits_declaration`, `test_FR_ORD_41_invalid_claim_link_offers_manual_form`, `test_FR_ORD_41_other_incident_requires_description_and_past_payment`, `test_FR_ORD_41_contact_digest_ignores_case_and_depends_on_secret`
+
+---
+
+## FR-ORD-42 — Nhân viên nối phiếu không cần mã với đơn
+* **Statement:** Hệ thống phải gợi ý các đơn có khả năng khớp với thông tin khách khai, cho người được phân công nối phiếu với đúng một đơn được hoàn tiền, và không cho ghi nhận hoàn tiền khi phiếu chưa nối đơn.
+* **Traces:** BR-002 · **Priority:** M · ADR-0052
+* **API:** `GET /refund-claims/{id}/declaration`, `POST /refund-claims/{id}/link-order`
+* **Acceptance criteria:**
+  * **AC1 (Gợi ý):** Given phiếu không cần mã, When xem thông tin khách khai, Then trả các đơn đã trả tiền có mã thanh toán nằm trong nội dung chuyển khoản, hoặc trên đúng máy trong khoảng ±`REFUND_CLAIM_MATCH_WINDOW_HOURS` giờ; đơn khớp mã đứng đầu. Không chứa tài khoản hay email.
+  * **AC2 (Nối đơn):** Given người được phân công chọn đơn được hoàn tiền, Then phiếu nhận đơn, thương hiệu và số tiền theo đơn, ghi AuditLog `ord.refund_claim.order_linked`. Người khác nhận `CLAIM_NOT_ASSIGNED`.
+  * **AC3 (Đơn không hợp lệ):** Đơn đã xịt xong hoặc chưa trả tiền trả `ORDER_NOT_CLAIMABLE`; đơn đã có phiếu khác trả `CLAIM_ALREADY_OPEN`; phiếu từ QR sự cố không nối lại được.
+  * **AC4 (Chặn hoàn tiền):** Given phiếu chưa nối đơn, When ghi nhận hoàn tiền, Then trả 400 và phiếu vẫn mở; CSDL từ chối `REFUNDED` khi `order_id` NULL (`chk_refund_claim_refunded_has_order`).
+  * **AC5 (Từ chối):** Phiếu chưa nối đơn từ chối được kèm lý do, không cần bằng chứng camera; đã nối đơn thì theo FR-ORD-38.
+  * **AC6 (Quá hạn):** Phiếu chưa nối đơn vẫn bị cảnh báo quá `REFUND_CLAIM_SLA_HOURS` (gắn máy khách khai) và tự `EXPIRED` như FR-ORD-32.
+* **Test:** `test_FR_ORD_42_suggests_matching_orders_first`, `test_FR_ORD_42_link_order_then_refund`, `test_FR_ORD_42_link_rejects_unclaimable_claimed_and_kiosk_claims`, `test_FR_ORD_42_unlinked_claim_cannot_be_refunded_but_can_be_rejected`, `test_FR_ORD_42_unlinked_claim_raises_sla_alert`, `test_FR_ORD_42_reference_found_in_bank_transfer_content`, `test_FR_ORD_42_staff_links_order_before_payout`, `test_FR_ORD_42_only_assignee_can_choose_order`

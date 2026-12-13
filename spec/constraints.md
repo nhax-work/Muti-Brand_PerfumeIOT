@@ -98,11 +98,18 @@ chuyển sở hữu về nền tảng. `SLOT_SWAP_WINDOW_HOURS` tính từ lúc 
 | `REFUND_CLAIM_RATE_LIMIT_PER_MIN` | 5 | FR-ORD-29 |
 | `REFUND_CLAIM_CONTACT_RETENTION_DAYS` | 30 | FR-ORD-31 |
 | `REFUND_CLAIM_LOOKUP_RATE_LIMIT_PER_MIN` | 10 | FR-ORD-36, ADR-0031 |
+| `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS` | 30 | FR-ORD-41, ADR-0052 |
+| `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL` | 3 | FR-ORD-41, ADR-0052 |
+| `REFUND_CLAIM_MATCH_WINDOW_HOURS` | 3 | FR-ORD-42, ADR-0052 |
 
 Theo ADR-0012. `REFUND_CLAIM_SLA_HOURS` là mục tiêu xử lý của BR-002 — quá hạn thì cảnh báo, không tự
 đóng phiếu. `REFUND_CLAIM_RATE_LIMIT_PER_MIN` tính theo địa chỉ IP gửi khiếu nại trên trang công khai.
 `REFUND_CLAIM_LOOKUP_RATE_LIMIT_PER_MIN` tính theo địa chỉ IP tra cứu phiếu trên trang công khai
 (ADR-0031).
+
+Theo ADR-0052 (khiếu nại không cần mã): `REFUND_CLAIM_MANUAL_MAX_AGE_DAYS` là số ngày xa nhất khách khai được cho
+thời điểm trả tiền; `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL` là số phiếu loại này đang mở tối đa của một email;
+`REFUND_CLAIM_MATCH_WINDOW_HOURS` là khoảng giờ trước và sau giờ khách khai để gợi ý đơn cho nhân viên.
 
 ## Tồn kho và cảnh báo
 

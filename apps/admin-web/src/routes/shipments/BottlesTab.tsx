@@ -338,7 +338,6 @@ export function BottlesTab({
     {
       title: t('ui.actions'),
       key: 'actions',
-      fixed: 'right' as const,
       render: (_, record) => (
         <RowActions
           primary={{

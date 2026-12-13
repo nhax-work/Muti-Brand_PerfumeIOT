@@ -33,6 +33,7 @@ import {
   useUpdateMyBrandLegalProfile,
   useUploadMyBrandLogo,
 } from './api';
+import { BRAND_ADDRESS_ANCHOR } from './contact';
 import { LEGAL_PROFILE_ANCHOR } from './legal';
 import { LegalStatusAlert } from './LegalStatusAlert';
 
@@ -100,11 +101,15 @@ export default function BrandProfilePage() {
     }
   }, [brand, form, legalForm]);
 
-  // Đi từ thông báo ở Tổng quan (`/brand-profile#legal-profile`) thì cuộn thẳng tới hồ sơ pháp nhân.
+  // Đi từ thông báo ở Tổng quan (`/brand-profile#legal-profile`) thì cuộn thẳng tới hồ sơ pháp nhân;
+  // đi từ modal báo không gia hạn (`#brand-address`) thì cuộn tới ô địa chỉ và đặt con trỏ vào đó.
   const loaded = !!brand;
   useEffect(() => {
     if (loaded && hash === `#${LEGAL_PROFILE_ANCHOR}`) scrollToLegal();
-  }, [loaded, hash]);
+    if (loaded && hash === `#${BRAND_ADDRESS_ANCHOR}`) {
+      form.scrollToField('address', { block: 'center', focus: true });
+    }
+  }, [loaded, hash, form]);
 
   const submit = async () => {
     const v = await form.validateFields();

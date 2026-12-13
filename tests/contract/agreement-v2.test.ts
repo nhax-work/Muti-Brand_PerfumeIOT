@@ -1,5 +1,5 @@
 /**
- * Hợp đồng khung v2.0 của dữ liệu mẫu (FR-SLT-48, ADR-0037 mục 9): con số phải khớp ngưỡng hệ thống đang
+ * Hợp đồng khung v2 của dữ liệu mẫu (FR-SLT-48, ADR-0037 mục 9): con số phải khớp ngưỡng hệ thống đang
  * chạy, và không lọt ghi chú của nhóm.
  */
 
@@ -15,7 +15,7 @@ function article(number: number): string {
   return rest.split(/\n(?=Điều \d+\. |CHƯƠNG )/u)[0]!;
 }
 
-describe('hợp đồng khung v2.0', () => {
+describe('hợp đồng khung v2', () => {
   it('test_FR_SLT_48_agreement_v2_structure — đủ 25 điều, đánh số liên tục trong từng điều', () => {
     const numbers = [...AGREEMENT_V2_CONTENT.matchAll(/^Điều (\d+)\. /gmu)].map((m) =>
       Number(m[1]),
@@ -40,6 +40,12 @@ describe('hợp đồng khung v2.0', () => {
     for (const [text, target, item] of references) {
       expect(article(Number(target)), text).toMatch(new RegExp(`^${item}\\. `, 'mu'));
     }
+  });
+
+  it('test_FR_SLT_48_agreement_discloses_test_spray_loss — nạp và bảo trì có hao hụt do xịt thử, không bồi thường', () => {
+    expect(article(13)).toMatch(/^6\. \*\*Hao hụt do xịt thử:\*\* mỗi lần nạp hoặc thay chai/mu);
+    expect(article(13)).toContain('không tính vào doanh thu');
+    expect(article(16)).toContain('xịt thử theo Điều 13 khoản 6');
   });
 
   it('con số khớp spec/constraints.md', () => {

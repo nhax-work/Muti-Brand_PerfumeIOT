@@ -5,6 +5,7 @@ import { useReauth } from '@/shared/auth';
 
 export type RefundClaim = components['schemas']['RefundClaim'];
 export type RefundClaimStatus = components['schemas']['RefundClaimStatus'];
+export type ClaimCandidate = components['schemas']['RefundClaimCandidate'];
 export type RefundAccountView = components['schemas']['RefundAccountView'];
 
 export interface RefundClaimsParams {
@@ -39,6 +40,14 @@ export function useRefundClaim(id: string | null) {
   });
 }
 
+/** Thông tin khách khai và đơn có khả năng khớp của phiếu không cần mã (FR-ORD-42, ADR-0052). */
+export function useClaimDeclaration(id: string) {
+  return useQuery({
+    queryKey: ['refund-claims', id, 'declaration'],
+    queryFn: () => unwrap(api.GET('/refund-claims/{id}/declaration', { params: { path: { id } } })),
+  });
+}
+
 /** Operations Staff đang hoạt động — Super Admin chọn người nhận phiếu. */
 export function useOperationsStaff(enabled: boolean) {
   return useQuery({
@@ -62,6 +71,21 @@ export function useAssignClaim() {
         api.POST('/refund-claims/{id}/assign', {
           params: { path: { id } },
           body: { assigneeId },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+/** Nối phiếu không cần mã với đơn đã đối chiếu (FR-ORD-42). */
+export function useLinkOrder() {
+  const invalidate = useInvalidateClaims();
+  return useMutation({
+    mutationFn: ({ id, orderId }: { id: string; orderId: string }) =>
+      unwrap(
+        api.POST('/refund-claims/{id}/link-order', {
+          params: { path: { id } },
+          body: { orderId },
         }),
       ),
     onSuccess: invalidate,

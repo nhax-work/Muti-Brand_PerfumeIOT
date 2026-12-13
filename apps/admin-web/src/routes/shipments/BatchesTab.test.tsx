@@ -46,16 +46,9 @@ async function open() {
   return dialog;
 }
 describe('Nộp giấy tờ chính hãng', () => {
-  it('lô đã có hạn vẫn gửi được nếu không nhập lại ngày, không gọi format trên undefined', async () => {
+  it('lô đã có hạn ẩn ô ngày và vẫn gửi được giấy tờ, không gọi format trên undefined', async () => {
     const dialog = await open();
-    const clear = dialog.querySelector('.ant-picker-clear')!;
-    expect(clear).not.toBeNull();
-    fireEvent.click(clear);
-    await waitFor(() =>
-      expect((within(dialog).getByLabelText('Hạn sử dụng của lô') as HTMLInputElement).value).toBe(
-        '',
-      ),
-    );
+    expect(within(dialog).queryByLabelText('Hạn sử dụng của lô')).toBeNull();
     fireEvent.click(dialog.querySelector('button.ant-btn-primary')!);
     await waitFor(() =>
       expect(mock.submit).toHaveBeenCalledWith({

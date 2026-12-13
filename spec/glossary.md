@@ -219,6 +219,9 @@ Ba trạng thái sau đều là đã đóng: tài khoản nhận hoàn tiền b�
 `REFUND_CLAIM_CONTACT_RETENTION_DAYS` ngày rồi xóa. Mỗi đơn tối đa một phiếu. `refund_order = true` thì
 ghi nhận hoàn đưa đơn sang `REFUNDED`; `false` (chỉ hoàn tiền chuyển thừa) thì trạng thái đơn giữ nguyên.
 
+Phiếu `MANUAL_FORM` (khách gửi form không cần mã QR, ADR-0052) mở khi chưa có đơn. Người được phân công nối
+đơn trước rồi mới ghi nhận `REFUNDED` được; chưa nối đơn vẫn `REJECTED` hoặc `EXPIRED` được.
+
 ### Machine — hai trục độc lập
 
 | Trục | Giá trị |

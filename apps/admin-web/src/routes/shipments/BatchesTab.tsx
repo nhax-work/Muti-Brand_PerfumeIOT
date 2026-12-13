@@ -266,8 +266,8 @@ export function BatchesTab({
             submitForm.setFieldsValue({
               documentUrl: record.authenticityDocumentUrl ?? '',
               documentType: record.authenticityDocumentType ?? 'PURCHASE_INVOICE',
-              // Lô chưa có hạn phải xóa hẳn ô này, kẻo còn ngày của lô mở trước đó.
-              expiryDate: record.expiresAt ? dayjs(record.expiresAt) : undefined,
+              // Hạn đã lưu do API giữ; xóa ngày của lô cũ khi mở phiếu khác.
+              expiryDate: undefined,
             });
           },
         };
@@ -416,14 +416,16 @@ export function BatchesTab({
           <Form.Item name="documentType" label={t('ui.documentTypeLabel')}>
             <Select options={DOCUMENT_TYPES.map((d) => ({ value: d.value, label: t(d.label) }))} />
           </Form.Item>
-          <Form.Item
-            name="expiryDate"
-            label={t('ui.batchExpiresAtLabel')}
-            extra={t('ui.expirySubmitHint')}
-            rules={[{ required: !submitting?.expiresAt, message: t('validation.required') }]}
-          >
-            <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
-          </Form.Item>
+          {submitting && !submitting.expiresAt && (
+            <Form.Item
+              name="expiryDate"
+              label={t('ui.batchExpiresAtLabel')}
+              extra={t('ui.expirySubmitHint')}
+              rules={[{ required: true, message: t('validation.required') }]}
+            >
+              <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
 

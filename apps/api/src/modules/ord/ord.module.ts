@@ -5,6 +5,7 @@ import { OrdService } from './ord.service.js';
 import { PaymentWebhookController } from './payment/payment-webhook.http.js';
 import { PaymentWebhookService } from './payment/payment-webhook.service.js';
 import {
+  PublicManualRefundClaimsController,
   PublicRefundClaimsController,
   RefundClaimsController,
 } from './refund-claims/refund-claims.http.js';
@@ -24,6 +25,7 @@ import { RefundClaimsService } from './refund-claims/refund-claims.service.js';
     KioskController,
     OrdersController,
     PaymentWebhookController,
+    PublicManualRefundClaimsController,
     PublicRefundClaimsController,
     RefundClaimsController,
   ],

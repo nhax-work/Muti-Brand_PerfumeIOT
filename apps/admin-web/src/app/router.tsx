@@ -46,6 +46,12 @@ export const router = createBrowserRouter([
         lazy: () => import('@/routes/claim/ClaimPage').then((m) => ({ Component: m.default })),
       },
       {
+        // Công khai: khách khiếu nại khi không có mã QR sự cố, mở từ tem dán trên máy (ADR-0052).
+        path: '/claim/manual',
+        lazy: () =>
+          import('@/routes/claim/ManualClaimPage').then((m) => ({ Component: m.default })),
+      },
+      {
         // Công khai: khách tra cứu phiếu bằng mã khiếu nại, mở từ email (ADR-0031).
         path: '/claim/status',
         lazy: () =>

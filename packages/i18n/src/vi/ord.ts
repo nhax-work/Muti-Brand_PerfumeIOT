@@ -33,10 +33,29 @@ export const ord = {
   claimSubmittedContent:
     'Khách vừa gửi phiếu khiếu nại hoàn tiền {amount} {currency} cho đơn {order}. ' +
     'Hạn xử lý: {deadline}.',
+  claimSubmittedUnlinkedContent:
+    'Khách gửi khiếu nại hoàn tiền {amount} {currency} không có mã QR sự cố, ví dụ khi máy mất điện. ' +
+    'Cần đối chiếu và chọn đơn trước khi hoàn. Hạn xử lý: {deadline}.',
   claimAssignedSubject: 'Bạn được giao phiếu khiếu nại hoàn tiền',
   claimAssignedContent:
     'Bạn được giao xử lý phiếu khiếu nại hoàn tiền {amount} {currency} của đơn {order}. ' +
     'Hạn xử lý: {deadline}.',
+  claimAssignedUnlinkedContent:
+    'Bạn được giao xử lý khiếu nại hoàn tiền {amount} {currency} chưa rõ đơn. ' +
+    'Cần đối chiếu và chọn đơn trước khi hoàn. Hạn xử lý: {deadline}.',
+  // Khiếu nại không cần mã (ADR-0052)
+  claimPaidAtInFuture: 'Thời điểm thanh toán không được ở tương lai',
+  claimPaidAtTooOld: 'Chỉ nhận khiếu nại cho giao dịch trong vòng {days} ngày',
+  claimDescriptionRequired: 'Vui lòng mô tả sự cố bạn gặp phải',
+  claimMachineUnknown: 'Không tìm thấy máy có mã này. Vui lòng xem lại mã in trên tem dán máy.',
+  claimTooManyOpen:
+    'Email này đang có nhiều khiếu nại chờ xử lý. Vui lòng đợi kết quả trước khi gửi thêm.',
+  claimNotManual: 'Phiếu này được gửi từ mã QR trên máy nên đã có đơn',
+  claimNotLinked: 'Chọn đơn của khách trước khi ghi nhận hoàn tiền',
+  claimOrderNotFound: 'Không tìm thấy đơn này',
+  claimOrderTaken: 'Đơn này đã có phiếu khiếu nại khác',
+  claimRelinkHasEvidence:
+    'Phiếu đã có bằng chứng camera của đơn đang chọn. Gỡ bằng chứng trước khi đổi đơn.',
   manualReviewSubject: 'Đơn cần kiểm tra thủ công: {amount} {currency}',
   manualReviewContent:
     'Đơn {order} đã nhận tiền nhưng chưa giao được lượt xịt bình thường. ' +

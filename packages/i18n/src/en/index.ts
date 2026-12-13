@@ -844,10 +844,29 @@ export const en: SameKeysAs<typeof vi> = {
     claimSubmittedContent:
       'A customer has filed a refund claim of {amount} {currency} for order {order}. ' +
       'Deadline: {deadline}.',
+    claimSubmittedUnlinkedContent:
+      'A customer filed a refund claim of {amount} {currency} without an incident QR code, for example after a power cut. ' +
+      'Match it to an order before refunding. Deadline: {deadline}.',
     claimAssignedSubject: 'A refund claim has been assigned to you',
     claimAssignedContent:
       'You have been assigned the refund claim of {amount} {currency} for order {order}. ' +
       'Deadline: {deadline}.',
+    claimAssignedUnlinkedContent:
+      'You have been assigned a refund claim of {amount} {currency} with no order yet. ' +
+      'Match it to an order before refunding. Deadline: {deadline}.',
+    claimPaidAtInFuture: 'The payment time cannot be in the future',
+    claimPaidAtTooOld: 'Claims are only accepted for payments within the last {days} days',
+    claimDescriptionRequired: 'Please describe what happened',
+    claimMachineUnknown:
+      'No machine has this code. Please check the code printed on the machine sticker.',
+    claimTooManyOpen:
+      'This email already has several claims being processed. Please wait for a result before sending another.',
+    claimNotManual: 'This claim came from the QR code on the machine, so it already has an order',
+    claimNotLinked: "Choose the customer's order before recording the refund",
+    claimOrderNotFound: 'Order not found',
+    claimOrderTaken: 'This order already has another claim',
+    claimRelinkHasEvidence:
+      'This claim has camera evidence for the selected order. Remove it before changing the order.',
     manualReviewSubject: 'Order needs manual review: {amount} {currency}',
     manualReviewContent:
       'Order {order} was paid but its spray was not delivered normally. ' +
@@ -1857,6 +1876,7 @@ export const en: SameKeysAs<typeof vi> = {
     shipToBrand: 'Platform ships to brand address (brand pays shipping)',
     returnAddress: 'Delivery address',
     noAddressConfigured: 'No address configured in brand profile (please update in Brand Profile)',
+    updateBrandAddress: 'Update address',
     nonRenewalSuccess: 'Non-renewal requested successfully',
     withdrawNonRenewalConfirmTitle: 'Confirm withdraw non-renewal request?',
     withdrawNonRenewalConfirmDesc:
@@ -2895,6 +2915,24 @@ export const en: SameKeysAs<typeof vi> = {
     agreementPublishedOn: 'Published {time}',
     agreementContentHint:
       'Start each article with a line "ĐIỀU 1: Article name"; write numbered items as "1. …"; "Label: value" lines at the top show as general information.',
+    agreementImportDocx: 'Import from Word',
+    agreementImportHint:
+      '.docx file. The text fills the box below so you can review and edit it before saving.',
+    agreementImportReplaceTitle: 'Replace the current text?',
+    agreementImportReplaceText: 'The text you are editing will be replaced with "{file}".',
+    agreementImportReplaceOk: 'Replace text',
+    agreementImportSuccess: 'Imported "{file}". Review the text before saving.',
+    agreementImportInvalid:
+      'This file could not be read. Use a .docx file without a password; open an old .doc file in Word and save it as .docx.',
+    agreementImportEmpty: 'The file has no text to import.',
+    agreementImportWarningTitle: 'Review the imported text',
+    agreementImportWarnTable: 'Tables were turned into lines with cells separated by "|".',
+    agreementImportWarnImage: 'Images and text boxes in the file were not imported.',
+    agreementImportWarnNote: 'Footnotes and endnotes were not imported.',
+    agreementImportWarnTracked:
+      'The file has unresolved tracked changes. The text was imported as if all were accepted.',
+    agreementImportWarnNumbering:
+      'Some automatic numbers could not be read. Compare with the original file.',
     agreementPreview: 'Preview as displayed',
     agreementPreviewEmpty: 'Enter the terms to see a preview.',
     rentFreeOfTotal: '{free}/{total} bays free',
@@ -3046,6 +3084,51 @@ export const en: SameKeysAs<typeof vi> = {
       'Check it against the date printed on the bottles. A change here applies to every bottle in the batch.',
     batchExpiryByBrandHint:
       'The brand declares the batch expiry date when submitting authenticity documents.',
+    manualClaimTitle: 'Report a machine problem',
+    manualClaimIntro:
+      'Did the machine lose power or go dark after you paid, before you got your spray? Fill in the form below. We will check the payment and refund you within {hours} hours. If the machine screen is showing a refund QR code, scan that instead, it is faster.',
+    manualClaimHaveCode: 'Already sent a claim?',
+    manualClaimSectionIncident: 'What happened',
+    manualClaimMachine: 'Machine code',
+    manualClaimMachineHint: 'Printed on the sticker on the machine, for example M001.',
+    manualClaimIncident: 'Problem',
+    claimIncidentPowerLoss: 'The machine lost power or the screen went dark',
+    claimIncidentScreenFrozen: 'The screen froze',
+    claimIncidentNoSpray: 'The machine was on but did not spray',
+    claimIncidentOther: 'Something else',
+    manualClaimProduct: 'Perfume you chose',
+    manualClaimOptional: 'Optional.',
+    manualClaimDescription: 'More details',
+    manualClaimSectionPayment: 'Your payment',
+    manualClaimPaymentHint:
+      'Open the transaction history in your banking app to fill this in. The more exact it is, the faster we can refund you.',
+    manualClaimPaidAt: 'Payment time',
+    manualClaimAmount: 'Amount you transferred',
+    manualClaimTransferContent: 'Transfer description',
+    manualClaimTransferContentHint:
+      'Copy it exactly from your banking app. It usually contains "ORD".',
+    manualClaimSectionRefund: 'Where to send the refund',
+    manualClaimSubmittedDetail:
+      'We will check the payment and refund you within {hours} hours. Your claim code and a tracking link are on their way to your email.',
+    manualClaimFromInvalidLink:
+      'Is the machine screen off, or the QR code gone? You can still send a claim.',
+    manualClaimOpen: 'Send a claim without a code',
+    claimNoOrder: 'No order yet',
+    claimDeclarationTitle: 'What the customer reported',
+    claimCandidatesTitle: 'Possible orders',
+    claimCandidatesHint:
+      'Orders whose code appears in the transfer description, or on the same machine within {hours} hours of the reported time. Check the bank statement before choosing.',
+    claimCandidatesEmpty:
+      'No matching order. Check with the customer by email before rejecting the claim.',
+    claimCandidateOrder: 'Order',
+    claimReferenceMatched: 'Matches the transfer',
+    claimOrderChosen: 'Selected',
+    claimOrderHasClaim: 'Has another claim',
+    claimChooseOrder: 'Choose this order',
+    claimChooseOrderConfirm:
+      'The refund amount will follow the order: {amount}. Choose this order?',
+    claimChooseOrderFirst: "Choose the customer's order above before recording the refund.",
+    claimOrderLinked: 'Order chosen for this claim',
   },
 
   kiosk: {

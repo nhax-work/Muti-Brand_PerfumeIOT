@@ -136,7 +136,8 @@ export class EvdQueries {
       .innerJoin('machines as m', 'm.id', 'o.machine_id')
       .select([
         'rc.id',
-        'rc.brand_id',
+        // Phiếu chưa nối đơn (ADR-0052) bị loại ở JOIN nên thương hiệu luôn có.
+        'o.brand_id',
         'rc.status',
         'rc.assigned_to',
         'rc.refund_order',
@@ -180,7 +181,7 @@ export class EvdQueries {
   /** Phiếu theo mã khiếu nại đã chuẩn hóa — cho khách xem bằng chứng (FR-ORD-39). */
   async findClaimIdByCode(
     publicCode: string,
-  ): Promise<{ id: string; status: RefundClaimStatus; brandId: string } | null> {
+  ): Promise<{ id: string; status: RefundClaimStatus; brandId: string | null } | null> {
     const row = await this.db
       .selectFrom('refund_claims')
       .select(['id', 'status', 'brand_id'])

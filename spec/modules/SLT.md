@@ -931,7 +931,10 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
   * **AC5 (Xác thực lại):** Given Super Admin chưa xác thực lại mật khẩu trong `REAUTH_TOKEN_TTL_SEC`,  
     When công bố hợp đồng,  
     Then hệ thống từ chối với HTTP 403 `REAUTH_REQUIRED`.
-* **Test:** `test_FR_SLT_48_single_current_version`, `test_FR_SLT_48_published_content_immutable`
+  * **AC6 (Nhập từ file Word):** Given Super Admin đang soạn bản nháp,  
+    When chọn một file `.docx`,  
+    Then trình duyệt đọc file và điền phần chữ vào ô nội dung, giữ số điều và khoản do Word tự đánh; ô đang có nội dung thì hỏi trước khi thay. Bảng, hình, chú thích, thay đổi chưa duyệt và số không đọc được đều hiện cảnh báo. File không gửi lên máy chủ; bản nháp chỉ được lưu khi Super Admin bấm lưu.
+* **Test:** `test_FR_SLT_48_single_current_version`, `test_FR_SLT_48_published_content_immutable`, `test_FR_SLT_48_docx_import_keeps_automatic_numbers`, `test_FR_SLT_48_import_docx_fills_draft`
 
 ---
 

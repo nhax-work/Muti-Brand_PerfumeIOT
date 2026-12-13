@@ -112,6 +112,14 @@ describe('BrandProfilePage (FR-BND-06, FR-BND-09)', () => {
   });
 });
 
+describe('BrandProfilePage — mở từ nút cập nhật địa chỉ (FR-BND-06)', () => {
+  it('test_FR_BND_06_address_hash_focuses_address_field', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    renderScreen(<BrandProfilePage />, '/brand-profile#brand-address');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Địa chỉ')));
+  });
+});
+
 describe('BrandProfilePage — logo thương hiệu (FR-BND-06, ADR-0022)', () => {
   it('test_FR_BND_06_logo_is_chosen_as_image_not_url_and_uploaded_after_profile_save', async () => {
     renderScreen(<BrandProfilePage />);
