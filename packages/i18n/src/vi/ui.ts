@@ -115,6 +115,12 @@ export const ui = {
   testExpired: 'Lệnh hết hiệu lực',
   testCommandFailed: 'Lỗi gửi lệnh',
   mqttTitle: 'Giám sát MQTT',
+  mqttBottlesTitle: 'Trạng thái 5 bình',
+  mqttBottlesHint: 'Tín hiệu công tắc hành trình qua MQTT; không phải lượng nước hoa còn lại.',
+  mqttBottleNumber: 'Bình {slot}',
+  mqttBottlePresent: 'Có bình',
+  mqttBottleAbsent: 'Không có bình',
+  mqttBottleUnknown: 'Chưa xác định',
   mqttHint:
     'Tự cập nhật mỗi 5 giây. Gửi tới broker chưa có nghĩa ESP đã nhận cấu hình hoặc thực hiện lệnh.',
   mqttLive: 'Tự cập nhật',

@@ -20,6 +20,8 @@ Sketch `ScentStationValveDevice.ino` bổ sung van cho bo `hardware/driver15/rev
 
 ## Đấu nối
 
+Năm công tắc nhận biết bình trên FP2: xem [hướng dẫn đấu dây và bật hiển thị](../../docs/HUONG_DAN_CONG_TAC_BINH.md). Phần này chỉ hiển thị có/không có bình qua MQTT, không thay đổi luồng xịt.
+
 | Chức năng | Chân ESP32 hoặc PCF8575 |
 | --- | --- |
 | Bơm 1–5 | GPIO25, 18, 19, 21, 22 |

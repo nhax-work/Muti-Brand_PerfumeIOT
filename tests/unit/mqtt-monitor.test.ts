@@ -44,6 +44,36 @@ const heartbeat = {
   uptime_sec: 120,
 };
 describe('Bộ đệm giám sát MQTT', () => {
+  it('chỉ giữ trạng thái bình cho 5 vị trí, không lấy payload cảm biến tùy ý', () => {
+    const { monitor } = fixture();
+    monitor.record('scentstation/M001/telemetry', 'IN', 'ACCEPTED', {
+      slots: [
+        {
+          slot_number: 1,
+          bottle_presence: {
+            state: 'PRESENT',
+            sample_valid: true,
+            sample_age_ms: 3,
+            secret: 'discard',
+          },
+        },
+        {
+          slot_number: 5,
+          bottle_presence: { state: 'ABSENT', sample_valid: true, sample_age_ms: 0 },
+        },
+        { slot_number: 6, bottle_presence: { state: 'PRESENT' } },
+      ],
+    });
+    const fields = monitor.snapshot('M001', true).latestTelemetry?.fields;
+    expect(fields).toEqual({
+      slot_1_bottle_state: 'PRESENT',
+      slot_1_bottle_valid: true,
+      slot_1_bottle_age_ms: 3,
+      slot_5_bottle_state: 'ABSENT',
+      slot_5_bottle_valid: true,
+      slot_5_bottle_age_ms: 0,
+    });
+  });
   it('giới hạn 100 bản tin mỗi máy, mới nhất trước, bộ đếm và dữ liệu máy khác độc lập', () => {
     const { monitor } = fixture();
     for (let i = 0; i < 105; ++i)

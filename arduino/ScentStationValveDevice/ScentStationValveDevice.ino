@@ -8,6 +8,7 @@
 #include "DevicePolicy.h"
 #include "SlotCycle.h"
 #include "DoorAlarm.h"
+#include "BottlePresence.h"
 #include "FlowPolicy.h"
 #include "PumpTiming.h"
 #include "RepeatCycle.h"
@@ -44,6 +45,12 @@
 #ifndef PCF_DOOR_ALARM_ENABLED
 #define PCF_DOOR_ALARM_ENABLED 1
 #endif
+#ifndef PCF_BOTTLE_PRESENCE_ENABLED
+#define PCF_BOTTLE_PRESENCE_ENABLED 0
+#endif
+static_assert(PCF_BOTTLE_PRESENCE_ENABLED == 0 || PCF_BOTTLE_PRESENCE_ENABLED == 1,
+              "Bottle presence flag must be 0 or 1");
+BottlePresenceMonitor bottlePresence(PCF_BOTTLE_PRESENCE_ENABLED != 0);
 #ifndef PCF_DOOR1_ENABLED
 #define PCF_DOOR1_ENABLED 1
 #endif
@@ -59,6 +66,8 @@ constexpr uint8_t DOOR_ENABLED_MASK = PCF_DOOR_ALARM_ENABLED ?
 constexpr uint16_t DOOR1_INPUT_MASK = PCF_DOOR_ALARM_ENABLED && PCF_DOOR1_ENABLED ? (1U << 6) : 0;
 constexpr uint16_t DOOR2_INPUT_MASK = PCF_DOOR_ALARM_ENABLED && PCF_DOOR2_ENABLED ? (1U << 8) : 0;
 constexpr uint16_t DOOR_INPUT_MASK = DOOR1_INPUT_MASK | DOOR2_INPUT_MASK;
+constexpr uint16_t PCF_INPUT_MASK = DOOR_INPUT_MASK |
+    (PCF_BOTTLE_PRESENCE_ENABLED ? BottlePresenceMonitor::INPUT_MASK : 0);
 constexpr uint16_t BUZZER_OUTPUT_MASK = PCF_DOOR_ALARM_ENABLED ? (1U << 7) : 0;
 static_assert((DOOR_INPUT_MASK & (0x003f | BUZZER_OUTPUT_MASK)) == 0, "Door inputs must not overlap valve, READY or buzzer outputs");
 DoorAlarm doorAlarm(2, DOOR_ENABLED_MASK);
@@ -159,7 +168,7 @@ struct ValveBus {
     const uint8_t high = Wire.read();
     word = uint16_t(low) | (uint16_t(high) << 8);
     lastRead = word;
-    if (((word ^ lastWritten) & ~DOOR_INPUT_MASK) != 0) rememberFault("READ_MISMATCH", 0);
+    if (((word ^ lastWritten) & ~PCF_INPUT_MASK) != 0) rememberFault("READ_MISMATCH", 0);
     return true;
   }
 };
@@ -176,7 +185,9 @@ struct LoadGate {
 };
 ValveBus valveBus;
 LoadGate loadGate;
-ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate, DOOR_INPUT_MASK, BUZZER_OUTPUT_MASK);
+ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate, PCF_INPUT_MASK, BUZZER_OUTPUT_MASK);
+bool hardwareTelemetryPending = true;
+uint16_t lastBottleStates = 0xffff;
 TokenHistory<HISTORY_SIZE> tokenHistory;
 bool storageReady = false;
 bool configReady = false;
@@ -253,9 +264,18 @@ bool doorBlocksActuation() {
 }
 
 void serviceDoorAlarm() {
-  if (!PCF_DOOR_ALARM_ENABLED || millis() - lastDoorSampleMs < 25) return;
+  if ((!PCF_DOOR_ALARM_ENABLED && !bottlePresence.enabled()) || millis() - lastDoorSampleMs < 25) return;
   lastDoorSampleMs = millis();
   const bool valid = valves.sample();
+  bottlePresence.sample(valves.inputs(),valid && valves.healthy(),millis());
+  uint16_t states = 0;
+  for (uint8_t i = 0; i < SLOT_COUNT; ++i)
+    states |= uint16_t(bottlePresence.state(i,millis())) << (2 * i);
+  if (states != lastBottleStates) {
+    lastBottleStates = states;
+    hardwareTelemetryPending = true;
+  }
+  if (!PCF_DOOR_ALARM_ENABLED) return;
   if (doorInputsValid != valid) doorChanged = true;
   doorInputsValid = valid;
   doorAlarm.sampleDoor(0, (valves.inputs() & DOOR1_INPUT_MASK) != 0, valid, millis());
@@ -943,6 +963,10 @@ void printDriverStatus() {
   for (uint8_t i = 0; i < SLOT_COUNT; ++i)
     Serial.printf(" %u=%d", i + 1, digitalRead(BUTTON_PINS[i]));
   Serial.println();
+  Serial.printf("BOTTLES enabled=%u (P11..P15, LOW=present):", unsigned(bottlePresence.enabled()));
+  for (uint8_t i = 0; i < SLOT_COUNT; ++i)
+    Serial.printf(" %u=%s", i + 1, BottlePresenceMonitor::name(bottlePresence.state(i,millis())));
+  Serial.println();
 }
 
 const char* wifiStatusName(wl_status_t status) {
@@ -1483,7 +1507,13 @@ void serviceFaultReporting() {
 }
 
 void publishTelemetry() {
-  if (!mqtt.connected() || !clockReady || millis() - lastTelemetry < telemetryMs) return;
+  if (!mqtt.connected() || !clockReady) return;
+  if (millis() - lastTelemetry < telemetryMs &&
+      (!hardwareTelemetryPending || millis() - lastTelemetry < 1000)) return;
+  // Refresh inputs after any blocking network operation, before reporting presence.
+  serviceDriver();
+  const uint32_t sampledNow = millis();
+  const uint16_t sentBottleStates = lastBottleStates;
   JsonDocument doc;
   commonFields(doc);
   doc["door_open"] = doorOpen();
@@ -1518,10 +1548,20 @@ void publishTelemetry() {
     slot["slot_number"] = i + 1;
     // The shared driver gates all 15 loads. FAULT does not identify a broken individual MOSFET.
     slot["actuator_status"] = driverFaulted() ? "FAULT" : (testPumpRunning && testSlot == i ? "RUNNING" : "IDLE");
+    if (bottlePresence.enabled()) {
+      JsonObject bottle = slot["bottle_presence"].to<JsonObject>();
+      bottle["state"] = BottlePresenceMonitor::name(bottlePresence.state(i,sampledNow));
+      bottle["sample_valid"] = bottlePresence.valid(sampledNow);
+      if (bottlePresence.seen()) bottle["sample_age_ms"] = bottlePresence.age(sampledNow);
+      else bottle["sample_age_ms"] = nullptr;
+    }
   }
   String payload;
   serializeJson(doc, payload);
-  if (publishPayload("telemetry", payload, 0)) lastTelemetry = millis();
+  if (publishPayload("telemetry", payload, 0)) {
+    lastTelemetry = millis();
+    hardwareTelemetryPending = lastBottleStates != sentBottleStates;
+  }
 }
 
 void publishHealth() {

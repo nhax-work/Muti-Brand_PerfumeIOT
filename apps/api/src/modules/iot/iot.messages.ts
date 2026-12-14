@@ -13,6 +13,19 @@ export const HeartbeatMessage = Common.extend({
   uptime_sec: z.number().int().nonnegative().optional(),
 });
 
+export const BottlePresence = z
+  .object({
+    state: z.enum(['PRESENT', 'ABSENT', 'UNKNOWN']),
+    sample_valid: z.boolean(),
+    sample_age_ms: z.number().int().nonnegative().max(4294967295).nullable(),
+  })
+  .refine(
+    (bottle) =>
+      bottle.state === 'UNKNOWN' ||
+      (bottle.sample_valid && bottle.sample_age_ms !== null && bottle.sample_age_ms <= 100),
+    'Known bottle state requires a valid fresh input sample',
+  );
+
 export const TelemetryMessage = Common.extend({
   door_open: z.boolean(),
   wifi: z
@@ -61,6 +74,7 @@ export const TelemetryMessage = Common.extend({
       z.object({
         slot_number: z.number().int().positive(),
         actuator_status: z.enum(['IDLE', 'RUNNING', 'FAULT']),
+        bottle_presence: BottlePresence.optional(),
         estimated_remaining_ml: z.number().finite().nonnegative().optional(),
       }),
     )

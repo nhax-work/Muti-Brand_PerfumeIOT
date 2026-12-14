@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -14,6 +14,7 @@ import {
 import { ApiOutlined, ReloadOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { useMqttMonitor, type Machine, type MachineMqttMonitor } from '../api';
 import { MachineWifiStatus } from './MachineWifiStatus';
@@ -36,10 +37,22 @@ export function MqttMonitorCard({
 }) {
   const { t } = useI18n();
   const [live, setLive] = useState(true);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
   const query = useMqttMonitor(machineId, live);
   const data = query.data;
   const unknown = t('ui.mqttUnknown');
   const driver = data?.latestTelemetry?.fields;
+  const telemetryAge = data?.latestTelemetry ? now - Date.parse(data.latestTelemetry.at) : Infinity;
+  const bottlesFresh =
+    !query.isError &&
+    data?.broker.state === 'CONNECTED' &&
+    data.heartbeat.state === 'ONLINE' &&
+    telemetryAge >= 0 &&
+    telemetryAge <= SPEC_CONSTRAINTS.MACHINE_OFFLINE_SEC * 1000;
   return (
     <Card
       className="premium-card"
@@ -171,6 +184,36 @@ export function MqttMonitorCard({
               {formatDateTime(data.broker.lastErrorAt)}
             </Descriptions.Item>
           </Descriptions>
+          <Typography.Title level={5}>{t('ui.mqttBottlesTitle')}</Typography.Title>
+          <Typography.Paragraph type="secondary">{t('ui.mqttBottlesHint')}</Typography.Paragraph>
+          <Space wrap style={{ marginBottom: 16 }}>
+            {[1, 2, 3, 4, 5].map((slot) => {
+              const prefix = `slot_${slot}_bottle_`;
+              const sampleAge = driver?.[`${prefix}age_ms`];
+              const valid =
+                bottlesFresh &&
+                driver?.[`${prefix}valid`] === true &&
+                typeof sampleAge === 'number' &&
+                sampleAge >= 0 &&
+                sampleAge <= 100;
+              const state = valid ? driver?.[`${prefix}state`] : 'UNKNOWN';
+              return (
+                <Tag
+                  key={slot}
+                  color={state === 'PRESENT' ? 'green' : state === 'ABSENT' ? 'red' : 'default'}
+                >
+                  {t('ui.mqttBottleNumber', { slot })}:{' '}
+                  {t(
+                    state === 'PRESENT'
+                      ? 'ui.mqttBottlePresent'
+                      : state === 'ABSENT'
+                        ? 'ui.mqttBottleAbsent'
+                        : 'ui.mqttBottleUnknown',
+                  )}
+                </Tag>
+              );
+            })}
+          </Space>
           <Typography.Paragraph>
             {t('ui.mqttWindow', { at: formatDateTime(data.windowStartedAt), ...data.counters })}
           </Typography.Paragraph>

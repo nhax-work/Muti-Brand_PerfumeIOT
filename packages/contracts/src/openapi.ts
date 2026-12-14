@@ -7134,12 +7134,21 @@ export interface components {
             operatingMode: components["schemas"]["MachineOperatingMode"];
             /** @description ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này. */
             doors?: components["schemas"]["KioskDoorState"][];
+            /** @description Trạng thái bình từ MQTT, hiển thị trong cấu hình kiosk. UNKNOWN khi chưa có dữ liệu mới hoặc máy mất kết nối. Không đại diện cho dung tích còn lại. */
+            bottles?: components["schemas"]["KioskBottleState"][];
             items: components["schemas"]["KioskCatalogItem"][];
         };
         KioskDoorState: {
             doorNumber: number;
             /** @enum {string} */
             status: "OPEN" | "CLOSED" | "UNKNOWN";
+            /** Format: date-time */
+            measuredAt: string | null;
+        };
+        KioskBottleState: {
+            slotNumber: number;
+            /** @enum {string} */
+            status: "PRESENT" | "ABSENT" | "UNKNOWN";
             /** Format: date-time */
             measuredAt: string | null;
         };

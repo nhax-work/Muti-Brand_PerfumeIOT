@@ -38,6 +38,20 @@ struct Bus {
 int main() {
   using Driver = ValveDriver<Bus, Gate>;
   {
+    Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x3f40, 0x0080);
+    bus.inputLow = 0x3f40; // Two doors and five bottle contacts closed.
+    assert(driver.begin() && driver.select(4) && driver.enable());
+    for (uint8_t i = 0; i < 5; ++i) {
+      bus.inputLow ^= uint16_t(1) << (9 + i);
+      assert(driver.sample() && driver.healthy() && gate.enabled);
+      assert((bus.pins & 0x3f40) == 0x3f40); // Input latches always released HIGH.
+    }
+    const auto valveWord = bus.pins & 0x003f;
+    assert(driver.setAuxiliary(0) && (bus.pins & 0x003f) == valveWord);
+    bus.mismatch = true;
+    assert(!driver.check() && !driver.healthy() && !gate.enabled);
+  }
+  {
     Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x0100, 0x0080);
     bus.inputLow = 0x0100; // Only P10 is installed; P06 is physically unconnected.
     assert(driver.begin() && driver.healthy());
