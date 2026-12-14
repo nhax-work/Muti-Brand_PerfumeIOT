@@ -124,6 +124,10 @@ class FakeInvQueries {
     return product ? { brandId: product.brandId, fullBottleVolumeMl: product.volumeMl } : null;
   }
 
+  async findExistingSealCodes(): Promise<Set<string>> {
+    return new Set();
+  }
+
   async insertShipment(data: Parameters<InvQueries['insertShipment']>[0]): Promise<string> {
     const id = `shipment-${this.shipments.size + 1}`;
     this.shipments.set(id, {
@@ -540,7 +544,7 @@ beforeEach(() => {
   );
 });
 
-describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
+describe('INV — giới hạn dung tích chai khai báo tối đa 500 ml', () => {
   const withVolume = (ml: number) =>
     queries.products.set(PRODUCT_A, {
       brandId: BRAND_A,
@@ -548,13 +552,9 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
       volumeMl: ml.toFixed(4),
     });
 
-  it.each([
-    [5, 99.99],
-    [1, 499],
-    [4, 100],
-  ])(
-    'chặn %s chai × %s ml và không lưu dữ liệu',
-    async (declaredQuantity, declaredBottleVolumeMl) => {
+  it.each([0, -10, 501])(
+    'chặn dung tích %s ml và không lưu dữ liệu',
+    async (declaredBottleVolumeMl) => {
       withVolume(declaredBottleVolumeMl);
       await expect(
         service.declareShipment(
@@ -562,14 +562,14 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
           { kind: 'BRAND', brandId: BRAND_A },
           {
             fragranceProductId: PRODUCT_A,
-            declaredQuantity,
+            declaredQuantity: 1,
             declaredBottleVolumeMl,
             expiryDate: '2028-10-19',
           },
         ),
       ).rejects.toMatchObject({
         code: 'VALIDATION_ERROR',
-        messageKey: 'inv.shipmentVolumeMinimum',
+        messageKey: 'inv.decantBottleVolumeInvalid',
       });
       expect(queries.shipments.size).toBe(0);
       expect(audit.entries).toHaveLength(0);
@@ -577,6 +577,7 @@ describe('INV — tổng dung tích khai báo tối thiểu 500 ml', () => {
   );
 
   it.each([
+    [1, 200],
     [5, 100],
     [1, 500],
     [10, 75],
@@ -608,7 +609,13 @@ describe('INV — hạn sử dụng thương hiệu khai (ADR-0048)', () => {
     service.declareShipment(
       brandAdminA,
       { kind: 'BRAND', brandId: BRAND_A },
-      { fragranceProductId: PRODUCT_A, declaredQuantity: 5, expiryDate, expectedShipDate },
+      {
+        fragranceProductId: PRODUCT_A,
+        declaredQuantity: 5,
+        declaredBottleVolumeMl: 100,
+        expiryDate,
+        expectedShipDate,
+      },
     );
 
   // Đồng hồ giả: 19/10/2026 17:00 giờ Việt Nam.

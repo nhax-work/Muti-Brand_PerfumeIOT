@@ -9,7 +9,6 @@ import '../../core/widgets/photos.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/widgets/status_badge.dart';
 import 'decant_create_screen.dart';
-import 'decant_screen.dart';
 
 class BottlesTab extends StatefulWidget {
   const BottlesTab({super.key});
@@ -399,19 +398,6 @@ class _BottlesTabState extends State<BottlesTab> {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const DecantScreen()),
-                      );
-                      if (mounted) await _load();
-                    },
-                    icon: const Icon(Icons.water_drop_outlined, size: 18),
-                    label: const Text('Chiết chai'),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _removeBottleFromSlotDialog,

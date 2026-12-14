@@ -27,6 +27,7 @@ class _ReceiveShipmentScreenState extends State<ReceiveShipmentScreen> {
   final _batch = TextEditingController(
     text: 'LOT-${DateTime.now().toIso8601String().substring(0, 10).replaceAll('-', '')}',
   );
+  final _sealCodes = TextEditingController();
   final _notes = TextEditingController();
 
   /// Ảnh chụp trên máy, chờ gửi. Gửi xong ảnh nào thì ảnh đó chuyển sang [_evidence].
@@ -39,7 +40,7 @@ class _ReceiveShipmentScreenState extends State<ReceiveShipmentScreen> {
 
   @override
   void dispose() {
-    for (final c in [_qty, _ml, _batch, _notes]) {
+    for (final c in [_qty, _ml, _batch, _sealCodes, _notes]) {
       c.dispose();
     }
     super.dispose();
@@ -95,10 +96,16 @@ class _ReceiveShipmentScreenState extends State<ReceiveShipmentScreen> {
     // Chốt số liệu trước khi gửi ảnh: tải ảnh mất vài giây, ô nhập vẫn sửa được trong lúc đó.
     final receivingBottles = _receivingBottles;
     final quantityDiffers = _quantityDiffers;
+    final sealCodes = _sealCodes.text
+        .split(RegExp(r'[\r\n,;]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
     final body = {
       'receivedQuantity': int.parse(_qty.text.trim()),
       if (receivingBottles) 'receivedBottleVolumeMl': parseDecimal(_ml.text),
       'batchNumber': _batch.text.trim(),
+      if (receivingBottles && sealCodes.isNotEmpty) 'receivedSealCodes': sealCodes,
       if (_differs) 'discrepancyNotes': _notes.text.trim(),
     };
     try {
@@ -243,6 +250,17 @@ class _ReceiveShipmentScreenState extends State<ReceiveShipmentScreen> {
                 maxLength: 100,
                 decoration: const InputDecoration(labelText: 'Số lô *', counterText: ''),
               ),
+              if (_receivingBottles) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _sealCodes,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Mã tem thực nhận trên chai vật lý',
+                    helperText: 'Mỗi dòng một mã tem (đọc trực tiếp trên chai thực tế).',
+                  ),
+                ),
+              ],
               if (_differs) ...[
                 const SizedBox(height: 12),
                 NoticeBox.text(

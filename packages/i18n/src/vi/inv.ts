@@ -115,6 +115,38 @@ export const inv = {
   bottleNotDecanted:
     'Đây là chai gốc của thương hiệu — phải chiết sang chai nền tảng có tem trước khi lắp',
   sealCodeInvalid: 'Mã tem không khớp chai đã chọn — không lắp chai này',
+  sealCodeDuplicate: 'Danh sách mã tem có mã bị trùng lặp',
+  sealCodeTaken: 'Mã tem đã được sử dụng cho một chai khác trong hệ thống',
+  sealCodeNotDeclared: 'Mã tem {code} không nằm trong danh sách tem đã cấp cho khai báo này',
+  sealCodeCountMismatch:
+    'Số lượng mã tem thực nhận ({count}) phải bằng số chai thực nhận ({quantity})',
+  decantDisabledForInventory:
+    'Kho không còn quyền tạo phiếu chiết mới — thương hiệu tự chiết và dán tem từ hệ thống',
+  emptyIssueNotFound: 'Không tìm thấy phiếu cấp chai rỗng',
+  emptyIssueInvalidState: 'Trạng thái phiếu cấp chai rỗng không hợp lệ cho thao tác này',
+  emptyIssueDiscrepancyNotesRequired:
+    'Số chai rỗng thực nhận khác số lượng đã xuất — bắt buộc ghi chú lý do',
+  emptyIssueQuantityInvalid: 'Số lượng chai rỗng phải là số nguyên dương',
+  emptyIssueUnboxingRequired:
+    'Vui lòng tải ít nhất một ảnh hoặc video khui hàng trước khi xác nhận đã nhận',
+  emptyIssueProfileAddressMissing:
+    'Thương hiệu chưa khai báo địa chỉ trong hồ sơ — vui lòng cập nhật hồ sơ hoặc nhập địa chỉ nhận hàng',
+  emptyIssueShippingAddressRequired:
+    'Vui lòng nhập địa chỉ nhận hàng hoặc chọn địa chỉ từ hồ sơ thương hiệu',
+  emptyIssueRequested: 'Đã gửi yêu cầu cấp chai nền tảng rỗng',
+  emptyIssueIssued: 'Đã xác nhận xuất chai nền tảng rỗng cho thương hiệu',
+  emptyIssueReceived: 'Đã xác nhận nhận đủ chai nền tảng rỗng',
+  emptyIssueDiscrepancy: 'Đã ghi nhận chênh lệch khi nhận chai nền tảng rỗng',
+  emptyIssueCancelled: 'Đã hủy yêu cầu cấp chai rỗng',
+  emptyIssueRequestedSubject: 'Yêu cầu cấp chai rỗng mới: {brand}',
+  emptyIssueRequestedContent: 'Thương hiệu {brand} vừa yêu cầu cấp {quantity} chai nền tảng rỗng.',
+  emptyIssueIssuedSubject: 'Kho đã xuất {quantity} chai nền tảng rỗng',
+  emptyIssueIssuedContent: 'Kho nền tảng vừa xuất {quantity} chai rỗng cho thương hiệu bạn.',
+  emptyIssueReceivedSubject: 'Thương hiệu {brand} đã nhận đủ chai rỗng',
+  emptyIssueReceivedContent: 'Thương hiệu {brand} xác nhận đã nhận đủ {received} chai rỗng.',
+  emptyIssueDiscrepancySubject: 'Chênh lệch nhận chai rỗng: {brand}',
+  emptyIssueDiscrepancyContent:
+    'Kho xuất {issued} chai rỗng, thương hiệu {brand} xác nhận nhận {received} chai. Ghi chú: {notes}',
   bottleDecanted: 'Chai gốc đã chiết hết sang chai nền tảng, không còn hàng',
   newShipmentSubject: 'Khai báo gửi hàng mới: {product}',
   newShipmentContent: 'Thương hiệu vừa khai báo gửi {quantity} chai {product} đến kho.',
@@ -151,6 +183,14 @@ export const inv = {
 export const shipmentStatus = {
   DECLARED: 'Đã khai báo',
   RECEIVED: 'Đã nhận khớp',
+  DISCREPANCY: 'Lệch số lượng',
+  CANCELLED: 'Đã hủy',
+} as const;
+
+export const emptyBottleIssueStatus = {
+  REQUESTED: 'Đã yêu cầu',
+  ISSUED: 'Đã xuất gửi',
+  RECEIVED: 'Đã nhận đủ',
   DISCREPANCY: 'Lệch số lượng',
   CANCELLED: 'Đã hủy',
 } as const;

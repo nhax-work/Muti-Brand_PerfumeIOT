@@ -14,6 +14,144 @@ export type ShipmentStatus = components['schemas']['ShipmentDeclarationStatus'];
 export type ShipmentPhoto = components['schemas']['ShipmentPhoto'];
 export type ShipmentPhotoKind = components['schemas']['ShipmentPhotoKind'];
 export type ShipmentEvidence = components['schemas']['ShipmentDiscrepancyEvidence'];
+export type EmptyBottleIssue = components['schemas']['EmptyBottleIssue'];
+export type EmptyBottleIssueStatus = components['schemas']['EmptyBottleIssueStatus'];
+
+export const EMPTY_ISSUE_STATUS_COLOR: Record<EmptyBottleIssueStatus, string> = {
+  REQUESTED: 'gold',
+  ISSUED: 'blue',
+  RECEIVED: 'green',
+  DISCREPANCY: 'orange',
+  CANCELLED: 'default',
+};
+
+export function useEmptyBottleIssues() {
+  return useQuery({
+    queryKey: ['empty-bottle-issues'],
+    queryFn: () =>
+      unwrap(
+        api.GET('/empty-bottle-issues', {
+          params: { query: { page: 1, pageSize: LIST_PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+export function useCreateEmptyBottleIssue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: components['schemas']['EmptyBottleIssueCreate']) =>
+      unwrap(api.POST('/empty-bottle-issues', { body })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function usePrepareEmptyBottleBoxSeal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        api.POST('/empty-bottle-issues/{id}/prepare-box-seal', {
+          params: { path: { id } },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function useIssueEmptyBottles() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: { id: string } & components['schemas']['EmptyBottleIssueConfirm']) =>
+      unwrap(
+        api.POST('/empty-bottle-issues/{id}/issue', {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function useAddEmptyBottlePackingPhoto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append('file', file);
+      return unwrap(
+        api.POST('/empty-bottle-issues/{id}/packing-photos', {
+          params: { path: { id } },
+          body: form as unknown as { file: string },
+        }),
+      );
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function useAddEmptyBottleUnboxingEvidence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append('file', file);
+      return unwrap(
+        api.POST('/empty-bottle-issues/{id}/unboxing-evidence', {
+          params: { path: { id } },
+          body: form as unknown as { file: string },
+        }),
+      );
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function useDeleteEmptyBottleUnboxingEvidence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, evidenceId }: { id: string; evidenceId: string }) =>
+      unwrap(
+        api.DELETE('/empty-bottle-issues/{id}/unboxing-evidence/{evidenceId}', {
+          params: { path: { id, evidenceId } },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function useConfirmEmptyBottleReceipt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...body
+    }: { id: string } & components['schemas']['EmptyBottleIssueReceipt']) =>
+      unwrap(
+        api.POST('/empty-bottle-issues/{id}/confirm-receipt', {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
+
+export function useCancelEmptyBottleIssue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        api.POST('/empty-bottle-issues/{id}/cancel', {
+          params: { path: { id } },
+        }),
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['empty-bottle-issues'] }),
+  });
+}
 
 export function useAddShipmentEvidence() {
   const qc = useQueryClient();

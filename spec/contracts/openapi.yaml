@@ -411,6 +411,10 @@ components:
     ShipmentDeclarationStatus:
       type: string
       enum: [DECLARED, RECEIVED, DISCREPANCY, CANCELLED]
+    EmptyBottleIssueStatus:
+      type: string
+      enum: [REQUESTED, ISSUED, RECEIVED, DISCREPANCY, CANCELLED]
+      description: Trạng thái phiếu cấp chai nền tảng rỗng cho thương hiệu (ADR-0061).
     ShipmentPhotoKind:
       type: string
       enum: [BEFORE_PACKING, PACKED]
@@ -2464,6 +2468,75 @@ components:
           type: array
           description: Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024).
           items: { $ref: '#/components/schemas/ShipmentPhoto' }
+        sealCodes:
+          type: [array, 'null']
+          description: >-
+            Danh sách mã tem niêm phong hệ thống sinh cho thương hiệu in và dán lên chai (ADR-0061).
+            Trả null cho Inventory Staff (chỉ xem từ chai vật lý); mảng rỗng với khai báo cũ.
+          items: { type: string }
+    EmptyBottleIssue:
+      type: object
+      required: [id, brandId, requestedQuantity, status, requestedBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        requestedQuantity: { type: integer, minimum: 1 }
+        plannedVolumeMl: { type: [number, 'null'] }
+        suggestedQuantity: { type: integer, minimum: 1 }
+        issuedQuantity: { type: [integer, 'null'] }
+        receivedQuantity: { type: [integer, 'null'] }
+        status: { $ref: '#/components/schemas/EmptyBottleIssueStatus' }
+        notes: { type: [string, 'null'] }
+        discrepancyNotes: { type: [string, 'null'] }
+        shippingAddress: { type: [string, 'null'] }
+        packingPhotoUrls:
+          type: array
+          items: { type: string, format: uri }
+        boxSealCode: { type: [string, 'null'] }
+        unboxingEvidence:
+          type: array
+          maxItems: 3
+          items: { $ref: '#/components/schemas/ShipmentDiscrepancyEvidence' }
+        sealCodes:
+          type: [array, 'null']
+          description: >-
+            Danh sách mã tem niêm phong hệ thống tự sinh khi brand xác nhận đã nhận chai rỗng (ADR-0061).
+            Trả null cho Inventory Staff.
+          items: { type: string }
+        requestedBy: { type: string, format: uuid }
+        issuedBy: { type: [string, 'null'], format: uuid }
+        issuedAt: { type: [string, 'null'], format: date-time }
+        receivedBy: { type: [string, 'null'], format: uuid }
+        receivedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    EmptyBottleIssueCreate:
+      type: object
+      properties:
+        brandId:
+          type: string
+          format: uuid
+          description: Bắt buộc khi Inventory Staff tạo thẳng phiếu xuất; Brand Admin bỏ trống (lấy theo scope).
+        plannedVolumeMl:
+          type: number
+          exclusiveMinimum: 0
+          description: Tổng dung tích (ml) brand dự kiến gửi về kho; hệ thống tự tính số chai gợi ý (500 ml/chai).
+        quantity: { type: integer, minimum: 1 }
+        shippingAddress: { type: string, maxLength: 500 }
+        useProfileAddress: { type: boolean }
+        notes: { type: string, maxLength: 2000 }
+    EmptyBottleIssueConfirm:
+      type: object
+      properties:
+        issuedQuantity: { type: integer, minimum: 1 }
+        notes: { type: string, maxLength: 2000 }
+    EmptyBottleIssueReceipt:
+      type: object
+      required: [receivedQuantity]
+      properties:
+        receivedQuantity: { type: integer, minimum: 0 }
+        discrepancyNotes: { type: string, maxLength: 2000 }
     ShipmentDiscrepancyEvidence:
       type: object
       required: [id, url, mediaType, contentType, createdAt]
@@ -2486,23 +2559,28 @@ components:
     ShipmentDeclarationCreate:
       type: object
       description: >-
-        Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038
-        mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`).
-        declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR
-        (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu
-        `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau
-        expectedShipDate nếu có, không thì VALIDATION_ERROR (`inv.expiryDateNotFuture`,
-        `inv.expiryBeforeShipDate`).
-      required: [fragranceProductId, declaredQuantity, expiryDate]
+        Brand Admin khai báo lô chai nền tảng đã chiết (ADR-0061). Dung tích mỗi chai bắt buộc > 0 và
+        tối đa `PLATFORM_BOTTLE_MAX_ML` (500 ml). Hệ thống tự sinh `declaredQuantity` mã tem để brand in
+        và dán lên chai. Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`.
+        expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có.
+      required: [fragranceProductId, declaredQuantity, declaredBottleVolumeMl, expiryDate]
       properties:
         fragranceProductId: { type: string, format: uuid }
         declaredQuantity: { type: integer, minimum: 1 }
-        declaredBottleVolumeMl: { type: number, exclusiveMinimum: 0 }
+        declaredBottleVolumeMl: { type: number, exclusiveMinimum: 0, maximum: 500 }
         expectedShipDate: { type: string, format: date }
         expiryDate:
           type: string
           format: date
           description: Hạn sử dụng in trên chai (ADR-0048).
+        emptyBottleIssueId:
+          type: string
+          format: uuid
+          description: Phiếu cấp chai rỗng nguồn (tùy chọn); nếu truyền, dùng các mã tem đã sinh từ phiếu đó.
+        sealCodes:
+          type: array
+          description: Danh sách mã tem đã sinh từ phiếu cấp chai rỗng (tùy chọn).
+          items: { type: string }
     ShipmentReceive:
       type: object
       required: [receivedQuantity, batchNumber]
@@ -2527,6 +2605,12 @@ components:
             VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua.
         batchNumber: { type: string, maxLength: 100 }
         discrepancyNotes: { type: string }
+        receivedSealCodes:
+          type: array
+          description: >-
+            Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity`
+            phần tử khi khai báo có `sealCodes`.
+          items: { type: string }
     InventoryBatch:
       type: object
       required:
@@ -7136,6 +7220,192 @@ paths:
   # -----------------------------------------------------------------------------------
   # INV — Tồn kho và nạp nước hoa
   # -----------------------------------------------------------------------------------
+  /empty-bottle-issues:
+    get:
+      tags: [INV]
+      summary: Danh sách phiếu cấp chai nền tảng rỗng
+      operationId: listEmptyBottleIssues
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/EmptyBottleIssueStatus' }
+      responses:
+        '200':
+          description: Danh sách phiếu cấp chai rỗng
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/EmptyBottleIssue' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+    post:
+      tags: [INV]
+      summary: Yêu cầu hoặc tạo phiếu xuất chai nền tảng rỗng
+      operationId: createEmptyBottleIssue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyBottleIssueCreate' }
+      responses:
+        '201':
+          description: Phiếu đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /empty-bottle-issues/{id}/packing-photos:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Inventory Staff tải ảnh đóng gói chai rỗng khi xuất gửi
+      operationId: addEmptyBottlePackingPhoto
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Đã thêm ảnh đóng gói
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /empty-bottle-issues/{id}/unboxing-evidence:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Brand Admin tải ảnh hoặc video khui thùng chai rỗng
+      operationId: addEmptyBottleUnboxingEvidence
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Đã thêm bằng chứng khui hàng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /empty-bottle-issues/{id}/unboxing-evidence/{evidenceId}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - name: evidenceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [INV]
+      summary: Brand Admin xóa một bằng chứng khui hàng trước khi xác nhận nhận
+      operationId: deleteEmptyBottleUnboxingEvidence
+      responses:
+        '200':
+          description: Đã xóa bằng chứng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /empty-bottle-issues/{id}/prepare-box-seal:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Sinh trước mã tem dán thùng đóng gói cho phiếu cấp chai rỗng
+      operationId: prepareEmptyBottleBoxSeal
+      responses:
+        '200':
+          description: Đã sinh hoặc trả về mã tem dán thùng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /empty-bottle-issues/{id}/issue:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Inventory Staff xác nhận xuất gửi chai rỗng cho brand
+      operationId: issueEmptyBottles
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyBottleIssueConfirm' }
+      responses:
+        '200':
+          description: Đã xác nhận xuất chai
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /empty-bottle-issues/{id}/confirm-receipt:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Brand Admin xác nhận đã nhận chai nền tảng rỗng
+      operationId: confirmEmptyBottleReceipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyBottleIssueReceipt' }
+      responses:
+        '200':
+          description: Đã xác nhận nhận chai
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /empty-bottle-issues/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [INV]
+      summary: Brand Admin hủy yêu cầu cấp chai rỗng khi còn REQUESTED
+      operationId: cancelEmptyBottleIssue
+      responses:
+        '200':
+          description: Đã hủy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptyBottleIssue' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /shipment-declarations:
     get:
       tags: [INV]

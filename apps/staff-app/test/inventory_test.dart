@@ -1,7 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,10 +11,6 @@ import 'package:scentstation_staff/core/widgets/common.dart';
 import 'package:scentstation_staff/features/inventory/bottles_tab.dart';
 import 'package:scentstation_staff/features/inventory/refill_worklist_tab.dart';
 import 'package:scentstation_staff/features/inventory/shipments_tab.dart';
-
-final _png = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-);
 
 /// Máy chủ giả: trả [routes] theo `METHOD đuôi-đường-dẫn`, ghi lại các lần gửi dữ liệu lên.
 class _FakeApi {
@@ -210,7 +204,7 @@ void main() {
 
     await tester.tap(find.text('Đi tới chiết chai'));
     await tester.pumpAndSettle();
-    expect(find.text('Tạo phiếu chiết'), findsOneWidget);
+    expect(find.text('Chiết chai'), findsOneWidget);
   });
 
   testWidgets('Nút trên thẻ xuống hàng thì vẫn cân giữa', (tester) async {
@@ -236,83 +230,27 @@ void main() {
     expect((at('Lịch sử').left + at('Điều chỉnh').right) / 2, closeTo(160, 0.5));
   });
 
-  testWidgets('Tạo phiếu chiết từ Kho chai', (tester) async {
-    final photo = File('${Directory.systemTemp.createTempSync('decant').path}/goc.png')
-      ..writeAsBytesSync(_png);
-    addTearDown(() => photo.parent.deleteSync(recursive: true));
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/image_picker'),
-      (_) async => photo.path,
-    );
-    Map<String, dynamic> original(String id, String identifier) => {
-          'id': id,
-          'identifier': identifier,
-          'kind': 'ORIGINAL',
-          'owner': 'BRAND',
-          'status': 'IN_STOCK',
-          'batchId': 'ba1',
-          'batchNumber': 'LOT-1',
-          'productName': 'Hương Gỗ',
-          'currentEstimatedMl': 100,
-        };
+  testWidgets('Kho chai không còn nút Chiết chai cho nhân viên kho (ADR-0061)', (tester) async {
     final api = _FakeApi({
+      'GET /machines': {'items': []},
       'GET /bottles': {
-        'items': [original('o1', 'SS-101'), original('o2', 'SS-102')],
-      },
-      'GET /inventory-batches': {
         'items': [
           {
-            'id': 'ba1',
+            'id': 'o1',
+            'identifier': 'SS-101',
+            'kind': 'ORIGINAL',
+            'owner': 'BRAND',
+            'status': 'IN_STOCK',
+            'batchId': 'ba1',
             'batchNumber': 'LOT-1',
             'productName': 'Hương Gỗ',
-            'receivedVolumeMl': 200,
-            'decantedVolumeMl': 0,
-            'decantLossMl': 0,
+            'currentEstimatedMl': 100,
           },
         ],
       },
-      'GET /decant-sessions/d1/seal-labels': [
-        {
-          'sealCode': 'ABCDE-12345',
-          'identifier': 'SS-201',
-          'brandName': 'Maison',
-          'productName': 'Hương Gỗ',
-          'volumeMl': 190,
-          'expiresAt': '2028-06-30T16:59:59.999Z',
-        },
-      ],
-      'POST /decant-sessions': {'id': 'd1'},
     });
     await _open(tester, api, const BottlesTab());
-    await tester.tap(find.text('Chiết chai'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tạo phiếu chiết'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Lô hàng *'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('LOT-1').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Số chai gốc *'), '2');
-    await tester.enterText(find.widgetWithText(TextField, 'Chai 1 (ml) *'), '190');
-    await tester.pumpAndSettle();
-    // Hao hụt 10/200 = 5%, vượt 2% nên bắt ghi lý do; chưa có lý do thì không gửi.
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo phiếu chiết'));
-    await tester.pumpAndSettle();
-    expect(find.text('Hao hụt trên 2%, cần ghi lý do'), findsOneWidget);
-    expect(api.sent, isEmpty);
-
-    await tester.enterText(find.widgetWithText(TextField, 'Lý do hao hụt *'), 'Đổ rớt');
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Thư viện'));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    });
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo phiếu chiết'));
-    await tester.pumpAndSettle();
-
-    final body = utf8.decode(api.sent.single.bodyBytes, allowMalformed: true);
-    expect(body, contains('"batchId":"ba1","originalCount":2,"outputVolumesMl":[190.0],"notes":"Đổ rớt"'));
-    expect(body, contains('name="photos"'));
-    expect(find.text('ABCDE-12345'), findsOneWidget);
+    expect(find.text('SS-101'), findsOneWidget);
+    expect(find.text('Chiết chai'), findsNothing);
   });
 }

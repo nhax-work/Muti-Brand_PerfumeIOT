@@ -101,12 +101,21 @@ async function declare(quantity = 10, product = 0): Promise<Declaration> {
     payload: {
       fragranceProductId: fx.products[product],
       declaredQuantity: quantity,
+      declaredBottleVolumeMl: BOTTLE_ML,
       expectedShipDate: '2029-11-01',
       expiryDate: EXPIRY_DATE,
     },
   });
   expect(res.statusCode, res.body).toBe(201);
   return res.json<Declaration>();
+}
+
+async function sealsOf(id: string, count: number): Promise<string[]> {
+  const { rows } = await client.query<{ seal_codes: string[] | null }>(
+    'SELECT seal_codes FROM brand_shipment_declarations WHERE id = $1',
+    [id],
+  );
+  return (rows[0]?.seal_codes ?? []).slice(0, count);
 }
 
 let batchSeq = 0;
@@ -116,21 +125,21 @@ async function receive(
   discrepancyNotes?: string,
   receivedBottleVolumeMl: number | null = BOTTLE_ML,
 ) {
-  if (discrepancyNotes) {
-    const { rows } = await client.query(
-      'SELECT declared_quantity FROM brand_shipment_declarations WHERE id = $1',
-      [id],
-    );
-    if (rows[0]?.declared_quantity !== receivedQuantity) {
-      const uploaded = await uploadShipmentEvidence(app, staffToken, id, await imageEvidence());
-      expect(uploaded.statusCode, uploaded.body).toBe(200);
-    }
+  const { rows } = await client.query<{ declared_quantity: number; seal_codes: string[] | null }>(
+    'SELECT declared_quantity, seal_codes FROM brand_shipment_declarations WHERE id = $1',
+    [id],
+  );
+  if (discrepancyNotes && rows[0]?.declared_quantity !== receivedQuantity) {
+    const uploaded = await uploadShipmentEvidence(app, staffToken, id, await imageEvidence());
+    expect(uploaded.statusCode, uploaded.body).toBe(200);
   }
+  const sealCodes = (rows[0]?.seal_codes ?? []).slice(0, receivedQuantity);
   batchSeq += 1;
   return staff('POST', `/shipment-declarations/${id}/receive`, {
     payload: {
       receivedQuantity,
       batchNumber: `LOT-${fx.runId}-R${batchSeq}`,
+      ...(receivedQuantity > 0 && sealCodes.length > 0 ? { receivedSealCodes: sealCodes } : {}),
       ...(receivedBottleVolumeMl !== null ? { receivedBottleVolumeMl } : {}),
       ...(discrepancyNotes ? { discrepancyNotes } : {}),
     },
@@ -145,48 +154,33 @@ async function receivedBatch(): Promise<Batch> {
 }
 
 describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
-  it('chặn tổng dung tích dưới 500 ml, chấp nhận đúng 500 ml từ nhiều chai nhỏ', async () => {
-    const setVolume = (ml: number) =>
-      client.query(`UPDATE fragrance_products SET full_bottle_volume_ml = $2 WHERE id = $1`, [
-        fx.products[0],
-        ml,
-      ]);
-    const payload = {
-      fragranceProductId: fx.products[0],
-      declaredQuantity: 5,
-      expiryDate: EXPIRY_DATE,
-    };
-    try {
-      await setVolume(99.99);
-      const rejected = await brandA('POST', '/shipment-declarations', { payload });
-      expect(rejected.statusCode, rejected.body).toBe(400);
-      expect(rejected.json()).toMatchObject({
-        code: 'VALIDATION_ERROR',
-        details: { messageKey: 'inv.shipmentVolumeMinimum' },
-      });
-
-      await setVolume(100);
-      const accepted = await brandA('POST', '/shipment-declarations', { payload });
-      expect(accepted.statusCode, accepted.body).toBe(201);
-      expect(accepted.json()).toMatchObject({ declaredQuantity: 5, declaredBottleVolumeMl: 100 });
-    } finally {
-      await setVolume(BOTTLE_ML);
-    }
-  });
-
-  it('test_FR_INV_22_volume_from_product — dung tích chai theo sản phẩm, gửi số khác bị từ chối', async () => {
-    const declaration = await declare(3);
-    expect(declaration.declaredBottleVolumeMl).toBe(BOTTLE_ML);
-
-    const same = await brandA('POST', '/shipment-declarations', {
+  it('cho phép khai báo tổng dung tích dưới 500 ml và chặn dung tích chai vượt quá 500 ml (ADR-0061)', async () => {
+    const smallLot = await brandA('POST', '/shipment-declarations', {
       payload: {
         fragranceProductId: fx.products[0],
-        declaredQuantity: 3,
-        declaredBottleVolumeMl: BOTTLE_ML,
+        declaredQuantity: 1,
+        declaredBottleVolumeMl: 200,
         expiryDate: EXPIRY_DATE,
       },
     });
-    expect(same.statusCode, same.body).toBe(201);
+    expect(smallLot.statusCode, smallLot.body).toBe(201);
+    expect(smallLot.json()).toMatchObject({ declaredQuantity: 1, declaredBottleVolumeMl: 200 });
+
+    const overMax = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: fx.products[0],
+        declaredQuantity: 1,
+        declaredBottleVolumeMl: 501,
+        expiryDate: EXPIRY_DATE,
+      },
+    });
+    expect(overMax.statusCode, overMax.body).toBe(400);
+    expect(overMax.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+
+  it('cho phép khai báo dung tích chai nền tảng bất kỳ trong (0, 500] ml (ADR-0061)', async () => {
+    const declaration = await declare(3);
+    expect(declaration.declaredBottleVolumeMl).toBe(BOTTLE_ML);
 
     const other = await brandA('POST', '/shipment-declarations', {
       payload: {
@@ -196,16 +190,11 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         expiryDate: EXPIRY_DATE,
       },
     });
-    expect(other.statusCode, other.body).toBe(400);
-    expect(other.json()).toMatchObject({
-      code: 'VALIDATION_ERROR',
-      details: {
-        fields: [{ path: 'declaredBottleVolumeMl', messageKey: 'inv.declaredVolumeMismatch' }],
-      },
-    });
+    expect(other.statusCode, other.body).toBe(201);
+    expect(other.json()).toMatchObject({ declaredQuantity: 3, declaredBottleVolumeMl: 250 });
   });
 
-  it('test_FR_INV_22_product_volume_missing — sản phẩm chưa có dung tích thì không khai báo được', async () => {
+  it('khai báo được ngay cả khi sản phẩm chưa có fullBottleVolumeMl miễn có declaredBottleVolumeMl (ADR-0061)', async () => {
     await client.query(`UPDATE fragrance_products SET full_bottle_volume_ml = NULL WHERE id = $1`, [
       fx.products[1],
     ]);
@@ -214,16 +203,12 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
         payload: {
           fragranceProductId: fx.products[1],
           declaredQuantity: 3,
+          declaredBottleVolumeMl: 300,
           expiryDate: EXPIRY_DATE,
         },
       });
-      expect(res.statusCode, res.body).toBe(400);
-      expect(res.json()).toMatchObject({
-        code: 'VALIDATION_ERROR',
-        details: {
-          fields: [{ path: 'fragranceProductId', messageKey: 'inv.productVolumeMissing' }],
-        },
-      });
+      expect(res.statusCode, res.body).toBe(201);
+      expect(res.json()).toMatchObject({ declaredQuantity: 3, declaredBottleVolumeMl: 300 });
     } finally {
       await client.query(`UPDATE fragrance_products SET full_bottle_volume_ml = $2 WHERE id = $1`, [
         fx.products[1],
@@ -235,7 +220,12 @@ describe('Khai báo gửi hàng (FR-INV-22, 23, 27, 28)', () => {
   it('test_FR_INV_22_expiry_declared_by_brand — hạn bắt buộc, sau hôm nay, sau ngày gửi, có thật trên lịch', async () => {
     const declareWith = (extra: { expiryDate?: string; expectedShipDate?: string }) =>
       brandA('POST', '/shipment-declarations', {
-        payload: { fragranceProductId: fx.products[0], declaredQuantity: 3, ...extra },
+        payload: {
+          fragranceProductId: fx.products[0],
+          declaredQuantity: 3,
+          declaredBottleVolumeMl: BOTTLE_ML,
+          ...extra,
+        },
       });
     const ok = await declareWith({ expiryDate: EXPIRY_DATE });
     expect(ok.statusCode, ok.body).toBe(201);
@@ -458,6 +448,7 @@ describe('Tiếp nhận và đối chiếu (FR-INV-24, 25, 26)', () => {
       payload: {
         receivedQuantity: 3,
         receivedBottleVolumeMl: BOTTLE_ML,
+        receivedSealCodes: await sealsOf(declaration.id, 3),
         batchNumber: `LOT-${fx.runId}-R${batchSeq}`,
         expiresAt: '2027-01-01T00:00:00.000Z',
       },
@@ -481,13 +472,23 @@ describe('Tiếp nhận và đối chiếu (FR-INV-24, 25, 26)', () => {
     batchSeq += 1;
     const batchNumber = `LOT-${fx.runId}-DUP`;
     const ok = await staff('POST', `/shipment-declarations/${first.id}/receive`, {
-      payload: { receivedQuantity: 3, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
+      payload: {
+        receivedQuantity: 3,
+        receivedBottleVolumeMl: BOTTLE_ML,
+        receivedSealCodes: await sealsOf(first.id, 3),
+        batchNumber,
+      },
     });
     expect(ok.statusCode, ok.body).toBe(200);
 
     const second = await declare(3);
     const dup = await staff('POST', `/shipment-declarations/${second.id}/receive`, {
-      payload: { receivedQuantity: 3, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
+      payload: {
+        receivedQuantity: 3,
+        receivedBottleVolumeMl: BOTTLE_ML,
+        receivedSealCodes: await sealsOf(second.id, 3),
+        batchNumber,
+      },
     });
     expect(dup.statusCode).toBe(400);
     expect(dup.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -530,7 +531,12 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
     const declaration = await declare(4, 1);
     const batchNumber = `LOT-${fx.runId}-AUTO`;
     const res = await staff('POST', `/shipment-declarations/${declaration.id}/receive`, {
-      payload: { receivedQuantity: 4, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
+      payload: {
+        receivedQuantity: 4,
+        receivedBottleVolumeMl: BOTTLE_ML,
+        receivedSealCodes: await sealsOf(declaration.id, 4),
+        batchNumber,
+      },
     });
     expect(res.statusCode, res.body).toBe(200);
     const { batch } = res.json<{ batch: Batch }>();
@@ -597,7 +603,12 @@ describe('Tự tạo chai khi tiếp nhận (FR-INV-26 AC4, AC5 — ADR-0025)', 
 
     const declaration = await declare(3);
     const res = await staff('POST', `/shipment-declarations/${declaration.id}/receive`, {
-      payload: { receivedQuantity: 3, receivedBottleVolumeMl: BOTTLE_ML, batchNumber },
+      payload: {
+        receivedQuantity: 3,
+        receivedBottleVolumeMl: BOTTLE_ML,
+        receivedSealCodes: await sealsOf(declaration.id, 3),
+        batchNumber,
+      },
     });
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json()).toMatchObject({

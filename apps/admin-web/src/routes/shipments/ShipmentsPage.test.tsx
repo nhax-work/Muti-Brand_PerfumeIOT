@@ -545,7 +545,9 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
 
   /** Điền phần số liệu của pop-up khai báo (sản phẩm đã chọn sẵn qua `?product=`). */
   function fillNumbers(dialog: HTMLElement) {
-    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '8' } });
+    const [quantity, volume] = within(dialog).getAllByRole('spinbutton');
+    fireEvent.change(quantity!, { target: { value: '8' } });
+    fireEvent.change(volume!, { target: { value: '75' } });
     pickExpiry(dialog);
   }
 
@@ -556,7 +558,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
   }
 
-  it('test_FR_INV_22_declare_requires_both_photo_kinds', async () => {
+  it('test_FR_INV_22_declare_allows_upload_photos_after_sealing', async () => {
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
@@ -564,8 +566,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     expect(within(dialog).getByText('Ảnh kiện hàng đã đóng gói')).toBeTruthy();
     fillNumbers(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
-    await waitFor(() => expect(within(dialog).getAllByText('Cần ít nhất 1 ảnh')).toHaveLength(2));
-    expect(mockCreate).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
   });
 
   it('test_FR_INV_22_declare_uploads_photos_after_creating_declaration', async () => {
@@ -586,11 +587,10 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
       expect.objectContaining({
         fragranceProductId: 'prod-1',
         declaredQuantity: 8,
+        declaredBottleVolumeMl: 75,
         expiryDate: '2030-06-30',
       }),
     );
-    // Máy chủ lấy dung tích theo sản phẩm (ADR-0038 mục 4.1) — web không gửi.
-    expect(mockCreate.mock.calls[0]![0]).not.toHaveProperty('declaredBottleVolumeMl');
     expect(mockAddPhoto).toHaveBeenNthCalledWith(1, {
       id: 'decl-new',
       kind: 'BEFORE_PACKING',
@@ -603,53 +603,35 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     });
   });
 
-  it('tổng lô phải đủ 500 ml theo dung tích sản phẩm; sửa số lượng thì kiểm tra lại', async () => {
+  it('cho phép khai báo tổng dung tích dưới 500 ml (ví dụ 1 chai × 200 ml)', async () => {
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     const [quantity, volume] = within(dialog).getAllByRole('spinbutton');
-    await waitFor(() => expect((volume as HTMLInputElement).value).toBe('75'));
-    const inputs = dialog.querySelectorAll<HTMLInputElement>('input[type=file]');
-    for (const input of inputs) {
-      fireEvent.change(input, {
-        target: { files: [new File(['a'], 'photo.jpg', { type: 'image/jpeg' })] },
-      });
-    }
+    fireEvent.change(quantity!, { target: { value: '1' } });
+    fireEvent.change(volume!, { target: { value: '200' } });
     pickExpiry(dialog);
-    // 6 × 75 = 450 ml, thiếu; 7 × 75 = 525 ml, đủ.
-    fireEvent.change(quantity!, { target: { value: '6' } });
-    fireEvent.click(within(dialog).getByText('Khai báo'));
-    const errorText = 'Tổng dung tích lô hàng (ml/chai × số lượng) phải tối thiểu 500 ml';
-    await waitFor(() => expect(within(dialog).getAllByText(errorText)).toHaveLength(1));
-    expect(mockCreate).not.toHaveBeenCalled();
-    fireEvent.change(quantity!, { target: { value: '7' } });
-    await waitFor(() => expect(within(dialog).queryAllByText(errorText)).toHaveLength(0));
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() =>
-      expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ declaredQuantity: 7 })),
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ declaredQuantity: 1, declaredBottleVolumeMl: 200 }),
+      ),
     );
   });
 
-  it('test_FR_INV_22_bottle_volume_from_product — thể tích chai lấy từ sản phẩm, chỉ để xem', async () => {
+  it('test_FR_INV_22_bottle_volume_limit — dung tích chai nhập tay và không quá 500 ml', async () => {
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
-    const volume = within(dialog).getAllByRole<HTMLInputElement>('spinbutton')[1]!;
-    await waitFor(() => expect(volume.value).toBe('75'));
-    expect(volume.readOnly).toBe(true);
-  });
-
-  it('test_FR_INV_22_bottle_volume_empty_when_product_has_none — báo phải sửa sản phẩm', async () => {
-    mockUser = BRAND_ADMIN;
-    renderAt('/shipments?declare=1&product=prod-2');
-    const dialog = await screen.findByRole('dialog');
-    const volume = within(dialog).getAllByRole<HTMLInputElement>('spinbutton')[1]!;
-    await waitFor(() => expect(volume.value).toBe(''));
-    fillNumbers(dialog);
+    const [quantity, volume] = within(dialog).getAllByRole<HTMLInputElement>('spinbutton');
+    expect(volume!.readOnly).toBe(false);
+    fireEvent.change(quantity!, { target: { value: '2' } });
+    fireEvent.change(volume!, { target: { value: '600' } });
+    pickExpiry(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     expect(
       await within(dialog).findByText(
-        'Sản phẩm chưa có dung tích chai. Cập nhật dung tích sản phẩm trước khi khai báo gửi hàng',
+        'Dung tích mỗi chai nền tảng phải lớn hơn 0 và không quá 500 ml',
       ),
     ).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();

@@ -35,6 +35,8 @@ export type CredentialStatus = "ACTIVE" | "EXPIRED" | "REVOKED";
 
 export type DispenseType = "CUSTOMER" | "DIAGNOSTIC";
 
+export type EmptyBottleIssueStatus = "CANCELLED" | "DISCREPANCY" | "ISSUED" | "RECEIVED" | "REQUESTED";
+
 export type EvidenceKind = "IMAGE" | "VIDEO";
 
 export type FootageRequestStatus = "FULFILLED" | "OPEN" | "UNAVAILABLE";
@@ -276,7 +278,7 @@ export interface Bottles {
    */
   damaged_at: Timestamp | null;
   /**
-   * Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó.
+   * Chai gốc: phiếu chiết đã mở nó. Chai nền tảng: phiếu chiết đã tạo ra nó; NULL nếu brand chiết (ADR-0061).
    */
   decant_session_id: string | null;
   expires_at: Timestamp | null;
@@ -301,7 +303,7 @@ export interface Bottles {
   pre_decant_ml: Numeric | null;
   removed_at: Timestamp | null;
   /**
-   * Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3).
+   * Mã tem niêm phong trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Hệ thống sinh khi kho chiết (ADR-0038) hoặc khi brand khai báo gửi hàng (ADR-0061). Không trả cho Inventory Staff, không ghi vào AuditLog hay thông báo.
    */
   seal_code: string | null;
   /**
@@ -460,6 +462,10 @@ export interface BrandShipmentDeclarations {
   received_bottle_volume_ml: Numeric | null;
   received_by: string | null;
   received_quantity: number | null;
+  /**
+   * ADR-0061: mảng mã tem hệ thống sinh cho brand in và dán lên từng chai nền tảng. Không trả cho Inventory Staff (chỉ thấy trên chai vật lý). Khai báo trước ADR-0061 là mảng rỗng.
+   */
+  seal_codes: Generated<Json>;
   status: Generated<ShipmentDeclarationStatus>;
   updated_at: Generated<Timestamp>;
 }
@@ -676,6 +682,30 @@ export interface EmailVerifications {
   updated_at: Generated<Timestamp>;
   user_id: string;
   verified_at: Timestamp | null;
+}
+
+export interface EmptyBottleIssues {
+  box_seal_code: string | null;
+  brand_id: string;
+  created_at: Generated<Timestamp>;
+  discrepancy_notes: string | null;
+  id: Generated<string>;
+  issued_at: Timestamp | null;
+  issued_by: string | null;
+  issued_quantity: number | null;
+  notes: string | null;
+  packing_photo_urls: Generated<Json>;
+  planned_volume_ml: Numeric | null;
+  received_at: Timestamp | null;
+  received_by: string | null;
+  received_quantity: number | null;
+  requested_by: string;
+  requested_quantity: number;
+  seal_codes: Generated<Json>;
+  shipping_address: string | null;
+  status: Generated<EmptyBottleIssueStatus>;
+  unboxing_evidence: Generated<Json>;
+  updated_at: Generated<Timestamp>;
 }
 
 export interface FootageRequests {
@@ -1647,6 +1677,7 @@ export interface DB {
   dispense_commands: DispenseCommands;
   dispense_results: DispenseResults;
   email_verifications: EmailVerifications;
+  empty_bottle_issues: EmptyBottleIssues;
   footage_requests: FootageRequests;
   fragrance_products: FragranceProducts;
   inventory_adjustments: InventoryAdjustments;

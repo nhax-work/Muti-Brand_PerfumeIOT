@@ -35,6 +35,7 @@ const TARGETS: readonly (readonly [prefix: string, target: (id: string | undefin
     ['RENTAL_', detail('/rentals', '/rentals')],
     ['SLOT_PRODUCT_CHANGED', page('/shipments?tab=refill')],
     ['BATCH_', page('/shipments?tab=batches')],
+    ['EMPTY_BOTTLE_', page('/shipments?tab=empty-bottles')],
     ['SHIPMENT_', page('/shipments?tab=shipments')],
     ['DECANT_', page('/shipments?tab=decant')],
     ['FOOTAGE_', page('/shipments?tab=footage')],

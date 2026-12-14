@@ -56,6 +56,7 @@ const ENUM_MAP: Record<string, string> = {
   BrandComplaintCategory: 'brand_complaint_category',
   BrandComplaintStatus: 'brand_complaint_status',
   BrandComplaintAuthorSide: 'brand_complaint_author_side',
+  EmptyBottleIssueStatus: 'empty_bottle_issue_status',
 };
 
 interface OpenApiDoc {
@@ -90,7 +91,8 @@ describe('openapi.yaml khớp schema.sql', () => {
     // + bottle_kind (ADR-0038).
     // + brand_complaint_category, brand_complaint_status, brand_complaint_author_side (ADR-0039).
     // + refund_claim_source, refund_claim_incident (ADR-0052).
-    expect(sqlEnums.size).toBe(42);
+    // + empty_bottle_issue_status (ADR-0061).
+    expect(sqlEnums.size).toBe(43);
   });
 
   it('mọi enum trong schema.sql đều có schema tương ứng trong openapi.yaml', () => {

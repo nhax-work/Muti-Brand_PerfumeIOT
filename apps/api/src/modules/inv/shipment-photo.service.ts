@@ -77,7 +77,7 @@ export class ShipmentPhotoService {
     });
     // Khóa theo nội dung: gửi lại đúng ảnh đã có thì không thêm dòng trùng URL — nếu không, xóa một
     // dòng sẽ xóa luôn đối tượng mà dòng kia còn trỏ tới.
-    if (shipment.photos.some((p) => p.url === url)) return toShipmentDto(shipment);
+    if (shipment.photos.some((p) => p.url === url)) return toShipmentDto(shipment, actor);
 
     let photoId: string;
     try {
@@ -103,7 +103,7 @@ export class ShipmentPhotoService {
       targetId: shipment.id,
       after: { photoId, kind, url },
     });
-    return toShipmentDto((await this.queries.findShipment(shipment.id))!);
+    return toShipmentDto((await this.queries.findShipment(shipment.id))!, actor);
   }
 
   /** Xóa một ảnh khi khai báo còn DECLARED: xóa dòng trước, đối tượng trên kho sau. */
@@ -131,7 +131,7 @@ export class ShipmentPhotoService {
       targetId: shipment.id,
       before: { photoId: photo.id, kind: photo.kind, url: photo.url },
     });
-    return toShipmentDto((await this.queries.findShipment(shipment.id))!);
+    return toShipmentDto((await this.queries.findShipment(shipment.id))!, actor);
   }
 
   /** Khai báo của thương hiệu khác trả như không tồn tại (FR-AUTH-08 AC2). */

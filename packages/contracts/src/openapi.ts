@@ -2178,6 +2178,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/empty-bottle-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh sách phiếu cấp chai nền tảng rỗng */
+        get: operations["listEmptyBottleIssues"];
+        put?: never;
+        /** Yêu cầu hoặc tạo phiếu xuất chai nền tảng rỗng */
+        post: operations["createEmptyBottleIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/packing-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inventory Staff tải ảnh đóng gói chai rỗng khi xuất gửi */
+        post: operations["addEmptyBottlePackingPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/unboxing-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brand Admin tải ảnh hoặc video khui thùng chai rỗng */
+        post: operations["addEmptyBottleUnboxingEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/unboxing-evidence/{evidenceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Brand Admin xóa một bằng chứng khui hàng trước khi xác nhận nhận */
+        delete: operations["deleteEmptyBottleUnboxingEvidence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/prepare-box-seal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sinh trước mã tem dán thùng đóng gói cho phiếu cấp chai rỗng */
+        post: operations["prepareEmptyBottleBoxSeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inventory Staff xác nhận xuất gửi chai rỗng cho brand */
+        post: operations["issueEmptyBottles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/confirm-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brand Admin xác nhận đã nhận chai nền tảng rỗng */
+        post: operations["confirmEmptyBottleReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/empty-bottle-issues/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Brand Admin hủy yêu cầu cấp chai rỗng khi còn REQUESTED */
+        post: operations["cancelEmptyBottleIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shipment-declarations": {
         parameters: {
             query?: never;
@@ -4873,6 +5025,11 @@ export interface components {
         /** @enum {string} */
         ShipmentDeclarationStatus: "DECLARED" | "RECEIVED" | "DISCREPANCY" | "CANCELLED";
         /**
+         * @description Trạng thái phiếu cấp chai nền tảng rỗng cho thương hiệu (ADR-0061).
+         * @enum {string}
+         */
+        EmptyBottleIssueStatus: "REQUESTED" | "ISSUED" | "RECEIVED" | "DISCREPANCY" | "CANCELLED";
+        /**
          * @description BEFORE_PACKING — ảnh lô hàng trước khi đóng gói (thấy số chai và nhãn); PACKED — ảnh kiện hàng đã đóng gói (ADR-0024).
          * @enum {string}
          */
@@ -6474,6 +6631,64 @@ export interface components {
             createdAt: string;
             /** @description Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
             photos?: components["schemas"]["ShipmentPhoto"][];
+            /** @description Danh sách mã tem niêm phong hệ thống sinh cho thương hiệu in và dán lên chai (ADR-0061). Trả null cho Inventory Staff (chỉ xem từ chai vật lý); mảng rỗng với khai báo cũ. */
+            sealCodes?: string[] | null;
+        };
+        EmptyBottleIssue: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            brandId: string;
+            brandName?: string;
+            requestedQuantity: number;
+            plannedVolumeMl?: number | null;
+            suggestedQuantity?: number;
+            issuedQuantity?: number | null;
+            receivedQuantity?: number | null;
+            status: components["schemas"]["EmptyBottleIssueStatus"];
+            notes?: string | null;
+            discrepancyNotes?: string | null;
+            shippingAddress?: string | null;
+            packingPhotoUrls?: string[];
+            boxSealCode?: string | null;
+            unboxingEvidence?: components["schemas"]["ShipmentDiscrepancyEvidence"][];
+            /** @description Danh sách mã tem niêm phong hệ thống tự sinh khi brand xác nhận đã nhận chai rỗng (ADR-0061). Trả null cho Inventory Staff. */
+            sealCodes?: string[] | null;
+            /** Format: uuid */
+            requestedBy: string;
+            /** Format: uuid */
+            issuedBy?: string | null;
+            /** Format: date-time */
+            issuedAt?: string | null;
+            /** Format: uuid */
+            receivedBy?: string | null;
+            /** Format: date-time */
+            receivedAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EmptyBottleIssueCreate: {
+            /**
+             * Format: uuid
+             * @description Bắt buộc khi Inventory Staff tạo thẳng phiếu xuất; Brand Admin bỏ trống (lấy theo scope).
+             */
+            brandId?: string;
+            /** @description Tổng dung tích (ml) brand dự kiến gửi về kho; hệ thống tự tính số chai gợi ý (500 ml/chai). */
+            plannedVolumeMl?: number;
+            quantity?: number;
+            shippingAddress?: string;
+            useProfileAddress?: boolean;
+            notes?: string;
+        };
+        EmptyBottleIssueConfirm: {
+            issuedQuantity?: number;
+            notes?: string;
+        };
+        EmptyBottleIssueReceipt: {
+            receivedQuantity: number;
+            discrepancyNotes?: string;
         };
         ShipmentDiscrepancyEvidence: {
             /** Format: uuid */
@@ -6496,12 +6711,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Chai gửi tới là chai bán lẻ của sản phẩm, dung tích `fullBottleVolumeMl` của sản phẩm (ADR-0038 mục 4). Sản phẩm chưa có dung tích thì trả VALIDATION_ERROR (`inv.productVolumeMissing`). declaredBottleVolumeMl bỏ trống thì lấy dung tích sản phẩm; gửi số khác thì trả VALIDATION_ERROR (`inv.declaredVolumeMismatch`). Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có, không thì VALIDATION_ERROR (`inv.expiryDateNotFuture`, `inv.expiryBeforeShipDate`). */
+        /** @description Brand Admin khai báo lô chai nền tảng đã chiết (ADR-0061). Dung tích mỗi chai bắt buộc > 0 và tối đa `PLATFORM_BOTTLE_MAX_ML` (500 ml). Hệ thống tự sinh `declaredQuantity` mã tem để brand in và dán lên chai. Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có. */
         ShipmentDeclarationCreate: {
             /** Format: uuid */
             fragranceProductId: string;
             declaredQuantity: number;
-            declaredBottleVolumeMl?: number;
+            declaredBottleVolumeMl: number;
             /** Format: date */
             expectedShipDate?: string;
             /**
@@ -6509,6 +6724,13 @@ export interface components {
              * @description Hạn sử dụng in trên chai (ADR-0048).
              */
             expiryDate: string;
+            /**
+             * Format: uuid
+             * @description Phiếu cấp chai rỗng nguồn (tùy chọn); nếu truyền, dùng các mã tem đã sinh từ phiếu đó.
+             */
+            emptyBottleIssueId?: string;
+            /** @description Danh sách mã tem đã sinh từ phiếu cấp chai rỗng (tùy chọn). */
+            sealCodes?: string[];
         };
         /** @description Đối chiếu số thực nhận với khai báo. Lệch số lượng hoặc lệch dung tích chai thì khai báo chuyển DISCREPANCY và discrepancyNotes là bắt buộc (FR-INV-24, FR-INV-25, ADR-0038 mục 4). Nhận xong hệ thống tự tạo lô liên kết ngược về khai báo và tạo đủ receivedQuantity chai IN_STOCK của lô, mỗi chai mang dung tích thực nhận (FR-INV-26, ADR-0025). Hạn dùng của lô và chai lấy từ expiryDate của khai báo; kho chỉ xem, không nhập (ADR-0048). Lệch số lượng bắt buộc đã tải ít nhất một bằng chứng ảnh/video qua endpoint discrepancy-evidence trước khi xác nhận; thiếu trả VALIDATION_ERROR (ADR-0055). Lệch riêng dung tích giữ yêu cầu ghi chú hiện có. */
         ShipmentReceive: {
@@ -6518,6 +6740,8 @@ export interface components {
             receivedBottleVolumeMl?: number;
             batchNumber: string;
             discrepancyNotes?: string;
+            /** @description Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity` phần tử khi khai báo có `sealCodes`. */
+            receivedSealCodes?: string[];
         };
         InventoryBatch: {
             /** Format: uuid */
@@ -11233,6 +11457,252 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listEmptyBottleIssues: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+                status?: components["schemas"]["EmptyBottleIssueStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách phiếu cấp chai rỗng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["EmptyBottleIssue"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+        };
+    };
+    createEmptyBottleIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyBottleIssueCreate"];
+            };
+        };
+        responses: {
+            /** @description Phiếu đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    addEmptyBottlePackingPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã thêm ảnh đóng gói */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    addEmptyBottleUnboxingEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã thêm bằng chứng khui hàng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    deleteEmptyBottleUnboxingEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+                evidenceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa bằng chứng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    prepareEmptyBottleBoxSeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã sinh hoặc trả về mã tem dán thùng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    issueEmptyBottles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmptyBottleIssueConfirm"];
+            };
+        };
+        responses: {
+            /** @description Đã xác nhận xuất chai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    confirmEmptyBottleReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyBottleIssueReceipt"];
+            };
+        };
+        responses: {
+            /** @description Đã xác nhận nhận chai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    cancelEmptyBottleIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã hủy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyBottleIssue"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     listShipmentDeclarations: {

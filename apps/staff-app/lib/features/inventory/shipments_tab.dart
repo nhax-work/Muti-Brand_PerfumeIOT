@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/status_badge.dart';
+import 'empty_bottle_issues_screen.dart';
 import 'receive_shipment_screen.dart';
 import 'shipment_detail_screen.dart';
 
@@ -84,6 +85,12 @@ class _ShipmentsTabState extends State<ShipmentsTab> {
             ],
             selected: {_segment},
             onSelectionChanged: (s) => setState(() => _segment = s.first),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _open(const EmptyBottleIssuesScreen()),
+            icon: const Icon(Icons.inventory_2_outlined),
+            label: const Text('Cấp chai rỗng cho thương hiệu'),
           ),
           const SizedBox(height: 12),
           if (_loading)
