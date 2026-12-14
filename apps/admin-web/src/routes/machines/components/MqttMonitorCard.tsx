@@ -170,6 +170,52 @@ export function MqttMonitorCard({
             <Descriptions.Item label={t('ui.mqttBrokerError')}>
               {formatDateTime(data.broker.lastErrorAt)}
             </Descriptions.Item>
+            <Descriptions.Item label="Nguồn điện &amp; Tải (RUN_REQUEST)" span={{ xs: 1, sm: 2 }}>
+              <Space wrap>
+                <Tag color={driver?.power_status === 'AC' ? 'green' : 'orange'}>
+                  {typeof driver?.power_status === 'string' ? driver.power_status : unknown}
+                </Tag>
+                <Tag
+                  color={
+                    driver?.load_power_enabled === true
+                      ? 'blue'
+                      : driver?.load_power_enabled === false
+                        ? 'default'
+                        : 'default'
+                  }
+                >
+                  {driver?.load_power_enabled === true
+                    ? 'Tải: Cấp nguồn (ON)'
+                    : driver?.load_power_enabled === false
+                      ? 'Tải: Ngắt (OFF)'
+                      : 'Tải: —'}
+                </Tag>
+              </Space>
+            </Descriptions.Item>
+            <Descriptions.Item label="Công tắc chai (P11–P15) · Van · Bơm" span={{ xs: 1, sm: 2 }}>
+              <Space wrap size={[6, 6]}>
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const bottle = driver?.[`slot_${n}_bottle`];
+                  const valve = driver?.[`slot_${n}_valve`];
+                  const pump = driver?.[`slot_${n}_pump`];
+                  const bottleLabel =
+                    bottle === true ? 'Có chai' : bottle === false ? 'Trống' : '—';
+                  const color =
+                    pump === true || valve === true
+                      ? 'blue'
+                      : bottle === true
+                        ? 'green'
+                        : bottle === false
+                          ? 'orange'
+                          : 'default';
+                  return (
+                    <Tag key={n} color={color}>
+                      {`#${n}: ${bottleLabel} · V:${valve === true ? 'ON' : valve === false ? 'OFF' : '—'} · B:${pump === true ? 'ON' : pump === false ? 'OFF' : '—'}`}
+                    </Tag>
+                  );
+                })}
+              </Space>
+            </Descriptions.Item>
           </Descriptions>
           <Typography.Paragraph>
             {t('ui.mqttWindow', { at: formatDateTime(data.windowStartedAt), ...data.counters })}

@@ -176,11 +176,26 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
   if (kind === 'telemetry') {
     pick(value, 'door_open');
     pick(value, 'power_status');
+    pick(value, 'bottle_switches_enabled');
     if (value.driver && typeof value.driver === 'object') {
       const driver = value.driver as Record<string, unknown>;
       pick(driver, 'healthy', 'driver_healthy');
       pick(driver, 'fault_code');
       pick(driver, 'i2c_detail');
+      pick(driver, 'load_power_enabled');
+    }
+    if (Array.isArray(value.slots)) {
+      for (const item of value.slots) {
+        if (!item || typeof item !== 'object') continue;
+        const slot = item as Record<string, unknown>;
+        const n = slot.slot_number;
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 100) continue;
+        pick(slot, 'actuator_status', `slot_${n}_actuator`);
+        pick(slot, 'valve_active', `slot_${n}_valve`);
+        pick(slot, 'pump_active', `slot_${n}_pump`);
+        if (slot.bottle_present === null) fields[`slot_${n}_bottle`] = null;
+        else pick(slot, 'bottle_present', `slot_${n}_bottle`);
+      }
     }
   }
   if (kind === 'event') pick(value, 'event_type');

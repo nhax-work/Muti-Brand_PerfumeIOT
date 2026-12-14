@@ -209,6 +209,15 @@ export class IotService {
       for (const slot of actuatorSlots) {
         const id = ids.get(slot.slot_number)!;
         add('ACTUATOR_STATUS', id, null, null, slot);
+        if (slot.bottle_present !== undefined) {
+          add(
+            'BOTTLE_PRESENT',
+            id,
+            slot.bottle_present === null ? null : slot.bottle_present ? 1 : 0,
+            null,
+            { slot_number: slot.slot_number, bottle_present: slot.bottle_present },
+          );
+        }
         if (slot.estimated_remaining_ml !== undefined) {
           add('ESTIMATED_REMAINING_ML', id, slot.estimated_remaining_ml, 'ml', slot);
         }

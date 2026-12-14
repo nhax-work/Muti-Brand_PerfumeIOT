@@ -39,10 +39,12 @@ export const TelemetryMessage = Common.extend({
     })
     .optional(),
   power_status: z.enum(['AC', 'BATTERY', 'LOW_BATTERY']),
+  bottle_switches_enabled: z.boolean().optional(),
   driver: z
     .object({
       healthy: z.boolean(),
       hard_timeout: z.boolean(),
+      load_power_enabled: z.boolean().optional(),
       fault_code: z.enum([
         'NONE',
         'ACTUATOR_FAULT',
@@ -62,6 +64,9 @@ export const TelemetryMessage = Common.extend({
         slot_number: z.number().int().positive(),
         actuator_status: z.enum(['IDLE', 'RUNNING', 'FAULT']),
         estimated_remaining_ml: z.number().finite().nonnegative().optional(),
+        valve_active: z.boolean().optional(),
+        pump_active: z.boolean().optional(),
+        bottle_present: z.boolean().nullable().optional(),
       }),
     )
     .max(100)

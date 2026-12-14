@@ -3339,6 +3339,8 @@ components:
           maxItems: 2
           description: ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này.
           items: { $ref: '#/components/schemas/KioskDoorState' }
+        mqttSignal:
+          $ref: '#/components/schemas/KioskMqttSignal'
         items:
           type: array
           items: { $ref: '#/components/schemas/KioskCatalogItem' }
@@ -3349,6 +3351,26 @@ components:
         doorNumber: { type: integer, minimum: 1, maximum: 2 }
         status: { type: string, enum: [OPEN, CLOSED, UNKNOWN] }
         measuredAt: { type: [string, 'null'], format: date-time }
+    KioskMqttSignal:
+      type: object
+      required: [lastHeartbeatAt, powerStatus, loadPowerEnabled, driverHealthy, slots]
+      properties:
+        lastHeartbeatAt: { type: [string, 'null'], format: date-time }
+        powerStatus: { type: [string, 'null'], enum: [AC, BATTERY, LOW_BATTERY, null] }
+        loadPowerEnabled: { type: [boolean, 'null'] }
+        driverHealthy: { type: [boolean, 'null'] }
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/KioskMqttSlotSignal' }
+    KioskMqttSlotSignal:
+      type: object
+      required: [slotNumber, actuatorStatus, valveActive, pumpActive, bottlePresent]
+      properties:
+        slotNumber: { type: integer, minimum: 1 }
+        actuatorStatus: { type: [string, 'null'], enum: [IDLE, RUNNING, FAULT, null] }
+        valveActive: { type: [boolean, 'null'] }
+        pumpActive: { type: [boolean, 'null'] }
+        bottlePresent: { type: [boolean, 'null'] }
     Order:
       type: object
       required:

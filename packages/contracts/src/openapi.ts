@@ -7134,6 +7134,7 @@ export interface components {
             operatingMode: components["schemas"]["MachineOperatingMode"];
             /** @description ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này. */
             doors?: components["schemas"]["KioskDoorState"][];
+            mqttSignal?: components["schemas"]["KioskMqttSignal"];
             items: components["schemas"]["KioskCatalogItem"][];
         };
         KioskDoorState: {
@@ -7142,6 +7143,23 @@ export interface components {
             status: "OPEN" | "CLOSED" | "UNKNOWN";
             /** Format: date-time */
             measuredAt: string | null;
+        };
+        KioskMqttSignal: {
+            /** Format: date-time */
+            lastHeartbeatAt: string | null;
+            /** @enum {string|null} */
+            powerStatus: "AC" | "BATTERY" | "LOW_BATTERY" | null;
+            loadPowerEnabled: boolean | null;
+            driverHealthy: boolean | null;
+            slots: components["schemas"]["KioskMqttSlotSignal"][];
+        };
+        KioskMqttSlotSignal: {
+            slotNumber: number;
+            /** @enum {string|null} */
+            actuatorStatus: "IDLE" | "RUNNING" | "FAULT" | null;
+            valveActive: boolean | null;
+            pumpActive: boolean | null;
+            bottlePresent: boolean | null;
         };
         /** @description brandId luôn có giá trị, kể cả với đơn sau thanh lý (khi đó revenueOwner = PLATFORM). Quyền sở hữu tiền nằm ở revenueOwner, không phải brandId (FR-REV-01/02/03). brandId, slotRentalId, revenueOwner, amount là ảnh chụp bất biến, không có đường cập nhật (NFR-DAT-06). */
         Order: {

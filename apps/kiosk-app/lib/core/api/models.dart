@@ -10,6 +10,7 @@ class KioskCatalog {
     required this.operatingMode,
     required this.items,
     this.doors = const [],
+    this.mqttSignal,
   });
 
   factory KioskCatalog.fromJson(Map<String, dynamic> json) => KioskCatalog(
@@ -19,6 +20,9 @@ class KioskCatalog {
     doors: ((json['doors'] as List<dynamic>?) ?? const [])
         .map((e) => KioskDoorState.fromJson(e as Map<String, dynamic>))
         .toList(),
+    mqttSignal: json['mqttSignal'] == null
+        ? null
+        : KioskMqttSignal.fromJson(json['mqttSignal'] as Map<String, dynamic>),
     items: (json['items'] as List<dynamic>)
         .map((e) => KioskCatalogItem.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -33,6 +37,7 @@ class KioskCatalog {
   final String operatingMode;
   final List<KioskCatalogItem> items;
   final List<KioskDoorState> doors;
+  final KioskMqttSignal? mqttSignal;
 }
 
 class KioskDoorState {
@@ -51,6 +56,57 @@ class KioskDoorState {
   final int doorNumber;
   final String status;
   final String? measuredAt;
+}
+
+class KioskMqttSignal {
+  const KioskMqttSignal({
+    this.lastHeartbeatAt,
+    this.powerStatus,
+    this.loadPowerEnabled,
+    this.driverHealthy,
+    this.slots = const [],
+  });
+
+  factory KioskMqttSignal.fromJson(Map<String, dynamic> json) => KioskMqttSignal(
+    lastHeartbeatAt: json['lastHeartbeatAt'] as String?,
+    powerStatus: json['powerStatus'] as String?,
+    loadPowerEnabled: json['loadPowerEnabled'] as bool?,
+    driverHealthy: json['driverHealthy'] as bool?,
+    slots: ((json['slots'] as List<dynamic>?) ?? const [])
+        .map((e) => KioskMqttSlotSignal.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
+
+  final String? lastHeartbeatAt;
+  final String? powerStatus;
+  final bool? loadPowerEnabled;
+  final bool? driverHealthy;
+  final List<KioskMqttSlotSignal> slots;
+}
+
+class KioskMqttSlotSignal {
+  const KioskMqttSlotSignal({
+    required this.slotNumber,
+    this.actuatorStatus,
+    this.valveActive,
+    this.pumpActive,
+    this.bottlePresent,
+  });
+
+  factory KioskMqttSlotSignal.fromJson(Map<String, dynamic> json) =>
+      KioskMqttSlotSignal(
+        slotNumber: json['slotNumber'] as int,
+        actuatorStatus: json['actuatorStatus'] as String?,
+        valveActive: json['valveActive'] as bool?,
+        pumpActive: json['pumpActive'] as bool?,
+        bottlePresent: json['bottlePresent'] as bool?,
+      );
+
+  final int slotNumber;
+  final String? actuatorStatus;
+  final bool? valveActive;
+  final bool? pumpActive;
+  final bool? bottlePresent;
 }
 
 /// `KioskCatalogItem` — slot không khả dụng không kèm thương hiệu hay sản phẩm (BR-012).

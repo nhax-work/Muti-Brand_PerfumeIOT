@@ -120,5 +120,16 @@ int main() {
     bus.failWrite = true;
     assert(!driver.close() && !gate.enabled && !driver.healthy());
   }
+  // Five bottle microswitches on P11..P15 (bits 9..13 = 0x3E00) + doors (0x0140) = 0x3F40.
+  {
+    Gate gate; Bus bus{gate}; Driver driver(bus, gate, 0x3f40, 0x0080);
+    bus.inputLow = 0x3e00; // All 5 bottles installed, doors open.
+    assert(driver.begin() && driver.healthy());
+    assert((driver.inputs() & (0x001fU << 9)) == 0);
+    bus.inputLow = 0x0400; // Only slot 2 bottle installed (P12 = bit 10 LOW).
+    assert(driver.check() && driver.healthy());
+    assert((driver.inputs() & (1U << 10)) == 0);
+    assert((driver.inputs() & (1U << 9)) != 0);
+  }
   std::cout << "Valve driver: startup, five channels, bus faults, cutoff race and fault latch passed\n";
 }

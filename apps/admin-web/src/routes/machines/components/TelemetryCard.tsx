@@ -17,6 +17,7 @@ import {
 const READING_TYPES = [
   'ESTIMATED_REMAINING_ML',
   'ACTUATOR_STATUS',
+  'BOTTLE_PRESENT',
   'DRIVER_STATUS',
   'DOOR_OPEN',
   'DOOR_1_OPEN',
@@ -135,12 +136,30 @@ function ReadingsTab({
             </Tag>
           );
         }
+        if (r.readingType === 'BOTTLE_PRESENT') {
+          const val = r.numericValue;
+          return (
+            <Tag color={val === 1 ? 'green' : val === 0 ? 'orange' : 'default'}>
+              {val === 1 ? 'Có chai' : val === 0 ? 'Không có chai' : 'Chưa rõ'}
+            </Tag>
+          );
+        }
         if (r.readingType === 'ACTUATOR_STATUS' && typeof r.payload?.actuator_status === 'string') {
           const status = r.payload.actuator_status;
+          const valve = r.payload.valve_active;
+          const pump = r.payload.pump_active;
           return (
-            <Tag color={status === 'FAULT' ? 'red' : status === 'RUNNING' ? 'blue' : 'green'}>
-              {status}
-            </Tag>
+            <Space size={4}>
+              <Tag color={status === 'FAULT' ? 'red' : status === 'RUNNING' ? 'blue' : 'green'}>
+                {status}
+              </Tag>
+              {typeof valve === 'boolean' && (
+                <Tag color={valve ? 'blue' : 'default'}>{`Van: ${valve ? 'ON' : 'OFF'}`}</Tag>
+              )}
+              {typeof pump === 'boolean' && (
+                <Tag color={pump ? 'blue' : 'default'}>{`Bơm: ${pump ? 'ON' : 'OFF'}`}</Tag>
+              )}
+            </Space>
           );
         }
         if (r.readingType === 'DRIVER_STATUS' && r.payload) {

@@ -50,8 +50,13 @@
 #ifndef PCF_DOOR2_ENABLED
 #define PCF_DOOR2_ENABLED 1
 #endif
+#ifndef PCF_BOTTLE_SWITCHES_ENABLED
+#define PCF_BOTTLE_SWITCHES_ENABLED 1
+#endif
 static_assert((PCF_DOOR1_ENABLED == 0 || PCF_DOOR1_ENABLED == 1) &&
-              (PCF_DOOR2_ENABLED == 0 || PCF_DOOR2_ENABLED == 1), "Door enable flags must be 0 or 1");
+              (PCF_DOOR2_ENABLED == 0 || PCF_DOOR2_ENABLED == 1) &&
+              (PCF_BOTTLE_SWITCHES_ENABLED == 0 || PCF_BOTTLE_SWITCHES_ENABLED == 1),
+              "PCF enable flags must be 0 or 1");
 static_assert(!PCF_DOOR_ALARM_ENABLED || PCF_DOOR1_ENABLED || PCF_DOOR2_ENABLED,
               "Enable at least one installed PCF door sensor, or disable PCF door alarms explicitly");
 constexpr uint8_t DOOR_ENABLED_MASK = PCF_DOOR_ALARM_ENABLED ?
@@ -59,8 +64,11 @@ constexpr uint8_t DOOR_ENABLED_MASK = PCF_DOOR_ALARM_ENABLED ?
 constexpr uint16_t DOOR1_INPUT_MASK = PCF_DOOR_ALARM_ENABLED && PCF_DOOR1_ENABLED ? (1U << 6) : 0;
 constexpr uint16_t DOOR2_INPUT_MASK = PCF_DOOR_ALARM_ENABLED && PCF_DOOR2_ENABLED ? (1U << 8) : 0;
 constexpr uint16_t DOOR_INPUT_MASK = DOOR1_INPUT_MASK | DOOR2_INPUT_MASK;
+// PCF8575 Port 1: P10=bit 8 (door 2), P11..P15=bits 9..13 (5 bottle microswitches, LOW=present).
+constexpr uint16_t BOTTLE_INPUT_MASK = PCF_BOTTLE_SWITCHES_ENABLED ? (0x001fU << 9) : 0;
+constexpr uint16_t PCF_INPUT_MASK = DOOR_INPUT_MASK | BOTTLE_INPUT_MASK;
 constexpr uint16_t BUZZER_OUTPUT_MASK = PCF_DOOR_ALARM_ENABLED ? (1U << 7) : 0;
-static_assert((DOOR_INPUT_MASK & (0x003f | BUZZER_OUTPUT_MASK)) == 0, "Door inputs must not overlap valve, READY or buzzer outputs");
+static_assert((PCF_INPUT_MASK & (0x003f | BUZZER_OUTPUT_MASK)) == 0, "PCF inputs must not overlap valve, READY or buzzer outputs");
 DoorAlarm doorAlarm(2, DOOR_ENABLED_MASK);
 bool buzzerOn = false;
 bool doorInputsValid = false;
@@ -159,7 +167,7 @@ struct ValveBus {
     const uint8_t high = Wire.read();
     word = uint16_t(low) | (uint16_t(high) << 8);
     lastRead = word;
-    if (((word ^ lastWritten) & ~DOOR_INPUT_MASK) != 0) rememberFault("READ_MISMATCH", 0);
+    if (((word ^ lastWritten) & ~PCF_INPUT_MASK) != 0) rememberFault("READ_MISMATCH", 0);
     return true;
   }
 };
@@ -176,7 +184,7 @@ struct LoadGate {
 };
 ValveBus valveBus;
 LoadGate loadGate;
-ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate, DOOR_INPUT_MASK, BUZZER_OUTPUT_MASK);
+ValveDriver<ValveBus, LoadGate> valves(valveBus, loadGate, PCF_INPUT_MASK, BUZZER_OUTPUT_MASK);
 TokenHistory<HISTORY_SIZE> tokenHistory;
 bool storageReady = false;
 bool configReady = false;
@@ -1438,6 +1446,7 @@ bool driverFaulted() {
 void writeDriverSnapshot(JsonObject driver) {
   driver["healthy"] = !driverFaulted();
   driver["hard_timeout"] = bool(hardTimeout);
+  driver["load_power_enabled"] = digitalRead(LOAD_RUN_REQUEST_PIN) == HIGH;
   driver["fault_code"] = hardTimeout ? "HARD_TIMEOUT" :
     (valveBus.firstFault ? valveBus.firstFault : (valves.healthy() ? "NONE" : "ACTUATOR_FAULT"));
   driver["pcf_expected"] = valveBus.firstFault ? valveBus.faultWritten : valveBus.lastWritten;
@@ -1512,12 +1521,22 @@ void publishTelemetry() {
     if (doorAlarm.enabled(1)) doc["door_alarm"]["door_2_open"] = doorAlarm.isOpen(1);
   }
   doc["power_status"] = "AC";
+  doc["bottle_switches_enabled"] = bool(PCF_BOTTLE_SWITCHES_ENABLED);
   writeDriverSnapshot(doc["driver"].to<JsonObject>());
+  const bool loadPowered = digitalRead(LOAD_RUN_REQUEST_PIN) == HIGH;
+  const uint16_t pcfInputs = valves.inputs();
   for (uint8_t i = 0; i < SLOT_COUNT; ++i) {
     JsonObject slot = doc["slots"].add<JsonObject>();
     slot["slot_number"] = i + 1;
     // The shared driver gates all 15 loads. FAULT does not identify a broken individual MOSFET.
     slot["actuator_status"] = driverFaulted() ? "FAULT" : (testPumpRunning && testSlot == i ? "RUNNING" : "IDLE");
+    slot["valve_active"] = loadPowered && ((pcfInputs & (uint16_t(1) << i)) == 0);
+    slot["pump_active"] = digitalRead(PUMP_PINS[i]) == PUMP_ON_LEVEL;
+    if (PCF_BOTTLE_SWITCHES_ENABLED && doorInputsValid) {
+      slot["bottle_present"] = (pcfInputs & (uint16_t(1) << (9 + i))) == 0;
+    } else {
+      slot["bottle_present"] = nullptr;
+    }
   }
   String payload;
   serializeJson(doc, payload);

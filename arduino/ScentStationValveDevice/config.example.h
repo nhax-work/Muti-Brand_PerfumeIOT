@@ -41,6 +41,9 @@
 // Set an uninstalled door to 0 explicitly; disabled inputs must remain disconnected.
 #define PCF_DOOR1_ENABLED 1
 #define PCF_DOOR2_ENABLED 1
+// P11..P15 (bits 9..13): 5 bottle microswitches (Grove 102020143) to GND; LOW = bottle present.
+// Set 0 if bottle microswitches are not yet wired to P11..P15. P16, P17 remain unused.
+#define PCF_BOTTLE_SWITCHES_ENABLED 1
 
 // Rev C (current), electrically compatible with Rev B / Rev B 1 oz: PCF8575 -> AHCT04 -> AHCT541 + RUN_REQUEST.
 // I2C on 16/17 avoids the pump GPIO21/22. Pull-ups must be to 3V3.

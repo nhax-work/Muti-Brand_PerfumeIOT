@@ -122,8 +122,61 @@ export class OrdService {
     if (!machine) throw new AppError('NOT_FOUND', 'ord.machineNotFound');
     const offers = await this.queries.listSlotOffers(machine.id);
     const readings = await this.queries.latestDoorReadings(machine.id);
+    const telReadings =
+      typeof this.queries.latestKioskTelemetryReadings === 'function'
+        ? await this.queries.latestKioskTelemetryReadings(machine.id)
+        : [];
     const now = this.clock.now().getTime();
     const maxAge = this.config.constraint('MACHINE_OFFLINE_SEC') * 1000;
+    const isFresh = (r?: { received_at: Date } | null) =>
+      Boolean(r && machine.status === 'ONLINE' && now - r.received_at.getTime() >= 0 && now - r.received_at.getTime() <= maxAge);
+    const asObj = (p: unknown): Record<string, unknown> =>
+      p && typeof p === 'object' && !Array.isArray(p) ? (p as Record<string, unknown>) : {};
+    const powerRow = telReadings.find((r) => r.reading_type === 'POWER_STATUS');
+    const driverRow = telReadings.find((r) => r.reading_type === 'DRIVER_STATUS');
+    const powerPayload = isFresh(powerRow) ? asObj(powerRow?.payload) : {};
+    const driverPayload = isFresh(driverRow) ? asObj(driverRow?.payload) : {};
+    const powerRaw = powerPayload.power_status;
+    const powerStatus: 'AC' | 'BATTERY' | 'LOW_BATTERY' | null =
+      powerRaw === 'AC' || powerRaw === 'BATTERY' || powerRaw === 'LOW_BATTERY' ? powerRaw : null;
+    const mqttSignal = {
+      lastHeartbeatAt: machine.lastSeenAt ? machine.lastSeenAt.toISOString() : null,
+      powerStatus,
+      loadPowerEnabled:
+        typeof driverPayload.load_power_enabled === 'boolean'
+          ? driverPayload.load_power_enabled
+          : null,
+      driverHealthy:
+        typeof driverPayload.healthy === 'boolean'
+          ? driverPayload.healthy && driverPayload.hard_timeout !== true
+          : null,
+      slots: offers.map((offer) => {
+        const actRow = telReadings.find(
+          (r) => r.reading_type === 'ACTUATOR_STATUS' && r.slot_id === offer.slotId,
+        );
+        const bottleRow = telReadings.find(
+          (r) => r.reading_type === 'BOTTLE_PRESENT' && r.slot_id === offer.slotId,
+        );
+        const actPayload = isFresh(actRow) ? asObj(actRow?.payload) : {};
+        const actStatus: 'IDLE' | 'RUNNING' | 'FAULT' | null =
+          actPayload.actuator_status === 'IDLE' ||
+          actPayload.actuator_status === 'RUNNING' ||
+          actPayload.actuator_status === 'FAULT'
+            ? actPayload.actuator_status
+            : null;
+        const bottleVal = isFresh(bottleRow) ? bottleRow?.numeric_value : null;
+        return {
+          slotNumber: offer.slotNumber,
+          actuatorStatus: actStatus,
+          valveActive:
+            typeof actPayload.valve_active === 'boolean' ? actPayload.valve_active : null,
+          pumpActive:
+            typeof actPayload.pump_active === 'boolean' ? actPayload.pump_active : null,
+          bottlePresent:
+            bottleVal === null || bottleVal === undefined ? null : Number(bottleVal) === 1,
+        };
+      }),
+    };
     const doors = ([1, 2] as const).map((doorNumber) => {
       const reading = readings.find((r) => r.reading_type === `DOOR_${doorNumber}_OPEN`);
       const age = reading ? now - reading.received_at.getTime() : Infinity;
@@ -139,6 +192,7 @@ export class OrdService {
     });
     return {
       doors,
+      mqttSignal,
       machineSerial: machine.serialNumber,
       machineStatus: machine.status,
       // Kiosk chọn màn tạm ngưng theo trường này, nên mọi lý do `createNew` từ chối đơn mới phải hiện

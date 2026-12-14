@@ -58,6 +58,7 @@ export interface KioskMachineRecord {
   readonly id: string;
   readonly serialNumber: string;
   readonly status: MachineConnectionStatus;
+  readonly lastSeenAt?: Date | null;
   readonly operatingMode: MachineOperatingMode;
   readonly timeZone: string;
   /** Có phiếu nạp STARTED — cả máy dừng nhận đơn (FR-INV-30, ADR-0015 mục 6). */
@@ -200,6 +201,25 @@ export class OrdQueries {
       .execute();
   }
 
+  async latestKioskTelemetryReadings(machineId: string) {
+    return this.db
+      .selectFrom('sensor_readings')
+      .select(['reading_type', 'slot_id', 'numeric_value', 'payload', 'measured_at', 'received_at'])
+      .distinctOn(['reading_type', 'slot_id'])
+      .where('machine_id', '=', machineId)
+      .where('reading_type', 'in', [
+        'POWER_STATUS',
+        'DRIVER_STATUS',
+        'ACTUATOR_STATUS',
+        'BOTTLE_PRESENT',
+      ])
+      .orderBy('reading_type')
+      .orderBy('slot_id')
+      .orderBy('received_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+  }
+
   /**
    * @param lock khóa dòng `machines` (chỉ dùng trong transaction tạo đơn). Mở phiếu nạp (INV) và ép
    *   bảo trì (MCH) khóa cùng dòng, nên không thao tác nào chen vào giữa bước kiểm "máy nhận đơn" và
@@ -209,7 +229,7 @@ export class OrdQueries {
     const row = await executor
       .selectFrom('machines as m')
       .innerJoin('locations as l', 'l.id', 'm.location_id')
-      .select(['m.id', 'm.serial_number', 'm.status', 'm.operating_mode', 'l.timezone'])
+      .select(['m.id', 'm.serial_number', 'm.status', 'm.operating_mode', 'm.last_seen_at', 'l.timezone'])
       .select(openRefillSessionOn('m.id').as('has_open_refill_session'))
       .select(doorOpenOn('m.id').as('door_open'))
       .where('m.serial_number', '=', serialNumber)
@@ -220,6 +240,7 @@ export class OrdQueries {
       id: row.id,
       serialNumber: row.serial_number,
       status: row.status,
+      lastSeenAt: row.last_seen_at,
       operatingMode: row.operating_mode,
       timeZone: row.timezone,
       hasOpenRefillSession: Boolean(row.has_open_refill_session),
