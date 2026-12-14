@@ -167,6 +167,28 @@ export function useReceiveShipment() {
   });
 }
 
+/** Nhân sự kho từ chối khai báo gửi hàng kèm lý do bắt buộc. */
+export function useRejectShipment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(
+        api.POST(
+          '/shipment-declarations/{id}/reject' as never,
+          {
+            params: { path: { id } },
+            body: { reason },
+          } as never,
+        ) as Promise<{
+          data?: ShipmentDeclaration;
+          error?: unknown;
+          response: Response;
+        }>,
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['shipments'] }),
+  });
+}
+
 /** FR-INV-01, 34: lọc theo trạng thái giấy tờ để Super Admin xem hàng chờ duyệt. */
 export function useInventoryBatches(authenticityStatus?: AuthenticityStatus) {
   return useQuery({
@@ -332,6 +354,27 @@ export function useStockBottles(fragranceProductId: string | null | undefined) {
               fragranceProductId: fragranceProductId!,
               // ADR-0038 mục 5.4: chỉ chai nền tảng có tem lắp được vào máy.
               kind: 'PLATFORM',
+            },
+          },
+        }),
+      ),
+  });
+}
+
+/** Chai còn trong kho (cả chai gốc lẫn chai nền tảng) của một sản phẩm — để cảnh báo gửi dư. */
+export function useProductInStockBottles(fragranceProductId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['bottles', 'in-stock-product', fragranceProductId],
+    enabled: enabled && Boolean(fragranceProductId),
+    queryFn: () =>
+      unwrap(
+        api.GET('/bottles', {
+          params: {
+            query: {
+              page: 1,
+              pageSize: LIST_PAGE_SIZE,
+              status: 'IN_STOCK',
+              fragranceProductId: fragranceProductId!,
             },
           },
         }),

@@ -148,6 +148,25 @@ class FakeInvQueries {
     return this.shipments.get(id) ?? null;
   }
 
+  async lockShipment(id: string) {
+    return this.shipments.get(id) ?? null;
+  }
+
+  async markShipmentRejected(
+    id: string,
+    data: { readonly reason: string; readonly rejectedBy: string; readonly rejectedAt: Date },
+  ) {
+    const cur = this.shipments.get(id);
+    if (!cur) return;
+    this.shipments.set(id, {
+      ...cur,
+      status: 'CANCELLED',
+      discrepancyNotes: data.reason,
+      receivedBy: data.rejectedBy,
+      receivedAt: data.rejectedAt,
+    });
+  }
+
   async findActiveInventoryStaff() {
     return [];
   }
@@ -511,7 +530,7 @@ beforeEach(() => {
   service = new InvService(
     queries as unknown as InvQueries,
     sltStub,
-    { notifyUsers: async () => {} } as unknown as AlrService,
+    { notifyUsers: async () => {}, notifyBrandAdmins: async () => 1 } as unknown as AlrService,
     {} as CompensationService,
     rfqStub,
     audit as unknown as never,
@@ -607,6 +626,41 @@ describe('INV — hạn sử dụng thương hiệu khai (ADR-0048)', () => {
     });
     await expect(declareWith('2026-11-02', '2026-11-01')).resolves.toMatchObject({
       expiryDate: '2026-11-02',
+    });
+  });
+
+  it('test_FR_INV_22_expected_ship_date_not_past — từ chối ngày gửi dự kiến ở quá khứ, nhận hôm nay và tương lai', async () => {
+    // Đồng hồ giả: 19/10/2026 giờ Việt Nam
+    await expect(declareWith('2028-12-31', '2026-10-18')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      messageKey: 'inv.expectedShipDatePast',
+    });
+    await expect(declareWith('2028-12-31', '2026-10-19')).resolves.toMatchObject({
+      expectedShipDate: '2026-10-19',
+    });
+  });
+
+  it('test_FR_INV_24_reject_shipment_requires_reason_and_cancels — kho từ chối khai báo kèm lý do', async () => {
+    const declared = await declareWith('2028-12-31', '2026-10-20');
+    await expect(service.rejectShipment(inventoryStaff, declared.id, '   ')).rejects.toMatchObject({
+      code: 'REASON_REQUIRED',
+      messageKey: 'inv.reasonRequired',
+    });
+
+    const rejected = await service.rejectShipment(
+      inventoryStaff,
+      declared.id,
+      'Kho đang còn đủ chai dự trữ cho sản phẩm này',
+    );
+    expect(rejected).toMatchObject({
+      id: declared.id,
+      status: 'CANCELLED',
+      discrepancyNotes: 'Kho đang còn đủ chai dự trữ cho sản phẩm này',
+    });
+    await expect(
+      service.rejectShipment(inventoryStaff, declared.id, 'Từ chối lần 2'),
+    ).rejects.toMatchObject({
+      code: 'SHIPMENT_ALREADY_PROCESSED',
     });
   });
 

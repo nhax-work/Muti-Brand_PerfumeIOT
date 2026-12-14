@@ -50,6 +50,9 @@ class TestBackend {
   bool failView = false;
   bool canTest = true;
   bool buttonWaits = false;
+
+  /// Số lần tiếp nhận lô hàng trả lỗi trước khi thành công.
+  int receiveFailures = 0;
   final Map<String, Object> routes = {};
   Future<http.Response>? delayedOpen;
   Map<String, dynamic> get session => view['session'] as Map<String, dynamic>;
@@ -68,6 +71,10 @@ class TestBackend {
   late final client = MockClient((request) async {
     requests.add(request);
     final path = request.url.path;
+    if (path.endsWith('/receive') && receiveFailures > 0) {
+      receiveFailures--;
+      return response({'code': 'CONFLICT', 'message': 'Số lô đã có'}, 409);
+    }
     for (final route in routes.entries) {
       final parts = route.key.split(' ');
       if (request.method == parts[0] && path.endsWith(parts[1])) {

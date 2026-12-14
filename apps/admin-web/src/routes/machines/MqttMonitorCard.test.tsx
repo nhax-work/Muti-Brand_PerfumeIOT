@@ -4,10 +4,11 @@ import { installDomStubs, renderScreen } from '@/test-utils';
 import type { MachineMqttMonitor } from './api';
 import { MqttMonitorCard } from './components/MqttMonitorCard';
 
-const mocks = vi.hoisted(() => ({ hook: vi.fn(), refresh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ hook: vi.fn(), refresh: vi.fn(), wifi: vi.fn() }));
 let data: MachineMqttMonitor;
 let isError = false;
 vi.mock('./api', () => ({
+  useMachineWifi: (id: string) => mocks.wifi(id),
   useMqttMonitor: (...args: unknown[]) => {
     mocks.hook(...args);
     return {
@@ -23,6 +24,7 @@ vi.mock('./api', () => ({
 beforeAll(installDomStubs);
 beforeEach(() => {
   isError = false;
+  mocks.wifi.mockReturnValue({ data: { items: [] }, isLoading: false, isError: false });
   data = {
     machineId: 'machine-1',
     machineSerial: 'M001',
@@ -84,12 +86,12 @@ describe('Thẻ giám sát MQTT theo máy', () => {
         slot_3_bottle_age_ms: 0,
       },
     };
-    const view = renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    const view = renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Bình 1: Có bình')).toBeTruthy();
     expect(screen.getByText('Bình 2: Không có bình')).toBeTruthy();
     expect(screen.getByText('Bình 3: Chưa xác định')).toBeTruthy();
     data.broker.state = 'DISCONNECTED';
-    view.rerender(<MqttMonitorCard machineId="machine-1" />);
+    view.rerender(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Bình 1: Chưa xác định')).toBeTruthy();
   });
   it('telemetry quá 90 giây không báo có bình dù heartbeat còn online', () => {
@@ -108,11 +110,11 @@ describe('Thẻ giám sát MQTT theo máy', () => {
         slot_1_bottle_age_ms: 0,
       },
     };
-    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Bình 1: Chưa xác định')).toBeTruthy();
   });
   it('chưa có dữ liệu hiển thị chưa xác nhận, không tự suy đoán ESP online', () => {
-    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(mocks.hook).toHaveBeenCalledWith('machine-1', true);
     expect(screen.getByText('Backend chưa bật MQTT')).toBeTruthy();
     expect(screen.getAllByText('Chưa xác nhận').length).toBeGreaterThan(0);
@@ -148,7 +150,7 @@ describe('Thẻ giám sát MQTT theo máy', () => {
       status: 'ACCEPTED',
       fields: { driver_healthy: false, fault_code: 'READ_MISMATCH' },
     };
-    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Chờ ESP nhận cấu hình')).toBeTruthy();
     expect(screen.getByText('Backend → ESP')).toBeTruthy();
     expect(screen.getByText('scentstation/M001/config')).toBeTruthy();
@@ -156,8 +158,27 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     expect(screen.getByText(/READ_MISMATCH/)).toBeTruthy();
     expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();
   });
+  it('hiện tên Wi-Fi ESP đang dùng, firmware cũ chưa báo thì ghi rõ là chưa có', () => {
+    const view = renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Wi-Fi của ESP')).toBeTruthy();
+    expect(screen.getByText('Chưa có thông tin Wi-Fi từ ESP')).toBeTruthy();
+    mocks.wifi.mockReturnValue({
+      data: {
+        items: [
+          {
+            measuredAt: new Date().toISOString(),
+            payload: { connected: true, ssid: 'Xi Muoi', role: 'PRIMARY', rssi_dbm: -48 },
+          },
+        ],
+      },
+      isError: false,
+    });
+    view.rerender(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(mocks.wifi).toHaveBeenLastCalledWith('machine-1');
+    expect(screen.getByText('Xi Muoi')).toBeTruthy();
+  });
   it('tạm dừng cập nhật và làm mới thủ công không gửi lệnh thiết bị', () => {
-    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     fireEvent.click(screen.getByRole('switch', { name: 'Tự cập nhật' }));
     expect(mocks.hook).toHaveBeenLastCalledWith('machine-1', false);
     fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
@@ -166,7 +187,7 @@ describe('Thẻ giám sát MQTT theo máy', () => {
   it('hiện lỗi tải và cảnh báo mô phỏng cùng thời điểm dữ liệu cũ', () => {
     data.simulator = true;
     isError = true;
-    renderScreen(<MqttMonitorCard machineId="machine-1" />);
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2);
     expect(
       screen.getByText('Máy đang dùng bộ mô phỏng, không phải tín hiệu bo thật.'),

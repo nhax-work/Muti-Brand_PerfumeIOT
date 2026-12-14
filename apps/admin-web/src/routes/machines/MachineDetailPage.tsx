@@ -443,7 +443,7 @@ export default function MachineDetailPage() {
           </Col>
         </Row>
 
-        <MqttMonitorCard machineId={machine.id} />
+        <MqttMonitorCard machineId={machine.id} status={machine.status} />
         <DoorAccessCard machineId={machine.id} canOperate={canPushConfig} />
         {/* THÔNG TIN CHI TIẾT PHẦN CỨNG & TELEMETRY */}
         <Card
