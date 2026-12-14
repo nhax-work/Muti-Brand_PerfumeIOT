@@ -153,7 +153,11 @@ describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh te
       payload: { plannedVolumeMl: 2200, shippingAddress: '456 Lê Lợi, Q1, TP.HCM' },
     });
     expect(req2.statusCode).toBe(201);
-    const issue2 = req2.json<{ id: string; requestedQuantity: number; suggestedQuantity: number }>();
+    const issue2 = req2.json<{
+      id: string;
+      requestedQuantity: number;
+      suggestedQuantity: number;
+    }>();
     expect(issue2.requestedQuantity).toBe(5);
     expect(issue2.suggestedQuantity).toBe(5);
     const issue2Id = issue2.id;

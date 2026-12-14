@@ -1125,7 +1125,8 @@ export const ui = {
   uploadAfterDecantPhotos: 'Tải ảnh sau chiết & dán tem',
   decantGuideTitle: 'Hướng dẫn chiết, dán tem & đóng gói',
   decantGuideStep1Title: '1. Chiết & dán nhãn',
-  decantGuideStep1Desc: 'Rót nước hoa vào chai nền tảng sạch (tối đa 500 ml/chai) và dán nhãn sản phẩm.',
+  decantGuideStep1Desc:
+    'Rót nước hoa vào chai nền tảng sạch (tối đa 500 ml/chai) và dán nhãn sản phẩm.',
   decantGuideStep2Title: '2. Dán tem niêm phong',
   decantGuideStep2Desc: 'In mã tem và dán ngang qua nắp chai để chống mở trái phép.',
   decantGuideStep3Title: '3. Chụp ảnh & đóng gói',
@@ -1141,7 +1142,8 @@ export const ui = {
   viewUnboxingEvidence: 'Khui hàng ({count})',
   confirmBoxSealApplied: 'Tôi xác nhận đã in tem và dán niêm phong lên thùng đóng gói',
   confirmSendEmptyBottles: 'Xác nhận gửi',
-  emptyBottleVolumeNotice: 'Lưu ý: Chai rỗng do nền tảng cấp có dung tích tiêu chuẩn {max} ml/chai.',
+  emptyBottleVolumeNotice:
+    'Lưu ý: Chai rỗng do nền tảng cấp có dung tích tiêu chuẩn {max} ml/chai.',
   plannedVolumeMl: 'Tổng dung tích dự kiến gửi về kho (ml)',
   plannedVolumeMlColumn: 'Dung tích dự kiến',
   suggestedBottlesHint: 'Tương đương gợi ý cấp {count} chai (tối đa {max} ml/chai).',

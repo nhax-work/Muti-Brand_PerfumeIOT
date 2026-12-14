@@ -62,7 +62,10 @@ export function usePrepareEmptyBottleBoxSeal() {
 export function useIssueEmptyBottles() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string } & components['schemas']['EmptyBottleIssueConfirm']) =>
+    mutationFn: ({
+      id,
+      ...body
+    }: { id: string } & components['schemas']['EmptyBottleIssueConfirm']) =>
       unwrap(
         api.POST('/empty-bottle-issues/{id}/issue', {
           params: { path: { id } },
@@ -123,7 +126,10 @@ export function useDeleteEmptyBottleUnboxingEvidence() {
 export function useConfirmEmptyBottleReceipt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string } & components['schemas']['EmptyBottleIssueReceipt']) =>
+    mutationFn: ({
+      id,
+      ...body
+    }: { id: string } & components['schemas']['EmptyBottleIssueReceipt']) =>
       unwrap(
         api.POST('/empty-bottle-issues/{id}/confirm-receipt', {
           params: { path: { id } },

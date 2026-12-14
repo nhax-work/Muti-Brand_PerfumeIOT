@@ -686,11 +686,7 @@ export class EmptyBottleIssuesController {
   @Post(':id/issue')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
-  issue(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  issue(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
     return this.emptyBottles.issue(
       actor,
       parseBody(IdParam, params).id,

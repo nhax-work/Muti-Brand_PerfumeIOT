@@ -7,7 +7,6 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/photos.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/widgets/status_badge.dart';
-import 'decant_create_screen.dart';
 import 'seal_labels_screen.dart';
 
 /// Phiếu chiết: chai gốc của thương hiệu đổ sang chai nền tảng có tem (FR-INV-40, ADR-0038 mục 5).
@@ -49,10 +48,6 @@ class _DecantScreenState extends State<DecantScreen> {
         _loading = false;
       });
     }
-  }
-
-  Future<void> _create() async {
-    if (await createDecantSession(context) && mounted) await _load();
   }
 
   Future<void> _cancel(Map<String, dynamic> session) async {

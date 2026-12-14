@@ -118,7 +118,8 @@ export const inv = {
   sealCodeDuplicate: 'Danh sách mã tem có mã bị trùng lặp',
   sealCodeTaken: 'Mã tem đã được sử dụng cho một chai khác trong hệ thống',
   sealCodeNotDeclared: 'Mã tem {code} không nằm trong danh sách tem đã cấp cho khai báo này',
-  sealCodeCountMismatch: 'Số lượng mã tem thực nhận ({count}) phải bằng số chai thực nhận ({quantity})',
+  sealCodeCountMismatch:
+    'Số lượng mã tem thực nhận ({count}) phải bằng số chai thực nhận ({quantity})',
   decantDisabledForInventory:
     'Kho không còn quyền tạo phiếu chiết mới — thương hiệu tự chiết và dán tem từ hệ thống',
   emptyIssueNotFound: 'Không tìm thấy phiếu cấp chai rỗng',

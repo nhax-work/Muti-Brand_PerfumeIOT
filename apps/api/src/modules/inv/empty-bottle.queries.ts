@@ -70,10 +70,7 @@ export class EmptyBottleQueries {
     return { items: rows.map(toRecord), total: Number(total) };
   }
 
-  async findById(
-    id: string,
-    executor: Executor = this.db,
-  ): Promise<EmptyBottleIssueRecord | null> {
+  async findById(id: string, executor: Executor = this.db): Promise<EmptyBottleIssueRecord | null> {
     const row = await this.baseQuery(executor).where('e.id', '=', id).executeTakeFirst();
     return row ? toRecord(row) : null;
   }
@@ -162,12 +159,7 @@ export class EmptyBottleQueries {
     return row.id;
   }
 
-  async setBoxSealCode(
-    id: string,
-    boxSealCode: string,
-    now: Date,
-    tx: Executor,
-  ): Promise<void> {
+  async setBoxSealCode(id: string, boxSealCode: string, now: Date, tx: Executor): Promise<void> {
     await tx
       .updateTable('empty_bottle_issues')
       .set({ box_seal_code: boxSealCode, updated_at: now })
@@ -299,9 +291,7 @@ function toRecord(r: {
     notes: r.notes,
     discrepancyNotes: r.discrepancy_notes,
     shippingAddress: r.shipping_address,
-    packingPhotoUrls: Array.isArray(r.packing_photo_urls)
-      ? (r.packing_photo_urls as string[])
-      : [],
+    packingPhotoUrls: Array.isArray(r.packing_photo_urls) ? (r.packing_photo_urls as string[]) : [],
     sealCodes: Array.isArray(r.seal_codes) ? (r.seal_codes as string[]) : [],
     boxSealCode: r.box_seal_code,
     unboxingEvidence: Array.isArray(r.unboxing_evidence)

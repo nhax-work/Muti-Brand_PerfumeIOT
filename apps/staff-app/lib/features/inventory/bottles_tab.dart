@@ -9,7 +9,6 @@ import '../../core/widgets/photos.dart';
 import '../../core/widgets/reauth_dialog.dart';
 import '../../core/widgets/status_badge.dart';
 import 'decant_create_screen.dart';
-import 'decant_screen.dart';
 
 class BottlesTab extends StatefulWidget {
   const BottlesTab({super.key});

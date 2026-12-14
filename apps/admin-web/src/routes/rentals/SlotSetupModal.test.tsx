@@ -1,11 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Modal } from 'antd';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type {
-  EmptyBottleIssue,
-  InventoryBatch,
-  ShipmentDeclaration,
-} from '@/routes/shipments/api';
+import type { EmptyBottleIssue, InventoryBatch, ShipmentDeclaration } from '@/routes/shipments/api';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import type { Product, SlotRental } from './api';
 import { SlotSetupModal } from './SlotSetupModal';

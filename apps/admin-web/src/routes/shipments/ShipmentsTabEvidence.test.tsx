@@ -27,6 +27,7 @@ const evidence: ShipmentEvidence = {
 };
 vi.mock('./api', () => ({
   useShipmentDeclarations: () => ({ data: { items: [declaration] }, isLoading: false }),
+  useEmptyBottleIssues: () => ({ data: { items: [] }, isLoading: false }),
   useBrandProducts: () => ({ data: { items: [] } }),
   useCreateShipmentDeclaration: () => ({ mutateAsync: vi.fn() }),
   useReceiveShipment: () => ({ mutateAsync: mock.receive, isPending: false }),

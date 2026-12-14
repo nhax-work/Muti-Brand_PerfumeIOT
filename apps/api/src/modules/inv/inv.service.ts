@@ -1687,10 +1687,7 @@ function sameVolume(a: number | string, b: number | string): boolean {
   return Math.round(Number(a) * 10_000) === Math.round(Number(b) * 10_000);
 }
 
-export function toShipmentDto(
-  r: ShipmentRecord,
-  actor?: AuthenticatedUser,
-): ShipmentDeclaration {
+export function toShipmentDto(r: ShipmentRecord, actor?: AuthenticatedUser): ShipmentDeclaration {
   const showSeals = actor !== undefined && !isInventoryStaff(actor);
   return {
     id: r.id,

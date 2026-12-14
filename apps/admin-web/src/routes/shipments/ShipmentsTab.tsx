@@ -166,7 +166,8 @@ export function ShipmentsTab({
     }
   };
   useEffect(() => {
-    if (!declareOpen || !selectedProductId || selectedIssueId || sealableIssues.length === 0) return;
+    if (!declareOpen || !selectedProductId || selectedIssueId || sealableIssues.length === 0)
+      return;
     const firstId = sealableIssues[0]!.id;
     declareForm.setFieldValue('emptyBottleIssueId', firstId);
     const found = sealableIssues[0]!;
@@ -573,10 +574,7 @@ export function ShipmentsTab({
               }),
             ]}
           >
-            <InputNumber
-              min={0.1}
-              style={{ width: '100%' }}
-            />
+            <InputNumber min={0.1} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name="expectedShipDate"
@@ -757,7 +755,10 @@ export function ShipmentsTab({
               label={t('ui.receivedSealCodes')}
               extra={t('ui.receivedSealCodesHelp', { count: receivedQuantity })}
             >
-              <Input.TextArea rows={4} placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N" />
+              <Input.TextArea
+                rows={4}
+                placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N"
+              />
             </Form.Item>
           )}
           <Form.Item

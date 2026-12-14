@@ -2076,7 +2076,8 @@ export const en: SameKeysAs<typeof vi> = {
     requestedQuantity: 'Requested qty',
     issuedQuantity: 'Issued qty',
     receivedSealCodes: 'Seal codes on physical bottles',
-    receivedSealCodesHelp: 'Enter one seal code per line read from physical bottles ({count} required).',
+    receivedSealCodesHelp:
+      'Enter one seal code per line read from physical bottles ({count} required).',
     printSealLabels: 'Print seal labels',
     sealCodesColumn: 'Seal codes',
     bottleVolumePlatformHint: 'Platform bottle volume decanted by brand (max {max} ml).',
@@ -2091,11 +2092,13 @@ export const en: SameKeysAs<typeof vi> = {
     uploadAfterDecantPhotos: 'Upload photos after decant & sealing',
     decantGuideTitle: 'Decanting, sealing & packing guide',
     decantGuideStep1Title: '1. Decant & label',
-    decantGuideStep1Desc: 'Pour perfume into clean platform bottles (max 500 ml each) and apply product labels.',
+    decantGuideStep1Desc:
+      'Pour perfume into clean platform bottles (max 500 ml each) and apply product labels.',
     decantGuideStep2Title: '2. Apply seal label',
     decantGuideStep2Desc: 'Print and stick the seal across the bottle cap to prevent tampering.',
     decantGuideStep3Title: '3. Photo & pack',
-    decantGuideStep3Desc: 'Take clear photos of sealed bottles, pack securely, and declare shipment.',
+    decantGuideStep3Desc:
+      'Take clear photos of sealed bottles, pack securely, and declare shipment.',
     printSealsAndGuide: 'Print seals & guide',
     emptyIssueSelectForShipment: 'Received empty bottle issue (use issued seals)',
     expectedShipDateNotPast: 'Expected ship date cannot be in the past',
@@ -3498,7 +3501,8 @@ export const en: SameKeysAs<typeof vi> = {
     emptyIssueRequestedSubject: 'New empty bottle request: {brand}',
     emptyIssueRequestedContent: '{brand} requested {quantity} empty platform bottles.',
     emptyIssueIssuedSubject: 'Warehouse issued {quantity} empty platform bottles',
-    emptyIssueIssuedContent: 'The platform warehouse has shipped {quantity} empty bottles to your brand.',
+    emptyIssueIssuedContent:
+      'The platform warehouse has shipped {quantity} empty bottles to your brand.',
     emptyIssueReceivedSubject: '{brand} confirmed receipt of empty bottles',
     emptyIssueReceivedContent: '{brand} confirmed receiving all {received} empty bottles.',
     emptyIssueDiscrepancySubject: 'Empty bottle receipt discrepancy: {brand}',
