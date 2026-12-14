@@ -21,6 +21,7 @@ let staff: PlatformStaff;
 let inventoryToken: string;
 let brandToken: string;
 let declarationId: string;
+let sealCodes: string[] = [];
 let evidenceId: string;
 beforeAll(async () => {
   client = await openRawClient();
@@ -30,10 +31,16 @@ beforeAll(async () => {
   inventoryToken = (await login(app, staff.email, TEST_PASSWORD)).accessToken;
   brandToken = (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken;
   const created = await asUser(app, brandToken)('POST', '/shipment-declarations', {
-    payload: { fragranceProductId: fx.products[0], declaredQuantity: 10, expiryDate: '2030-06-30' },
+    payload: {
+      fragranceProductId: fx.products[0],
+      declaredQuantity: 10,
+      declaredBottleVolumeMl: 50,
+      expiryDate: '2030-06-30',
+    },
   });
   expect(created.statusCode).toBe(201);
   declarationId = created.json().id;
+  sealCodes = created.json().sealCodes ?? [];
 }, 60_000);
 afterAll(async () => {
   if (fx) await cleanupIsolationFixture(client, fx);
@@ -46,6 +53,7 @@ const receive = (quantity: number) =>
     payload: {
       receivedQuantity: quantity,
       receivedBottleVolumeMl: 50,
+      ...(quantity > 0 ? { receivedSealCodes: sealCodes.slice(0, quantity) } : {}),
       batchNumber: `EVD-${fx.runId}`,
       discrepancyNotes: 'Thiếu kiện khi nhận hàng',
     },
@@ -127,6 +135,7 @@ describe('Bằng chứng chênh lệch số lượng', () => {
       payload: {
         fragranceProductId: fx.products[0],
         declaredQuantity: 10,
+        declaredBottleVolumeMl: 50,
         expiryDate: '2030-06-30',
       },
     });

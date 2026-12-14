@@ -74,6 +74,7 @@ async function declare(): Promise<Declaration> {
       fragranceProductId: fx.products[0],
       // Chai 50 ml của fixture: 10 chai mới đủ SHIPMENT_MIN_TOTAL_VOLUME_ML (ADR-0038 mục 4).
       declaredQuantity: 10,
+      declaredBottleVolumeMl: 50,
       expiryDate: '2030-06-30',
     },
   });
@@ -190,10 +191,15 @@ describe('Ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', () => {
   });
 
   it('test_FR_INV_22_photos_locked_after_receive', async () => {
+    const { rows } = await raw.query<{ seal_codes: string[] | null }>(
+      'SELECT seal_codes FROM brand_shipment_declarations WHERE id = $1',
+      [decl.id],
+    );
     const received = await asStaff('POST', `/shipment-declarations/${decl.id}/receive`, {
       payload: {
         receivedQuantity: 10,
         receivedBottleVolumeMl: 50,
+        receivedSealCodes: (rows[0]?.seal_codes ?? []).slice(0, 10),
         batchNumber: `LOT-PHOTO-${fx.runId}`,
       },
     });
