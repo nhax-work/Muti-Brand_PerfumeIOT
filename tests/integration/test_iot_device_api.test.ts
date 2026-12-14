@@ -144,12 +144,19 @@ describe('Telemetry (FR-IOT-04)', () => {
     const body = res.json<Page<Reading>>();
     const types = body.items.map((r) => r.readingType).sort();
     // Máy không có load cell (ADR-0019): không có số đo khối lượng nào.
-    expect(types).toEqual(['ACTUATOR_STATUS', 'ACTUATOR_STATUS', 'DOOR_OPEN', 'POWER_STATUS']);
+    expect(types).toEqual([
+      'ACTUATOR_STATUS',
+      'ACTUATOR_STATUS',
+      'BOTTLE_PRESENCE',
+      'BOTTLE_PRESENCE',
+      'DOOR_OPEN',
+      'POWER_STATUS',
+    ]);
     const slot2 = body.items.find(
       (r) => r.readingType === 'ACTUATOR_STATUS' && r.slotId === fx.slots[1],
     );
     expect(slot2).toMatchObject({ slotId: fx.slots[1], measuredAt: ts });
-    expect(body.meta.total).toBe(4);
+    expect(body.meta.total).toBe(6);
   });
 
   it('lỗi driver được lưu, đọc qua API và tạo cảnh báo một lần cho mỗi slot bị khóa', async () => {

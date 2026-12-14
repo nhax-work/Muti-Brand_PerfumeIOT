@@ -64,6 +64,55 @@ afterEach(() => {
   mocks.refresh.mockClear();
 });
 describe('Thẻ giám sát MQTT theo máy', () => {
+  it('hiện từng bình và không hiển thị trạng thái cũ khi broker mất kết nối', () => {
+    data.broker.state = 'CONNECTED';
+    data.heartbeat.state = 'ONLINE';
+    data.latestTelemetry = {
+      id: 'bottles',
+      at: new Date().toISOString(),
+      direction: 'IN',
+      kind: 'telemetry',
+      topic: 'scentstation/M001/telemetry',
+      status: 'ACCEPTED',
+      fields: {
+        slot_1_bottle_state: 'PRESENT',
+        slot_1_bottle_valid: true,
+        slot_1_bottle_age_ms: 0,
+        slot_2_bottle_state: 'ABSENT',
+        slot_2_bottle_valid: true,
+        slot_2_bottle_age_ms: 0,
+        slot_3_bottle_state: 'PRESENT',
+        slot_3_bottle_valid: false,
+        slot_3_bottle_age_ms: 0,
+      },
+    };
+    const view = renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Bình 1: Có bình')).toBeTruthy();
+    expect(screen.getByText('Bình 2: Không có bình')).toBeTruthy();
+    expect(screen.getByText('Bình 3: Chưa xác định')).toBeTruthy();
+    data.broker.state = 'DISCONNECTED';
+    view.rerender(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Bình 1: Chưa xác định')).toBeTruthy();
+  });
+  it('telemetry quá 90 giây không báo có bình dù heartbeat còn online', () => {
+    data.broker.state = 'CONNECTED';
+    data.heartbeat.state = 'ONLINE';
+    data.latestTelemetry = {
+      id: 'bottles',
+      at: new Date(Date.now() - 91000).toISOString(),
+      direction: 'IN',
+      kind: 'telemetry',
+      topic: 'scentstation/M001/telemetry',
+      status: 'ACCEPTED',
+      fields: {
+        slot_1_bottle_state: 'PRESENT',
+        slot_1_bottle_valid: true,
+        slot_1_bottle_age_ms: 0,
+      },
+    };
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Bình 1: Chưa xác định')).toBeTruthy();
+  });
   it('chưa có dữ liệu hiển thị chưa xác nhận, không tự suy đoán ESP online', () => {
     renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(mocks.hook).toHaveBeenCalledWith('machine-1', true);

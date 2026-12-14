@@ -3423,6 +3423,11 @@ components:
           maxItems: 2
           description: ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này.
           items: { $ref: '#/components/schemas/KioskDoorState' }
+        bottles:
+          type: array
+          maxItems: 5
+          description: Trạng thái bình từ MQTT, hiển thị trong cấu hình kiosk. UNKNOWN khi chưa có dữ liệu mới hoặc máy mất kết nối. Không đại diện cho dung tích còn lại.
+          items: { $ref: '#/components/schemas/KioskBottleState' }
         items:
           type: array
           items: { $ref: '#/components/schemas/KioskCatalogItem' }
@@ -3432,6 +3437,13 @@ components:
       properties:
         doorNumber: { type: integer, minimum: 1, maximum: 2 }
         status: { type: string, enum: [OPEN, CLOSED, UNKNOWN] }
+        measuredAt: { type: [string, 'null'], format: date-time }
+    KioskBottleState:
+      type: object
+      required: [slotNumber, status, measuredAt]
+      properties:
+        slotNumber: { type: integer, minimum: 1, maximum: 5 }
+        status: { type: string, enum: [PRESENT, ABSENT, UNKNOWN] }
         measuredAt: { type: [string, 'null'], format: date-time }
     Order:
       type: object

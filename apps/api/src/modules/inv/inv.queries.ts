@@ -674,6 +674,27 @@ export class InvQueries {
       .execute();
   }
 
+  async markShipmentRejected(
+    id: string,
+    data: {
+      readonly reason: string;
+      readonly rejectedBy: string;
+      readonly rejectedAt: Date;
+    },
+    tx: Executor,
+  ): Promise<void> {
+    await tx
+      .updateTable('brand_shipment_declarations')
+      .set({
+        status: 'CANCELLED',
+        discrepancy_notes: data.reason,
+        received_by: data.rejectedBy,
+        received_at: data.rejectedAt,
+      })
+      .where('id', '=', id)
+      .execute();
+  }
+
   // -----------------------------------------------------------------------------------
   // Lô và giấy tờ chính hãng
   // -----------------------------------------------------------------------------------

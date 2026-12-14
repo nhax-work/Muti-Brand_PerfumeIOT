@@ -176,6 +176,25 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
   if (kind === 'telemetry') {
     pick(value, 'door_open');
     pick(value, 'power_status');
+    if (Array.isArray(value.slots)) {
+      for (const rawSlot of value.slots.slice(0, 100)) {
+        if (!rawSlot || typeof rawSlot !== 'object') continue;
+        const slot = rawSlot as Record<string, unknown>;
+        if (
+          !Number.isInteger(slot.slot_number) ||
+          Number(slot.slot_number) < 1 ||
+          Number(slot.slot_number) > 5
+        )
+          continue;
+        if (!slot.bottle_presence || typeof slot.bottle_presence !== 'object') continue;
+        const bottle = slot.bottle_presence as Record<string, unknown>;
+        if (!['PRESENT', 'ABSENT', 'UNKNOWN'].includes(String(bottle.state))) continue;
+        const prefix = `slot_${slot.slot_number}_bottle_`;
+        pick(bottle, 'state', `${prefix}state`);
+        pick(bottle, 'sample_valid', `${prefix}valid`);
+        pick(bottle, 'sample_age_ms', `${prefix}age_ms`);
+      }
+    }
     if (value.driver && typeof value.driver === 'object') {
       const driver = value.driver as Record<string, unknown>;
       pick(driver, 'healthy', 'driver_healthy');

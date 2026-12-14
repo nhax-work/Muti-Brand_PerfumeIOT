@@ -3,10 +3,57 @@ import {
   EventMessage,
   HeartbeatMessage,
   TelemetryMessage,
+  BottlePresence,
 } from '../../apps/api/src/modules/iot/iot.messages.js';
 import { deviceOperatingMode } from '../../apps/api/src/modules/iot/iot.service.js';
 
 const common = { schema_version: 1, machine_serial: 'M001', ts: '2026-10-09T10:00:00Z' };
+describe('Bottle presence payload', () => {
+  it('known states require a fresh valid sample; unknown handles startup and failed reads', () => {
+    for (const state of ['PRESENT', 'ABSENT']) {
+      expect(
+        BottlePresence.safeParse({ state, sample_valid: true, sample_age_ms: 100 }).success,
+      ).toBe(true);
+      for (const change of [
+        { sample_valid: false },
+        { sample_age_ms: null },
+        { sample_age_ms: 101 },
+      ])
+        expect(
+          BottlePresence.safeParse({ state, sample_valid: true, sample_age_ms: 0, ...change })
+            .success,
+        ).toBe(false);
+    }
+    expect(
+      BottlePresence.safeParse({ state: 'UNKNOWN', sample_valid: false, sample_age_ms: null })
+        .success,
+    ).toBe(true);
+    expect(
+      BottlePresence.safeParse({ state: 'UNKNOWN', sample_valid: true, sample_age_ms: 0 }).success,
+    ).toBe(true);
+  });
+  it('telemetry keeps the bottle state and strips unrelated nested fields', () => {
+    const parsed = TelemetryMessage.parse({
+      ...common,
+      door_open: false,
+      power_status: 'AC',
+      slots: [
+        {
+          slot_number: 1,
+          actuator_status: 'IDLE',
+          bottle_presence: {
+            state: 'ABSENT',
+            sample_valid: true,
+            sample_age_ms: 2,
+            secret: 'discard',
+          },
+        },
+      ],
+    });
+    expect(parsed.slots[0]?.bottle_presence?.state).toBe('ABSENT');
+    expect(JSON.stringify(parsed)).not.toContain('discard');
+  });
+});
 describe('MQTT device payload validation', () => {
   it('rejects invalid schema, timestamps and operating modes', () => {
     const heartbeat = {

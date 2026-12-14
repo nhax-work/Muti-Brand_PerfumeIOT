@@ -315,6 +315,15 @@ export class ShipmentDeclarationsController {
       parseBody(ShipmentReceiveBody, body),
     );
   }
+
+  /** Nhân sự kho từ chối khai báo gửi hàng kèm lý do bắt buộc. */
+  @Post(':id/reject')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  reject(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
+    const { reason } = parseBody(AuthenticityRejectBody, body ?? {});
+    return this.inv.rejectShipment(actor, parseBody(IdParam, params).id, reason);
+  }
 }
 
 @Controller('inventory-batches')
