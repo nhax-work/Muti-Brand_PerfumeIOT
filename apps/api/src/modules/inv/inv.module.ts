@@ -4,6 +4,7 @@ import { SltCompensationModule, SltModule } from '../slt/index.js';
 import {
   BottlesController,
   DecantSessionsController,
+  EmptyBottleIssuesController,
   InventoryAdjustmentsController,
   InventoryBatchesController,
   RefillSessionsController,
@@ -14,6 +15,8 @@ import {
 import { BatchExpiryService } from './batch-expiry.service.js';
 import { DecantQueries } from './decant.queries.js';
 import { DecantService } from './decant.service.js';
+import { EmptyBottleQueries } from './empty-bottle.queries.js';
+import { EmptyBottleService } from './empty-bottle.service.js';
 import { InvQueries } from './inv.queries.js';
 import { InvService } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
@@ -33,10 +36,13 @@ import { RefillCompletionService } from './refill-completion.service.js';
     InventoryAdjustmentsController,
     RefillWorklistController,
     DecantSessionsController,
+    EmptyBottleIssuesController,
   ],
   providers: [
     InvQueries,
     InvService,
+    EmptyBottleQueries,
+    EmptyBottleService,
     ShipmentPhotoService,
     ShipmentEvidenceService,
     RefillCompletionService,

@@ -15,7 +15,11 @@ import {
 } from 'antd';
 import { type ReactNode, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useInventoryBatches, useShipmentDeclarations } from '@/routes/shipments/api';
+import {
+  useEmptyBottleIssues,
+  useInventoryBatches,
+  useShipmentDeclarations,
+} from '@/routes/shipments/api';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDate, formatVnd } from '@/shared/format';
@@ -129,6 +133,7 @@ export function SlotSetupModal({
   const [form] = Form.useForm<SetupForm>();
   const { data: productsData, isLoading: productsLoading } = useBrandProducts();
   const shipments = useShipmentDeclarations();
+  const emptyIssues = useEmptyBottleIssues();
   const batches = useInventoryBatches();
   const assignProduct = useAssignProduct();
   // Lưu xong modal vẫn mở để Brand Admin thấy ngay bước tiếp theo (khai báo gửi hàng). Trong lúc
@@ -249,6 +254,7 @@ export function SlotSetupModal({
     if (installed && productId) {
       return [
         assign,
+        { title: t('ui.slotSetupStepEmptyBottles'), status: 'finish' },
         { title: t('ui.slotSetupStepShip'), status: 'finish' },
         { title: t('ui.slotSetupStepDocs'), status: 'finish' },
         {
@@ -258,6 +264,59 @@ export function SlotSetupModal({
         },
       ];
     }
+
+    const activeEmptyIssues = (emptyIssues.data?.items ?? []).filter(
+      (i) => i.status !== 'CANCELLED',
+    );
+    const emptyReceived =
+      activeEmptyIssues.some((i) => i.status === 'RECEIVED' || i.status === 'DISCREPANCY') ||
+      declarations.length > 0;
+    const emptyIssued = activeEmptyIssues.some((i) => i.status === 'ISSUED');
+    const emptyRequested = activeEmptyIssues.some((i) => i.status === 'REQUESTED');
+    const emptyBottlesLink = withParams('/shipments', { tab: 'empty-bottles' });
+    const emptyBottles: StepView = !productId
+      ? { title: t('ui.slotSetupStepEmptyBottles'), status: 'wait' }
+      : emptyReceived
+        ? {
+            title: t('ui.slotSetupStepEmptyBottles'),
+            status: 'finish',
+            content: <StepNote text={t('ui.slotSetupEmptyReceived')} />,
+          }
+        : emptyIssued
+          ? {
+              title: t('ui.slotSetupStepEmptyBottles'),
+              status: 'process',
+              content: (
+                <StepNote
+                  text={t('ui.slotSetupEmptyIssued')}
+                  action={
+                    <Button size="small" onClick={() => void navigate(emptyBottlesLink)}>
+                      {t('ui.slotSetupConfirmEmptyReceipt')}
+                    </Button>
+                  }
+                />
+              ),
+            }
+          : emptyRequested
+            ? {
+                title: t('ui.slotSetupStepEmptyBottles'),
+                status: 'process',
+                content: <StepNote text={t('ui.slotSetupEmptyRequested')} />,
+              }
+            : {
+                title: t('ui.slotSetupStepEmptyBottles'),
+                status: 'process',
+                content: (
+                  <StepNote
+                    text={t('ui.slotSetupEmptyNone')}
+                    action={
+                      <Button size="small" onClick={() => void navigate(emptyBottlesLink)}>
+                        {t('ui.slotSetupRequestEmptyBottles')}
+                      </Button>
+                    }
+                  />
+                ),
+              };
 
     const declareLink = productId
       ? withParams('/shipments', {
@@ -336,6 +395,7 @@ export function SlotSetupModal({
 
     return [
       assign,
+      emptyBottles,
       ship,
       docs,
       {

@@ -65,6 +65,47 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Đồng bộ giao diện nội dung chính (Card, Table, Form, Tabs, Tag) với ngôn ngữ tối giản của Sidebar & Header */
+.ant-card {
+  border-color: var(--sider-line);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+.ant-tabs-top > .ant-tabs-nav::before {
+  border-bottom-color: var(--sider-line);
+}
+
+.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  font-weight: 600;
+}
+
+.ant-form-item-label > label {
+  font-weight: 500;
+  color: #27272a;
+}
+
+.ant-statistic .ant-statistic-title {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ant-statistic .ant-statistic-content {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ant-tag {
+  padding-inline: 10px;
+  font-weight: 500;
+}
+
 /* Popup Select được portal ra body, dùng chung cho trang, modal và drawer.
    Nhãn nhiều dòng và dấu chọn cùng màu với dòng được tô xám; bỏ qua lựa chọn bị khóa. */
 .ant-select-dropdown

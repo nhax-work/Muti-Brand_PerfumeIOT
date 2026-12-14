@@ -1,0 +1,327 @@
+/**
+ * Integration tests cho ADR-0061: quy trình cấp chai rỗng, Brand tự chiết & hệ thống sinh tem,
+ * Inventory tiếp nhận mù (chỉ thấy tem trên chai vật lý) và khóa Inventory tạo phiếu chiết mới.
+ */
+
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { asUser, createTestApp, login } from './helpers/app.js';
+import { openRawClient } from './helpers/db.js';
+import { imageEvidence, uploadShipmentEvidence } from './helpers/shipment-evidence.js';
+import {
+  cleanupIsolationFixture,
+  seedIsolationFixture,
+  seedPlatformStaff,
+  TEST_PASSWORD,
+  type IsolationFixture,
+  type PlatformStaff,
+} from './helpers/seed-isolation.js';
+
+const EXPIRY_DATE = '2030-06-30';
+
+let app: NestFastifyApplication;
+let client: pg.Client;
+let fx: IsolationFixture;
+let inventoryStaff: PlatformStaff;
+let brandA: ReturnType<typeof asUser>;
+let brandAToken: string;
+let brandB: ReturnType<typeof asUser>;
+let superAdmin: ReturnType<typeof asUser>;
+let staff: ReturnType<typeof asUser>;
+let staffToken: string;
+
+beforeAll(async () => {
+  client = await openRawClient();
+  fx = await seedIsolationFixture(client);
+  inventoryStaff = await seedPlatformStaff(client, fx, 'INVENTORY_STAFF', [
+    'inventory.manage',
+    'inventory.adjust',
+  ]);
+  app = await createTestApp();
+  brandAToken = (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken;
+  brandA = asUser(app, brandAToken);
+  brandB = asUser(app, (await login(app, fx.brandAdminBEmail, TEST_PASSWORD)).accessToken);
+  superAdmin = asUser(app, (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken);
+  staffToken = (await login(app, inventoryStaff.email, TEST_PASSWORD)).accessToken;
+  staff = asUser(app, staffToken);
+}, 60_000);
+
+afterAll(async () => {
+  await client.query(`DELETE FROM empty_bottle_issues WHERE brand_id = ANY($1::uuid[])`, [
+    [fx.brandA, fx.brandB],
+  ]);
+  await cleanupIsolationFixture(client, fx);
+  await inventoryStaff.cleanup();
+  await app.close();
+  await client.end();
+});
+
+describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh tem', () => {
+  it('test_FR_INV_42_empty_bottle_issue_flow: yêu cầu -> xuất -> xác nhận nhận & lệch số lượng', async () => {
+    // Thiếu địa chỉ nhận hàng -> 400
+    const noAddr = await brandA('POST', '/empty-bottle-issues', {
+      payload: { quantity: 10 },
+    });
+    expect(noAddr.statusCode).toBe(400);
+
+    // Chọn dùng địa chỉ hồ sơ khi brand chưa có địa chỉ -> 400
+    const noProfileAddr = await brandA('POST', '/empty-bottle-issues', {
+      payload: { quantity: 10, useProfileAddress: true },
+    });
+    expect(noProfileAddr.statusCode).toBe(400);
+
+    const reqRes = await brandA('POST', '/empty-bottle-issues', {
+      payload: {
+        quantity: 10,
+        shippingAddress: '123 Nguyễn Huệ, Q1, TP.HCM',
+        notes: 'Cần 10 chai 100ml',
+      },
+    });
+    expect(reqRes.statusCode).toBe(201);
+    const issue = reqRes.json<{
+      id: string;
+      status: string;
+      requestedQuantity: number;
+      shippingAddress: string | null;
+    }>();
+    expect(issue.status).toBe('REQUESTED');
+    expect(issue.requestedQuantity).toBe(10);
+    expect(issue.shippingAddress).toBe('123 Nguyễn Huệ, Q1, TP.HCM');
+
+    // Brand B không xem được phiếu của Brand A
+    const listB = await brandB('GET', '/empty-bottle-issues');
+    expect(listB.statusCode).toBe(200);
+    expect(listB.json<{ items: { id: string }[] }>().items.some((i) => i.id === issue.id)).toBe(
+      false,
+    );
+
+    // Inventory Staff xác nhận xuất -> sinh boxSealCode
+    const issuedRes = await staff('POST', `/empty-bottle-issues/${issue.id}/issue`, {
+      payload: { issuedQuantity: 10 },
+    });
+    expect(issuedRes.statusCode).toBe(200);
+    expect(issuedRes.json<{ status: string; boxSealCode: string | null }>().status).toBe('ISSUED');
+    expect(issuedRes.json<{ boxSealCode: string | null }>().boxSealCode).toBeTruthy();
+
+    // Thiếu ảnh/video khui hàng -> 400
+    const noUnboxing = await brandA('POST', `/empty-bottle-issues/${issue.id}/confirm-receipt`, {
+      payload: { receivedQuantity: 10 },
+    });
+    expect(noUnboxing.statusCode).toBe(400);
+
+    // Tải ảnh khui hàng -> xác nhận nhận đủ -> RECEIVED và tự sinh đúng 10 mã tem
+    const img = await imageEvidence();
+    const boundary = `----unboxing-${Date.now()}`;
+    const multipartBody = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="unbox.png"\r\nContent-Type: image/png\r\n\r\n`,
+      ),
+      img,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const upRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/empty-bottle-issues/${issue.id}/unboxing-evidence`,
+      headers: {
+        authorization: `Bearer ${brandAToken}`,
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: multipartBody,
+    });
+    expect(upRes.statusCode).toBe(200);
+
+    const recvRes = await brandA('POST', `/empty-bottle-issues/${issue.id}/confirm-receipt`, {
+      payload: { receivedQuantity: 10 },
+    });
+    expect(recvRes.statusCode).toBe(200);
+    const recvBody = recvRes.json<{ status: string; sealCodes: string[] | null }>();
+    expect(recvBody.status).toBe('RECEIVED');
+    expect(Array.isArray(recvBody.sealCodes)).toBe(true);
+    expect(recvBody.sealCodes).toHaveLength(10);
+
+    // Inventory Staff không thấy sealCodes ở GET /empty-bottle-issues
+    const staffEmptyList = await staff('GET', '/empty-bottle-issues?page=1&pageSize=50');
+    expect(staffEmptyList.statusCode).toBe(200);
+    const staffIssue = staffEmptyList
+      .json<{ items: { id: string; sealCodes: string[] | null }[] }>()
+      .items.find((i) => i.id === issue.id);
+    expect(staffIssue?.sealCodes).toBeNull();
+
+    // Luồng lệch số lượng -> DISCREPANCY bắt buộc ghi chú
+    const req2 = await brandA('POST', '/empty-bottle-issues', {
+      payload: { plannedVolumeMl: 2200, shippingAddress: '456 Lê Lợi, Q1, TP.HCM' },
+    });
+    expect(req2.statusCode).toBe(201);
+    const issue2 = req2.json<{ id: string; requestedQuantity: number; suggestedQuantity: number }>();
+    expect(issue2.requestedQuantity).toBe(5);
+    expect(issue2.suggestedQuantity).toBe(5);
+    const issue2Id = issue2.id;
+    await staff('POST', `/empty-bottle-issues/${issue2Id}/issue`, {
+      payload: { issuedQuantity: 5 },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/empty-bottle-issues/${issue2Id}/unboxing-evidence`,
+      headers: {
+        authorization: `Bearer ${brandAToken}`,
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: multipartBody,
+    });
+    const badDisc = await brandA('POST', `/empty-bottle-issues/${issue2Id}/confirm-receipt`, {
+      payload: { receivedQuantity: 4 },
+    });
+    expect(badDisc.statusCode).toBe(400);
+
+    const okDisc = await brandA('POST', `/empty-bottle-issues/${issue2Id}/confirm-receipt`, {
+      payload: { receivedQuantity: 4, discrepancyNotes: 'Vỡ 1 chai khi vận chuyển' },
+    });
+    expect(okDisc.statusCode).toBe(200);
+    expect(okDisc.json<{ status: string }>().status).toBe('DISCREPANCY');
+  });
+
+  it('test_FR_INV_22_auto_generates_seal_codes & test_FR_INV_22_platform_volume_limit', async () => {
+    const productA = fx.products[0]!;
+    // Vượt quá PLATFORM_BOTTLE_MAX_ML (500 ml) -> 400
+    const tooLarge = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: productA,
+        declaredQuantity: 2,
+        declaredBottleVolumeMl: 600,
+        expiryDate: EXPIRY_DATE,
+      },
+    });
+    expect(tooLarge.statusCode).toBe(400);
+
+    // Dung tích <= 500 ml (khác dung tích sản phẩm gốc vẫn hợp lệ) -> 201 và sinh đủ N mã tem
+    const ok = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: productA,
+        declaredQuantity: 3,
+        declaredBottleVolumeMl: 200,
+        expiryDate: EXPIRY_DATE,
+      },
+    });
+    expect(ok.statusCode).toBe(201);
+    const decl = ok.json<{ sealCodes: string[] | null }>();
+    expect(Array.isArray(decl.sealCodes)).toBe(true);
+    expect(decl.sealCodes).toHaveLength(3);
+    expect(new Set(decl.sealCodes).size).toBe(3);
+  });
+
+  it('test_FR_INV_24_inventory_cannot_see_seals & test_FR_INV_24_seal_code_not_declared', async () => {
+    const productA = fx.products[0]!;
+    const createRes = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: productA,
+        declaredQuantity: 2,
+        declaredBottleVolumeMl: 300,
+        expiryDate: EXPIRY_DATE,
+      },
+    });
+    const decl = createRes.json<{ id: string; sealCodes: string[] }>();
+
+    // Inventory Staff gọi GET /shipment-declarations -> sealCodes phải là null
+    const staffList = await staff('GET', '/shipment-declarations?page=1&pageSize=50');
+    expect(staffList.statusCode).toBe(200);
+    const staffFound = staffList
+      .json<{ items: { id: string; sealCodes: string[] | null }[] }>()
+      .items.find((i) => i.id === decl.id);
+    expect(staffFound).toBeDefined();
+    expect(staffFound!.sealCodes).toBeNull();
+
+    // Brand Admin gọi GET /shipment-declarations -> vẫn thấy sealCodes của mình
+    const brandList = await brandA('GET', '/shipment-declarations?page=1&pageSize=50');
+    const brandFound = brandList
+      .json<{ items: { id: string; sealCodes: string[] | null }[] }>()
+      .items.find((i) => i.id === decl.id);
+    expect(brandFound!.sealCodes).toEqual(decl.sealCodes);
+
+    // Nhập mã tem lạ khi tiếp nhận -> bị từ chối
+    const wrongSeal = await staff('POST', `/shipment-declarations/${decl.id}/receive`, {
+      payload: {
+        receivedQuantity: 2,
+        receivedBottleVolumeMl: 300,
+        batchNumber: 'LOT-WRONG-SEAL',
+        receivedSealCodes: [decl.sealCodes[0], 'ZZZZZ-ZZZZZ'],
+      },
+    });
+    expect(wrongSeal.statusCode).toBe(400);
+  });
+
+  it('test_FR_INV_25_broken_seal_discrepancy & test_FR_INV_26_creates_platform_bottles', async () => {
+    const productA = fx.products[0]!;
+    // 1. Trường hợp tem rách / thiếu 1 chai -> DISCREPANCY, tạo N-1 chai PLATFORM
+    const c1 = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: productA,
+        declaredQuantity: 3,
+        declaredBottleVolumeMl: 250,
+        expiryDate: EXPIRY_DATE,
+      },
+    });
+    const d1 = c1.json<{ id: string; sealCodes: string[] }>();
+    await uploadShipmentEvidence(app, staffToken, d1.id, await imageEvidence());
+
+    const discRes = await staff('POST', `/shipment-declarations/${d1.id}/receive`, {
+      payload: {
+        receivedQuantity: 2,
+        receivedBottleVolumeMl: 250,
+        batchNumber: 'LOT-ADR61-DISC',
+        discrepancyNotes: '1 chai bị rách tem niêm phong',
+        receivedSealCodes: [d1.sealCodes[0], d1.sealCodes[1]],
+      },
+    });
+    expect(discRes.statusCode).toBe(200);
+    const discBody = discRes.json<{
+      declaration: { status: string };
+      batch: { quantityReceived: number };
+    }>();
+    expect(discBody.declaration.status).toBe('DISCREPANCY');
+    expect(discBody.batch.quantityReceived).toBe(2);
+
+    // 2. Trường hợp nhận đủ -> tạo N chai PLATFORM (decantSessionId = null), Inventory không thấy sealCode ở GET /bottles
+    const c2 = await brandA('POST', '/shipment-declarations', {
+      payload: {
+        fragranceProductId: productA,
+        declaredQuantity: 2,
+        declaredBottleVolumeMl: 300,
+        expiryDate: EXPIRY_DATE,
+      },
+    });
+    const d2 = c2.json<{ id: string; sealCodes: string[] }>();
+    const okRes = await staff('POST', `/shipment-declarations/${d2.id}/receive`, {
+      payload: {
+        receivedQuantity: 2,
+        receivedBottleVolumeMl: 300,
+        batchNumber: 'LOT-ADR61-OK',
+        receivedSealCodes: d2.sealCodes,
+      },
+    });
+    expect(okRes.statusCode).toBe(200);
+    const batchId = okRes.json<{ batch: { id: string } }>().batch.id;
+
+    const staffBottles = await staff('GET', `/bottles?batchId=${batchId}`);
+    expect(staffBottles.statusCode).toBe(200);
+    const staffItems = staffBottles.json<{
+      items: { kind: string; decantSessionId: string | null; sealCode: string | null }[];
+    }>().items;
+    expect(staffItems).toHaveLength(2);
+    for (const b of staffItems) {
+      expect(b.kind).toBe('PLATFORM');
+      expect(b.decantSessionId).toBeNull();
+      expect(b.sealCode).toBeNull();
+    }
+
+    // Super Admin vẫn thấy sealCode
+    const adminBottles = await superAdmin('GET', `/bottles?batchId=${batchId}`);
+    const adminItems = adminBottles.json<{ items: { sealCode: string | null }[] }>().items;
+    expect(adminItems[0]!.sealCode).toBeTruthy();
+  });
+
+  it('test_FR_INV_40_inventory_cannot_create_decant', async () => {
+    const res = await staff('POST', '/decant-sessions', { payload: {} });
+    expect(res.statusCode).toBe(403);
+  });
+});

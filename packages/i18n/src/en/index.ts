@@ -2053,6 +2053,51 @@ export const en: SameKeysAs<typeof vi> = {
     sealLabelExpires: 'Exp {date}',
     sealCode: 'Seal code on the cap',
     sealCodeHelp: 'Type the code printed on the seal of the bottle being installed.',
+    emptyBottleIssues: 'Empty bottles',
+    requestEmptyBottles: 'Request empty bottles',
+    issueEmptyBottles: 'Issue empty bottles',
+    confirmEmptyReceipt: 'Confirm receipt',
+    requestedQuantity: 'Requested qty',
+    issuedQuantity: 'Issued qty',
+    receivedSealCodes: 'Seal codes on physical bottles',
+    receivedSealCodesHelp: 'Enter one seal code per line read from physical bottles ({count} required).',
+    printSealLabels: 'Print seal labels',
+    sealCodesColumn: 'Seal codes',
+    bottleVolumePlatformHint: 'Platform bottle volume decanted by brand (max {max} ml).',
+    emptyIssueNotes: 'Notes',
+    emptyIssueCreateDirect: 'Issue empty bottles to brand',
+    useBrandProfileAddress: 'Use brand profile address',
+    updateBrandProfileAddress: 'Update profile address',
+    emptyIssuePackingPhotos: 'Empty bottle packing photos',
+    emptyIssuePackingPhotoRequired: 'Please upload at least 1 packing photo before issuing',
+    sealPrintUploadPhotosHint:
+      'After printing seals, decanting, and sealing the bottles, upload photos of the sealed bottles and package.',
+    uploadAfterDecantPhotos: 'Upload photos after decant & sealing',
+    decantGuideTitle: 'Decanting, sealing & packing guide',
+    decantGuideStep1Title: '1. Decant & label',
+    decantGuideStep1Desc: 'Pour perfume into clean platform bottles (max 500 ml each) and apply product labels.',
+    decantGuideStep2Title: '2. Apply seal label',
+    decantGuideStep2Desc: 'Print and stick the seal across the bottle cap to prevent tampering.',
+    decantGuideStep3Title: '3. Photo & pack',
+    decantGuideStep3Desc: 'Take clear photos of sealed bottles, pack securely, and declare shipment.',
+    printSealsAndGuide: 'Print seals & guide',
+    emptyIssueSelectForShipment: 'Received empty bottle issue (use issued seals)',
+    expectedShipDateNotPast: 'Expected ship date cannot be in the past',
+    boxSealCode: 'Packing box seal',
+    printBoxSeal: 'Print box seal',
+    unboxingEvidence: 'Unboxing photo/video',
+    unboxingEvidenceHelp:
+      'Upload up to {max} files (JPEG/PNG/WebP ≤ 5 MB or MP4/MOV video ≤ 50 MB) of unboxing the parcel.',
+    viewUnboxingEvidence: 'Unboxing ({count})',
+    confirmBoxSealApplied: 'I confirm the box seal is printed and applied to the parcel',
+    confirmSendEmptyBottles: 'Confirm send',
+    emptyBottleVolumeNotice:
+      'Note: Empty bottles provided by the platform have a standard capacity of {max} ml per bottle.',
+    plannedVolumeMl: 'Planned total volume to send (ml)',
+    plannedVolumeMlColumn: 'Planned volume',
+    suggestedBottlesHint: 'Suggested bottle count: {count} bottles (max {max} ml each).',
+    warehouseSuggestedIssueHint:
+      'Brand plans to send {volume} ml → Suggested issue: {count} bottles ({max} ml each).',
     sealIntactLabel: 'The seal is intact, with no VOID mark',
     sealIntactHelp:
       'If the seal is torn or shows VOID, do not install — report the bottle damaged.',
@@ -2851,6 +2896,14 @@ export const en: SameKeysAs<typeof vi> = {
     slotSetupChangePrice: 'Change it on the Products page',
     slotSetupProgressTitle: 'Steps before the slot starts selling',
     slotSetupAssignPending: 'Choose a product above, then press "Save configuration".',
+    slotSetupStepEmptyBottles: 'Request empty bottles',
+    slotSetupEmptyNone:
+      'Request empty platform bottles from the warehouse to decant and apply seals.',
+    slotSetupEmptyRequested: 'Empty bottle request submitted; waiting for warehouse dispatch.',
+    slotSetupEmptyIssued: 'Warehouse dispatched empty bottles; confirm when received.',
+    slotSetupEmptyReceived: 'Empty bottles received from warehouse.',
+    slotSetupRequestEmptyBottles: 'Request empty bottles',
+    slotSetupConfirmEmptyReceipt: 'Confirm receipt',
     slotSetupStepShip: 'Ship goods to the warehouse',
     slotSetupShipNone:
       'Declare the shipment to the platform warehouse, with photos of the batch and the package.',
@@ -3397,6 +3450,38 @@ export const en: SameKeysAs<typeof vi> = {
     bottleNotDecanted:
       'This is an original brand bottle — decant it into a sealed platform bottle before installing',
     sealCodeInvalid: 'The seal code does not match the selected bottle — do not install it',
+    sealCodeDuplicate: 'Duplicate seal codes are not allowed',
+    sealCodeTaken: 'This seal code is already assigned to another bottle',
+    sealCodeNotDeclared: 'Seal code {code} does not belong to this declaration',
+    sealCodeCountMismatch:
+      'Number of received seal codes ({count}) must match received quantity ({quantity})',
+    decantDisabledForInventory:
+      'Warehouse staff can no longer create new decant sessions — brands decant and apply system-generated seals',
+    emptyIssueNotFound: 'Empty bottle issue record not found',
+    emptyIssueInvalidState: 'Invalid empty bottle issue status for this action',
+    emptyIssueDiscrepancyNotesRequired:
+      'Received empty bottle count differs from issued quantity — discrepancy notes are required',
+    emptyIssueQuantityInvalid: 'Empty bottle quantity must be a positive integer',
+    emptyIssueUnboxingRequired:
+      'Please upload at least one unboxing photo or video before confirming receipt',
+    emptyIssueProfileAddressMissing:
+      'Brand profile address is not set — please update your profile or enter a shipping address',
+    emptyIssueShippingAddressRequired:
+      'Please enter a shipping address or select your brand profile address',
+    emptyIssueRequested: 'Empty bottle request submitted',
+    emptyIssueIssued: 'Empty bottles marked as issued to brand',
+    emptyIssueReceived: 'Confirmed receipt of all empty bottles',
+    emptyIssueDiscrepancy: 'Empty bottle receipt discrepancy recorded',
+    emptyIssueCancelled: 'Empty bottle request cancelled',
+    emptyIssueRequestedSubject: 'New empty bottle request: {brand}',
+    emptyIssueRequestedContent: '{brand} requested {quantity} empty platform bottles.',
+    emptyIssueIssuedSubject: 'Warehouse issued {quantity} empty platform bottles',
+    emptyIssueIssuedContent: 'The platform warehouse has shipped {quantity} empty bottles to your brand.',
+    emptyIssueReceivedSubject: '{brand} confirmed receipt of empty bottles',
+    emptyIssueReceivedContent: '{brand} confirmed receiving all {received} empty bottles.',
+    emptyIssueDiscrepancySubject: 'Empty bottle receipt discrepancy: {brand}',
+    emptyIssueDiscrepancyContent:
+      'Issued {issued} empty bottles; {brand} reported receiving {received}. Note: {notes}',
     bottleDecanted: 'This original bottle has been fully decanted and holds no stock',
     newShipmentSubject: 'New shipment declaration: {product}',
     newShipmentContent:
@@ -3430,6 +3515,14 @@ export const en: SameKeysAs<typeof vi> = {
 
   shipmentStatus: {
     DECLARED: 'Declared',
+    RECEIVED: 'Received',
+    DISCREPANCY: 'Discrepancy',
+    CANCELLED: 'Cancelled',
+  },
+
+  emptyBottleIssueStatus: {
+    REQUESTED: 'Requested',
+    ISSUED: 'Issued',
     RECEIVED: 'Received',
     DISCREPANCY: 'Discrepancy',
     CANCELLED: 'Cancelled',

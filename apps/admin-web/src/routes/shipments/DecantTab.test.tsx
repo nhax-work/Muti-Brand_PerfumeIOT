@@ -166,7 +166,7 @@ describe('DecantTab (FR-INV-40, ADR-0038 mục 5)', () => {
 
   it('test_FR_INV_40_create_requires_photo — không có ảnh chai gốc thì không gửi', async () => {
     mockCreate.mockClear();
-    renderScreen(<DecantTab canManage />);
+    renderScreen(<DecantTab canManage canCreate />);
     fireEvent.click(screen.getByText('Tạo phiếu chiết'));
     const dialog = await screen.findByRole('dialog');
     const ok = within(dialog)
@@ -182,7 +182,7 @@ describe('DecantTab (FR-INV-40, ADR-0038 mục 5)', () => {
   });
 
   it('test_FR_INV_40_create_estimate — chọn lô và số chai gốc thì hiện ml đổ vào, ra và hao hụt', async () => {
-    renderScreen(<DecantTab canManage />);
+    renderScreen(<DecantTab canManage canCreate />);
     fireEvent.click(screen.getByText('Tạo phiếu chiết'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.mouseDown(within(dialog).getAllByRole('combobox')[0]!);

@@ -35,11 +35,12 @@ import {
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { DecantService } from './decant.service.js';
-import { InvService } from './inv.service.js';
+import { EmptyBottleService } from './empty-bottle.service.js';
+import { InvService, isInventoryStaff } from './inv.service.js';
 import { ShipmentPhotoService } from './shipment-photo.service.js';
 import { ShipmentEvidenceService } from './shipment-evidence.service.js';
 import { RefillCompletionService } from './refill-completion.service.js';
-import { invalidField } from '../../shared/errors/index.js';
+import { AppError, invalidField } from '../../shared/errors/index.js';
 
 const INVENTORY_DECLARE = 'inventory.declare';
 const INVENTORY_VERIFY = 'inventory.verify';
@@ -75,9 +76,11 @@ const ShipmentQuery = z.object({
 const ShipmentCreateBody = z.object({
   fragranceProductId: z.string().uuid(),
   declaredQuantity: z.number().int().min(1),
-  declaredBottleVolumeMl: z.number().positive().optional(),
+  declaredBottleVolumeMl: z.number().positive(),
   expectedShipDate: IsoDate.optional(),
   expiryDate: IsoDate,
+  emptyBottleIssueId: z.string().uuid().optional(),
+  sealCodes: z.array(z.string().trim().min(1).max(32)).optional(),
 });
 
 /** openapi `ShipmentPhotoKind` — ở query để thứ tự trường multipart không còn quan trọng (ADR-0024). */
@@ -90,6 +93,7 @@ const ShipmentReceiveBody = z.object({
   receivedBottleVolumeMl: z.number().positive().max(1_000_000).optional(),
   batchNumber: z.string().trim().min(1).max(100),
   discrepancyNotes: z.string().max(2000).optional(),
+  receivedSealCodes: z.array(z.string().trim().min(1).max(32)).default([]),
 });
 
 const BatchQuery = z.object({
@@ -209,9 +213,13 @@ export class ShipmentDeclarationsController {
 
   /** FR-INV-27 */
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(ShipmentQuery, rawQuery);
-    const { items, total } = await this.inv.listShipments(scope, query);
+    const { items, total } = await this.inv.listShipments(scope, query, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -373,10 +381,14 @@ export class BottlesController {
 
   /** FR-INV-04, 21 */
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(BottleQuery, rawQuery);
-    // Mã tem chỉ trả cho nhân sự nền tảng (ADR-0038 mục 5.3) — service quyết theo phạm vi.
-    const { items, total } = await this.inv.listBottles(scope, query);
+    // Mã tem chỉ trả cho Super Admin (ADR-0061) — service ẩn đối với Inventory Staff.
+    const { items, total } = await this.inv.listBottles(scope, query, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -512,11 +524,15 @@ export class DecantSessionsController {
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
   ) {}
 
-  /** FR-INV-40: Brand Admin chỉ thấy phiếu chiết hàng của mình, không thấy mã tem. */
+  /** FR-INV-40: Brand Admin chỉ thấy phiếu chiết hàng của mình, Inventory Staff không thấy mã tem. */
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(DecantQuery, rawQuery);
-    const { items, total } = await this.decants.list(scope, query);
+    const { items, total } = await this.decants.list(scope, query, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -527,6 +543,9 @@ export class DecantSessionsController {
   @Post()
   @RequirePermissions(INVENTORY_MANAGE)
   async create(@CurrentUser() actor: AuthenticatedUser, @Req() request: FastifyRequest) {
+    if (isInventoryStaff(actor)) {
+      throw new AppError('FORBIDDEN_SCOPE', 'inv.decantDisabledForInventory');
+    }
     const { fields, files } = await readImageForm(request, {
       fileField: 'photos',
       maxFiles: this.config.constraint('SHIPMENT_PHOTO_MAX_PER_KIND'),
@@ -577,6 +596,161 @@ export class DecantSessionsController {
     @Param() params: unknown,
   ) {
     return this.decants.sealLabels(actor, scope, parseBody(IdParam, params).id);
+  }
+}
+
+const EmptyIssueQuery = z.object({
+  ...Page,
+  status: z.enum(['REQUESTED', 'ISSUED', 'RECEIVED', 'DISCREPANCY', 'CANCELLED']).optional(),
+});
+
+const EmptyIssueCreateBody = z.object({
+  brandId: z.string().uuid().optional(),
+  plannedVolumeMl: z.number().positive().max(1_000_000).optional(),
+  quantity: z.number().int().min(1).optional(),
+  shippingAddress: z.string().trim().max(500).optional(),
+  useProfileAddress: z.boolean().optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const EmptyIssueConfirmBody = z.object({
+  issuedQuantity: z.number().int().min(1).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const EmptyIssueReceiptBody = z.object({
+  receivedQuantity: z.number().int().min(0),
+  discrepancyNotes: z.string().max(2000).optional(),
+});
+
+/** ADR-0061: quy trình cấp chai nền tảng rỗng cho thương hiệu tự chiết. */
+@Controller('empty-bottle-issues')
+export class EmptyBottleIssuesController {
+  constructor(
+    @Inject(EmptyBottleService) private readonly emptyBottles: EmptyBottleService,
+    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'constraint'>,
+  ) {}
+
+  @Get()
+  async list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Query() rawQuery: unknown,
+  ) {
+    const query = parseBody(EmptyIssueQuery, rawQuery);
+    const { items, total } = await this.emptyBottles.list(scope, query, actor);
+    return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
+  }
+
+  @Post()
+  create(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Body() body: unknown,
+  ) {
+    return this.emptyBottles.create(actor, scope, parseBody(EmptyIssueCreateBody, body));
+  }
+
+  @Post(':id/packing-photos')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  async addPackingPhoto(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    const data = await readImageFile(request, this.config.constraint('SHIPMENT_PHOTO_MAX_BYTES'), {
+      required: 'inv.shipmentPhotoFileRequired',
+      tooLarge: 'inv.shipmentPhotoTooLarge',
+    });
+    return this.emptyBottles.addPackingPhoto(actor, id, data);
+  }
+
+  @Post(':id/prepare-box-seal')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  prepareBoxSeal(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    return this.emptyBottles.prepareBoxSeal(actor, parseBody(IdParam, params).id);
+  }
+
+  @Post(':id/issue')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_MANAGE)
+  issue(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.emptyBottles.issue(
+      actor,
+      parseBody(IdParam, params).id,
+      parseBody(EmptyIssueConfirmBody, body ?? {}),
+    );
+  }
+
+  @Post(':id/unboxing-evidence')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_DECLARE)
+  async addUnboxingEvidence(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    const data = await readImageFile(
+      request,
+      this.config.constraint('SHIPMENT_EVIDENCE_VIDEO_MAX_BYTES'),
+      {
+        required: 'inv.shipmentEvidenceFileRequired',
+        tooLarge: 'inv.shipmentEvidenceTooLarge',
+      },
+    );
+    return this.emptyBottles.addUnboxingEvidence(actor, scope, id, data);
+  }
+
+  @Delete(':id/unboxing-evidence/:evidenceId')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_DECLARE)
+  removeUnboxingEvidence(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    const { id, evidenceId } = parseBody(
+      z.object({ id: z.string().uuid(), evidenceId: z.string().uuid() }),
+      params,
+    );
+    return this.emptyBottles.removeUnboxingEvidence(actor, scope, id, evidenceId);
+  }
+
+  @Post(':id/confirm-receipt')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_DECLARE)
+  confirmReceipt(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.emptyBottles.confirmReceipt(
+      actor,
+      scope,
+      parseBody(IdParam, params).id,
+      parseBody(EmptyIssueReceiptBody, body),
+    );
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @RequirePermissions(INVENTORY_DECLARE)
+  cancel(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    return this.emptyBottles.cancel(actor, scope, parseBody(IdParam, params).id);
   }
 }
 

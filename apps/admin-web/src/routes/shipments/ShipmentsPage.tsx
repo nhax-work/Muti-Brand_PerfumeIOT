@@ -1,6 +1,5 @@
 import {
   BarChartOutlined,
-  BranchesOutlined,
   ExperimentOutlined,
   InboxOutlined,
   SafetyCertificateOutlined,
@@ -16,7 +15,7 @@ import { useI18n } from '@/shared/i18n';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo } from '@/shared/return-to';
 import { BatchesTab } from './BatchesTab';
 import { BottlesTab } from './BottlesTab';
-import { DecantTab } from './DecantTab';
+import { EmptyBottleIssuesTab } from './EmptyBottleIssuesTab';
 import { FootageRequestsTab } from './FootageRequestsTab';
 import { InventoryReportTab } from './InventoryReportTab';
 import { RefillTab } from './RefillTab';
@@ -72,6 +71,20 @@ export default function ShipmentsPage() {
             onChange={setTab}
             items={[
               {
+                key: 'empty-bottles',
+                label: (
+                  <span>
+                    <InboxOutlined /> {t('ui.emptyBottleIssues')}
+                  </span>
+                ),
+                children: (
+                  <EmptyBottleIssuesTab
+                    canRequest={isBrand && can('inventory.declare')}
+                    canIssue={!isBrand && can('inventory.manage')}
+                  />
+                ),
+              },
+              {
                 key: 'shipments',
                 label: (
                   <span>
@@ -115,16 +128,6 @@ export default function ShipmentsPage() {
                     isPlatform={!isBrand}
                   />
                 ),
-              },
-              // FR-INV-40, ADR-0038 mục 5: chiết chai gốc sang chai nền tảng và in tem niêm phong.
-              {
-                key: 'decant',
-                label: (
-                  <span>
-                    <BranchesOutlined /> {t('ui.decantTab')}
-                  </span>
-                ),
-                children: <DecantTab canManage={!isBrand && can('inventory.manage')} />,
               },
               {
                 key: 'refill',

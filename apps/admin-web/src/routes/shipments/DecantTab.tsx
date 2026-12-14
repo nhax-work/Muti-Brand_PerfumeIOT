@@ -55,7 +55,13 @@ interface CreateValues {
  * phong dán lên nắp từng chai. Máy chủ quyết định ml vào, hao hụt và có cho tạo hay không — màn hình chỉ
  * hiện lỗi máy chủ trả về. Brand Admin xem phiếu của mình, không thấy mã tem.
  */
-export function DecantTab({ canManage }: { readonly canManage: boolean }) {
+export function DecantTab({
+  canManage,
+  canCreate = false,
+}: {
+  readonly canManage: boolean;
+  readonly canCreate?: boolean;
+}) {
   const { t } = useI18n();
   const sessions = useDecantSessions();
   const batches = useInventoryBatches();
@@ -248,7 +254,7 @@ export function DecantTab({ canManage }: { readonly canManage: boolean }) {
   return (
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       <Typography.Text type="secondary">{t('ui.decantIntro')}</Typography.Text>
-      {canManage && (
+      {canCreate && (
         <div>
           <Button type="primary" icon={<PlusOutlined />} onClick={startCreate}>
             {t('ui.decantCreate')}

@@ -221,6 +221,11 @@ CREATE TYPE return_damage_report_status AS ENUM ('PENDING', 'APPROVED', 'REJECTE
 -- ADR-0038 mục 5: chai gốc thương hiệu gửi tới, hay chai nền tảng kho chiết ra để lắp vào máy.
 CREATE TYPE bottle_kind AS ENUM ('ORIGINAL', 'PLATFORM');
 
+-- ADR-0061: trạng thái phiếu cấp chai nền tảng rỗng cho thương hiệu.
+CREATE TYPE empty_bottle_issue_status AS ENUM (
+    'REQUESTED', 'ISSUED', 'RECEIVED', 'DISCREPANCY', 'CANCELLED'
+);
+
 -- ADR-0039: phiếu khiếu nại của thương hiệu gửi nền tảng.
 CREATE TYPE brand_complaint_category AS ENUM
     ('SLOT_RENTAL', 'MACHINE', 'INVENTORY', 'ORDER', 'PAYOUT', 'ACCOUNT', 'OTHER');
@@ -875,6 +880,57 @@ COMMENT ON COLUMN slot_rentals.swapped_from_slot_id IS
 -- §5. BẢNG — INVENTORY
 -- =====================================================================================
 
+CREATE TABLE empty_bottle_issues (
+    id                 uuid                      PRIMARY KEY DEFAULT gen_random_uuid(),
+    brand_id           uuid                      NOT NULL REFERENCES brands (id),
+    requested_quantity int                       NOT NULL,
+    planned_volume_ml  numeric(14,4),
+    issued_quantity    int,
+    received_quantity  int,
+    status             empty_bottle_issue_status NOT NULL DEFAULT 'REQUESTED',
+    notes              text,
+    discrepancy_notes  text,
+    shipping_address   text,
+    packing_photo_urls jsonb                     NOT NULL DEFAULT '[]',
+    seal_codes         jsonb                     NOT NULL DEFAULT '[]',
+    box_seal_code      varchar(16),
+    unboxing_evidence  jsonb                     NOT NULL DEFAULT '[]',
+    requested_by       uuid                      NOT NULL REFERENCES users (id),
+    issued_by          uuid                      REFERENCES users (id),
+    issued_at          timestamptz,
+    received_by        uuid                      REFERENCES users (id),
+    received_at        timestamptz,
+    created_at         timestamptz               NOT NULL DEFAULT now(),
+    updated_at         timestamptz               NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_empty_issue_requested_positive CHECK (requested_quantity > 0),
+    CONSTRAINT chk_empty_issue_planned_volume_positive
+        CHECK (planned_volume_ml IS NULL OR planned_volume_ml > 0),
+    CONSTRAINT chk_empty_issue_issued_positive
+        CHECK (issued_quantity IS NULL OR issued_quantity > 0),
+    CONSTRAINT chk_empty_issue_received_nonnegative
+        CHECK (received_quantity IS NULL OR received_quantity >= 0),
+    CONSTRAINT chk_empty_issue_issued_fields CHECK (
+        status IN ('REQUESTED', 'CANCELLED')
+        OR (issued_quantity IS NOT NULL AND issued_by IS NOT NULL AND issued_at IS NOT NULL)),
+    CONSTRAINT chk_empty_issue_received_fields CHECK (
+        status NOT IN ('RECEIVED', 'DISCREPANCY')
+        OR (received_quantity IS NOT NULL AND received_by IS NOT NULL AND received_at IS NOT NULL)),
+    CONSTRAINT chk_empty_issue_discrepancy_notes CHECK (
+        status <> 'DISCREPANCY' OR (discrepancy_notes IS NOT NULL AND length(trim(discrepancy_notes)) > 0)),
+    CONSTRAINT chk_empty_issue_packing_photos
+        CHECK (jsonb_typeof(packing_photo_urls) = 'array'),
+    CONSTRAINT chk_empty_issue_seal_codes
+        CHECK (jsonb_typeof(seal_codes) = 'array'),
+    CONSTRAINT chk_empty_issue_unboxing_evidence
+        CHECK (jsonb_typeof(unboxing_evidence) = 'array' AND jsonb_array_length(unboxing_evidence) <= 3)
+);
+
+CREATE INDEX idx_empty_bottle_issues_brand_status ON empty_bottle_issues (brand_id, status);
+
+COMMENT ON TABLE empty_bottle_issues IS
+    'ADR-0061: phiếu cấp chai nền tảng rỗng cho thương hiệu tự chiết (quản lý theo số lượng).';
+
 CREATE TABLE brand_shipment_declarations (
     id                        uuid                        PRIMARY KEY DEFAULT gen_random_uuid(),
     brand_id                  uuid                        NOT NULL REFERENCES brands (id),
@@ -893,13 +949,16 @@ CREATE TABLE brand_shipment_declarations (
     updated_at                timestamptz                 NOT NULL DEFAULT now(),
     received_bottle_volume_ml numeric(14,4),
     expiry_date               date,
+    seal_codes                jsonb                       NOT NULL DEFAULT '[]',
 
     CONSTRAINT chk_declared_quantity_positive CHECK (declared_quantity > 0),
     CONSTRAINT chk_shipment_discrepancy_evidence
         CHECK (jsonb_typeof(discrepancy_evidence) = 'array' AND jsonb_array_length(discrepancy_evidence) <= 3),
     -- ADR-0038 mục 4.
     CONSTRAINT chk_received_bottle_volume_positive
-        CHECK (received_bottle_volume_ml IS NULL OR received_bottle_volume_ml > 0)
+        CHECK (received_bottle_volume_ml IS NULL OR received_bottle_volume_ml > 0),
+    CONSTRAINT chk_shipment_seal_codes_array
+        CHECK (jsonb_typeof(seal_codes) = 'array')
 );
 
 CREATE INDEX idx_shipment_decl_brand ON brand_shipment_declarations (brand_id, status, created_at);
@@ -1032,8 +1091,7 @@ CREATE TABLE bottles (
     CONSTRAINT uq_bottle_seal_code UNIQUE (seal_code),
     CONSTRAINT chk_bottle_platform_sealed
         CHECK (kind = 'ORIGINAL'
-               OR (decant_session_id IS NOT NULL AND seal_code IS NOT NULL
-                   AND status::text <> 'DECANTED')),
+               OR (seal_code IS NOT NULL AND status::text <> 'DECANTED')),
     CONSTRAINT chk_bottle_original_decanted
         CHECK (kind = 'PLATFORM'
                OR (seal_code IS NULL

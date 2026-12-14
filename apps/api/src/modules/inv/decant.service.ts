@@ -32,6 +32,7 @@ import type { BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { DecantQueries, type CancelledBottle, type DecantSessionRecord } from './decant.queries.js';
+import { isInventoryStaff } from './inv.service.js';
 import { formatSealCode, generateSealCode } from './seal-code.js';
 
 export type DecantSession = Schema<'DecantSession'>;
@@ -73,22 +74,26 @@ export class DecantService {
   async list(
     scope: BrandScope,
     filter: { readonly page: number; readonly pageSize: number; readonly batchId?: string },
+    actor?: AuthenticatedUser,
   ): Promise<{ items: DecantSession[]; total: number }> {
     const { items, total } = await this.queries.listSessions(scope, filter);
-    return { items: items.map((r) => toDecantDto(r, scope)), total };
+    return { items: items.map((r) => toDecantDto(r, scope, actor)), total };
   }
 
   /** Phiếu của thương hiệu khác trả như không tồn tại (FR-AUTH-08 AC2). */
   async get(actor: AuthenticatedUser, scope: BrandScope, id: string): Promise<DecantSession> {
-    return toDecantDto(await this.own(actor, scope, id), scope);
+    return toDecantDto(await this.own(actor, scope, id), scope, actor);
   }
 
-  /** ADR-0038 mục 5.3: dữ liệu in (lại) tem — chỉ nhân sự nền tảng gọi được (kiểm ở HTTP). */
+  /** ADR-0038 mục 5.3 & ADR-0061: Inventory Staff không thấy mã tem trên hệ thống. */
   async sealLabels(
     actor: AuthenticatedUser,
     scope: BrandScope,
     id: string,
   ): Promise<DecantSealLabel[]> {
+    if (isInventoryStaff(actor)) {
+      throw new AppError('FORBIDDEN_SCOPE', 'inv.decantDisabledForInventory');
+    }
     await this.own(actor, scope, id);
     return (await this.queries.sealLabels(id)).map((l) => ({
       bottleId: l.bottleId,
@@ -106,6 +111,9 @@ export class DecantService {
     input: CreateDecantInput,
     photos: readonly Buffer[],
   ): Promise<DecantSession> {
+    if (isInventoryStaff(actor)) {
+      throw new AppError('FORBIDDEN_SCOPE', 'inv.decantDisabledForInventory');
+    }
     const maxBottleMl = this.config.constraint('PLATFORM_BOTTLE_MAX_ML');
     if (input.outputVolumesMl.some((ml) => !(ml > 0) || ml > maxBottleMl)) {
       throw invalidField('outputVolumesMl', 'inv.decantBottleVolumeInvalid', { max: maxBottleMl });
@@ -449,9 +457,13 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** Mã tem chỉ trả cho nhân sự nền tảng (ADR-0038 mục 5.3). */
-export function toDecantDto(r: DecantSessionRecord, scope: BrandScope): DecantSession {
-  const showSeal = scope.kind === 'UNRESTRICTED';
+/** Mã tem chỉ trả cho Super Admin (ADR-0061); Inventory Staff và Brand Admin không xem trên hệ thống. */
+export function toDecantDto(
+  r: DecantSessionRecord,
+  scope: BrandScope,
+  actor?: AuthenticatedUser,
+): DecantSession {
+  const showSeal = scope.kind === 'UNRESTRICTED' && !isInventoryStaff(actor);
   const volumeIn = Number(r.volumeInMl);
   const loss = Number(r.lossMl);
   const bottle = (b: DecantSessionRecord['bottles'][number]) => ({

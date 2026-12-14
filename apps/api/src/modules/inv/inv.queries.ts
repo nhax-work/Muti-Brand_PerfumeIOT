@@ -15,6 +15,7 @@ import type {
   BatchAuthenticityStatus,
   BottleKind,
   BottleStatus,
+  EmptyBottleIssueStatus,
   RefillRequestReason,
   RefillRequestStatus,
   RefillStatus,
@@ -54,8 +55,35 @@ export interface ShipmentRecord {
   readonly receivedAt: Date | null;
   readonly resultingBatchId: string | null;
   readonly createdAt: Date;
+  /** Mã tem hệ thống sinh cho brand in dán (ADR-0061). */
+  readonly sealCodes: readonly string[];
   /** Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
   readonly photos: readonly ShipmentPhotoRecord[];
+}
+
+export interface EmptyBottleIssueRecord {
+  readonly id: string;
+  readonly brandId: string;
+  readonly brandName: string;
+  readonly requestedQuantity: number;
+  readonly plannedVolumeMl: string | null;
+  readonly issuedQuantity: number | null;
+  readonly receivedQuantity: number | null;
+  readonly status: EmptyBottleIssueStatus;
+  readonly notes: string | null;
+  readonly discrepancyNotes: string | null;
+  readonly shippingAddress: string | null;
+  readonly packingPhotoUrls: readonly string[];
+  readonly sealCodes: readonly string[];
+  readonly boxSealCode: string | null;
+  readonly unboxingEvidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
+  readonly requestedBy: string;
+  readonly issuedBy: string | null;
+  readonly issuedAt: Date | null;
+  readonly receivedBy: string | null;
+  readonly receivedAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
 }
 
 export interface ShipmentPhotoRecord {
@@ -252,6 +280,7 @@ const SHIPMENT_COLUMNS = [
   'd.received_by',
   'd.received_at',
   'd.created_at',
+  'd.seal_codes',
 ] as const;
 
 const BATCH_COLUMNS = [
@@ -461,6 +490,7 @@ export class InvQueries {
     productSku: string;
     status: ShipmentDeclarationStatus;
     discrepancyEvidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
+    sealCodes: readonly string[];
   } | null> {
     const row = await tx
       .selectFrom('brand_shipment_declarations as d')
@@ -473,6 +503,7 @@ export class InvQueries {
         'd.declared_bottle_volume_ml',
         'd.status',
         'd.discrepancy_evidence',
+        'd.seal_codes',
         'p.sku',
       ])
       .select(sql<string | null>`to_char(d.expiry_date, 'YYYY-MM-DD')`.as('expiry_date'))
@@ -492,6 +523,7 @@ export class InvQueries {
           status: row.status,
           discrepancyEvidence:
             row.discrepancy_evidence as unknown as Schema<'ShipmentDiscrepancyEvidence'>[],
+          sealCodes: Array.isArray(row.seal_codes) ? (row.seal_codes as string[]) : [],
         }
       : null;
   }
@@ -594,6 +626,7 @@ export class InvQueries {
       readonly expectedShipDate: string | null;
       readonly expiryDate: string;
       readonly declaredBy: string;
+      readonly sealCodes: readonly string[];
     },
     executor: Executor,
   ): Promise<string> {
@@ -607,6 +640,7 @@ export class InvQueries {
         expected_ship_date: data.expectedShipDate,
         expiry_date: data.expiryDate,
         declared_by: data.declaredBy,
+        seal_codes: JSON.stringify(data.sealCodes),
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -656,12 +690,13 @@ export class InvQueries {
                                 FROM brand_shipment_declarations d
                                WHERE d.id = b.source_declaration_id)`.as('declared_volume_ml'),
         )
-        // Chai nền tảng chiết từ chính các chai gốc của lô nên không cộng vào ml nhập kho; chai gốc đã
-        // chiết không còn hàng và không phải ml đã xịt (ADR-0038 mục 5).
+        // Chai nền tảng chiết từ các chai gốc của lô không cộng vào ml nhập kho; nhưng chai nền tảng do
+        // brand tự chiết (decant_session_id IS NULL, ADR-0061) là hàng nhập thẳng vào kho nên có cộng.
         .select(
           sql<string>`(SELECT coalesce(sum(bt.initial_volume_ml), 0)
                          FROM bottles bt
-                        WHERE bt.batch_id = b.id AND bt.kind = 'ORIGINAL')`.as(
+                        WHERE bt.batch_id = b.id
+                          AND (bt.kind = 'ORIGINAL' OR bt.decant_session_id IS NULL))`.as(
             'received_volume_ml',
           ),
         )
@@ -1005,6 +1040,16 @@ export class InvQueries {
    * ADR-0025: tạo đủ `quantity_received` chai cho lô vừa nhận, mã `{prefix}{số thứ tự}` đệm 0 tới
    * `width` chữ số. Một câu INSERT … SELECT generate_series — không vòng lặp, không giới hạn tham số.
    */
+  async findExistingSealCodes(codes: readonly string[], tx: Executor): Promise<Set<string>> {
+    if (codes.length === 0) return new Set();
+    const rows = await tx
+      .selectFrom('bottles')
+      .select('seal_code')
+      .where('seal_code', 'in', [...codes])
+      .execute();
+    return new Set(rows.map((r) => r.seal_code).filter((c): c is string => c !== null));
+  }
+
   async insertBottlesForBatch(
     data: {
       readonly batchId: string;
@@ -1022,6 +1067,32 @@ export class InvQueries {
              ${data.initialVolumeMl}::numeric, ${data.initialVolumeMl}::numeric, b.expires_at
         FROM inventory_batches b
        CROSS JOIN generate_series(1, b.quantity_received) AS g
+       WHERE b.id = ${data.batchId}`.execute(tx);
+    return Number(result.numAffectedRows ?? 0n);
+  }
+
+  /** ADR-0061: tạo trực tiếp chai nền tảng khi tiếp nhận lô do brand tự chiết và dán tem. */
+  async insertPlatformBottlesForBatch(
+    data: {
+      readonly batchId: string;
+      readonly identifierPrefix: string;
+      readonly width: number;
+      readonly initialVolumeMl: string;
+      readonly sealCodes: readonly string[];
+    },
+    tx: Executor,
+  ): Promise<number> {
+    if (data.sealCodes.length === 0) return 0;
+    const result = await sql`
+      INSERT INTO bottles (brand_id, batch_id, fragrance_product_id, identifier,
+                           initial_volume_ml, current_estimated_ml, expires_at,
+                           kind, seal_code)
+      SELECT b.brand_id, b.id, b.fragrance_product_id,
+             ${data.identifierPrefix} || lpad(s.ord::text, ${data.width}, '0'),
+             ${data.initialVolumeMl}::numeric, ${data.initialVolumeMl}::numeric, b.expires_at,
+             'PLATFORM'::bottle_kind, s.seal_code
+        FROM inventory_batches b
+       CROSS JOIN unnest(${sql.val(data.sealCodes)}::text[]) WITH ORDINALITY AS s(seal_code, ord)
        WHERE b.id = ${data.batchId}`.execute(tx);
     return Number(result.numAffectedRows ?? 0n);
   }
@@ -1885,6 +1956,7 @@ function toShipment(r: {
   received_at: Date | null;
   resulting_batch_id: string | null;
   created_at: Date;
+  seal_codes: unknown;
   photos: PhotoJson[];
 }): ShipmentRecord {
   return {
@@ -1905,6 +1977,7 @@ function toShipment(r: {
     receivedAt: r.received_at,
     resultingBatchId: r.resulting_batch_id,
     createdAt: r.created_at,
+    sealCodes: Array.isArray(r.seal_codes) ? (r.seal_codes as string[]) : [],
     photos: r.photos.map((p) => ({
       id: p.id,
       kind: p.kind,

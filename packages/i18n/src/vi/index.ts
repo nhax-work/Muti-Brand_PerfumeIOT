@@ -40,6 +40,7 @@ import {
   refillWorkBlocker,
   refillWorkKind,
   shipmentStatus,
+  emptyBottleIssueStatus,
 } from './inv.js';
 import { dsp } from './dsp.js';
 import { evd, evidenceKind, footageRequestStatus } from './evd.js';
@@ -124,6 +125,7 @@ export const vi = {
   kiosk,
   inv,
   shipmentStatus,
+  emptyBottleIssueStatus,
   authenticityStatus,
   refillSessionStatus,
   refillWorkKind,

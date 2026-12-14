@@ -221,6 +221,40 @@ bash infra/staging/run.sh sim-stop M001                    # dừng trước khi
 Bỏ `--press-after 5` thì simulator không tự bấm — đơn hết giờ chờ bấm sẽ `FORFEITED`. Các cờ khác
 (giả lỗi, cửa mở…) xem đầu file `scripts/device-simulator.ts`.
 
+## 8. Chuẩn bị dữ liệu hội đồng
+
+Một lệnh làm sạch toàn bộ CSDL staging rồi dựng sẵn kịch bản demo. Chạy từ laptop, trong thư mục repo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\reset-defense.ps1
+```
+
+**Trước khi chạy:** bật máy M001 và chờ máy có mạng; báo nhóm ngừng dùng staging và không merge vào `dev`.
+Script hiện số liệu sắp mất rồi bắt gõ `XOA STAGING` mới làm. Mất khoảng 1–2 phút.
+
+| Máy | Dữ liệu sau khi chạy |
+|---|---|
+| M001 | 5 slot trống, mở cho thuê; giữ nguyên hiệu chuẩn bơm đang có |
+| M002 slot 1 | Maison Aurore, còn 5 ngày hết hợp đồng; kỳ doanh thu tháng trước đã chốt, chờ Super Admin chi trả |
+| M002 slot 2 | Nhà Hương Việt, đang ân hạn ngày thứ 3, đã phát sinh 3 khoản phí lưu kho |
+| M002 slot 3–4, M003 | Trống |
+
+Giá thuê, gói bảo quản và lượt xịt đặt từ 5.000đ vì staging thu tiền PayOS thật. Thêm `-RealPrices` để giữ
+giá gốc của seed (gói 3 tháng trên M001 khi đó từ 3.900.000đ).
+
+**Nên chạy vào sáng hôm bảo vệ hoặc tối hôm trước.** Mốc thời gian tính từ lúc chạy và job vẫn chạy tiếp:
+sau khoảng 5 ngày slot 1 tự vào ân hạn, slot 2 tự bị thanh lý. Chạy lại lệnh là có lại dữ liệu mới.
+
+| Việc | Lệnh |
+|---|---|
+| Kiểm kịch bản còn đủ không (không đổi dữ liệu) | `... -File scripts\reset-defense.ps1 -Check` |
+| Quay lại dữ liệu trước khi chạy | `... -File scripts\reset-defense.ps1 -Restore /home/azureuser/backup-before-defense-….sql.gz` |
+
+Script luôn sao lưu trước khi xóa và tự khôi phục nếu lỗi giữa chừng. Rớt mạng thì nó vẫn chạy tiếp trên VM;
+kết quả nằm ở `~/reset-defense-*.log`, kiểm lại bằng `-Check`. Đơn và thanh toán mẫu đều có chữ `MAU` trong mã.
+
+M002 không có thiết bị thật: kiosk vẫn hiện sản phẩm nhưng đơn mua ở đó sẽ không xịt. Chỉ demo mua hàng trên M001.
+
 ## Khi có sự cố
 
 | Triệu chứng | Kiểm tra |

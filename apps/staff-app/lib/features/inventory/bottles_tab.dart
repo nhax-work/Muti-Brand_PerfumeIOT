@@ -400,19 +400,6 @@ class _BottlesTabState extends State<BottlesTab> {
             Row(
               children: [
                 Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const DecantScreen()),
-                      );
-                      if (mounted) await _load();
-                    },
-                    icon: const Icon(Icons.water_drop_outlined, size: 18),
-                    label: const Text('Chiết chai'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _removeBottleFromSlotDialog,
                     icon: const Icon(Icons.eject_outlined, size: 18),

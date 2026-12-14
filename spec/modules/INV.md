@@ -293,10 +293,11 @@
 - AC1: Cho Brand Admin của thương hiệu `B` và sản phẩm `P` thuộc `B`, Khi khai báo lô hàng với số lượng > 0 và dung tích > 0, Thì hệ thống tạo bản ghi khai báo ở trạng thái `DECLARED` gắn với `B`.
 - AC2: Cho sản phẩm `P2` thuộc thương hiệu khác, Khi Brand Admin của `B` khai báo lô hàng cho `P2`, Thì hệ thống từ chối với `PRODUCT_NOT_OWNED`.
 - AC3 (Ca biên): Cho số lượng khai báo bằng 0 hoặc âm, Khi gửi khai báo, Thì hệ thống từ chối — ràng buộc `chk_declared_quantity_positive` ở tầng CSDL cũng chặn.
-- AC4 (Dung tích theo sản phẩm, ADR-0038 mục 4.1): Cho sản phẩm có dung tích chai `V`, Khi khai báo không gửi dung tích, Thì khai báo lưu `V`; Khi gửi dung tích khác `V`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.declaredVolumeMismatch`). Cho sản phẩm chưa có dung tích chai, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.productVolumeMissing`).
+- AC4 (Dung tích chai nền tảng, ADR-0061): Cho khai báo mới, `declaredBottleVolumeMl` bắt buộc `> 0` và `<= PLATFORM_BOTTLE_MAX_ML` (500 ml); vượt ngưỡng trả `VALIDATION_ERROR` (`inv.decantBottleVolumeInvalid`). Tổng dung tích (`declaredBottleVolumeMl × declaredQuantity`) phải `>= SHIPMENT_MIN_TOTAL_VOLUME_ML`.
 - AC5 (Hạn sử dụng, ADR-0048): Cho khai báo thiếu hạn sử dụng, hoặc hạn không sau ngày hiện tại theo giờ Việt Nam, hoặc không sau ngày gửi dự kiến, Khi gửi khai báo, Thì hệ thống từ chối với `VALIDATION_ERROR`.
+- AC6 (Hệ thống sinh mã tem cho brand in, ADR-0061): Khi khai báo thành công, hệ thống tự sinh đúng `declaredQuantity` mã tem duy nhất (Crockford base32 10 ký tự), không trùng lặp trong khai báo và với `bottles.seal_code`, trả về cho Brand Admin in và dán lên từng chai.
 
-**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_volume_from_product`, `test_FR_INV_22_product_volume_missing`, `test_FR_INV_22_expiry_declared_by_brand`
+**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_auto_generates_seal_codes`, `test_FR_INV_22_platform_volume_limit`, `test_FR_INV_22_expiry_declared_by_brand`
 
 ## FR-INV-23 — Trạng thái khai báo gửi hàng
 
@@ -323,8 +324,9 @@
 - AC2: Cho người dùng không phải Inventory Staff, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `FORBIDDEN_SCOPE`.
 - AC3: Cho khai báo đã ở trạng thái `RECEIVED` hoặc `CANCELLED`, Khi xác nhận tiếp nhận lần nữa, Thì hệ thống từ chối thao tác.
 - AC4 (Dung tích thực nhận, ADR-0038 mục 4.2): Cho số thực nhận lớn hơn 0, Khi xác nhận tiếp nhận mà thiếu dung tích ghi trên nhãn chai thực nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.receivedVolumeRequired`) và không đổi khai báo. Nhận 0 chai thì không cần dung tích.
+- AC5 (Tiếp nhận mù & đối chiếu mã tem, ADR-0061): Inventory Staff không xem được `sealCodes` trên hệ thống (chỉ thấy ở chai vật lý). Khi tiếp nhận khai báo mới (`seal_codes` khác rỗng), `receivedSealCodes` phải đủ `receivedQuantity` mã, không trùng nhau, và mọi mã sau chuẩn hóa phải thuộc danh sách mã hệ thống đã sinh cho khai báo đó; sai trả `VALIDATION_ERROR`.
 
-**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`, `test_FR_INV_24_received_volume_required`
+**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`, `test_FR_INV_24_received_volume_required`, `test_FR_INV_24_inventory_cannot_see_seals`, `test_FR_INV_24_seal_code_not_declared`
 
 ## FR-INV-25 — Ghi chú bắt buộc khi lệch số lượng hoặc dung tích
 
@@ -338,8 +340,9 @@
 - AC2: Cho số thực nhận khác số khai báo nhưng thiếu ghi chú, Khi xác nhận tiếp nhận, Thì hệ thống từ chối thao tác và không đổi trạng thái khai báo.
 - AC3 (Ca biên - Nhận thiếu hoàn toàn): Cho số thực nhận bằng 0 kèm ghi chú, Khi xác nhận, Thì khai báo chuyển `DISCREPANCY` và hệ thống không tạo lô nước hoa nào.
 - AC4 (Lệch dung tích): Cho số thực nhận bằng số khai báo nhưng dung tích chai thực nhận khác dung tích khai, Khi xác nhận, Thì áp như AC1, AC2; thông báo cho thương hiệu ghi cả dung tích khai và dung tích thực nhận.
+- AC5 (Tem rách hoặc mất khi tiếp nhận, ADR-0061): Khi chai có tem rách hoặc mất tem, kho không nhập mã của chai đó → `receivedQuantity < declaredQuantity`, khai báo chuyển `DISCREPANCY` kèm ghi chú và bằng chứng (ADR-0055).
 
-**Kiểm tra:** `test_FR_INV_25_shipment_discrepancy`, `test_FR_INV_25_volume_discrepancy`
+**Kiểm tra:** `test_FR_INV_25_shipment_discrepancy`, `test_FR_INV_25_volume_discrepancy`, `test_FR_INV_25_broken_seal_discrepancy`
 
 ## FR-INV-26 — Tự động tạo lô khi tiếp nhận
 
@@ -352,13 +355,13 @@
 - AC1: Cho khai báo `D` được xác nhận tiếp nhận, Khi hệ thống xử lý, Thì trong cùng một transaction hệ thống tạo `InventoryBatch` với `source_declaration_id = D.id`, `brand_id` và `fragrance_product_id` lấy từ khai báo, `quantity_received` bằng số thực nhận.
 - AC2: Cho lô được tạo tự động, Khi kiểm tra bản ghi, Thì `source_declaration_id` khác NULL — phân biệt được với lô nhập thủ công.
 - AC3 (Ràng buộc cùng thương hiệu): Cho nỗ lực tạo lô với `fragrance_product_id` thuộc thương hiệu khác `brand_id`, Khi ghi vào CSDL, Thì composite foreign key `fk_batch_product_same_brand` từ chối thao tác.
-- AC4 (Tự tạo chai, ADR-0025): Cho khai báo `D` được tiếp nhận với số thực nhận `N > 0` và số lô `L`, Khi hệ thống tạo lô, Thì trong cùng transaction hệ thống tạo đúng `N` chai gốc (`ORIGINAL`, ADR-0038 mục 5) `IN_STOCK` thuộc lô đó, mã `{sku}-{L}-{số thứ tự}` đệm 0 ít nhất 3 chữ số, `initial_volume_ml` bằng dung tích chai thực nhận `D.received_bottle_volume_ml` (ADR-0038 mục 4.2), hạn dùng theo lô.
+- AC4 (Tự tạo chai, ADR-0025 & ADR-0061): Cho khai báo `D` được tiếp nhận với số thực nhận `N > 0` và số lô `L`, Khi hệ thống tạo lô, Thì trong cùng transaction hệ thống tạo đúng `N` chai `IN_STOCK` thuộc lô đó, mã `{sku}-{L}-{số thứ tự}` đệm 0 ít nhất 3 chữ số, `initial_volume_ml` bằng `D.received_bottle_volume_ml`, hạn dùng theo lô. Với khai báo mới (`seal_codes` khác rỗng), chai tạo ra là `PLATFORM` (`decant_session_id = NULL`, `seal_code` từ `receivedSealCodes`); khai báo cũ (`seal_codes = []`) vẫn tạo chai `ORIGINAL`.
 - AC5 (Mã chai trùng, ADR-0025): Cho một chai của thương hiệu đã có mã trùng với mã sẽ sinh, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` trên `batchNumber` và không đổi khai báo, không tạo lô, không tạo chai nào.
 
-- AC6 (Chuỗi ml, ADR-0038 mục 4.3): Cho một lô, Khi thương hiệu hoặc kho xem lô, Thì hệ thống trả ml khai báo (số chai khai × dung tích khai, rỗng với lô nhập thủ công), ml nhập kho (tổng dung tích ban đầu các chai gốc của lô), ml đã chiết và hao hụt (tổng của các phiếu chiết, FR-INV-40) và ml đã xịt ước tính (tổng liều đã trừ khỏi các chai, FR-INV-09).
+- AC6 (Chuỗi ml, ADR-0038 mục 4.3 & ADR-0061): Cho một lô, Khi thương hiệu hoặc kho xem lô, Thì hệ thống trả ml khai báo (số chai khai × dung tích khai, rỗng với lô nhập thủ công), ml nhập kho (tổng dung tích ban đầu các chai gốc hoặc chai nền tảng do brand tự chiết `decant_session_id IS NULL`), ml đã chiết và hao hụt (tổng của các phiếu chiết, FR-INV-40) và ml đã xịt ước tính (tổng liều đã trừ khỏi các chai, FR-INV-09).
 - AC7 (Hạn sử dụng, ADR-0048): Cho khai báo có hạn sử dụng `E`, Khi Inventory Staff tiếp nhận, Thì lô và chai có `expires_at` là hết ngày `E` theo giờ Việt Nam; Inventory Staff chỉ xem, hạn do kho gửi lên bị bỏ qua. Khai báo tạo trước ADR-0048 chưa có hạn thì vẫn tiếp nhận được và lô chưa có hạn.
 
-**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_batch_volume_chain`, `test_FR_INV_26_expiry_from_declaration`
+**Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_creates_platform_bottles`, `test_FR_INV_26_legacy_declaration`, `test_FR_INV_26_batch_volume_chain`, `test_FR_INV_26_expiry_from_declaration`
 
 ## FR-INV-27 — Brand Admin xem lịch sử gửi hàng
 
@@ -568,9 +571,9 @@
 
 ---
 
-## FR-INV-40 — Chiết chai gốc sang chai nền tảng
+## FR-INV-40 — Chiết chai gốc sang chai nền tảng (khóa tạo mới với Inventory Staff theo ADR-0061)
 
-**Tuyên bố:** Hệ thống phải cho Inventory Staff mở nguyên một hoặc nhiều chai gốc của một lô, rót hết sang các chai nền tảng (mỗi chai tối đa `PLATFORM_BOTTLE_MAX_ML` ml), ghi phiếu chiết kèm ảnh chai gốc còn niêm phong, và in tem niêm phong cho từng chai nền tảng (ADR-0038 mục 5.2, 5.3).
+**Tuyên bố:** Hệ thống lưu trữ lịch sử các phiếu chiết chai gốc sang chai nền tảng (ADR-0038 mục 5.2, 5.3, ADR-0041). Theo ADR-0061, quy trình cũ được giữ để xem lịch sử, nhưng Inventory Staff không còn được tạo phiếu chiết mới (`POST /decant-sessions` trả `FORBIDDEN_SCOPE`) và không được xem mã tem trên hệ thống.
 
 **Dấu vết:** BR-005, BR-008 · **Ưu tiên:** M · ADR-0038, ADR-0041 · **API:** `POST /decant-sessions`, `GET /decant-sessions`, `GET /decant-sessions/{id}`, `GET /decant-sessions/{id}/seal-labels`, `POST /decant-sessions/{id}/cancel`
 
@@ -601,3 +604,16 @@
 - AC4 (Cùng người chiết và lắp): Cho người lắp cũng là người đã chiết chai đó, Khi đóng phiếu, Thì vẫn lắp được, và phiếu nạp, lịch sử chai hiện nhãn "cùng người chiết và lắp".
 
 **Kiểm tra:** `test_FR_INV_41_*` (`tests/integration/test_inv_refill_sessions.test.ts`)
+
+## FR-INV-42 — Cấp chai nền tảng rỗng cho thương hiệu
+
+**Tuyên bố:** Hệ thống phải quản lý quy trình cấp chai nền tảng rỗng theo số lượng: Brand Admin gửi yêu cầu (hoặc hủy khi còn `REQUESTED`), Inventory Staff xác nhận xuất chai rỗng (`ISSUED`, hoặc tạo thẳng phiếu xuất), và Brand Admin xác nhận số lượng thực nhận (`RECEIVED` hoặc `DISCREPANCY` bắt buộc ghi chú) (ADR-0061).
+
+**Dấu vết:** BR-005 · **Ưu tiên:** M · ADR-0061 · **API:** `GET /empty-bottle-issues`, `POST /empty-bottle-issues`, `POST /empty-bottle-issues/{id}/issue`, `POST /empty-bottle-issues/{id}/confirm-receipt`, `POST /empty-bottle-issues/{id}/cancel`
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Yêu cầu & xuất): Brand Admin tạo yêu cầu `REQUESTED` (`requestedQuantity > 0`), Inventory Staff nhận thông báo và xác nhận xuất (`ISSUED`, `issuedQuantity > 0`).
+- AC2 (Xác nhận nhận & lệch số lượng): Brand Admin xác nhận nhận đủ chuyển `RECEIVED`; nhận khác số đã xuất chuyển `DISCREPANCY` và bắt buộc `discrepancyNotes`.
+
+**Kiểm tra:** `test_FR_INV_42_empty_bottle_issue_flow`

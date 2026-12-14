@@ -129,8 +129,7 @@ class _DecantScreenState extends State<DecantScreen> {
           padding: const EdgeInsets.all(AppTheme.pagePad),
           children: [
             const Text(
-              'Đổ nước hoa từ chai gốc của thương hiệu sang chai nền tảng. '
-              'Chỉ chai nền tảng có tem mới lắp được lên máy.',
+              'Lịch sử các phiếu chiết cũ. Theo quy trình mới, thương hiệu tự chiết và dán tem từ hệ thống.',
               style: AppTheme.secondary,
             ),
             const SizedBox(height: 16),
@@ -145,7 +144,6 @@ class _DecantScreenState extends State<DecantScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: BottomAction(label: 'Tạo phiếu chiết', onPressed: _create),
     );
   }
 

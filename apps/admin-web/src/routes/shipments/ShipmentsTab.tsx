@@ -41,6 +41,7 @@ import {
   useAddShipmentPhoto,
   useBrandProducts,
   useCreateShipmentDeclaration,
+  useEmptyBottleIssues,
   useReceiveShipment,
   useShipmentDeclarations,
 } from './api';
@@ -61,6 +62,7 @@ interface PickedDate {
 }
 
 interface DeclareValues {
+  emptyBottleIssueId?: string;
   fragranceProductId: string;
   declaredQuantity: number;
   declaredBottleVolumeMl: number;
@@ -77,6 +79,15 @@ interface ReceiveValues {
   receivedBottleVolumeMl?: number;
   batchNumber: string;
   discrepancyNotes?: string;
+  receivedSealCodesText?: string;
+}
+
+function parseSealLines(text: string | undefined): string[] {
+  if (!text) return [];
+  return text
+    .split(/[\r\n,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 const PHOTO_FIELDS: readonly { kind: ShipmentPhotoKind; name: 'beforePacking' | 'packed' }[] = [
@@ -99,27 +110,47 @@ export function ShipmentsTab({
   const navigate = useNavigate();
   const kindText = usePhotoKindText();
   const shipments = useShipmentDeclarations();
+  const emptyIssues = useEmptyBottleIssues();
   const products = useBrandProducts(canDeclare);
+  const sealableIssues = (emptyIssues.data?.items ?? []).filter(
+    (i) => (i.sealCodes?.length ?? 0) > 0,
+  );
   const create = useCreateShipmentDeclaration();
   const receive = useReceiveShipment();
   const addPhoto = useAddShipmentPhoto();
 
   const [declareOpen, setDeclareOpen] = useState(() => canDeclare && initialDeclare !== undefined);
   const [declareForm] = Form.useForm<DeclareValues>();
-  const declareProductId = Form.useWatch('fragranceProductId', declareForm);
-  // Thể tích chai là dung tích sản phẩm, không sửa ở đây (ADR-0038 mục 4.1) — ô chỉ để xem và để kiểm
-  // tổng tối thiểu. Chạy cả khi danh sách sản phẩm về sau sản phẩm chọn sẵn từ luồng cấu hình slot.
-  // Sản phẩm chưa có dung tích thì ô trống và báo phải sửa sản phẩm trước.
-  const declareProduct = products.data?.items.find((p) => p.id === declareProductId);
-  const declareProductFound = declareProduct !== undefined;
-  const declareProductVolume = declareProduct?.fullBottleVolumeMl ?? null;
+  const selectedProductId = Form.useWatch('fragranceProductId', declareForm);
+  const selectedIssueId = Form.useWatch('emptyBottleIssueId', declareForm);
+  const applyEmptyIssueToForm = (issueId: string | undefined) => {
+    const found = sealableIssues.find((i) => i.id === issueId);
+    if (!found?.sealCodes?.length) return;
+    declareForm.setFieldValue('declaredQuantity', found.sealCodes.length);
+    if (typeof found.plannedVolumeMl === 'number' && found.plannedVolumeMl > 0) {
+      const perBottle = Math.min(
+        SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
+        Math.round((found.plannedVolumeMl / found.sealCodes.length) * 100) / 100,
+      );
+      declareForm.setFieldValue('declaredBottleVolumeMl', perBottle);
+    }
+  };
   useEffect(() => {
-    if (!declareProductFound) return;
-    declareForm.setFieldValue(
-      'declaredBottleVolumeMl',
-      declareProductVolume !== null && declareProductVolume > 0 ? declareProductVolume : undefined,
-    );
-  }, [declareForm, declareProductId, declareProductFound, declareProductVolume]);
+    if (!declareOpen || !selectedProductId || selectedIssueId || sealableIssues.length === 0) return;
+    const firstId = sealableIssues[0]!.id;
+    declareForm.setFieldValue('emptyBottleIssueId', firstId);
+    const found = sealableIssues[0]!;
+    if (found.sealCodes?.length) {
+      declareForm.setFieldValue('declaredQuantity', found.sealCodes.length);
+      if (typeof found.plannedVolumeMl === 'number' && found.plannedVolumeMl > 0) {
+        const perBottle = Math.min(
+          SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
+          Math.round((found.plannedVolumeMl / found.sealCodes.length) * 100) / 100,
+        );
+        declareForm.setFieldValue('declaredBottleVolumeMl', perBottle);
+      }
+    }
+  }, [declareOpen, selectedProductId, selectedIssueId, sealableIssues, declareForm]);
   const [photosOf, setPhotosOf] = useState<string | null>(null);
   const [receiving, setReceiving] = useState<ShipmentDeclaration | null>(null);
   const [receiveForm] = Form.useForm<ReceiveValues>();
@@ -144,10 +175,20 @@ export function ShipmentsTab({
     const values = await declareForm.validateFields().catch(() => null);
     if (!values) return;
     let declared: ShipmentDeclaration;
+    const chosenIssue = values.emptyBottleIssueId
+      ? sealableIssues.find((i) => i.id === values.emptyBottleIssueId)
+      : undefined;
     try {
       declared = await create.mutateAsync({
         fragranceProductId: values.fragranceProductId,
         declaredQuantity: values.declaredQuantity,
+        declaredBottleVolumeMl: values.declaredBottleVolumeMl,
+        ...(chosenIssue?.sealCodes?.length
+          ? {
+              emptyBottleIssueId: chosenIssue.id,
+              sealCodes: chosenIssue.sealCodes.slice(0, values.declaredQuantity),
+            }
+          : {}),
         ...(values.expectedShipDate
           ? { expectedShipDate: values.expectedShipDate.format('YYYY-MM-DD') }
           : {}),
@@ -187,6 +228,7 @@ export function ShipmentsTab({
       message.error(t('inv.shipmentEvidenceRequired'));
       return;
     }
+    const sealCodes = parseSealLines(values.receivedSealCodesText);
     try {
       const result = await receive.mutateAsync({
         id: receiving.id,
@@ -196,6 +238,7 @@ export function ShipmentsTab({
           : {}),
         batchNumber: values.batchNumber,
         ...(values.discrepancyNotes ? { discrepancyNotes: values.discrepancyNotes } : {}),
+        ...(sealCodes.length > 0 ? { receivedSealCodes: sealCodes } : {}),
       });
       void message.success(
         result.batch
@@ -384,48 +427,85 @@ export function ShipmentsTab({
             <Select
               placeholder={t('ui.selectProductPlaceholder')}
               loading={products.isLoading}
+              onChange={() => {
+                if (sealableIssues.length > 0) {
+                  const firstId = sealableIssues[0]!.id;
+                  declareForm.setFieldValue('emptyBottleIssueId', firstId);
+                  applyEmptyIssueToForm(firstId);
+                }
+              }}
               options={(products.data?.items ?? []).map((p) => ({ label: p.name, value: p.id }))}
             />
           </Form.Item>
+          {sealableIssues.length > 0 && (
+            <Form.Item name="emptyBottleIssueId" label={t('ui.emptyIssueSelectForShipment')}>
+              <Select
+                allowClear
+                onChange={(issueId: string | undefined) => applyEmptyIssueToForm(issueId)}
+                options={sealableIssues.map((i) => ({
+                  value: i.id,
+                  label: `${formatDate(i.receivedAt ?? i.createdAt)} · ${i.sealCodes!.length} tem${i.plannedVolumeMl ? ` (${i.plannedVolumeMl} ml)` : ''}`,
+                }))}
+              />
+            </Form.Item>
+          )}
           <Form.Item
             name="declaredQuantity"
             label={t('ui.declaredQuantity')}
             rules={[{ required: true, message: t('validation.required') }]}
           >
-            <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+            <InputNumber
+              min={1}
+              precision={0}
+              readOnly={Boolean(selectedIssueId)}
+              style={{ width: '100%' }}
+            />
           </Form.Item>
           <Form.Item
             name="declaredBottleVolumeMl"
             label={t('ui.bottleVolume')}
-            dependencies={['declaredQuantity']}
-            extra={`${t('ui.bottleVolumeFromProduct')} ${t('inv.shipmentVolumeMinimum', {
-              min: SPEC_CONSTRAINTS.SHIPMENT_MIN_TOTAL_VOLUME_ML,
-            })}`}
+            extra={t('ui.bottleVolumePlatformHint', {
+              max: SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
+            })}
             rules={[
-              { required: true, message: t('inv.productVolumeMissing') },
-              ({ getFieldValue }) => ({
+              { required: true, message: t('validation.required') },
+              () => ({
                 validator(_, volume: number | null | undefined) {
-                  const quantity = getFieldValue('declaredQuantity') as number | undefined;
-                  if (volume == null || quantity == null) return Promise.resolve();
-                  const total = volume * quantity;
-                  return Number.isFinite(total) &&
-                    total >= SPEC_CONSTRAINTS.SHIPMENT_MIN_TOTAL_VOLUME_ML
-                    ? Promise.resolve()
-                    : Promise.reject(
-                        new Error(
-                          t('inv.shipmentVolumeMinimum', {
-                            min: SPEC_CONSTRAINTS.SHIPMENT_MIN_TOTAL_VOLUME_ML,
-                          }),
-                        ),
-                      );
+                  if (volume == null) return Promise.resolve();
+                  if (volume <= 0 || volume > SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML) {
+                    return Promise.reject(
+                      new Error(
+                        t('inv.decantBottleVolumeInvalid', {
+                          max: SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
+                        }),
+                      ),
+                    );
+                  }
+                  return Promise.resolve();
                 },
               }),
             ]}
           >
-            <InputNumber readOnly style={{ width: '100%' }} />
+            <InputNumber
+              min={0.1}
+              style={{ width: '100%' }}
+            />
           </Form.Item>
-          <Form.Item name="expectedShipDate" label={t('ui.expectedShipDate')}>
-            <DatePicker style={{ width: '100%' }} />
+          <Form.Item
+            name="expectedShipDate"
+            label={t('ui.expectedShipDate')}
+            rules={[
+              {
+                validator(_, value: PickedDate | null | undefined) {
+                  if (value && value.format('YYYY-MM-DD') < dayjs().format('YYYY-MM-DD')) {
+                    return Promise.reject(new Error(t('ui.expectedShipDateNotPast')));
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <DatePicker minDate={dayjs().startOf('day')} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name="expiryDate"
@@ -455,9 +535,6 @@ export function ShipmentsTab({
               label={kindText.label(kind)}
               extra={kindText.hint(kind)}
               valuePropName="fileList"
-              rules={[
-                { required: true, type: 'array', min: 1, message: t('ui.shipmentPhotoRequired') },
-              ]}
             >
               <PhotoPicker testId={`photo-${name}`} />
             </Form.Item>
@@ -533,6 +610,15 @@ export function ShipmentsTab({
               rules={[{ required: true, message: t('inv.receivedVolumeRequired') }]}
             >
               <InputNumber min={0.1} style={{ width: '100%' }} />
+            </Form.Item>
+          )}
+          {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
+            <Form.Item
+              name="receivedSealCodesText"
+              label={t('ui.receivedSealCodes')}
+              extra={t('ui.receivedSealCodesHelp', { count: receivedQuantity })}
+            >
+              <Input.TextArea rows={4} placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N" />
             </Form.Item>
           )}
           <Form.Item

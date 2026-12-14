@@ -83,7 +83,7 @@ export class ShipmentEvidenceService {
       await this.removeObject(key);
       throw error;
     }
-    return toShipmentDto((await this.queries.findShipment(id))!);
+    return toShipmentDto((await this.queries.findShipment(id))!, actor);
   }
 
   async remove(actor: AuthenticatedUser, id: string, evidenceId: string) {
@@ -115,7 +115,7 @@ export class ShipmentEvidenceService {
     });
     const key = this.storage.keyFromUrl(url);
     if (key) await this.removeObject(key);
-    return toShipmentDto((await this.queries.findShipment(id))!);
+    return toShipmentDto((await this.queries.findShipment(id))!, actor);
   }
   private async removeObject(key: string) {
     try {

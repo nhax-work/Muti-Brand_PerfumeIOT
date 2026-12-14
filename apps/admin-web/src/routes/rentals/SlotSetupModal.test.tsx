@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Modal } from 'antd';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { InventoryBatch, ShipmentDeclaration } from '@/routes/shipments/api';
+import type {
+  EmptyBottleIssue,
+  InventoryBatch,
+  ShipmentDeclaration,
+} from '@/routes/shipments/api';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import type { Product, SlotRental } from './api';
 import { SlotSetupModal } from './SlotSetupModal';
@@ -27,6 +31,7 @@ const product = (id: string, name: string, extra: Partial<Product> = {}): Produc
 
 let mockProducts: Product[] = [];
 let mockShipments: Partial<ShipmentDeclaration>[] = [];
+let mockEmptyIssues: Partial<EmptyBottleIssue>[] = [];
 let mockBatches: Partial<InventoryBatch>[] = [];
 const mockAssign = vi.fn().mockResolvedValue({});
 vi.mock('./api', async (importOriginal) => ({
@@ -37,6 +42,7 @@ vi.mock('./api', async (importOriginal) => ({
 vi.mock('@/routes/shipments/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/routes/shipments/api')>()),
   useShipmentDeclarations: () => ({ data: { items: mockShipments } }),
+  useEmptyBottleIssues: () => ({ data: { items: mockEmptyIssues } }),
   useInventoryBatches: () => ({ data: { items: mockBatches } }),
 }));
 
@@ -129,6 +135,20 @@ describe('SlotSetupModal — cấu hình slot (FR-SLT-27, ADR-0023)', () => {
     expect(await within(dialog).findByText('Khai báo gửi hàng')).toBeTruthy();
     expect(within(dialog).getByText('Lưu cấu hình').closest('button')!.disabled).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('chưa có phiếu chai rỗng: hiện bước Khai báo chai rỗng dẫn sang tab cấp chai rỗng', async () => {
+    mockEmptyIssues = [];
+    mockProducts = [product('p-1', 'Aurore Matinale')];
+    const dialog = await renderModal({ ...baseRental, fragranceProductId: 'p-1' });
+    fireEvent.click(
+      within(dialog)
+        .getAllByText('Khai báo chai rỗng')
+        .find((el) => el.closest('button'))!,
+    );
+    const url = navigatedTo();
+    expect(url.pathname).toBe('/shipments');
+    expect(url.searchParams.get('tab')).toBe('empty-bottles');
   });
 
   it('chưa khai báo gửi hàng: bước Gửi hàng có nút khai báo, chọn sẵn sản phẩm và quay lại slot', async () => {
