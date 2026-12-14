@@ -200,6 +200,21 @@ export class OrdQueries {
       .execute();
   }
 
+  async latestBottleReadings(machineId: string) {
+    return this.db
+      .selectFrom('sensor_readings as sr')
+      .innerJoin('machine_slots as slot', 'slot.id', 'sr.slot_id')
+      .select(['slot.slot_number', 'sr.numeric_value', 'sr.measured_at', 'sr.received_at'])
+      .distinctOn('slot.slot_number')
+      .where('sr.machine_id', '=', machineId)
+      .where('slot.machine_id', '=', machineId)
+      .where('sr.reading_type', '=', 'BOTTLE_PRESENCE')
+      .orderBy('slot.slot_number')
+      .orderBy('sr.received_at', 'desc')
+      .orderBy('sr.id', 'desc')
+      .execute();
+  }
+
   /**
    * @param lock khóa dòng `machines` (chỉ dùng trong transaction tạo đơn). Mở phiếu nạp (INV) và ép
    *   bảo trì (MCH) khóa cùng dòng, nên không thao tác nào chen vào giữa bước kiểm "máy nhận đơn" và

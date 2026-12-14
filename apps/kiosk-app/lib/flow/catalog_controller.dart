@@ -17,6 +17,7 @@ class CatalogController extends ChangeNotifier {
 
   KioskCatalog? data;
   Object? error;
+  DateTime? lastRefreshedAt;
 
   List<KioskCatalogItem> get items => data?.items ?? const [];
 
@@ -40,6 +41,7 @@ class CatalogController extends ChangeNotifier {
     _loading = true;
     try {
       data = await _api.getCatalog();
+      lastRefreshedAt = DateTime.now();
       error = null;
     } catch (e) {
       // Cả lỗi mạng lẫn dữ liệu hỏng (sai kiểu JSON) đều coi là không lấy được danh mục.

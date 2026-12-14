@@ -6,6 +6,7 @@ import '../../core/i18n.dart';
 import '../../core/kiosk_lock.dart';
 import '../theme.dart';
 import '../widgets/door_status_panel.dart';
+import '../widgets/bottle_status_panel.dart';
 
 /// Hỏi mã PIN trước khi mở màn cài đặt. Bản build không đặt KIOSK_SETTINGS_PIN thì không hỏi.
 Future<bool> confirmSettingsPin(BuildContext context) async {
@@ -227,6 +228,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
                 field(_serial, 'kiosk.settingsMachineSerial'),
                 const DoorStatusPanel(),
+                if (configured) ...[
+                  const SizedBox(height: K.sp2),
+                  const BottleStatusPanel(),
+                ],
                 const SizedBox(height: K.sp2),
                 field(_api, 'kiosk.settingsApiBaseUrl'),
                 field(_support, 'kiosk.settingsSupportContact'),

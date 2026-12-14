@@ -122,6 +122,7 @@ export class OrdService {
     if (!machine) throw new AppError('NOT_FOUND', 'ord.machineNotFound');
     const offers = await this.queries.listSlotOffers(machine.id);
     const readings = await this.queries.latestDoorReadings(machine.id);
+    const bottleReadings = await this.queries.latestBottleReadings(machine.id);
     const now = this.clock.now().getTime();
     const maxAge = this.config.constraint('MACHINE_OFFLINE_SEC') * 1000;
     const doors = ([1, 2] as const).map((doorNumber) => {
@@ -139,6 +140,21 @@ export class OrdService {
     });
     return {
       doors,
+      bottles: [1, 2, 3, 4, 5].map((slotNumber) => {
+        const reading = bottleReadings.find((r) => r.slot_number === slotNumber);
+        const age = reading ? now - reading.received_at.getTime() : Infinity;
+        const fresh = machine.status === 'ONLINE' && age >= 0 && age <= maxAge;
+        const value = reading?.numeric_value;
+        const status: 'PRESENT' | 'ABSENT' | 'UNKNOWN' =
+          !fresh || value === null || value === undefined
+            ? 'UNKNOWN'
+            : Number(value) === 1
+              ? 'PRESENT'
+              : Number(value) === 0
+                ? 'ABSENT'
+                : 'UNKNOWN';
+        return { slotNumber, status, measuredAt: reading?.measured_at.toISOString() ?? null };
+      }),
       machineSerial: machine.serialNumber,
       machineStatus: machine.status,
       // Kiosk chọn màn tạm ngưng theo trường này, nên mọi lý do `createNew` từ chối đơn mới phải hiện

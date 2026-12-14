@@ -25,6 +25,8 @@ jobs:
           /tmp/valve-driver-test
       - name: Kiểm thử lặp bơm, bộ đếm và STOP
         run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/repeat_cycle_test.cpp
+      - name: Kiểm thử năm công tắc bình, chống dội và mất dữ liệu
+        run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/bottle_presence_test.cpp
       - name: Kiểm thử Wi-Fi dự phòng và ưu tiên quay về mạng chính
         run: g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/firmware/wifi_retry_test.cpp tests/firmware/wifi_failover_test.cpp
       - name: Kiểm thử thời gian mặc định, cảm biến cửa, lease TEST, lịch sử chống phát lại và lịch nối lại MQTT

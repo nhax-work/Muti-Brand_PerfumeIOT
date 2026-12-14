@@ -10,6 +10,7 @@ class KioskCatalog {
     required this.operatingMode,
     required this.items,
     this.doors = const [],
+    this.bottles = const [],
   });
 
   factory KioskCatalog.fromJson(Map<String, dynamic> json) => KioskCatalog(
@@ -18,6 +19,9 @@ class KioskCatalog {
     operatingMode: json['operatingMode'] as String,
     doors: ((json['doors'] as List<dynamic>?) ?? const [])
         .map((e) => KioskDoorState.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    bottles: ((json['bottles'] as List<dynamic>?) ?? const [])
+        .map((e) => KioskBottleState.fromJson(e as Map<String, dynamic>))
         .toList(),
     items: (json['items'] as List<dynamic>)
         .map((e) => KioskCatalogItem.fromJson(e as Map<String, dynamic>))
@@ -33,6 +37,26 @@ class KioskCatalog {
   final String operatingMode;
   final List<KioskCatalogItem> items;
   final List<KioskDoorState> doors;
+  final List<KioskBottleState> bottles;
+}
+
+class KioskBottleState {
+  const KioskBottleState({
+    required this.slotNumber,
+    required this.status,
+    this.measuredAt,
+  });
+  factory KioskBottleState.fromJson(Map<String, dynamic> json) =>
+      KioskBottleState(
+        slotNumber: json['slotNumber'] as int,
+        status: const {'PRESENT', 'ABSENT', 'UNKNOWN'}.contains(json['status'])
+            ? json['status'] as String
+            : 'UNKNOWN',
+        measuredAt: json['measuredAt'] as String?,
+      );
+  final int slotNumber;
+  final String status;
+  final String? measuredAt;
 }
 
 class KioskDoorState {
