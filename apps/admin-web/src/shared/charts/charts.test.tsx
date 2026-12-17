@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RankedBars, StackedShareBars, TimeSeriesChart, niceTicks, spreadIndexes } from '.';
+import { RankedBars, ShareBar, TimeSeriesChart, niceTicks, spreadIndexes } from '.';
 
 afterEach(cleanup);
 
@@ -64,27 +64,28 @@ describe('RankedBars', () => {
   });
 });
 
-describe('StackedShareBars', () => {
-  it('mỗi đoạn có tên, số và tỷ lệ; dòng không có đơn ghi rõ thay vì thanh rỗng', () => {
-    render(
-      <StackedShareBars
-        series={[
-          { key: 'ok', label: 'Thành công', color: '#008a17' },
-          { key: 'fail', label: 'Lỗi', color: '#ec4647' },
-        ]}
-        rows={[
-          { key: 'm1', label: 'Máy 1', values: { ok: 3, fail: 1 }, endLabel: '75%' },
-          { key: 'm2', label: 'Máy 2', values: { ok: 0, fail: 0 }, endLabel: '0%' },
-        ]}
-        formatCount={String}
-        formatShare={(r) => `${r * 100}%`}
-        emptyLabel="Chưa có đơn"
-        ariaLabel="Kết quả"
-      />,
-    );
+describe('ShareBar', () => {
+  const series = [
+    { key: 'ok', label: 'Thành công', color: 'green' },
+    { key: 'fail', label: 'Lỗi', color: 'red' },
+  ] as const;
+  const common = {
+    series,
+    formatCount: String,
+    formatShare: (r: number) => `${r * 100}%`,
+    emptyLabel: 'Chưa có đơn',
+  };
+
+  it('mỗi đoạn có tên, số và tỷ lệ; đoạn bằng 0 không vẽ', () => {
+    const { rerender } = render(<ShareBar {...common} values={{ ok: 3, fail: 1 }} />);
     expect(screen.getByLabelText('Thành công: 3 (75%)')).toBeTruthy();
     expect(screen.getByLabelText('Lỗi: 1 (25%)')).toBeTruthy();
+    rerender(<ShareBar {...common} values={{ ok: 3, fail: 0 }} />);
+    expect(screen.queryByLabelText(/Lỗi/)).toBeNull();
+  });
+
+  it('không có đơn thì ghi rõ thay vì thanh rỗng', () => {
+    render(<ShareBar {...common} values={{ ok: 0, fail: 0 }} />);
     expect(screen.getByText('Chưa có đơn')).toBeTruthy();
-    expect(screen.queryByText('0%')).toBeNull();
   });
 });

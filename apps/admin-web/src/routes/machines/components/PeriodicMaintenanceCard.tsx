@@ -1,16 +1,4 @@
-import { CalendarOutlined } from '@ant-design/icons';
-import {
-  Button,
-  Card,
-  Col,
-  DatePicker,
-  InputNumber,
-  Row,
-  Select,
-  Space,
-  Typography,
-  message,
-} from 'antd';
+import { Button, Card, Col, DatePicker, InputNumber, Row, Select, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
@@ -62,11 +50,7 @@ export function PeriodicMaintenanceCard({
 
   return (
     <Card
-      title={
-        <Space>
-          <CalendarOutlined /> {t('ui.periodicTitle')}
-        </Space>
-      }
+      title={t('ui.periodicTitle')}
       extra={
         <Button type="primary" loading={save.isPending} onClick={handleSave}>
           {t('ui.save')}

@@ -130,6 +130,70 @@ export const ADMIN_THEME: ThemeConfig = {
 };
 
 /**
+ * Theme của vùng nội dung (dưới header, bên phải menu): nền xám `#eaeaea`, thẻ trắng không viền, chữ phụ
+ * đậm hơn để đọc được trên nền xám, ô nhập và nút gọn hơn. Menu trái và header giữ ADMIN_THEME. Giá trị
+ * khớp các biến `--bg-main`, `--chip`, `--track`, `--table-head` ở `styles/global.css`.
+ */
+export const CONTENT_THEME: ThemeConfig = {
+  token: {
+    ...ADMIN_THEME.token,
+    colorBgLayout: '#eaeaea',
+    colorError: '#c22f2f',
+    colorWarning: '#b8500f',
+    colorTextSecondary: '#5b5b64',
+    colorTextDescription: '#5b5b64',
+    colorTextPlaceholder: '#6b6b75',
+    colorBorder: '#dcdce0',
+    borderRadius: 8,
+    borderRadiusSM: 6,
+    borderRadiusLG: 12,
+    controlHeight: 36,
+    controlHeightSM: 30,
+  },
+  components: {
+    ...ADMIN_THEME.components,
+    Select: { ...ADMIN_THEME.components?.Select, borderRadius: 8, controlHeight: 36 },
+    Input: { ...ADMIN_THEME.components?.Input, borderRadius: 8, controlHeight: 36 },
+    DatePicker: { ...ADMIN_THEME.components?.DatePicker, borderRadius: 8, controlHeight: 36 },
+    Button: {
+      ...ADMIN_THEME.components?.Button,
+      borderRadius: 8,
+      borderRadiusSM: 6,
+      controlHeight: 36,
+      primaryShadow: 'none',
+      defaultShadow: 'none',
+      defaultBorderColor: '#dcdce0',
+    },
+    Card: {
+      ...ADMIN_THEME.components?.Card,
+      borderRadiusLG: 16,
+      headerHeight: 60,
+      headerFontSize: 16,
+    },
+    Segmented: { trackBg: '#f0f0f0', itemColor: '#5b5b64', itemSelectedColor: '#18181b' },
+    Table: {
+      ...ADMIN_THEME.components?.Table,
+      headerBg: '#f9f9f9',
+      headerColor: '#5b5b64',
+      headerBorderRadius: 0,
+      cellPaddingBlock: 12,
+    },
+    Alert: {
+      ...ADMIN_THEME.components?.Alert,
+      colorErrorBg: '#fbe9e8',
+      colorErrorBorder: '#f0c6c3',
+      colorWarningBg: '#fcebdd',
+      colorWarningBorder: '#f0cdb0',
+      colorInfoBg: '#ffffff',
+      colorInfoBorder: '#e4e4e7',
+      colorInfo: '#5b5b64',
+    },
+    Tag: { borderRadiusSM: 4 },
+    Statistic: { titleFontSize: 14, contentFontSize: 30 },
+  },
+};
+
+/**
  * Menu trái: nền trắng, mục đang mở là viên thuốc đen chữ trắng, tiêu đề nhóm chữ in nhỏ màu xám.
  * Khớp các biến `--sider-*` ở `styles/global.css`.
  */

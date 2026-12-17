@@ -1,16 +1,11 @@
-import { BarChartOutlined, DashboardOutlined, TrophyOutlined } from '@ant-design/icons';
 import {
   Alert,
-  Card,
-  Col,
   DatePicker,
-  Row,
   Segmented,
   Select,
   Space,
   Statistic,
   Table,
-  Tabs,
   Tag,
   Typography,
 } from 'antd';
@@ -22,6 +17,7 @@ import { useAuth } from '@/shared/auth';
 import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
 import { formatDate, formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead, PageSwitch } from '@/shared/ui';
 import {
   type MachineUptimeItem,
   type ProductRankingItem,
@@ -71,11 +67,7 @@ export default function ReportsPage() {
       ? [
           {
             key: 'ranking',
-            label: (
-              <span>
-                <TrophyOutlined /> {t('ui.productRanking')}
-              </span>
-            ),
+            label: t('ui.productRanking'),
             children: <RankingTab isPlatform={isPlatform} />,
           },
         ]
@@ -84,11 +76,7 @@ export default function ReportsPage() {
       ? [
           {
             key: 'rental-sales',
-            label: (
-              <span>
-                <BarChartOutlined /> {t('ui.rentalSales')}
-              </span>
-            ),
+            label: t('ui.rentalSales'),
             children: <RentalSalesTab />,
           },
         ]
@@ -97,30 +85,30 @@ export default function ReportsPage() {
       ? [
           {
             key: 'machine-uptime',
-            label: (
-              <span>
-                <DashboardOutlined /> {t('ui.machineUptime')}
-              </span>
-            ),
+            label: t('ui.machineUptime'),
             children: <MachineUptimeTab />,
           },
         ]
       : []),
   ];
 
+  const [section, setSection] = useState<string>();
+  const current = tabs.find((tab) => tab.key === section) ?? tabs[0];
+
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.reports')}
-          </Typography.Title>
-          <Typography.Text type="secondary">{t('ui.reportsSubtitle')}</Typography.Text>
-        </div>
-        <Card>
-          <Tabs items={tabs} />
-        </Card>
-      </Space>
+      <Page>
+        <PageHead title={t('ui.reports')} />
+        {tabs.length > 1 && (
+          <PageSwitch
+            label={t('ui.reports')}
+            value={current?.key ?? ''}
+            onChange={setSection}
+            options={tabs.map((tab) => ({ value: tab.key, label: tab.label }))}
+          />
+        )}
+        {current?.children}
+      </Page>
     </RequireRole>
   );
 }
@@ -206,32 +194,40 @@ function RankingTab({ isPlatform }: { isPlatform: boolean }) {
 
   return (
     <>
-      <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('ui.rankingHint')} />
-      <Space style={{ marginBottom: 16 }} wrap>
-        <RangeFilter onChange={setRange} />
-        {isPlatform && (
-          <PlaceFilters
-            machineId={machineId}
-            locationId={locationId}
-            onMachine={setMachineId}
-            onLocation={setLocationId}
+      <PageCard
+        lead={t('ui.rankingHint')}
+        actions={
+          <ExportCsvButton
+            fileName={t('ui.productRanking')}
+            columns={csvColumns}
+            rows={ranking.data}
           />
-        )}
-        <ExportCsvButton
-          fileName={t('ui.productRanking')}
-          columns={csvColumns}
-          rows={ranking.data}
+        }
+        filters={
+          <>
+            {' '}
+            <RangeFilter onChange={setRange} />
+            {isPlatform && (
+              <PlaceFilters
+                machineId={machineId}
+                locationId={locationId}
+                onMachine={setMachineId}
+                onLocation={setLocationId}
+              />
+            )}
+          </>
+        }
+      >
+        {ranking.error && <Alert type="error" showIcon message={errorMessage(ranking.error, t)} />}
+        <Table
+          rowKey="fragranceProductId"
+          loading={ranking.isLoading}
+          columns={columns}
+          dataSource={ranking.data ?? []}
+          pagination={false}
+          locale={{ emptyText: t('ui.rankingEmpty') }}
         />
-      </Space>
-      {ranking.error && <Alert type="error" showIcon message={errorMessage(ranking.error, t)} />}
-      <Table
-        rowKey="fragranceProductId"
-        loading={ranking.isLoading}
-        columns={columns}
-        dataSource={ranking.data ?? []}
-        pagination={false}
-        locale={{ emptyText: t('ui.rankingEmpty') }}
-      />
+      </PageCard>
     </>
   );
 }
@@ -289,71 +285,74 @@ function RentalSalesTab() {
 
   return (
     <>
-      <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('ui.rentalSalesHint')} />
-      <Space style={{ marginBottom: 16 }} wrap>
-        <RangeFilter onChange={setRange} />
-        <PlaceFilters
-          machineId={machineId}
-          locationId={locationId}
-          onMachine={setMachineId}
-          onLocation={setLocationId}
-        />
-        <Segmented<RentalSalesGroupBy>
-          value={groupBy}
-          onChange={setGroupBy}
-          options={GROUPS.map((g) => ({ value: g, label: groupLabel[g] }))}
-        />
-        <ExportCsvButton
-          fileName={`${t('ui.rentalSales')} - ${groupLabel[groupBy]}`}
-          columns={csvColumns}
-          rows={report?.items}
-        />
-      </Space>
-      {sales.error && <Alert type="error" showIcon message={errorMessage(sales.error, t)} />}
-      {report && (
-        <>
-          <Typography.Paragraph type="secondary">
-            {t('ui.revenuePeriod', {
-              from: formatDate(report.from),
-              to: formatDate(new Date(report.to).getTime() - 1),
-            })}
-          </Typography.Paragraph>
-          <Row gutter={16} style={{ marginBottom: 16 }}>
-            <Col xs={24} md={6}>
+      <PageCard
+        lead={t('ui.rentalSalesHint')}
+        actions={
+          <ExportCsvButton
+            fileName={`${t('ui.rentalSales')} - ${groupLabel[groupBy]}`}
+            columns={csvColumns}
+            rows={report?.items}
+          />
+        }
+        filters={
+          <>
+            {' '}
+            <RangeFilter onChange={setRange} />
+            <PlaceFilters
+              machineId={machineId}
+              locationId={locationId}
+              onMachine={setMachineId}
+              onLocation={setLocationId}
+            />
+            <Segmented<RentalSalesGroupBy>
+              value={groupBy}
+              onChange={setGroupBy}
+              options={GROUPS.map((g) => ({ value: g, label: groupLabel[g] }))}
+            />
+          </>
+        }
+      >
+        {sales.error && <Alert type="error" showIcon message={errorMessage(sales.error, t)} />}
+        {report && (
+          <>
+            <Typography.Paragraph type="secondary" className="page-note">
+              {t('ui.revenuePeriod', {
+                from: formatDate(report.from),
+                to: formatDate(new Date(report.to).getTime() - 1),
+              })}
+            </Typography.Paragraph>
+            <div className="dash-metrics">
               <Statistic
                 title={t('ui.rentalSalesTotal')}
                 value={formatVnd(report.totals.totalAmount)}
               />
-            </Col>
-            <Col xs={24} md={6}>
+
               <Statistic
                 title={t('ui.rentalSalesRent')}
                 value={formatVnd(report.totals.rentAmount)}
               />
-            </Col>
-            <Col xs={24} md={6}>
+
               <Statistic
                 title={t('ui.rentalSalesStorage')}
                 value={formatVnd(report.totals.storageAmount)}
               />
-            </Col>
-            <Col xs={24} md={6}>
+
               <Statistic
                 title={t('ui.rentalSalesGraceFee')}
                 value={formatVnd(report.totals.graceFeeAmount)}
               />
-            </Col>
-          </Row>
-        </>
-      )}
-      <Table
-        rowKey="key"
-        loading={sales.isLoading}
-        columns={columns}
-        dataSource={report?.items ?? []}
-        pagination={false}
-        locale={{ emptyText: t('ui.rentalSalesEmpty') }}
-      />
+            </div>
+          </>
+        )}
+        <Table
+          rowKey="key"
+          loading={sales.isLoading}
+          columns={columns}
+          dataSource={report?.items ?? []}
+          pagination={false}
+          locale={{ emptyText: t('ui.rentalSalesEmpty') }}
+        />
+      </PageCard>
     </>
   );
 }
@@ -455,44 +454,52 @@ function MachineUptimeTab() {
 
   return (
     <>
-      <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('ui.uptimeHint')} />
-      <Space style={{ marginBottom: 16 }} wrap>
-        <RangeFilter onChange={setRange} />
-        <Select<string>
-          style={{ width: 220 }}
-          value={locationId ?? 'ALL'}
-          showSearch
-          optionFilterProp="label"
-          onChange={(v) => setLocationId(v === 'ALL' ? undefined : v)}
-          options={[
-            { value: 'ALL', label: t('ui.allLocations') },
-            ...(locations.data?.items ?? []).map((l) => ({ value: l.id, label: l.name })),
-          ]}
+      <PageCard
+        lead={t('ui.uptimeHint')}
+        actions={
+          <ExportCsvButton
+            fileName={t('ui.machineUptime')}
+            columns={csvColumns}
+            rows={report?.items}
+          />
+        }
+        filters={
+          <>
+            {' '}
+            <RangeFilter onChange={setRange} />
+            <Select<string>
+              style={{ width: 220 }}
+              value={locationId ?? 'ALL'}
+              showSearch
+              optionFilterProp="label"
+              onChange={(v) => setLocationId(v === 'ALL' ? undefined : v)}
+              options={[
+                { value: 'ALL', label: t('ui.allLocations') },
+                ...(locations.data?.items ?? []).map((l) => ({ value: l.id, label: l.name })),
+              ]}
+            />
+          </>
+        }
+      >
+        {uptime.error && <Alert type="error" showIcon message={errorMessage(uptime.error, t)} />}
+        {report && (
+          <Typography.Paragraph type="secondary" className="page-note">
+            {t('ui.revenuePeriod', {
+              from: formatDateTime(report.from),
+              to: formatDateTime(report.to),
+            })}
+          </Typography.Paragraph>
+        )}
+        <Table
+          rowKey="machineId"
+          loading={uptime.isLoading}
+          columns={columns}
+          dataSource={report?.items ?? []}
+          pagination={false}
+          scroll={{ x: true }}
+          locale={{ emptyText: t('ui.uptimeEmpty') }}
         />
-        <ExportCsvButton
-          fileName={t('ui.machineUptime')}
-          columns={csvColumns}
-          rows={report?.items}
-        />
-      </Space>
-      {uptime.error && <Alert type="error" showIcon message={errorMessage(uptime.error, t)} />}
-      {report && (
-        <Typography.Paragraph type="secondary">
-          {t('ui.revenuePeriod', {
-            from: formatDateTime(report.from),
-            to: formatDateTime(report.to),
-          })}
-        </Typography.Paragraph>
-      )}
-      <Table
-        rowKey="machineId"
-        loading={uptime.isLoading}
-        columns={columns}
-        dataSource={report?.items ?? []}
-        pagination={false}
-        scroll={{ x: true }}
-        locale={{ emptyText: t('ui.uptimeEmpty') }}
-      />
+      </PageCard>
     </>
   );
 }

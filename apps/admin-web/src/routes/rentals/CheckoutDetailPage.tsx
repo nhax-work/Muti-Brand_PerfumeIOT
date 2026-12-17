@@ -43,6 +43,7 @@ import {
   type RentalPaymentIntent,
 } from './api';
 import { formatDateTime, formatVnd } from '@/shared/format';
+import { Page, PageHead } from '@/shared/ui';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -226,17 +227,11 @@ export default function CheckoutDetailPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <div style={{ padding: '24px', maxWidth: 1000, margin: '0 auto' }}>
-        <Button
-          icon={<ArrowLeftOutlined />}
-          style={{ marginBottom: 16 }}
-          onClick={() => void navigate('/rentals')}
-        >
-          {t('ui.rentalsList')}
-        </Button>
+      <Page>
+        <PageHead title={t('ui.checkoutTitle')} onBack={() => void navigate('/rentals')} />
 
         {isPaid ? (
-          <Card style={{ marginBottom: 24 }}>
+          <Card>
             <Result
               status="success"
               title={t('ui.paymentSuccess')}
@@ -290,7 +285,7 @@ export default function CheckoutDetailPage() {
             </Result>
           </Card>
         ) : isCancelled ? (
-          <Card style={{ marginBottom: 24, textAlign: 'center', padding: '24px 0' }}>
+          <Card>
             <Result
               status="warning"
               title={t('ui.checkoutCancelled')}
@@ -570,7 +565,7 @@ export default function CheckoutDetailPage() {
             </div>
           </div>
         </Modal>
-      </div>
+      </Page>
     </RequireRole>
   );
 }

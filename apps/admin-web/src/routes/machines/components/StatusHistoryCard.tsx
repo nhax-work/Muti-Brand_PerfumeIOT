@@ -1,10 +1,9 @@
-import { HistoryOutlined } from '@ant-design/icons';
-import { Card, Space, Table, Tag } from 'antd';
+import { Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { codeLabel } from '@/shared/codes';
-import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { PageCard, When } from '@/shared/ui';
 import { type MachineStatusHistoryEntry, useMachineStatusHistory } from '../api';
 
 /**
@@ -29,7 +28,7 @@ export function StatusHistoryCard({ machineId }: { machineId: string }) {
     ) : null;
 
   const columns: ColumnsType<MachineStatusHistoryEntry> = [
-    { title: t('ui.statusHistoryAt'), key: 'at', render: (_, h) => formatDateTime(h.occurredAt) },
+    { title: t('ui.statusHistoryAt'), key: 'at', render: (_, h) => <When value={h.occurredAt} /> },
     {
       title: t('ui.statusHistoryChange'),
       key: 'change',
@@ -46,16 +45,7 @@ export function StatusHistoryCard({ machineId }: { machineId: string }) {
   ];
 
   return (
-    <Card
-      className="premium-card"
-      style={{ marginTop: 24 }}
-      title={
-        <Space>
-          <HistoryOutlined style={{ color: '#0284c7' }} />
-          <span>{t('ui.statusHistoryTitle')}</span>
-        </Space>
-      }
-    >
+    <PageCard title={t('ui.statusHistoryTitle')}>
       <Table
         rowKey="id"
         size="small"
@@ -69,6 +59,6 @@ export function StatusHistoryCard({ machineId }: { machineId: string }) {
           onChange: setPage,
         }}
       />
-    </Card>
+    </PageCard>
   );
 }

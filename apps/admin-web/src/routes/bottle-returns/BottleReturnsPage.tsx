@@ -2,7 +2,6 @@ import { ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   Drawer,
   Form,
@@ -23,6 +22,7 @@ import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type BottleReturn,
   type BottleReturnHandover,
@@ -230,25 +230,19 @@ export default function BottleReturnsPage() {
   ];
 
   return (
-    <div>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-          <div>
-            <Typography.Title level={3} style={{ margin: 0 }}>
-              {t('ui.bottleReturnsTitle')}
-            </Typography.Title>
-            <Typography.Text type="secondary">{t('ui.bottleReturnsSubtitle')}</Typography.Text>
-          </div>
-          <Space>
-            <Button icon={<ReloadOutlined />} onClick={() => void refetch()}>
-              {t('ui.refresh')}
-            </Button>
-          </Space>
-        </Space>
-
-        {canHandover && <ReturnPreparation />}
-
-        <Card className="filter-card">
+    <Page>
+      <PageHead
+        title={t('ui.bottleReturnsTitle')}
+        extra={
+          <Button icon={<ReloadOutlined />} onClick={() => void refetch()}>
+            {t('ui.refresh')}
+          </Button>
+        }
+      />
+      {canHandover && <ReturnPreparation />}
+      <PageCard
+        lead={t('ui.bottleReturnsSubtitle')}
+        filters={
           <StatusChips<'open'>
             value={openOnly ? 'open' : undefined}
             onChange={(v) => {
@@ -257,27 +251,27 @@ export default function BottleReturnsPage() {
             }}
             options={[{ value: 'open', label: t('ui.openReturnsOnly') }]}
           />
-
-          <Table
-            rowKey="id"
-            columns={columns}
-            dataSource={returnsData?.items ?? []}
-            loading={isLoading}
-            pagination={{
-              current: page,
-              pageSize,
-              total: returnsData?.meta.total ?? 0,
-              showSizeChanger: true,
-              onChange: (p, ps) => {
-                setPage(p);
-                setPageSize(ps);
-              },
-            }}
-            scroll={{ x: 'max-content' }}
-            locale={{ emptyText: t('ui.bottleReturnsEmpty') }}
-          />
-        </Card>
-      </Space>
+        }
+      >
+        <Table
+          rowKey="id"
+          columns={columns}
+          dataSource={returnsData?.items ?? []}
+          loading={isLoading}
+          pagination={{
+            current: page,
+            pageSize,
+            total: returnsData?.meta.total ?? 0,
+            showSizeChanger: true,
+            onChange: (p, ps) => {
+              setPage(p);
+              setPageSize(ps);
+            },
+          }}
+          scroll={{ x: 'max-content' }}
+          locale={{ emptyText: t('ui.bottleReturnsEmpty') }}
+        />
+      </PageCard>
 
       {/* Detail Drawer */}
       <Drawer
@@ -463,6 +457,6 @@ export default function BottleReturnsPage() {
           </div>
         </Form>
       </Modal>
-    </div>
+    </Page>
   );
 }

@@ -1,5 +1,5 @@
 export { RankedBars, type RankedBarDatum } from './RankedBars';
-export { StackedShareBars, type StackedRow, type StackedSeries } from './StackedShareBars';
+export { ShareBar, ShareLegend, type ShareSeries } from './ShareBar';
 export { TimeSeriesChart, type TimeSeriesDatum } from './TimeSeriesChart';
 export { niceTicks, spreadIndexes } from './scale';
 

@@ -1,9 +1,4 @@
-import {
-  ClockCircleOutlined,
-  EyeOutlined,
-  FileSearchOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
+import { EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   Button,
   Card,
@@ -26,6 +21,7 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { auditActionLabel, codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import { type AuditLogEntry, useAuditLogs } from './api';
 
 const { RangePicker } = DatePicker;
@@ -76,12 +72,7 @@ export default function AuditLogsPage() {
       dataIndex: 'occurredAt',
       key: 'occurredAt',
       width: 170,
-      render: (date: string) => (
-        <span>
-          <ClockCircleOutlined style={{ marginRight: 6 }} />
-          {formatDateTime(date)}
-        </span>
-      ),
+      render: (date: string) => <span className="text-nowrap">{formatDateTime(date)}</span>,
     },
     {
       title: t('ui.auditActor'),
@@ -138,74 +129,69 @@ export default function AuditLogsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            <FileSearchOutlined style={{ marginRight: 8 }} />
-            {t('ui.auditLogTitle')}
-          </Typography.Title>
-          <Typography.Text type="secondary">{t('ui.auditLogSubtitle')}</Typography.Text>
-        </div>
-
-        <Card size="small">
-          <Row justify="space-between" align="middle" gutter={[16, 16]}>
-            <Col>
-              <Space wrap>
-                <RangePicker
-                  value={
-                    dateRange[0] && dateRange[1] ? [dayjs(dateRange[0]), dayjs(dateRange[1])] : null
-                  }
-                  onChange={(dates) => {
-                    if (dates && dates[0] && dates[1]) {
-                      setDateRange([dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD')]);
-                    } else {
-                      setDateRange([undefined, undefined]);
-                    }
-                  }}
-                />
-                <Input
-                  placeholder={t('ui.auditAction')}
-                  allowClear
-                  value={action}
-                  onChange={(e) => setAction(e.target.value || undefined)}
-                  style={{ width: 180 }}
-                />
-                <Input
-                  placeholder={t('ui.auditTarget')}
-                  allowClear
-                  value={targetType}
-                  onChange={(e) => setTargetType(e.target.value || undefined)}
-                  style={{ width: 160 }}
-                />
-                <Input
-                  placeholder={t('ui.auditActor')}
-                  allowClear
-                  value={actorId}
-                  onChange={(e) => setActorId(e.target.value || undefined)}
-                  style={{ width: 140 }}
-                />
-              </Space>
-            </Col>
-            <Col>
-              <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
-                {t('ui.refresh')}
-              </Button>
-            </Col>
-          </Row>
-        </Card>
-
-        <Table<AuditLogEntry>
-          rowKey="id"
-          columns={columns}
-          dataSource={logs}
-          loading={isLoading}
-          pagination={{
-            current: page,
-            pageSize,
-            total: logsRes?.meta?.total,
-            onChange: setPage,
-          }}
+      <Page>
+        <PageHead
+          title={t('ui.auditLogTitle')}
+          extra={
+            <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
+              {t('ui.refresh')}
+            </Button>
+          }
         />
+        <PageCard
+          lead={t('ui.auditLogSubtitle')}
+          filters={
+            <>
+              {' '}
+              <RangePicker
+                value={
+                  dateRange[0] && dateRange[1] ? [dayjs(dateRange[0]), dayjs(dateRange[1])] : null
+                }
+                onChange={(dates) => {
+                  if (dates && dates[0] && dates[1]) {
+                    setDateRange([dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD')]);
+                  } else {
+                    setDateRange([undefined, undefined]);
+                  }
+                }}
+              />
+              <Input
+                placeholder={t('ui.auditAction')}
+                allowClear
+                value={action}
+                onChange={(e) => setAction(e.target.value || undefined)}
+                style={{ width: 180 }}
+              />
+              <Input
+                placeholder={t('ui.auditTarget')}
+                allowClear
+                value={targetType}
+                onChange={(e) => setTargetType(e.target.value || undefined)}
+                style={{ width: 160 }}
+              />
+              <Input
+                placeholder={t('ui.auditActor')}
+                allowClear
+                value={actorId}
+                onChange={(e) => setActorId(e.target.value || undefined)}
+                style={{ width: 140 }}
+              />
+            </>
+          }
+        >
+          <Table<AuditLogEntry>
+            rowKey="id"
+            columns={columns}
+            dataSource={logs}
+            loading={isLoading}
+            pagination={{
+              current: page,
+              pageSize,
+              total: logsRes?.meta?.total,
+              onChange: setPage,
+            }}
+          />
+        </PageCard>
 
         {/* Drawer xem Payload Before / After */}
         <Drawer
@@ -285,7 +271,7 @@ export default function AuditLogsPage() {
             </Space>
           )}
         </Drawer>
-      </Space>
+      </Page>
     </RequireRole>
   );
 }

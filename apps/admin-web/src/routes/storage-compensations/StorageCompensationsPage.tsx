@@ -1,8 +1,6 @@
-import { SafetyOutlined, WarningOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   Drawer,
   Image,
@@ -11,7 +9,6 @@ import {
   Select,
   Space,
   Table,
-  Tabs,
   Tag,
   Typography,
   message,
@@ -29,6 +26,7 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead, PageSwitch } from '@/shared/ui';
 import {
   type Bottle,
   type BottleStatus,
@@ -76,11 +74,7 @@ export default function StorageCompensationsPage() {
       ? [
           {
             key: 'compensations',
-            label: (
-              <span>
-                <SafetyOutlined /> {t('ui.compensations')}
-              </span>
-            ),
+            label: t('ui.compensations'),
             children: (
               <CompensationsTab
                 isPlatform={user?.brandId == null}
@@ -94,30 +88,30 @@ export default function StorageCompensationsPage() {
       ? [
           {
             key: 'damage',
-            label: (
-              <span>
-                <WarningOutlined /> {t('ui.damagedBottles')}
-              </span>
-            ),
+            label: t('ui.damagedBottles'),
             children: <DamageTab />,
           },
         ]
       : []),
   ];
 
+  const [section, setSection] = useState<string>();
+  const current = tabs.find((tab) => tab.key === section) ?? tabs[0];
+
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN', 'INVENTORY_STAFF']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.storageCompensations')}
-          </Typography.Title>
-          <Typography.Text type="secondary">{t('ui.storageCompensationsSubtitle')}</Typography.Text>
-        </div>
-        <Card>
-          <Tabs items={tabs} />
-        </Card>
-      </Space>
+      <Page>
+        <PageHead title={t('ui.storageCompensations')} />
+        {tabs.length > 1 && (
+          <PageSwitch
+            label={t('ui.storageCompensations')}
+            value={current?.key ?? ''}
+            onChange={setSection}
+            options={tabs.map((tab) => ({ value: tab.key, label: tab.label }))}
+          />
+        )}
+        {current?.children}
+      </Page>
     </RequireRole>
   );
 }
@@ -200,49 +194,56 @@ function CompensationsTab({ isPlatform, canPayout }: { isPlatform: boolean; canP
 
   return (
     <>
-      <Space style={{ marginBottom: 16 }} wrap>
-        <StatusChips
-          value={status}
-          onChange={(v) => {
-            setStatus(v);
-            setPage(1);
+      <PageCard
+        lead={t('ui.storageCompensationsSubtitle')}
+        filters={
+          <>
+            {' '}
+            <StatusChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+              options={COMPENSATION_STATUSES.map((s) => ({
+                value: s,
+                label: codeLabel(t, 'storageCompensationStatus', s),
+              }))}
+            />
+            {isPlatform && (
+              <Select<string>
+                style={{ width: 240 }}
+                value={brandId ?? 'ALL'}
+                showSearch
+                optionFilterProp="label"
+                onChange={(v) => {
+                  setBrandId(v === 'ALL' ? undefined : v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: t('ui.allBrands') },
+                  ...(brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })),
+                ]}
+              />
+            )}
+          </>
+        }
+      >
+        <Table
+          rowKey="id"
+          loading={compensations.isLoading}
+          columns={columns}
+          dataSource={compensations.data?.items ?? []}
+          scroll={{ x: 900 }}
+          locale={{ emptyText: t('ui.noCompensations') }}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: compensations.data?.meta.total ?? 0,
+            onChange: setPage,
           }}
-          options={COMPENSATION_STATUSES.map((s) => ({
-            value: s,
-            label: codeLabel(t, 'storageCompensationStatus', s),
-          }))}
         />
-        {isPlatform && (
-          <Select<string>
-            style={{ width: 240 }}
-            value={brandId ?? 'ALL'}
-            showSearch
-            optionFilterProp="label"
-            onChange={(v) => {
-              setBrandId(v === 'ALL' ? undefined : v);
-              setPage(1);
-            }}
-            options={[
-              { value: 'ALL', label: t('ui.allBrands') },
-              ...(brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })),
-            ]}
-          />
-        )}
-      </Space>
-      <Table
-        rowKey="id"
-        loading={compensations.isLoading}
-        columns={columns}
-        dataSource={compensations.data?.items ?? []}
-        scroll={{ x: 900 }}
-        locale={{ emptyText: t('ui.noCompensations') }}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total: compensations.data?.meta.total ?? 0,
-          onChange: setPage,
-        }}
-      />
+      </PageCard>
       <CompensationDrawer
         compensation={selected}
         canPayout={canPayout}
@@ -499,33 +500,36 @@ function DamageTab() {
 
   return (
     <>
-      <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('ui.damageHint')} />
-      <div style={{ marginBottom: 16 }}>
-        <StatusChips
-          value={status}
-          onChange={(v) => {
-            setStatus(v);
-            setPage(1);
+      <PageCard
+        lead={t('ui.damageHint')}
+        filters={
+          <StatusChips
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+            options={[...DAMAGEABLE_STATUSES, 'DAMAGED' as const].map((s) => ({
+              value: s,
+              label: codeLabel(t, 'bottleStatus', s),
+            }))}
+          />
+        }
+      >
+        <Table
+          rowKey="id"
+          loading={bottles.isLoading}
+          columns={columns}
+          dataSource={bottles.data?.items ?? []}
+          scroll={{ x: 900 }}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: bottles.data?.meta.total ?? 0,
+            onChange: setPage,
           }}
-          options={[...DAMAGEABLE_STATUSES, 'DAMAGED' as const].map((s) => ({
-            value: s,
-            label: codeLabel(t, 'bottleStatus', s),
-          }))}
         />
-      </div>
-      <Table
-        rowKey="id"
-        loading={bottles.isLoading}
-        columns={columns}
-        dataSource={bottles.data?.items ?? []}
-        scroll={{ x: 900 }}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total: bottles.data?.meta.total ?? 0,
-          onChange: setPage,
-        }}
-      />
+      </PageCard>
       <Modal
         open={target !== null}
         title={t('ui.markDamagedTitle', { bottle: target?.identifier ?? '' })}

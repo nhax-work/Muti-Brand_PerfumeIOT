@@ -34,6 +34,7 @@ import { formatDate } from '@/shared/format';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { type RowAction, RowActions } from '@/shared/table';
+import { PageCard } from '@/shared/ui';
 import {
   type Bottle,
   type ShipmentDeclaration,
@@ -454,21 +455,27 @@ export function ShipmentsTab({
   ];
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      {canDeclare && (
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setDeclareOpen(true)}>
-          {t('ui.declareShipment')}
-        </Button>
-      )}
-      <Table
-        columns={columns}
-        dataSource={shipments.data ? [...shipments.data.items] : []}
-        rowKey="id"
-        loading={shipments.isLoading}
-        pagination={{ pageSize: 10 }}
-        tableLayout="fixed"
-        scroll={{ x: 1465 }}
-      />
+    <>
+      <PageCard
+        lead={t('ui.shipmentLead')}
+        actions={
+          canDeclare && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setDeclareOpen(true)}>
+              {t('ui.declareShipment')}
+            </Button>
+          )
+        }
+      >
+        <Table
+          columns={columns}
+          dataSource={shipments.data ? [...shipments.data.items] : []}
+          rowKey="id"
+          loading={shipments.isLoading}
+          pagination={{ pageSize: 10 }}
+          tableLayout="fixed"
+          scroll={{ x: 1465 }}
+        />
+      </PageCard>
 
       <Modal
         title={t('ui.declareShipment')}
@@ -818,6 +825,6 @@ export function ShipmentsTab({
           />
         )}
       </Modal>
-    </Space>
+    </>
   );
 }

@@ -31,6 +31,7 @@ import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo, withParams } from '@/shared/return-to';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type AllergenCode,
   type Product,
@@ -282,8 +283,8 @@ export default function ProductsPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN', 'PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.products')}</Typography.Title>
+      <Page>
+        <PageHead title={t('ui.products')} />
         {returnTo && (
           <Alert
             type="info"
@@ -301,36 +302,41 @@ export default function ProductsPage() {
             }
           />
         )}
-        <Space style={{ marginBottom: 16 }}>
-          {canEdit && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
-              {t('ui.productAdd')}
-            </Button>
-          )}
-          <StatusChips
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
+        <PageCard
+          actions={
+            canEdit && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
+                {t('ui.productAdd')}
+              </Button>
+            )
+          }
+          filters={
+            <StatusChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+              options={[
+                { value: 'ACTIVE', label: t('ui.productActive') },
+                { value: 'DISCONTINUED', label: t('ui.productDiscontinued') },
+              ]}
+            />
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={isLoading}
+            columns={columns}
+            dataSource={data?.items ?? []}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-            options={[
-              { value: 'ACTIVE', label: t('ui.productActive') },
-              { value: 'DISCONTINUED', label: t('ui.productDiscontinued') },
-            ]}
           />
-        </Space>
-        <Table
-          rowKey="id"
-          loading={isLoading}
-          columns={columns}
-          dataSource={data?.items ?? []}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        </PageCard>
         <Modal
           open={editing !== null}
           title={editing === 'new' ? t('ui.productAdd') : t('ui.productEdit')}
@@ -491,7 +497,7 @@ export default function ProductsPage() {
             />
           </Form>
         </Modal>
-      </div>
+      </Page>
     </RequireRole>
   );
 }

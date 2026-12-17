@@ -1,16 +1,6 @@
 import { useState } from 'react';
-import {
-  Avatar,
-  Button,
-  Card,
-  Modal,
-  Progress,
-  Tag,
-  Tooltip,
-  Typography,
-  notification,
-} from 'antd';
-import { ShopOutlined } from '@ant-design/icons';
+import { Modal, Typography, notification } from 'antd';
+import { WarningOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
@@ -23,6 +13,8 @@ import {
 } from '../api';
 import { formatMl, formatNumber, formatVnd } from '@/shared/format';
 import { SLOT_RENTAL_STATUS_COLOR, SLOT_STATUS_COLOR } from '@/shared/status-colors';
+import { RowActions } from '@/shared/table';
+import { BottleGauge, StatusLabel, TwoLine } from '@/shared/ui';
 
 export interface SlotProductInfo {
   readonly id?: string;
@@ -111,61 +103,88 @@ export function SlotCard({
     }
   };
 
+  const stockEmpty =
+    warehouseStock !== undefined && warehouseStock.original + warehouseStock.platform === 0;
+  const gaugeLabel = t('ui.slotGaugeLabel', {
+    ml: formatMl(remainingMl),
+    percent: formatNumber(remainingPercent ?? 0, 0),
+  });
+
+  const handleNotifyRestock = () =>
+    notifyRestock
+      .mutateAsync(slot.id)
+      .then(() => {
+        notification.success({ message: t('ui.notifyRestockSuccess'), placement: 'topRight' });
+      })
+      .catch((err: unknown) => {
+        notification.error({ message: errorMessage(err, t), placement: 'topRight' });
+      });
+
   return (
     <>
-      <Card
-        className={`slot-bay-card ${isUnavailable ? 'slot-unavailable' : ''}`}
-        title={t('ui.slotNumber', { slotNumber: slot.slotNumber })}
-        extra={<Tag color={SLOT_STATUS_COLOR[slot.status]}>{t(`slotStatus.${slot.status}`)}</Tag>}
-      >
-        {/* CHAI ĐANG LẮP VÀ THƯƠNG HIỆU THUÊ */}
-        <div className="slot-bay-bottle">
-          <Avatar
-            src={brand?.logoUrl}
-            icon={<ShopOutlined />}
-            shape="square"
-            size={44}
-            className="slot-bay-logo"
-          />
-          <div className="slot-bay-names">
-            <Typography.Text strong ellipsis={{ tooltip: true }}>
-              {product?.name ??
-                (slot.activeBottleId ? t('ui.activeBottle') : t('ui.noBottleInstalled'))}
-            </Typography.Text>
-            <Typography.Text type="secondary" ellipsis={{ tooltip: true }}>
-              {rental && brand ? brand.name : t('ui.vacantSlotDesc')}
-            </Typography.Text>
-          </div>
-          {rental && brand ? (
-            <Tag color={SLOT_RENTAL_STATUS_COLOR[rental.status]}>
-              {t(`slotRentalStatus.${rental.status}`)}
-            </Tag>
-          ) : (
-            <Tag>{t('ui.vacantSlot')}</Tag>
-          )}
-        </div>
+      <article className={`slot-bay ${isUnavailable ? 'is-off' : ''}`}>
+        <header className="slot-bay-head">
+          <strong>{t('ui.slotNumber', { slotNumber: slot.slotNumber })}</strong>
+          <StatusLabel color={SLOT_STATUS_COLOR[slot.status]}>
+            {t(`slotStatus.${slot.status}`)}
+          </StatusLabel>
+        </header>
 
-        {/* LƯỢNG NƯỚC HOA CÒN LẠI */}
-        <div className="slot-bay-volume">
-          <div className="slot-bay-row">
-            <Typography.Text type="secondary">{t('ui.remainingVolume')}</Typography.Text>
-            <Typography.Text strong type={isLowStock ? 'danger' : undefined}>
-              {formatMl(remainingMl)} ({formatNumber(remainingSprays)} {t('ui.sprays')})
-            </Typography.Text>
-          </div>
-          {remainingPercent !== null && (
-            <Progress
-              percent={remainingPercent}
-              showInfo={false}
-              size="small"
-              status={isLowStock ? 'exception' : 'normal'}
+        <div className="slot-bay-level">
+          {!slot.activeBottleId ? (
+            <BottleGauge
+              size="large"
+              level="free"
+              ratio={0}
+              label={t('ui.slotGaugeEmpty', { slotNumber: slot.slotNumber })}
             />
+          ) : (
+            // Không biết dung tích chai đầy thì không vẽ mức: hình sẽ nói sai.
+            remainingPercent !== null && (
+              <BottleGauge
+                size="large"
+                level={isUnavailable ? 'off' : isLowStock ? 'low' : 'ok'}
+                ratio={remainingPercent / 100}
+                label={gaugeLabel}
+              />
+            )
           )}
-          {isLowStock && <Typography.Text type="danger">{t('ui.lowStockAlert')}</Typography.Text>}
+          <div>
+            <div className="slot-bay-sprays">
+              {`${formatNumber(remainingSprays)} ${t('ui.sprays')}`}
+            </div>
+            {slot.activeBottleId && (
+              <Typography.Text type="secondary">{formatMl(remainingMl)}</Typography.Text>
+            )}
+            {isLowStock && (
+              <div className="slot-bay-low">
+                <WarningOutlined /> {t('ui.lowStockAlert')}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* CẤU HÌNH VÒI XỊT */}
+        <TwoLine
+          main={
+            product?.name ??
+            (slot.activeBottleId ? t('ui.activeBottle') : t('ui.noBottleInstalled'))
+          }
+          sub={rental && brand ? brand.name : t('ui.vacantSlotDesc')}
+        />
+
         <dl className="slot-bay-specs">
+          <div className="slot-bay-row">
+            <dt>{t('ui.slotRentalState')}</dt>
+            <dd>
+              {rental && brand ? (
+                <StatusLabel color={SLOT_RENTAL_STATUS_COLOR[rental.status]}>
+                  {t(`slotRentalStatus.${rental.status}`)}
+                </StatusLabel>
+              ) : (
+                <StatusLabel color="default">{t('ui.vacantSlot')}</StatusLabel>
+              )}
+            </dd>
+          </div>
           {product?.sku && (
             <div className="slot-bay-row">
               <dt>{t('ui.productSku')}</dt>
@@ -200,110 +219,62 @@ export function SlotCard({
             <dt>{t('ui.lowStockThreshold')}</dt>
             <dd>{formatMl(slot.lowStockThresholdMl)}</dd>
           </div>
+          {rental && product && warehouseStock && (
+            <div className="slot-bay-row">
+              <dt>{t('ui.warehouseStockLabel')}</dt>
+              <dd>
+                <Typography.Text type={stockEmpty ? 'danger' : undefined}>
+                  {t('ui.warehouseStockCounts', {
+                    original: warehouseStock.original,
+                    platform: warehouseStock.platform,
+                  })}
+                </Typography.Text>
+              </dd>
+            </div>
+          )}
         </dl>
 
-        {rental && product && warehouseStock && (
-          <div
-            style={{
-              marginTop: 8,
-              padding: '8px 10px',
-              borderRadius: 6,
-              border:
-                warehouseStock.original + warehouseStock.platform === 0
-                  ? '1px solid #ff4d4f'
-                  : '1px solid #e2e8f0',
-              background:
-                warehouseStock.original + warehouseStock.platform === 0 ? '#fff2f0' : '#f8fafc',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: 12,
-            }}
-          >
-            <Typography.Text
-              strong
-              type={warehouseStock.original + warehouseStock.platform === 0 ? 'danger' : undefined}
-              style={{ fontSize: 12 }}
-            >
-              {t('ui.warehouseStockLabel')}
-            </Typography.Text>
-            <Typography.Text
-              type={
-                warehouseStock.original + warehouseStock.platform === 0 ? 'danger' : 'secondary'
-              }
-              style={{ fontSize: 12 }}
-            >
-              {t('ui.warehouseStockCounts', {
-                original: warehouseStock.original,
-                platform: warehouseStock.platform,
-              })}
-            </Typography.Text>
-          </div>
-        )}
-
-        {(onOpenConfig ||
-          onDiagnosticDispense ||
-          canOperate ||
-          (canNotifyRestock && rental && product)) && (
-          <div className="slot-bay-actions">
-            {onOpenConfig && (
-              <Button size="small" onClick={() => onOpenConfig(slot)}>
-                {t('ui.configSlot')}
-              </Button>
-            )}
-            {onDiagnosticDispense && (
-              <Tooltip
-                title={
+        <footer className="slot-bay-actions">
+          <RowActions
+            {...(onOpenConfig && {
+              primary: {
+                key: 'config',
+                label: t('ui.configSlot'),
+                onClick: () => onOpenConfig(slot),
+              },
+            })}
+            actions={[
+              {
+                key: 'diagnostic',
+                label: t('ui.diagnosticDispense'),
+                visible: Boolean(onDiagnosticDispense),
+                disabled: diagnosticDisabled,
+                disabledReason:
                   slot.status === 'DISABLED'
                     ? t('dsp.diagnosticSlotUnavailable')
-                    : diagnosticDisabled
-                      ? t('ui.diagnosticNotCalibrated')
-                      : undefined
-                }
-              >
-                <Button
-                  size="small"
-                  disabled={diagnosticDisabled}
-                  onClick={() => onDiagnosticDispense(slot)}
-                >
-                  {t('ui.diagnosticDispense')}
-                </Button>
-              </Tooltip>
-            )}
-            {canOperate && (
-              <Tooltip title={canToggle ? undefined : t('ui.slotDisabledTooltip')}>
-                <Button size="small" disabled={!canToggle} onClick={() => setToggleModalOpen(true)}>
-                  {isUnavailable ? t('ui.enableSlot') : t('ui.disableSlot')}
-                </Button>
-              </Tooltip>
-            )}
-            {canNotifyRestock && rental && product && (
-              <Button
-                size="small"
-                loading={notifyRestock.isPending}
-                onClick={() => {
-                  void notifyRestock
-                    .mutateAsync(slot.id)
-                    .then(() => {
-                      notification.success({
-                        message: t('ui.notifyRestockSuccess'),
-                        placement: 'topRight',
-                      });
-                    })
-                    .catch((err) => {
-                      notification.error({
-                        message: errorMessage(err, t),
-                        placement: 'topRight',
-                      });
-                    });
-                }}
-              >
-                {t('ui.notifyRestockButton')}
-              </Button>
-            )}
-          </div>
-        )}
-      </Card>
+                    : t('ui.diagnosticNotCalibrated'),
+                onClick: () => onDiagnosticDispense?.(slot),
+              },
+              {
+                key: 'restock',
+                label: t('ui.notifyRestockButton'),
+                visible: Boolean(canNotifyRestock && rental && product),
+                disabled: notifyRestock.isPending,
+                onClick: handleNotifyRestock,
+              },
+              {
+                key: 'toggle',
+                label: isUnavailable ? t('ui.enableSlot') : t('ui.disableSlot'),
+                visible: canOperate,
+                danger: !isUnavailable,
+                disabled: !canToggle,
+                disabledReason: t('ui.slotDisabledTooltip'),
+                onClick: () => setToggleModalOpen(true),
+              },
+            ]}
+          />
+        </footer>
+      </article>
 
       {/* XÁC NHẬN BẬT / TẮT SLOT */}
       <Modal

@@ -17,8 +17,7 @@ export function LegalStatusAlert({ brand, action }: { brand: Brand; action?: Rea
     <Alert
       type={declared ? 'info' : 'warning'}
       showIcon
-      style={{ marginBottom: 16 }}
-      message={t(declared ? 'ui.brandLegalPendingTitle' : 'ui.brandLegalRequiredTitle')}
+      title={t(declared ? 'ui.brandLegalPendingTitle' : 'ui.brandLegalRequiredTitle')}
       description={t(declared ? 'ui.brandLegalPendingDesc' : 'ui.brandLegalRequiredDesc')}
       action={declared ? undefined : action}
     />

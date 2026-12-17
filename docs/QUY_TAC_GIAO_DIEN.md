@@ -95,14 +95,17 @@ tính, không xanh dương. Màu chỉ xuất hiện ở trạng thái (mục 2.
 |---|---|---|
 | Màu chính — `colorPrimary` (`ADMIN_THEME`) / `--ink`, `--color-primary` | `#111111` | Nút chính, liên kết, mục menu đang mở, tab và lựa chọn đang chọn |
 | Chữ trên nền màu chính — `--on-ink` | `#ffffff` | |
-| Nền trang — `--bg-main` / `colorBgLayout` | `#f4f4f5` | Nền vùng nội dung |
-| Mặt thẻ — `--surface` | `#ffffff` | Card, header, menu trái |
-| Đường kẻ — `--line` · mặt phụ `--surface-muted` | `#e4e4e7` · `#f4f4f5` | Viền, nền ô phụ, hover |
+| Nền trang — `--bg-main` / `colorBgLayout` | `#eaeaea` | Nền vùng nội dung |
+| Mặt thẻ — `--surface` | `#ffffff` | Card, header, menu trái. Thẻ nội dung không viền, bóng `--shadow-card` |
+| Rãnh switch — `--track` · chip lọc `--chip` · đầu bảng `--table-head` | `#dedede` · `#f2f2f2` · `#f9f9f9` | |
+| Đường kẻ — `--line` · trong bảng `--line-soft` · mặt phụ `--surface-muted` | xem `global.css` | Viền, nền ô phụ, hover |
+| Màu số liệu — `--data`, `--data-strong`, `--data-low`, `--data-off` | xanh ngọc, cam, xám | Chỉ cho biểu đồ, thanh mức và hình chai. Không dùng cho nút, liên kết |
+| Nhãn trạng thái — `--tone-*` | xem `global.css` | Nền và chữ của nhãn cần chú ý (mục 2.4) |
 | Menu trái — `--sider-*` + `SIDER_THEME` | nền trắng; mục đang mở là viên `#111111` chữ trắng; tiêu đề nhóm chữ in nhỏ `--sider-text-muted` | Chỉ thanh menu. Đổi một bên thì đổi bên kia |
 | Chữ chính · đậm · phụ | `--text-main` `#18181b` · `--text-strong` `#09090b` · `Typography.Text type="secondary"` | Không tự đặt màu xám |
 | Trực tuyến / chập chờn / ngoại tuyến | `--color-online` `#10b981` · `--color-unstable` `#f59e0b` · `--color-offline` `#94a3b8` | Chấm trạng thái kết nối máy |
 | Font | Plus Jakarta Sans (nạp ở `index.html`) | Toàn bộ admin |
-| Bo góc | `borderRadius` 8 cho nút, ô nhập; `--radius-lg` 12px cho Card; `--radius-xl` 16px cho khối lớn | |
+| Bo góc | `borderRadius` 8 cho nút, ô nhập; 16px cho thẻ nội dung (`CONTENT_THEME`) | |
 | Bóng | `--shadow-sm`, `--shadow-md`, `--shadow-lg` | Không tự viết `box-shadow` |
 | Bố cục | `--sider-width` 256px · `--header-h` 64px (56px trên điện thoại) · `--page-pad` 28 / 20 / 12px | Lề trang theo cỡ màn (mục 2.7) |
 
@@ -132,53 +135,54 @@ một câu mô tả theo cổng.
   đặt hai nút này trên header.
 - **Header:** trái là nút thu/mở menu và vị trí "Nhóm › Màn hình"; phải là nút xem hướng dẫn (chỉ
   thương hiệu), chuông thông báo, nút gạt VI | EN. Không thêm nút khác lên header.
-- **Thanh nhắc chung** (xác minh email, máy dừng bán) là `Alert` bo góc nằm trong lề trang, phía trên
-  nội dung, không tràn mép.
+- **Thanh nhắc chung** (xác minh email, máy dừng bán) nằm trong lề trang, phía trên nội dung, không tràn
+  mép. Máy dừng bán là một thanh đỏ mỏng một dòng; trang Tổng quan của nền tảng không hiện thanh này vì
+  đã có danh sách "Cần xử lý".
+- Vùng nội dung dùng `CONTENT_THEME` (`src/app/theme.ts`), đặt một lần ở `AdminLayout`.
 
 ### 2.2 Khung một trang
 
-Mọi trang danh sách theo một khung:
+Mọi trang dựng từ bốn khối ở `src/shared/ui`: `Page`, `PageHead`, `PageSwitch`, `PageCard`.
 
 ```tsx
-<Space direction="vertical" size="large" style={{ width: '100%' }}>
-  {/* Hàng tiêu đề: tiêu đề + mô tả bên trái, hành động chính bên phải */}
-  <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-    <div>
-      <Typography.Title level={3} style={{ margin: 0 }}>{t('ui.xxx')}</Typography.Title>
-      <Typography.Text type="secondary">{t('ui.xxxSubtitle')}</Typography.Text>
-    </div>
-    <Button type="primary" icon={<PlusOutlined />}>{t('ui.xxxCreate')}</Button>
-  </Space>
-
-  {/* (Tuỳ trang) hàng KPI: Row gutter={[16, 16]} + Col + Statistic trong Card */}
-
-  {/* Bộ lọc + bảng trong một Card */}
-  <Card>
-    {/* bộ lọc */}
+<Page>
+  <PageHead title={t('ui.xxx')} extra={/* bộ chọn kỳ, nút làm mới */} />
+  {/* Trang nhiều phần: switch nằm trên nền xám, ngay dưới tiêu đề */}
+  <PageSwitch label={t('ui.xxx')} value={section} onChange={setSection} options={…} />
+  <PageCard
+    lead={t('ui.xxxSubtitle')}
+    actions={<Button type="primary" icon={<PlusOutlined />}>{t('ui.xxxCreate')}</Button>}
+    filters={<StatusChips … />}
+  >
     <Table … />
-  </Card>
-</Space>
+  </PageCard>
+</Page>
 ```
 
-- **Tiêu đề trang:** `Typography.Title level={3}`, luôn có, kèm một dòng mô tả `type="secondary"`.
-  Tiêu đề khối con: `Card title` hoặc `level={5}`. Không dùng `level={2}` hay `level={4}`.
+- **Tiêu đề đứng một mình trên nền xám.** Mô tả trang là dòng đầu của thẻ (`lead`), cùng hàng với nút
+  chính (`actions`). Không đặt mô tả trên nền xám, không dùng `Alert` để giới thiệu trang.
+- `PageHead` `extra` chỉ dành cho bộ chọn kỳ và nút làm mới. Trang chi tiết truyền `onBack` và đặt nhãn
+  trạng thái ở `meta`.
 - **Một nút `type="primary"` mỗi khu vực.** Hành động khác là nút mặc định hoặc `type="link"`.
-- Icon trên nút lấy từ `@ant-design/icons`, kiểu `Outlined`; icon đứng trước chữ.
-- Trang chi tiết: nút quay lại (`ArrowLeftOutlined`, `type="text"`) bên trái tiêu đề; thông tin chính
-  trong `Descriptions bordered` đặt trong Card.
-- Khoảng cách giữa khối: `Space size="large"` (24px) hoặc `Row gutter={[16, 16]}`; không đặt `margin` lẻ.
-- Khung trang đã có lề (`--page-pad`); trang không tự bọc thêm `padding: 24`. Trang danh sách dùng hết
-  bề ngang; trang chi tiết hẹp có thể giới hạn `maxWidth`.
-- Trang có nhiều phần cùng cấp thì dùng `Tabs` trong trang, không tách thành nhiều mục menu.
+- Icon lấy từ `@ant-design/icons`, kiểu `Outlined`, đứng trước chữ. Không đặt icon cạnh tiêu đề trang,
+  tiêu đề thẻ và nhãn của switch.
+- Bảng trải sát mép thẻ. Nội dung không phải bảng (biểu mẫu, `Descriptions`) thì thêm `padded`.
+- Trang nhiều phần cùng cấp dùng `PageSwitch`, **không dùng `Tabs` gạch chân**, không tách thành nhiều
+  mục menu. Mỗi phần tự dựng `PageCard` của mình.
+- Khoảng cách giữa các khối do `Page` lo (20px); không đặt `margin` lẻ, không tự bọc `padding: 24`.
+- Trang danh sách dùng hết bề ngang; trang chỉ có biểu mẫu thêm `className="is-narrow"` cho `Page`.
 
 ### 2.3 Bảng và bộ lọc
 
 - `Table` có `rowKey="id"`, `size="middle"`, phân trang máy chủ (`pagination` đọc `total` từ API).
-- Bộ lọc nằm trên bảng, trong cùng Card, xếp ngang bằng `Space wrap`; ô tìm kiếm đứng đầu, nút "Xóa
-  lọc" đứng cuối.
-- **Lọc theo trạng thái** dùng hàng chip `StatusChips` (`shared/table`), chip "Tất cả" đứng đầu, đặt
-  trên các ô lọc khác (Card bộ lọc thêm `className="filter-card"`). Chỉ dùng khi có tối đa 6 trạng
-  thái; nhiều hơn (đơn hàng, lệnh xịt) thì giữ ô chọn. Màn hẹp: hàng chip cuộn ngang.
+- Bộ lọc truyền vào `filters` của `PageCard`: chip trạng thái đứng đầu, rồi ô tìm kiếm và ô chọn, nút
+  "Xóa lọc" đứng cuối.
+- **Ô hai dòng** dùng `TwoLine` (`shared/ui`): dòng trên là thứ người đọc tìm (tên sản phẩm, tên máy),
+  dòng dưới là mã hoặc thông tin phụ. Hai cột luôn đi cùng nhau thì gộp thành một ô hai dòng.
+- Thời điểm vừa xảy ra dùng `When`: "5 phút trước" ở trên, ngày giờ chính xác ở dưới.
+- **Lọc theo trạng thái** dùng hàng chip `StatusChips` (`shared/table`), chip "Tất cả" đứng đầu.
+  Chỉ dùng khi có tối đa 6 trạng thái; nhiều hơn (đơn hàng, lệnh xịt) thì giữ ô chọn. Màn hẹp: hàng chip
+  cuộn ngang.
 - Cột **tiền** canh phải, `formatVnd`. Cột **thời gian** `formatDateTime`.
 - **Không hiện UUID thô.** Tên máy, slot, lô, thương hiệu, nhân viên lấy qua `useNameLookups()`
   (`shared/lookups.ts`). Mã nghiệp vụ (số hóa đơn, mã đơn) hiện nguyên, chữ đậm.
@@ -199,13 +203,16 @@ Cùng một nghĩa thì cùng một màu ở mọi màn. Chọn theo nhóm nghĩ
 | Nhóm nghĩa | Màu `Tag` | Ví dụ trạng thái |
 |---|---|---|
 | Xong, tốt, hoạt động bình thường | `green` | `DISPENSED`, `PAID` (chi trả, bồi thường), `ACTIVE`, `ONLINE`, `RESOLVED` |
-| Hệ thống đang xử lý, chờ máy | `blue` | `PAID` (đơn — chờ lệnh), `DISPENSE_REQUESTED`, `CONFIRMED`, `NORMAL`, `AWAITING_STOCK` |
+| Hệ thống đang xử lý, chờ máy | `blue` | `PAID` (đơn — chờ lệnh), `DISPENSE_REQUESTED`, `CONFIRMED`, `AWAITING_STOCK` |
 | Chờ **người** làm gì, sắp tới hạn | `gold` | `PENDING_PAYMENT`, `AWAITING_PAYMENT`, `EXPIRING`, `DRAINING`, `PENDING` |
 | Cần chú ý, đang trong vùng rủi ro | `orange` | `GRACE`, `REFUND_PENDING`, `MAINTENANCE`, cảnh báo mức vừa |
-| Lỗi, thất bại, cần can thiệp | `red` | `FAILED`, cảnh báo mức cao, cần kiểm tra thủ công |
-| Kết thúc trung tính (hết hạn, hủy, đóng, nháp) | `default` | `EXPIRED`, `CANCELLED`, `ENDED`, `CLOSED`, `OFFLINE`, `DRAFT` |
+| Lỗi, thất bại, cần can thiệp | `red` | `FAILED`, `OFFLINE` (máy mất kết nối), cảnh báo mức cao, cần kiểm tra thủ công |
+| Kết thúc trung tính (hết hạn, hủy, đóng, nháp) | `default` | `EXPIRED`, `CANCELLED`, `ENDED`, `CLOSED`, `NORMAL` (chế độ máy), `DRAFT` |
 | Kết thúc có chuyển tiền hoặc quyền sở hữu | `purple` | `REFUNDED`, `LIQUIDATED`, `FORFEITED` |
 
+- **Bình thường và đã kết thúc (`green`, `default`) là chấm màu kèm chữ, các màu còn lại mới có nền**, để
+  mắt dừng ở dòng cần xử lý. Trong ô bảng, `Tag` tự theo kiểu này; ngoài bảng thì bọc `StatusLabel`.
+- `Tag` chỉ dùng cho trạng thái và phân loại. Số đếm, tên, vai trò sở hữu là chữ thường.
 - Chỉ dùng bảy màu trên; không `magenta`, `cyan`, `geekblue`, `lime`, `volcano`.
 - Trạng thái mới chưa có trong bảng: xếp vào nhóm nghĩa gần nhất, rồi bổ sung vào bảng này.
 - Bảng màu trạng thái đặt **một chỗ** trong `shared/` (màu kết nối và chế độ máy ở
@@ -215,21 +222,22 @@ Cùng một nghĩa thì cùng một màu ở mọi màn. Chọn theo nhóm nghĩ
 ### 2.4a Biểu đồ và thẻ số liệu
 
 - Biểu đồ dùng bộ dựng sẵn ở `shared/charts/` (SVG/HTML thuần, không thêm thư viện biểu đồ):
-  `TimeSeriesChart` cho một chỉ số theo thời gian, `RankedBars` để so các phần của một tổng,
-  `StackedShareBars` cho tỷ lệ theo từng đối tượng trên thang 100%.
-- **Chọn dạng theo việc của số liệu:** xu hướng theo thời gian là đường; so sánh nhóm là thanh ngang
+  `TimeSeriesChart` cho một chỉ số theo thời gian, `RankedBars` để so các phần của một tổng, `ShareBar`
+  kèm `ShareLegend` cho tỷ lệ theo từng đối tượng trên thang 100%, đặt ngay trong ô bảng.
+- **Hình chai** `BottleGauge` (`shared/ui`) chỉ vẽ khi biết dung tích chai đầy. Không biết thì ghi số,
+  không vẽ áng chừng.
+- **Chọn dạng theo việc của số liệu:** số theo từng ngày, tuần, tháng là cột; so sánh nhóm là thanh ngang
   xếp lớn trước; tỷ lệ trong một tổng là thanh chia đoạn. Không dùng biểu đồ tròn, không 3D.
 - **Một trục tung.** Hai chỉ số khác đơn vị (doanh thu và số đơn) thì có nút chuyển chỉ số, không vẽ
   chung hai trục.
-- **Màu:** một chuỗi số thì dùng màu mực, không tô màu. Nhiều nhóm thì dùng bộ màu đã chạy công cụ kiểm
+- **Màu:** một chuỗi số thì dùng `--data`, cột cao nhất dùng `--data-strong`. Nhiều nhóm thì dùng bộ màu đã chạy công cụ kiểm
   bảng màu (dễ phân biệt cả với người mù màu), như `CHART_OUTCOME_COLORS`. Có từ hai nhóm trở lên
   thì phải có chú giải chữ. Chữ và số luôn dùng màu chữ, không dùng màu của nhóm.
 - **Luôn có cách đọc số chính xác:** rê chuột (hoặc Tab và phím ←/→) hiện giá trị. Thẻ nào có biểu đồ
   thì có nút gạt `Biểu đồ | Bảng`.
-- **Chuỗi thời gian điền số 0 cho mốc không có dữ liệu** để đường không dốc thẳng qua những ngày không
-  bán được gì. Trục tung chia số tròn, rút gọn bằng `formatCompact` (`150 N`, `1,3 Tr`).
-- **Thẻ số liệu** (`kpi-card`, `Statistic`): một màu, không viền cầu vồng, không tô số theo màu.
-  Biểu tượng màu chữ phụ. Chỉ phần chú thích cảnh báo mới dùng `type="danger"`/`"warning"`.
+- **Chuỗi thời gian điền số 0 cho mốc không có dữ liệu** để thấy rõ những ngày không bán được gì. Trục tung chia số tròn, rút gọn bằng `formatCompact` (`150 N`, `1,3 Tr`).
+- **Số liệu tổng** (`Statistic`) xếp thành một hàng trong một thẻ (`className="kpi-strip"` hoặc khối
+  `dash-metrics`), mỗi số kèm một dòng giải thích. Không chia mỗi số một thẻ, không tô số theo màu.
 
 ### 2.5 Biểu mẫu, hộp thoại, ngăn kéo
 
@@ -394,7 +402,7 @@ trên header có `.label-long` / `.label-short` ("Đăng ký" / "Register") cho 
 
 - [ ] Không có mã hex, cỡ chữ, bóng viết rời — chỉ tham chiếu token (mục 1.1)
 - [ ] Đổi font, `--accent` hay chuyển động ở kiosk thì đã đổi theo ở landing, và ngược lại
-- [ ] Admin: tiêu đề `level={3}` có mô tả, một nút primary mỗi khu vực, màu trạng thái đúng bảng 2.4
+- [ ] Admin: dựng từ `Page`, `PageHead`, `PageCard` (mục 2.2), một nút primary mỗi khu vực, màu trạng thái đúng bảng 2.4
 - [ ] Không UUID thô, không mã lỗi; ô rỗng `—`; tiền, số, ngày qua `shared/format.ts`
 - [ ] Có trạng thái đang tải, rỗng, lỗi
 - [ ] Chuỗi mới có cả `vi` và `en`, thêm ở cuối namespace
@@ -417,6 +425,6 @@ Việc 1–2 là nền tảng, làm trước để các thay đổi màn hình d
    `geekblue`. Gom về một map trong `shared/` theo bảng 2.4.
 3. **545 chỗ `style={{…}}`** trong `admin-web/src/routes/`, kèm khoảng 20 mã hex khác nhau (`#e2e8f0`,
    `#64748b`, `#888`, `#aaa`, `#1677ff`…). Sửa khi chạm vào màn đó, không cần một lần dọn hết.
-4. **Tiêu đề trang admin chưa đồng nhất:** phần lớn `level={3}`, một số trang `level={2}` hoặc `4`.
+4. ~~Tiêu đề trang admin chưa đồng nhất~~ — mọi trang đã dùng `PageHead`.
 5. ~~Token landing lệch kiosk~~ — không còn áp dụng: landing chuyển sang nền đen theo trang đăng nhập
    (mục 4).

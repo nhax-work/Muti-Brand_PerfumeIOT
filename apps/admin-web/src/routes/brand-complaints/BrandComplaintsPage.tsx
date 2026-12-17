@@ -28,6 +28,7 @@ import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   COMPLAINT_CATEGORIES,
   type BrandComplaint,
@@ -124,63 +125,8 @@ export default function BrandComplaintsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.brandComplaints')}</Typography.Title>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t(isPlatform ? 'ui.complaintHintPlatform' : 'ui.complaintHintBrand')}
-        />
-        <Space style={{ marginBottom: 16 }} wrap>
-          <StatusChips
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-            options={(Object.keys(STATUS_COLOR) as BrandComplaintStatus[]).map((s) => ({
-              value: s,
-              label: codeLabel(t, 'brandComplaintStatus', s),
-            }))}
-          />
-          <Select<BrandComplaintCategory | 'ALL'>
-            style={{ width: 220 }}
-            value={category ?? 'ALL'}
-            onChange={(v) => {
-              setCategory(v === 'ALL' ? undefined : v);
-              setPage(1);
-            }}
-            options={[
-              { value: 'ALL', label: t('ui.complaintAllCategories') },
-              ...COMPLAINT_CATEGORIES.map((c) => ({
-                value: c,
-                label: codeLabel(t, 'brandComplaintCategory', c),
-              })),
-            ]}
-          />
-          {isPlatform && (
-            <Select<string>
-              style={{ width: 240 }}
-              value={brandId ?? 'ALL'}
-              showSearch
-              optionFilterProp="label"
-              onChange={(v) => {
-                setBrandId(v === 'ALL' ? undefined : v);
-                setPage(1);
-              }}
-              options={[
-                { value: 'ALL', label: t('ui.allBrands') },
-                ...(brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })),
-              ]}
-            />
-          )}
-          {!isPlatform && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              {t('ui.complaintNew')}
-            </Button>
-          )}
-        </Space>
+      <Page>
+        <PageHead title={t('ui.brandComplaints')} />
         {complaints.error && (
           <Alert
             type="error"
@@ -189,21 +135,79 @@ export default function BrandComplaintsPage() {
             message={errorMessage(complaints.error, t)}
           />
         )}
-        <Table
-          rowKey="id"
-          loading={complaints.isLoading}
-          columns={columns}
-          dataSource={complaints.data?.items ?? []}
-          scroll={{ x: 900 }}
-          locale={{ emptyText: <Empty description={t('ui.complaintEmpty')} /> }}
-          onRow={(c) => ({ onClick: () => setSelectedId(c.id), style: { cursor: 'pointer' } })}
-          pagination={{
-            current: page,
-            pageSize: PAGE_SIZE,
-            total: complaints.data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        <PageCard
+          lead={t(isPlatform ? 'ui.complaintHintPlatform' : 'ui.complaintHintBrand')}
+          actions={
+            !isPlatform && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+                {t('ui.complaintNew')}
+              </Button>
+            )
+          }
+          filters={
+            <>
+              {' '}
+              <StatusChips
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                options={(Object.keys(STATUS_COLOR) as BrandComplaintStatus[]).map((s) => ({
+                  value: s,
+                  label: codeLabel(t, 'brandComplaintStatus', s),
+                }))}
+              />
+              <Select<BrandComplaintCategory | 'ALL'>
+                style={{ width: 220 }}
+                value={category ?? 'ALL'}
+                onChange={(v) => {
+                  setCategory(v === 'ALL' ? undefined : v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: t('ui.complaintAllCategories') },
+                  ...COMPLAINT_CATEGORIES.map((c) => ({
+                    value: c,
+                    label: codeLabel(t, 'brandComplaintCategory', c),
+                  })),
+                ]}
+              />
+              {isPlatform && (
+                <Select<string>
+                  style={{ width: 240 }}
+                  value={brandId ?? 'ALL'}
+                  showSearch
+                  optionFilterProp="label"
+                  onChange={(v) => {
+                    setBrandId(v === 'ALL' ? undefined : v);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: 'ALL', label: t('ui.allBrands') },
+                    ...(brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })),
+                  ]}
+                />
+              )}
+            </>
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={complaints.isLoading}
+            columns={columns}
+            dataSource={complaints.data?.items ?? []}
+            scroll={{ x: 900 }}
+            locale={{ emptyText: <Empty description={t('ui.complaintEmpty')} /> }}
+            onRow={(c) => ({ onClick: () => setSelectedId(c.id), style: { cursor: 'pointer' } })}
+            pagination={{
+              current: page,
+              pageSize: PAGE_SIZE,
+              total: complaints.data?.meta.total ?? 0,
+              onChange: setPage,
+            }}
+          />
+        </PageCard>
         <CreateComplaintModal
           open={creating}
           onClose={() => setCreating(false)}
@@ -217,7 +221,7 @@ export default function BrandComplaintsPage() {
           isPlatform={isPlatform}
           onClose={() => setSelectedId(null)}
         />
-      </div>
+      </Page>
     </RequireRole>
   );
 }

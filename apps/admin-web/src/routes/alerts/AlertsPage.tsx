@@ -46,6 +46,7 @@ import {
   useResolveAlert,
 } from './api';
 import { codeLabel } from '@/shared/codes';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 
 const SEVERITY_COLORS: Record<AlertSeverity, { color: string; icon: React.ReactNode }> = {
   INFO: { color: 'blue', icon: <InfoCircleOutlined /> },
@@ -192,7 +193,6 @@ export default function AlertsPage() {
       dataIndex: 'occurrenceCount',
       key: 'occurrenceCount',
       width: 100,
-      render: (count: number) => <Tag color={count > 1 ? 'volcano' : 'default'}>{count}</Tag>,
     },
     {
       title: t('ui.alertLastOccurredAt'),
@@ -256,56 +256,58 @@ export default function AlertsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'BRAND_ADMIN']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.alerts')}
-          </Typography.Title>
-
-          <Space wrap>
-            <Select<AlertSeverity | 'ALL'>
-              value={severity ?? 'ALL'}
-              style={{ width: 150 }}
-              onChange={(val) => {
-                setSeverity(val === 'ALL' ? undefined : val);
-                setPage(1);
-              }}
-              options={[
-                { value: 'ALL', label: t('ui.filterAllSeverities') },
-                { value: 'INFO', label: t('alertSeverity.INFO') },
-                { value: 'WARNING', label: t('alertSeverity.WARNING') },
-                { value: 'HIGH', label: t('alertSeverity.HIGH') },
-                { value: 'CRITICAL', label: t('alertSeverity.CRITICAL') },
-              ]}
-            />
-          </Space>
-        </Space>
-
-        <StatusChips
-          value={status}
-          onChange={(val) => {
-            setStatus(val);
-            setPage(1);
-          }}
-          options={ALERT_STATUSES.map((value) => ({ value, label: t(`alertStatus.${value}`) }))}
-        />
-
-        <Table<Alert>
-          rowKey="id"
-          columns={columns}
-          dataSource={list.data?.items ?? []}
-          loading={list.isLoading}
-          pagination={{
-            current: page,
-            pageSize,
-            total: list.data?.meta.total ?? 0,
-            showSizeChanger: true,
-            onChange: (p, ps) => {
-              setPage(p);
-              setPageSize(ps);
-            },
-          }}
-        />
+      <Page>
+        <PageHead title={t('ui.alerts')} />
+        <PageCard
+          filters={
+            <>
+              {' '}
+              <StatusChips
+                value={status}
+                onChange={(val) => {
+                  setStatus(val);
+                  setPage(1);
+                }}
+                options={ALERT_STATUSES.map((value) => ({
+                  value,
+                  label: t(`alertStatus.${value}`),
+                }))}
+              />
+              <Select<AlertSeverity | 'ALL'>
+                value={severity ?? 'ALL'}
+                style={{ width: 150 }}
+                onChange={(val) => {
+                  setSeverity(val === 'ALL' ? undefined : val);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: t('ui.filterAllSeverities') },
+                  { value: 'INFO', label: t('alertSeverity.INFO') },
+                  { value: 'WARNING', label: t('alertSeverity.WARNING') },
+                  { value: 'HIGH', label: t('alertSeverity.HIGH') },
+                  { value: 'CRITICAL', label: t('alertSeverity.CRITICAL') },
+                ]}
+              />
+            </>
+          }
+        >
+          <Table<Alert>
+            rowKey="id"
+            columns={columns}
+            dataSource={list.data?.items ?? []}
+            loading={list.isLoading}
+            pagination={{
+              current: page,
+              pageSize,
+              total: list.data?.meta.total ?? 0,
+              showSizeChanger: true,
+              onChange: (p, ps) => {
+                setPage(p);
+                setPageSize(ps);
+              },
+            }}
+          />
+        </PageCard>
 
         {/* Modal phân công */}
         <Modal
@@ -428,7 +430,7 @@ export default function AlertsPage() {
             <Empty description={t('ui.noAlertsFound')} />
           )}
         </Drawer>
-      </Space>
+      </Page>
     </RequireRole>
   );
 }

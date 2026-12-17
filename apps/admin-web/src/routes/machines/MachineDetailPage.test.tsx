@@ -128,8 +128,8 @@ describe('MachineDetailPage (FR-MCH-09)', () => {
   it('mở form đổi địa điểm của đúng máy đang xem', () => {
     canManage = true;
     renderScreen(<MachineDetailPage />);
-    const card = screen.getByText('Thông tin máy').closest('.ant-card') as HTMLElement;
-    const actions = card.querySelector('.ant-card-extra') as HTMLElement;
+    fireEvent.click(screen.getByText('Thông tin máy'));
+    const actions = document.querySelector('.machine-info .page-lead-actions') as HTMLElement;
     const editLocation = within(actions).getByRole('button', { name: /Sửa địa điểm/ });
     expect(within(actions).getByRole('button', { name: /Đẩy lại cấu hình/ })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Sửa địa điểm/ })).toHaveLength(1);

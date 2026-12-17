@@ -1,22 +1,11 @@
-import {
-  Alert,
-  Button,
-  Form,
-  InputNumber,
-  Modal,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Typography,
-  message,
-} from 'antd';
+import { Button, Form, InputNumber, Modal, Select, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { type MachineSlot, usePricingMachines, usePricingSlots, useSetRentPrice } from '../api';
 import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
+import { PageCard } from '@/shared/ui';
 
 /**
  * Giá thuê niêm yết từng slot (FR-SLT-32). Slot có giá mới hiện trong danh sách slot trống cho
@@ -94,32 +83,30 @@ export function SlotPricesTab() {
 
   return (
     <>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message={t('ui.pricingRentPriceHint')}
-      />
-      <Space style={{ marginBottom: 16 }}>
-        <Select
-          style={{ width: 320 }}
-          placeholder={t('ui.pricingSelectMachine')}
-          loading={machines.isLoading}
-          value={machineId}
-          onChange={setMachineId}
-          options={(machines.data?.items ?? []).map((m) => ({
-            value: m.id,
-            label: `${m.displayName} (${m.serialNumber})`,
-          }))}
+      <PageCard
+        lead={t('ui.pricingRentPriceHint')}
+        filters={
+          <Select
+            style={{ width: 320 }}
+            placeholder={t('ui.pricingSelectMachine')}
+            loading={machines.isLoading}
+            value={machineId}
+            onChange={setMachineId}
+            options={(machines.data?.items ?? []).map((m) => ({
+              value: m.id,
+              label: `${m.displayName} (${m.serialNumber})`,
+            }))}
+          />
+        }
+      >
+        <Table
+          rowKey="id"
+          loading={slots.isLoading}
+          columns={columns}
+          dataSource={slots.data ?? []}
+          pagination={false}
         />
-      </Space>
-      <Table
-        rowKey="id"
-        loading={slots.isLoading}
-        columns={columns}
-        dataSource={slots.data ?? []}
-        pagination={false}
-      />
+      </PageCard>
       <Modal
         open={editing !== null}
         title={`${t('ui.pricingSetRentPrice')} — ${t('ui.mySlotsSlot')} #${editing?.slotNumber ?? ''}`}

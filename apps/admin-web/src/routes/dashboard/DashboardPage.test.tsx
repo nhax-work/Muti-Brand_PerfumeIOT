@@ -107,6 +107,20 @@ vi.mock('@/routes/shipments/InventoryReportTab', () => ({
   InventoryReportTab: () => <div>inventory-report-tab</div>,
 }));
 
+let mockSalesStops: { machineId: string; machineName: string }[] = [];
+vi.mock('@/app/layouts/status-api', () => ({
+  useMachineSalesStops: (enabled: boolean) => ({
+    data: enabled ? { items: mockSalesStops } : undefined,
+  }),
+}));
+
+let mockReviewTotal = 0;
+vi.mock('@/routes/orders/api', () => ({
+  useManualReviewOrders: (_page: number, enabled: boolean) => ({
+    data: enabled ? { items: [], meta: { total: mockReviewTotal } } : undefined,
+  }),
+}));
+
 let mockWaitingComplaints = 0;
 vi.mock('@/routes/brand-complaints/api', () => ({
   useBrandComplaints: (_search: unknown, enabled: boolean) => ({
@@ -144,6 +158,8 @@ afterEach(() => {
   mockHasSlot = true;
   mockBrand = VERIFIED_BRAND;
   mockWaitingComplaints = 0;
+  mockSalesStops = [];
+  mockReviewTotal = 0;
 });
 
 const BRAND_ADMIN = {
@@ -170,6 +186,7 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
     expect(
       container.querySelector('svg[aria-label^="Doanh thu và số đơn theo thời gian"]'),
     ).toBeTruthy();
+    fireEvent.click(screen.getByText('Đơn theo trạng thái'));
     expect(container.querySelector('ul[aria-label="Đơn theo trạng thái"]')).toBeTruthy();
     // Nhãn trạng thái tiếng Việt, không lộ mã PAID/FORFEITED.
     expect(screen.getByText('Đã thanh toán')).toBeTruthy();
@@ -182,7 +199,7 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
   it('chuyển sang dạng bảng để đọc từng con số theo thời gian', () => {
     renderScreen(<DashboardPage />);
 
-    fireEvent.click(screen.getAllByText('Bảng')[0]!);
+    fireEvent.click(screen.getAllByLabelText('Bảng')[0]!);
     expect(screen.getByText('25/10/2026')).toBeTruthy();
     expect(screen.getByText('26/10/2026')).toBeTruthy();
     expect(screen.getByText('120')).toBeTruthy();
@@ -219,7 +236,7 @@ describe('DashboardPage (FR-RPT-01, 02, 04, ADR-0015)', () => {
     renderScreen(<DashboardPage />);
 
     expect(screen.getByText('Tổng quan thương hiệu')).toBeTruthy();
-    expect(screen.getByText('Doanh thu và số đơn theo thời gian')).toBeTruthy();
+    expect(screen.getByText('Doanh thu và đơn hàng của thương hiệu')).toBeTruthy();
     expect(screen.queryByText('Đơn theo trạng thái')).toBeNull();
     expect(screen.queryByText('Kiosk Vincom')).toBeNull();
   });
@@ -291,7 +308,7 @@ describe('DashboardPage — khiếu nại chờ trả lời (FR-BND-14, ADR-0039
     expect(
       screen.getByText('Có 3 phiếu khiếu nại của thương hiệu đang chờ nền tảng trả lời.'),
     ).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Xem khiếu nại/ }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /Khiếu nại chờ trả lời/ }).getAttribute('href')).toBe(
       '/brand-complaints',
     );
   });
@@ -305,5 +322,27 @@ describe('DashboardPage — khiếu nại chờ trả lời (FR-BND-14, ADR-0039
     mockWaitingComplaints = 5;
     renderScreen(<DashboardPage />);
     expect(screen.queryByText('Khiếu nại chờ trả lời')).toBeNull();
+  });
+});
+
+describe('DashboardPage — việc cần xử lý', () => {
+  it('gom máy dừng bán, đơn cần kiểm tra, cảnh báo và phiếu bảo trì, mỗi dòng dẫn tới nơi xử lý', () => {
+    mockSalesStops = [{ machineId: 'm-1', machineName: 'Kiosk Vincom' }];
+    mockReviewTotal = 7;
+    renderScreen(<DashboardPage />);
+
+    expect(screen.getByText('14 việc')).toBeTruthy();
+    expect(screen.getByText('Kiosk Vincom đang không nhận đơn mới')).toBeTruthy();
+    const href = (name: RegExp) => screen.getByRole('link', { name }).getAttribute('href');
+    expect(href(/Máy dừng bán/)).toBe('/machines/m-1');
+    expect(href(/Đơn cần kiểm tra thủ công/)).toBe('/orders?tab=review');
+    expect(href(/Cảnh báo đang mở/)).toBe('/alerts');
+    expect(href(/Phiếu bảo trì đang mở/)).toBe('/maintenance-tickets');
+  });
+
+  it('thương hiệu không thấy danh sách việc của nền tảng', () => {
+    mockUser = BRAND_ADMIN;
+    renderScreen(<DashboardPage />);
+    expect(screen.queryByText('Cần xử lý')).toBeNull();
   });
 });

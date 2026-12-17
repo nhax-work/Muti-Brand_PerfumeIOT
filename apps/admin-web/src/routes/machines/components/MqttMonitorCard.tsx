@@ -11,7 +11,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { ApiOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ReloadOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
@@ -55,14 +55,7 @@ export function MqttMonitorCard({
     telemetryAge <= SPEC_CONSTRAINTS.MACHINE_OFFLINE_SEC * 1000;
   return (
     <Card
-      className="premium-card"
-      style={{ marginBottom: 24 }}
-      title={
-        <Space>
-          <ApiOutlined />
-          <span>{t('ui.mqttTitle')}</span>
-        </Space>
-      }
+      title={t('ui.mqttTitle')}
       extra={
         <Space wrap>
           <Switch checked={live} onChange={setLive} aria-label={t('ui.mqttLive')} />

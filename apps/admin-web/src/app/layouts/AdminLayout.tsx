@@ -29,7 +29,7 @@ import { useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 import { activeNavPath, locateNav, visibleNav, type NavItem } from '../navigation';
 import { PORTAL_NAME, PORTAL_ROLE, portalOf } from '../portal';
-import { SIDER_THEME } from '../theme';
+import { CONTENT_THEME, SIDER_THEME } from '../theme';
 import { BrandOnboardingTour } from '../onboarding/BrandOnboardingTour';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
@@ -343,16 +343,21 @@ export function AdminLayout() {
           </div>
         </Layout.Header>
 
-        {/* Thanh nhắc dùng chung cho mọi trang; không có gì thì khối này rỗng và ẩn đi. */}
-        <div className="admin-notices">
-          <EmailVerificationBanner />
-          <SalesStopBanner />
-        </div>
+        <ConfigProvider theme={CONTENT_THEME}>
+          {/* Thanh nhắc dùng chung cho mọi trang; không có gì thì khối này rỗng và ẩn đi. */}
+          <div className="admin-notices">
+            <EmailVerificationBanner />
+            {/* Tổng quan nền tảng đã liệt kê máy dừng bán ở "Cần xử lý". */}
+            {!(pathname === '/' && user?.permissions.includes('report.platform')) && (
+              <SalesStopBanner />
+            )}
+          </div>
 
-        {/* NỘI DUNG CUỘN CHUỘT (BODY) */}
-        <Layout.Content className="admin-content">
-          <Outlet context={{ setDetailCrumb }} />
-        </Layout.Content>
+          {/* NỘI DUNG CUỘN CHUỘT (BODY) */}
+          <Layout.Content className="admin-content">
+            <Outlet context={{ setDetailCrumb }} />
+          </Layout.Content>
+        </ConfigProvider>
       </Layout>
 
       {isBrandAdmin && (

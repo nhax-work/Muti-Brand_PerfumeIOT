@@ -7,15 +7,24 @@ export interface TimeSeriesDatum {
   /** Nhãn mốc thời gian đã định dạng (`30/11`, `11/2026`). */
   readonly label: string;
   readonly value: number;
+  /** Con số đi kèm, hiện ở dòng cuối của chú thích ("21 đơn"). */
+  readonly detail?: string;
 }
 
-const HEIGHT = 240;
-const PAD = { top: 16, right: 16, bottom: 28, left: 64 };
+const HEIGHT = 292;
+const PAD = { top: 12, right: 0, bottom: 28, left: 52 };
+const MAX_BAR = 28;
+
+/** Cột bo hai góc trên, chân vuông trên trục. */
+function barPath(left: number, top: number, width: number, bottom: number): string {
+  const r = Math.min(4, width / 2, Math.max(bottom - top, 0));
+  return `M${left},${bottom} V${top + r} Q${left},${top} ${left + r},${top} H${left + width - r} Q${left + width},${top} ${left + width},${top + r} V${bottom} Z`;
+}
 
 /**
- * Một chuỗi số theo thời gian: đường 2px trên nền mờ, lưới ngang mảnh. Rê chuột (hoặc dùng phím ←/→
- * khi đã chọn biểu đồ) hiện vạch dọc ở mốc gần nhất kèm giá trị. Biểu đồ không phải cách duy nhất để
- * đọc số: màn hình luôn có dạng bảng đi kèm.
+ * Một chuỗi số theo thời gian, mỗi kỳ một cột. Cột cao nhất đậm hơn một nấc. Rê chuột (hoặc dùng phím
+ * ←/→ khi đã chọn biểu đồ) hiện giá trị của cột gần nhất. Biểu đồ không phải cách duy nhất để đọc số:
+ * màn hình luôn có dạng bảng đi kèm.
  */
 export function TimeSeriesChart({
   data,
@@ -35,25 +44,19 @@ export function TimeSeriesChart({
 
   const plotW = Math.max(width - PAD.left - PAD.right, 40);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const ticks = niceTicks(Math.max(0, ...data.map((d) => d.value)));
+  const peak = Math.max(0, ...data.map((d) => d.value));
+  const ticks = niceTicks(peak);
   const top = ticks[ticks.length - 1]!;
-  const x = (i: number) =>
-    PAD.left + (data.length === 1 ? plotW / 2 : (i * plotW) / (data.length - 1));
+  const slotW = plotW / Math.max(data.length, 1);
+  const barW = Math.max(1, Math.min(MAX_BAR, slotW * 0.62));
+  const x = (i: number) => PAD.left + (i + 0.5) * slotW;
   const y = (v: number) => PAD.top + plotH - (v / top) * plotH;
   const baseline = PAD.top + plotH;
-
-  const line = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(d.value)}`).join(' ');
-  const area =
-    data.length > 1 ? `${line} L${x(data.length - 1)},${baseline} L${x(0)},${baseline} Z` : '';
-  // Ít mốc thì chấm từng điểm cho dễ thấy; nhiều mốc chỉ chấm điểm cuối.
-  const dotted = data.length <= 12 ? data.map((_, i) => i) : [data.length - 1];
+  const peakIndex = peak > 0 ? data.findIndex((d) => d.value === peak) : -1;
   const labelled = spreadIndexes(data.length, Math.max(2, Math.floor(plotW / 90)));
 
-  const nearest = (clientX: number, rect: DOMRect) => {
-    if (data.length <= 1) return 0;
-    const ratio = (clientX - rect.left - PAD.left) / plotW;
-    return Math.min(data.length - 1, Math.max(0, Math.round(ratio * (data.length - 1))));
-  };
+  const nearest = (clientX: number, rect: DOMRect) =>
+    Math.min(data.length - 1, Math.max(0, Math.floor((clientX - rect.left - PAD.left) / slotW)));
   const onMove = (e: PointerEvent<SVGRectElement>) =>
     setActive(nearest(e.clientX, e.currentTarget.ownerSVGElement!.getBoundingClientRect()));
   const onKey = (e: KeyboardEvent<SVGSVGElement>) => {
@@ -66,7 +69,7 @@ export function TimeSeriesChart({
   };
 
   const point = active === null ? null : data[active];
-  const tipLeft = active === null ? 0 : Math.min(Math.max(x(active), 80), width - 80);
+  const tipLeft = active === null ? 0 : Math.min(Math.max(x(active), 90), width - 90);
 
   return (
     <div ref={ref} className="chart">
@@ -89,7 +92,7 @@ export function TimeSeriesChart({
               y1={y(tick)}
               y2={y(tick)}
             />
-            <text className="chart-tick" x={PAD.left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
+            <text className="chart-tick" x={PAD.left - 12} y={y(tick)} dy="0.32em" textAnchor="end">
               {formatTick(tick)}
             </text>
           </g>
@@ -99,38 +102,24 @@ export function TimeSeriesChart({
             key={data[i]!.key}
             className="chart-tick"
             x={x(i)}
-            y={baseline + 18}
-            textAnchor={
-              data.length === 1
-                ? 'middle'
-                : i === 0
-                  ? 'start'
-                  : i === data.length - 1
-                    ? 'end'
-                    : 'middle'
-            }
+            y={baseline + 20}
+            textAnchor="middle"
           >
             {data[i]!.label}
           </text>
         ))}
-        {area && <path className="chart-area" d={area} />}
-        <path className="chart-line" d={line} />
-        {point && active !== null && (
-          <line
-            className="chart-crosshair"
-            x1={x(active)}
-            x2={x(active)}
-            y1={PAD.top}
-            y2={baseline}
-          />
+        {data.map((d, i) =>
+          d.value > 0 ? (
+            <path
+              key={d.key}
+              className={`chart-bar${i === peakIndex ? ' is-peak' : ''}${
+                active !== null && i !== active ? ' is-dim' : ''
+              }`}
+              d={barPath(x(i) - barW / 2, y(d.value), barW, baseline)}
+            />
+          ) : null,
         )}
-        {dotted.map((i) => (
-          <circle key={data[i]!.key} className="chart-dot" cx={x(i)} cy={y(data[i]!.value)} r={4} />
-        ))}
-        {point && active !== null && (
-          <circle className="chart-dot chart-dot-active" cx={x(active)} cy={y(point.value)} r={5} />
-        )}
-        {/* Vùng bắt chuột phủ cả khung vẽ: người đọc nhắm vào một ngày, không phải vào đường 2px. */}
+        {/* Vùng bắt chuột phủ cả khung vẽ: người đọc nhắm vào một ngày, không phải vào thân cột. */}
         <rect
           className="chart-hit"
           x={PAD.left}
@@ -143,11 +132,11 @@ export function TimeSeriesChart({
       </svg>
       {point && (
         <div className="chart-tooltip" style={{ left: tipLeft }} role="status">
-          <strong>{formatValue(point.value)}</strong>
           <span className="chart-tooltip-key">
-            <i className="chart-line-key" />
             {seriesName} · {point.label}
           </span>
+          <strong>{formatValue(point.value)}</strong>
+          {point.detail && <span className="chart-tooltip-key">{point.detail}</span>}
         </div>
       )}
     </div>

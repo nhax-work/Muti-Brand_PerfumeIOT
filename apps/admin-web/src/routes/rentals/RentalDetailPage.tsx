@@ -3,7 +3,6 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
   Button,
-  Card,
   DatePicker,
   Descriptions,
   Divider,
@@ -14,7 +13,6 @@ import {
   Popconfirm,
   Radio,
   Select,
-  Space,
   Spin,
   Tag,
   Typography,
@@ -42,6 +40,7 @@ import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
 import { useAuth } from '@/shared/auth';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   useAvailableSlots,
   useBrandProducts,
@@ -316,14 +315,17 @@ export default function RentalDetailPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN', 'PLATFORM_SUPER_ADMIN']}>
-      <div style={{ padding: '24px', maxWidth: 1000, margin: '0 auto' }}>
-        <Button
-          icon={<ArrowLeftOutlined />}
-          style={{ marginBottom: 16 }}
-          onClick={() => void navigate('/rentals')}
-        >
-          {t('ui.rentalsList')}
-        </Button>
+      <Page>
+        <PageHead
+          onBack={() => void navigate('/rentals')}
+          title={t('ui.invoiceDetailTitle', { number: invoice.invoiceNumber || t('ui.unpaid') })}
+          meta={
+            <>
+              <Tag color={stageConfig.color}>{t(stageConfig.labelKey as never)}</Tag>
+              {rental?.nonRenewalRequestedAt && <Tag color="orange">{t('ui.nonRenewingTag')}</Tag>}
+            </>
+          }
+        />
 
         <RelocationBanner rentalId={invoice.rentalId} />
 
@@ -334,7 +336,6 @@ export default function RentalDetailPage() {
               time: rental.swappedAt ? formatDateTime(rental.swappedAt) : '',
             })}
             showIcon
-            style={{ marginBottom: 16 }}
           />
         )}
 
@@ -342,7 +343,6 @@ export default function RentalDetailPage() {
           <Alert
             type="warning"
             showIcon
-            style={{ marginBottom: 16 }}
             message={t('ui.nonRenewalActiveTitle')}
             description={
               <div>
@@ -373,31 +373,12 @@ export default function RentalDetailPage() {
           />
         )}
 
-        <Card style={{ marginBottom: 24 }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 16,
-            }}
-          >
-            <div>
-              <Title level={3} style={{ marginBottom: 4 }}>
-                {t('ui.invoiceDetailTitle', {
-                  number: invoice.invoiceNumber || t('ui.unpaid'),
-                })}
-              </Title>
-              <Space>
-                <Tag color={stageConfig.color}>{t(stageConfig.labelKey as never)}</Tag>
-                {rental?.nonRenewalRequestedAt && (
-                  <Tag color="orange">{t('ui.nonRenewingTag')}</Tag>
-                )}
-              </Space>
-            </div>
-
-            {isPaid && (
-              <Space>
+        <PageCard
+          padded
+          lead={t('ui.rentalDetailLead')}
+          actions={
+            isPaid && (
+              <>
                 {canSwap && (
                   <Button
                     icon={<SwapOutlined />}
@@ -484,13 +465,11 @@ export default function RentalDetailPage() {
                     </Button>
                   </Popconfirm>
                 )}
-              </Space>
-            )}
-          </div>
-
-          <Divider />
-
-          <Descriptions bordered column={{ xs: 1, sm: 2, md: 3 }}>
+              </>
+            )
+          }
+        >
+          <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
             <Descriptions.Item label={t('ui.location')}>{invoice.locationName}</Descriptions.Item>
             <Descriptions.Item label={t('ui.machineInfo')}>
               {invoice.machineDisplayName || invoice.machineId}
@@ -534,11 +513,10 @@ export default function RentalDetailPage() {
               </Descriptions.Item>
             )}
           </Descriptions>
+        </PageCard>
 
-          <Divider />
-
-          <Title level={4}>{t('ui.financialBreakdown')}</Title>
-          <Descriptions bordered column={1}>
+        <PageCard padded title={t('ui.financialBreakdown')}>
+          <Descriptions bordered size="small" column={1}>
             <Descriptions.Item label={t('ui.rentFee')}>
               {formatVnd(invoice.rentAmount)}
             </Descriptions.Item>
@@ -577,7 +555,7 @@ export default function RentalDetailPage() {
 
           {/* FR-EXP-11: phí ân hạn trừ vào kỳ chi trả nên tách khỏi tổng tiền hóa đơn (ADR-0037) */}
           {invoice.graceFeePerDay !== null && invoice.graceFeePerDay !== undefined && (
-            <Descriptions bordered column={1} style={{ marginTop: 16 }}>
+            <Descriptions bordered size="small" column={1} style={{ marginTop: 16 }}>
               <Descriptions.Item label={t('ui.graceFeePerDay')}>
                 {formatVnd(invoice.graceFeePerDay)}
               </Descriptions.Item>
@@ -601,7 +579,7 @@ export default function RentalDetailPage() {
               )}
             </Descriptions>
           )}
-        </Card>
+        </PageCard>
 
         {rental && isSetupModalOpen && (
           <SlotSetupModal
@@ -912,7 +890,7 @@ export default function RentalDetailPage() {
             </Form>
           </div>
         </Modal>
-      </div>
+      </Page>
     </RequireRole>
   );
 }

@@ -13,7 +13,6 @@ import {
 import {
   Alert,
   Button,
-  Card,
   Checkbox,
   Col,
   DatePicker,
@@ -52,6 +51,7 @@ import { useRecordParam } from '@/shared/record-param';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
 import { useAssignableStaff } from '@/shared/lookups';
 import { useAuth } from '@/shared/auth';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type AlertSeverity,
   type MaintenanceTicket,
@@ -561,95 +561,86 @@ export default function MaintenanceTicketsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.maintenanceTickets')}
-          </Typography.Title>
-          <Typography.Text type="secondary">{t('ui.maintenanceTicketsSubtitle')}</Typography.Text>
-        </div>
-
-        <Card size="small" className="filter-card">
-          <StatusChips
-            label={t('ui.ticketStatus')}
-            value={status}
-            onChange={setStatus}
-            options={FILTER_STATUSES.map((value) => ({ value, label: t(`ticketStatus.${value}`) }))}
-          />
-          <Row justify="space-between" align="middle" gutter={[16, 16]}>
-            <Col>
-              <Space wrap>
-                <Select
-                  style={{ width: 200 }}
-                  placeholder={t('ui.selectMachine')}
-                  allowClear
-                  value={machineId}
-                  onChange={setMachineId}
-                  options={(machinesRes?.items ?? []).map((m) => ({
-                    label: `${m.displayName} (${m.serialNumber})`,
-                    value: m.id,
-                  }))}
-                />
-                <Select
-                  style={{ width: 140 }}
-                  placeholder={t('ui.ticketPriority')}
-                  allowClear
-                  value={priority}
-                  onChange={setPriority}
-                  options={[
-                    { label: t('ticketPriority.LOW'), value: 'LOW' },
-                    { label: t('ticketPriority.MEDIUM'), value: 'MEDIUM' },
-                    { label: t('ticketPriority.HIGH'), value: 'HIGH' },
-                    { label: t('ticketPriority.CRITICAL'), value: 'CRITICAL' },
-                  ]}
-                />
-                <Select
-                  style={{ width: 140 }}
-                  placeholder={t('ui.ticketSeverity')}
-                  allowClear
-                  value={severity}
-                  onChange={setSeverity}
-                  options={[
-                    { label: t('alertSeverity.INFO'), value: 'INFO' },
-                    { label: t('alertSeverity.WARNING'), value: 'WARNING' },
-                    { label: t('alertSeverity.CRITICAL'), value: 'CRITICAL' },
-                  ]}
-                />
-              </Space>
-            </Col>
-            <Col>
-              <Space>
-                <Button
-                  icon={<ReloadOutlined />}
-                  onClick={() => void refetch()}
-                  loading={isLoading}
-                >
-                  {t('ui.refresh')}
-                </Button>
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => setIsCreateOpen(true)}
-                >
-                  {t('ui.createTicket')}
-                </Button>
-              </Space>
-            </Col>
-          </Row>
-        </Card>
-
-        <Table<MaintenanceTicket>
-          rowKey="id"
-          columns={columns}
-          dataSource={tickets}
-          loading={isLoading}
-          pagination={{
-            current: page,
-            pageSize,
-            total: ticketsRes?.meta?.total,
-            onChange: setPage,
-          }}
+      <Page>
+        <PageHead
+          title={t('ui.maintenanceTickets')}
+          extra={
+            <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
+              {t('ui.refresh')}
+            </Button>
+          }
         />
+        <PageCard
+          lead={t('ui.maintenanceTicketsSubtitle')}
+          actions={
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>
+              {t('ui.createTicket')}
+            </Button>
+          }
+          filters={
+            <>
+              {' '}
+              <StatusChips
+                label={t('ui.ticketStatus')}
+                value={status}
+                onChange={setStatus}
+                options={FILTER_STATUSES.map((value) => ({
+                  value,
+                  label: t(`ticketStatus.${value}`),
+                }))}
+              />
+              <Select
+                style={{ width: 200 }}
+                placeholder={t('ui.selectMachine')}
+                allowClear
+                value={machineId}
+                onChange={setMachineId}
+                options={(machinesRes?.items ?? []).map((m) => ({
+                  label: `${m.displayName} (${m.serialNumber})`,
+                  value: m.id,
+                }))}
+              />
+              <Select
+                style={{ width: 140 }}
+                placeholder={t('ui.ticketPriority')}
+                allowClear
+                value={priority}
+                onChange={setPriority}
+                options={[
+                  { label: t('ticketPriority.LOW'), value: 'LOW' },
+                  { label: t('ticketPriority.MEDIUM'), value: 'MEDIUM' },
+                  { label: t('ticketPriority.HIGH'), value: 'HIGH' },
+                  { label: t('ticketPriority.CRITICAL'), value: 'CRITICAL' },
+                ]}
+              />
+              <Select
+                style={{ width: 140 }}
+                placeholder={t('ui.ticketSeverity')}
+                allowClear
+                value={severity}
+                onChange={setSeverity}
+                options={[
+                  { label: t('alertSeverity.INFO'), value: 'INFO' },
+                  { label: t('alertSeverity.WARNING'), value: 'WARNING' },
+                  { label: t('alertSeverity.CRITICAL'), value: 'CRITICAL' },
+                ]}
+              />
+            </>
+          }
+        >
+          <Table<MaintenanceTicket>
+            rowKey="id"
+            columns={columns}
+            dataSource={tickets}
+            loading={isLoading}
+            pagination={{
+              current: page,
+              pageSize,
+              total: ticketsRes?.meta?.total,
+              onChange: setPage,
+            }}
+          />
+        </PageCard>
         {/* Modal Tạo phiếu bảo trì */}
         <Modal
           title={t('ui.createTicket')}
@@ -1070,7 +1061,7 @@ export default function MaintenanceTicketsPage() {
             </Space>
           )}
         </Drawer>
-      </Space>
+      </Page>
       {checklistTestFor && (
         <MachineTestConfirmation
           key={checklistTestFor.id}

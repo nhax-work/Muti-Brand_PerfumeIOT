@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import MachinesPage from './MachinesPage';
@@ -115,6 +115,7 @@ describe('UI-16/10 — Phân quyền xem máy của Operations Staff & Super Adm
     expect(screen.getAllByText('M001').length).toBeGreaterThan(0);
 
     // Khóa MQTT đòi hỏi quyền machine.manage và reauth, bị ẩn hoàn toàn với Operations Staff
+    fireEvent.click(screen.getByText('Kết nối và khóa'));
     expect(screen.queryByText(/Khóa kết nối của máy/)).toBeNull();
     expect(screen.queryByText(/Cấp khóa/)).toBeNull();
   });
@@ -124,6 +125,7 @@ describe('UI-16/10 — Phân quyền xem máy của Operations Staff & Super Adm
     renderScreen(<MachineDetailPage />);
 
     expect(screen.getAllByText('Máy Thử Nghiệm 1').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText('Kết nối và khóa'));
     expect(screen.getByText(/Khóa kết nối của máy/)).toBeTruthy();
   });
 });

@@ -12,12 +12,12 @@ import type {
 export const MACHINE_CONNECTION_COLOR: Record<MachineConnectionStatus, string> = {
   ONLINE: 'green',
   UNSTABLE: 'gold',
-  OFFLINE: 'default',
+  OFFLINE: 'red',
 };
 
 export const MACHINE_MODE_COLOR: Record<MachineOperatingMode, string> = {
   TEST: 'purple',
-  NORMAL: 'blue',
+  NORMAL: 'default',
   DRAINING: 'gold',
   MAINTENANCE: 'orange',
   DISABLED: 'red',

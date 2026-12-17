@@ -26,6 +26,7 @@ import { ReauthCancelled, useReauth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type AgreementVersion,
   type AgreementVersionCreate,
@@ -252,34 +253,25 @@ export default function AgreementsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            marginBottom: 16,
-          }}
+      <Page>
+        <PageHead title={t('ui.agreementsTitle')} />
+        <PageCard
+          lead={t('ui.agreementsSubtitle')}
+          actions={
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+              {t('ui.agreementCreateDraft')}
+            </Button>
+          }
         >
-          <div>
-            <Typography.Title level={3} style={{ marginBottom: 4 }}>
-              {t('ui.agreementsTitle')}
-            </Typography.Title>
-            <Typography.Text type="secondary">{t('ui.agreementsSubtitle')}</Typography.Text>
-          </div>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            {t('ui.agreementCreateDraft')}
-          </Button>
-        </div>
-
-        <Table<AgreementVersion>
-          rowKey="id"
-          loading={isLoading}
-          columns={columns}
-          dataSource={versions ?? []}
-          locale={{ emptyText: t('ui.noAgreementVersions') }}
-          pagination={{ pageSize: 20 }}
-        />
+          <Table<AgreementVersion>
+            rowKey="id"
+            loading={isLoading}
+            columns={columns}
+            dataSource={versions ?? []}
+            locale={{ emptyText: t('ui.noAgreementVersions') }}
+            pagination={{ pageSize: 20 }}
+          />
+        </PageCard>
 
         {/* Modal soạn bản nháp mới */}
         <Modal
@@ -441,7 +433,7 @@ export default function AgreementsPage() {
             </Space>
           )}
         </Modal>
-      </div>
+      </Page>
     </RequireRole>
   );
 }

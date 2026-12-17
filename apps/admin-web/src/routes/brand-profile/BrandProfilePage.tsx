@@ -3,16 +3,13 @@ import {
   Alert,
   Avatar,
   Button,
-  Card,
   Descriptions,
   Divider,
   Form,
   Input,
   Select,
-  Space,
   Spin,
   Tag,
-  Typography,
   message,
 } from 'antd';
 import { useEffect, useState } from 'react';
@@ -25,6 +22,7 @@ import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { ImageField } from '@/shared/ImageField';
 import { bytesToMb, type ImageChange } from '@/shared/image-upload';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type Brand,
   useDeleteMyBrandLogo,
@@ -177,15 +175,15 @@ export default function BrandProfilePage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
-        <Space align="center" style={{ marginBottom: 16 }}>
-          <Avatar size={56} src={brand.logoUrl ?? undefined}>
-            {brand.name.charAt(0)}
-          </Avatar>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.brandProfile')}
-          </Typography.Title>
-        </Space>
+      <Page className="is-narrow">
+        <PageHead
+          title={t('ui.brandProfile')}
+          meta={
+            <Avatar size={40} src={brand.logoUrl ?? undefined}>
+              {brand.name.charAt(0)}
+            </Avatar>
+          }
+        />
 
         <LegalStatusAlert
           brand={brand}
@@ -196,7 +194,7 @@ export default function BrandProfilePage() {
           }
         />
 
-        <Card style={{ marginBottom: 16 }}>
+        <PageCard padded>
           <Descriptions column={{ xs: 1, md: 2 }} size="small">
             <Descriptions.Item label={t('ui.brandCode')}>{brand.code}</Descriptions.Item>
             <Descriptions.Item label={t('ui.pricingStatus')}>
@@ -223,9 +221,9 @@ export default function BrandProfilePage() {
               message={t('ui.brandSuspendedNotice')}
             />
           )}
-        </Card>
+        </PageCard>
 
-        <Card title={t('ui.brandProfileEdit')} style={{ marginBottom: 16 }}>
+        <PageCard padded title={t('ui.brandProfileEdit')}>
           <Form form={form} layout="vertical" onFinish={() => void submit()}>
             <Form.Item
               name="name"
@@ -271,98 +269,100 @@ export default function BrandProfilePage() {
               {t('ui.save')}
             </Button>
           </Form>
-        </Card>
+        </PageCard>
 
-        <Card id={LEGAL_PROFILE_ANCHOR} title={t('ui.brandLegalProfile')}>
-          {brand.legalVerifiedAt ? (
-            <Alert
-              style={{ marginBottom: 16 }}
-              type="success"
-              showIcon
-              message={`${t('ui.brandLegalVerified')} — ${formatDateTime(brand.legalVerifiedAt)}`}
-            />
-          ) : (
-            <Alert
-              style={{ marginBottom: 16 }}
-              type="info"
-              showIcon
-              message={t('ui.brandLegalUnverified')}
-            />
-          )}
-          <Alert
-            style={{ marginBottom: 16 }}
-            type="warning"
-            showIcon
-            message={t('ui.brandLegalNotice')}
-          />
-          <Form form={legalForm} layout="vertical" onFinish={() => void submitLegal()}>
-            <Form.Item
-              name="taxCode"
-              label={t('ui.brandTaxCode')}
-              extra={t('ui.brandTaxCodeHint')}
-              rules={[
-                { required: true, message: t('validation.required') },
-                { min: 10, max: 20, message: t('ui.brandTaxCodeHint') },
-              ]}
-            >
-              <Input maxLength={20} />
-            </Form.Item>
-            <Form.Item
-              name="businessLicenseNumber"
-              label={t('ui.brandBusinessLicense')}
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <Input maxLength={100} />
-            </Form.Item>
-
-            <Divider>{t('ui.brandPayoutAccount')}</Divider>
-
-            {brand.payoutAccountMasked && (
-              <Descriptions size="small" column={1} style={{ marginBottom: 16 }}>
-                <Descriptions.Item label={t('ui.brandPayoutAccountMasked')}>
-                  {brand.payoutAccountMasked.bankCode} ·{' '}
-                  {brand.payoutAccountMasked.maskedAccountNumber} (
-                  {brand.payoutAccountMasked.accountHolder})
-                </Descriptions.Item>
-              </Descriptions>
-            )}
-
-            <Form.Item
-              name="bankCode"
-              label={t('ui.brandBankCode')}
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder={t('ui.brandBankCodePlaceholder')}
-                options={VIETQR_BANKS.map((b) => ({
-                  value: b.code,
-                  label: `${b.name} (${b.code})`,
-                }))}
+        <div id={LEGAL_PROFILE_ANCHOR}>
+          <PageCard padded title={t('ui.brandLegalProfile')}>
+            {brand.legalVerifiedAt ? (
+              <Alert
+                style={{ marginBottom: 16 }}
+                type="success"
+                showIcon
+                message={`${t('ui.brandLegalVerified')} — ${formatDateTime(brand.legalVerifiedAt)}`}
               />
-            </Form.Item>
-            <Form.Item
-              name="accountNumber"
-              label={t('ui.brandAccountNumber')}
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <Input placeholder={t('ui.accountNumberPlaceholder')} maxLength={30} />
-            </Form.Item>
-            <Form.Item
-              name="accountHolder"
-              label={t('ui.brandAccountHolder')}
-              extra={t('ui.brandAccountHolderHint')}
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <Input maxLength={200} />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" loading={updateLegal.isPending}>
-              {t('ui.save')}
-            </Button>
-          </Form>
-        </Card>
-      </div>
+            ) : (
+              <Alert
+                style={{ marginBottom: 16 }}
+                type="info"
+                showIcon
+                message={t('ui.brandLegalUnverified')}
+              />
+            )}
+            <Alert
+              style={{ marginBottom: 16 }}
+              type="warning"
+              showIcon
+              message={t('ui.brandLegalNotice')}
+            />
+            <Form form={legalForm} layout="vertical" onFinish={() => void submitLegal()}>
+              <Form.Item
+                name="taxCode"
+                label={t('ui.brandTaxCode')}
+                extra={t('ui.brandTaxCodeHint')}
+                rules={[
+                  { required: true, message: t('validation.required') },
+                  { min: 10, max: 20, message: t('ui.brandTaxCodeHint') },
+                ]}
+              >
+                <Input maxLength={20} />
+              </Form.Item>
+              <Form.Item
+                name="businessLicenseNumber"
+                label={t('ui.brandBusinessLicense')}
+                rules={[{ required: true, message: t('validation.required') }]}
+              >
+                <Input maxLength={100} />
+              </Form.Item>
+
+              <Divider>{t('ui.brandPayoutAccount')}</Divider>
+
+              {brand.payoutAccountMasked && (
+                <Descriptions size="small" column={1} style={{ marginBottom: 16 }}>
+                  <Descriptions.Item label={t('ui.brandPayoutAccountMasked')}>
+                    {brand.payoutAccountMasked.bankCode} ·{' '}
+                    {brand.payoutAccountMasked.maskedAccountNumber} (
+                    {brand.payoutAccountMasked.accountHolder})
+                  </Descriptions.Item>
+                </Descriptions>
+              )}
+
+              <Form.Item
+                name="bankCode"
+                label={t('ui.brandBankCode')}
+                rules={[{ required: true, message: t('validation.required') }]}
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder={t('ui.brandBankCodePlaceholder')}
+                  options={VIETQR_BANKS.map((b) => ({
+                    value: b.code,
+                    label: `${b.name} (${b.code})`,
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item
+                name="accountNumber"
+                label={t('ui.brandAccountNumber')}
+                rules={[{ required: true, message: t('validation.required') }]}
+              >
+                <Input placeholder={t('ui.accountNumberPlaceholder')} maxLength={30} />
+              </Form.Item>
+              <Form.Item
+                name="accountHolder"
+                label={t('ui.brandAccountHolder')}
+                extra={t('ui.brandAccountHolderHint')}
+                rules={[{ required: true, message: t('validation.required') }]}
+              >
+                <Input maxLength={200} />
+              </Form.Item>
+              <Button type="primary" htmlType="submit" loading={updateLegal.isPending}>
+                {t('ui.save')}
+              </Button>
+            </Form>
+          </PageCard>
+        </div>
+      </Page>
     </RequireRole>
   );
 }

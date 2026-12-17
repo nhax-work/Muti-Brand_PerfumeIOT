@@ -1,5 +1,5 @@
 import type { MessageKey } from '@scentstation/i18n';
-import { Button, Space, Table, Tag, Typography } from 'antd';
+import { Button, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { StatusChips } from '@/shared/table';
+import { PageCard } from '@/shared/ui';
 
 const STATUSES: readonly FootageRequestStatus[] = ['OPEN', 'FULFILLED', 'UNAVAILABLE'];
 
@@ -90,32 +91,37 @@ export function FootageRequestsTab({
   ];
 
   return (
-    <Space orientation="vertical" size="middle" className="evidence-panel">
-      <Typography.Text type="secondary">{t('ui.footageRequestsHint')}</Typography.Text>
-      <StatusChips
-        value={status}
-        onChange={(v) => {
-          setStatus(v);
-          setPage(1);
-        }}
-        options={STATUSES.map((s) => ({
-          value: s,
-          label: t(`footageRequestStatus.${s}` as MessageKey),
-        }))}
-      />
-      <Table<FootageRequest>
-        rowKey="id"
-        loading={isLoading}
-        columns={columns}
-        dataSource={data?.items ?? []}
-        locale={{ emptyText: t('ui.footageEmpty') }}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total: data?.meta.total ?? 0,
-          onChange: setPage,
-        }}
-      />
+    <>
+      <PageCard
+        lead={t('ui.footageRequestsHint')}
+        filters={
+          <StatusChips
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
+              setPage(1);
+            }}
+            options={STATUSES.map((s) => ({
+              value: s,
+              label: t(`footageRequestStatus.${s}` as MessageKey),
+            }))}
+          />
+        }
+      >
+        <Table<FootageRequest>
+          rowKey="id"
+          loading={isLoading}
+          columns={columns}
+          dataSource={data?.items ?? []}
+          locale={{ emptyText: t('ui.footageEmpty') }}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            total: data?.meta.total ?? 0,
+            onChange: setPage,
+          }}
+        />
+      </PageCard>
       <RefillEvidenceDrawer
         session={selected}
         canOperate={canOperate}
@@ -123,6 +129,6 @@ export function FootageRequestsTab({
         currentUserId={currentUserId}
         onClose={() => setSelected(null)}
       />
-    </Space>
+    </>
   );
 }

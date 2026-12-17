@@ -1,23 +1,12 @@
-import { AlertOutlined, CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import {
-  Button,
-  Card,
-  Col,
-  Row,
-  Select,
-  Space,
-  Statistic,
-  Switch,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
+import { Button, Select, Space, Statistic, Switch, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '@/shared/auth';
 import { formatMl, formatNumber } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useNameLookups } from '@/shared/lookups';
+import { PageCard } from '@/shared/ui';
 import {
   type InventoryReportItem,
   useInventoryBatches,
@@ -25,7 +14,8 @@ import {
   useMachinesForRefill,
 } from './api';
 
-export function InventoryReportTab() {
+/** Tồn kho theo slot. `lead` là dòng mô tả đầu thẻ khi báo cáo đứng ở trang riêng (Tổng quan kho). */
+export function InventoryReportTab({ lead }: { lead?: ReactNode }) {
   const { t } = useI18n();
   const { user } = useAuth();
   // Brand Admin không đọc được danh sách máy toàn nền tảng: không lọc theo máy, tên máy/slot lấy
@@ -117,16 +107,11 @@ export function InventoryReportTab() {
       title: t('ui.stockStatus'),
       dataIndex: 'lowStock',
       key: 'lowStock',
-      align: 'center',
       render: (isLow: boolean) =>
         isLow ? (
-          <Tag color="error" icon={<AlertOutlined />}>
-            {t('ui.lowStock')}
-          </Tag>
+          <Tag color="orange">{t('ui.lowStock')}</Tag>
         ) : (
-          <Tag color="success" icon={<CheckCircleOutlined />}>
-            {t('ui.normalStock')}
-          </Tag>
+          <Tag color="green">{t('ui.normalStock')}</Tag>
         ),
       filters: [
         { text: t('ui.lowStock'), value: true },
@@ -137,66 +122,51 @@ export function InventoryReportTab() {
   ];
 
   return (
-    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic title={t('ui.totalInventoryItems')} value={stats.total} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic
-              title={t('ui.lowStockSlots')}
-              value={stats.lowStockCount}
-              className={stats.lowStockCount > 0 ? 'kpi-value-danger' : undefined}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card size="small">
-            <Statistic title={t('ui.totalEstimatedVolume')} value={formatMl(stats.totalMl)} />
-          </Card>
-        </Col>
-      </Row>
-
-      <Card size="small">
-        <Row justify="space-between" align="middle" gutter={[16, 16]}>
-          <Col>
-            <Space wrap size="middle">
-              {canListMachines && (
-                <Space>
-                  <span>{t('ui.machine')}:</span>
-                  <Select
-                    style={{ width: 220 }}
-                    options={machineOptions}
-                    value={selectedMachineId ?? ''}
-                    onChange={(val) => setSelectedMachineId(val ? val : undefined)}
-                    placeholder={t('ui.selectMachine')}
-                  />
-                </Space>
-              )}
-              <Space>
-                <span>{t('ui.lowStockOnly')}:</span>
-                <Switch checked={lowStockOnly} onChange={setLowStockOnly} />
-              </Space>
-            </Space>
-          </Col>
-          <Col>
-            <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
-              {t('ui.refresh')}
-            </Button>
-          </Col>
-        </Row>
-      </Card>
-
+    <PageCard
+      lead={lead ?? t('ui.inventoryReportLead')}
+      actions={
+        <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
+          {t('ui.refresh')}
+        </Button>
+      }
+    >
+      <div className="dash-metrics">
+        <Statistic title={t('ui.totalInventoryItems')} value={stats.total} />
+        <Statistic
+          title={t('ui.lowStockSlots')}
+          value={stats.lowStockCount}
+          className={stats.lowStockCount > 0 ? 'kpi-value-danger' : undefined}
+        />
+        <Statistic title={t('ui.totalEstimatedVolume')} value={formatMl(stats.totalMl)} />
+      </div>
+      <div className="page-filters">
+        {canListMachines && (
+          <Select
+            style={{ width: 240 }}
+            aria-label={t('ui.machine')}
+            options={machineOptions}
+            value={selectedMachineId ?? ''}
+            onChange={(val) => setSelectedMachineId(val ? val : undefined)}
+            placeholder={t('ui.selectMachine')}
+          />
+        )}
+        <Space>
+          <Switch
+            checked={lowStockOnly}
+            onChange={setLowStockOnly}
+            aria-label={t('ui.lowStockOnly')}
+          />
+          <span>{t('ui.lowStockOnly')}</span>
+        </Space>
+      </div>
       <Table<InventoryReportItem>
         rowKey={(r) => `${r.slotId ?? ''}-${r.fragranceProductId}-${r.batchId ?? ''}`}
         columns={columns}
         dataSource={items}
         loading={isLoading}
         pagination={{ pageSize: 20, showSizeChanger: true }}
+        scroll={{ x: 'max-content' }}
       />
-    </Space>
+    </PageCard>
   );
 }

@@ -77,6 +77,24 @@ export function formatDateTime(
   return date === '—' ? date : `${date} ${formatTime(value, options)}`;
 }
 
+/**
+ * Khoảng thời gian đã qua, trả khóa i18n kèm số để màn hình tự dịch ("5 phút trước"). Mốc ở tương lai
+ * (đồng hồ máy người dùng chạy chậm) coi như vừa xong.
+ */
+export function relativeTime(
+  value: string | number | Date,
+  now: Date = new Date(),
+): {
+  key: 'ui.timeJustNow' | 'ui.timeMinutesAgo' | 'ui.timeHoursAgo' | 'ui.timeDaysAgo';
+  count: number;
+} {
+  const minutes = Math.floor((now.getTime() - (toDate(value) ?? now).getTime()) / 60_000);
+  if (minutes < 1) return { key: 'ui.timeJustNow', count: 0 };
+  if (minutes < 60) return { key: 'ui.timeMinutesAgo', count: minutes };
+  if (minutes < 1440) return { key: 'ui.timeHoursAgo', count: Math.floor(minutes / 60) };
+  return { key: 'ui.timeDaysAgo', count: Math.floor(minutes / 1440) };
+}
+
 /** Định dạng số tiền VND cho InputNumber của Ant Design (dấu chấm phân tách hàng nghìn). */
 export function formatVndInput(value: number | string | undefined): string {
   if (value === undefined || value === null || value === '') return '';

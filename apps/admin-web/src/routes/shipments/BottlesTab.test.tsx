@@ -277,7 +277,7 @@ function comboboxAt(container: HTMLElement | null, index: number): HTMLElement {
 }
 
 function switchTab(tabText: string) {
-  const tab = screen.getByText(tabText).closest('[role="tab"]');
+  const tab = screen.getByText(tabText).closest('label');
   if (!tab) throw new Error(`Tab not found: ${tabText}`);
   fireEvent.click(tab);
 }
