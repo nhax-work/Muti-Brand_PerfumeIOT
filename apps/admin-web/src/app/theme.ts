@@ -130,14 +130,14 @@ export const ADMIN_THEME: ThemeConfig = {
 };
 
 /**
- * Theme của vùng nội dung (dưới header, bên phải menu): nền xám `#eaeaea`, thẻ trắng không viền, chữ phụ
+ * Theme của vùng nội dung (dưới header, bên phải menu): nền xám `#f2f2f2`, thẻ trắng không viền, chữ phụ
  * đậm hơn để đọc được trên nền xám, ô nhập và nút gọn hơn. Menu trái và header giữ ADMIN_THEME. Giá trị
  * khớp các biến `--bg-main`, `--chip`, `--track`, `--table-head` ở `styles/global.css`.
  */
 export const CONTENT_THEME: ThemeConfig = {
   token: {
     ...ADMIN_THEME.token,
-    colorBgLayout: '#eaeaea',
+    colorBgLayout: '#f2f2f2',
     colorError: '#c22f2f',
     colorWarning: '#b8500f',
     colorTextSecondary: '#5b5b64',

@@ -1,14 +1,14 @@
 :root {
   --font-family:
     'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --bg-main: #eaeaea;
+  --bg-main: #f2f2f2;
   /* Vùng nội dung (docs/QUY_TAC_GIAO_DIEN.md mục 2.1): rãnh switch, chip lọc, đầu bảng, chữ phụ. */
-  --track: #dedede;
+  --track: #e6e6e6;
   --chip: #f2f2f2;
   --table-head: #f9f9f9;
   --line-soft: #f0f0f2;
   --text-2: #5b5b64;
-  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.035);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.05);
   /* Màu số liệu: cột biểu đồ, mức nước hoa. Chỉ dùng cho dữ liệu, không dùng cho nút hay chữ. */
   --data: #2c9288;
   --data-strong: #0b6b63;
@@ -292,9 +292,18 @@ body {
   height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Luôn chừa chỗ thanh cuộn: trang ngắn và trang dài rộng bằng nhau, chuyển qua lại không giật. */
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-main);
+  /* Dải trắng phía trên nối header qua phần chừa, để mép phải header không hở ra một ô xám. */
+  background: linear-gradient(
+      var(--surface) calc(var(--header-h) - 1px),
+      var(--line) calc(var(--header-h) - 1px),
+      var(--line) var(--header-h),
+      transparent var(--header-h)
+    )
+    var(--bg-main);
   scroll-behavior: smooth;
 }
 
@@ -3081,11 +3090,6 @@ button.rent-bay.is-selected:hover {
   font-size: 13px;
   font-weight: 400;
   color: var(--text-2);
-}
-
-/* Trang chỉ có biểu mẫu: không kéo ô nhập hết bề ngang màn hình. */
-.page.is-narrow {
-  max-width: 960px;
 }
 
 /* Ghi chú một dòng trong thẻ có bảng, ví dụ kỳ số liệu đang xem. */

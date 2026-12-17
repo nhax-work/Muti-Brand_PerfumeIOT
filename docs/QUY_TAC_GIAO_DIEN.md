@@ -95,9 +95,9 @@ tính, không xanh dương. Màu chỉ xuất hiện ở trạng thái (mục 2.
 |---|---|---|
 | Màu chính — `colorPrimary` (`ADMIN_THEME`) / `--ink`, `--color-primary` | `#111111` | Nút chính, liên kết, mục menu đang mở, tab và lựa chọn đang chọn |
 | Chữ trên nền màu chính — `--on-ink` | `#ffffff` | |
-| Nền trang — `--bg-main` / `colorBgLayout` | `#eaeaea` | Nền vùng nội dung |
+| Nền trang — `--bg-main` / `colorBgLayout` | `#f2f2f2` | Nền vùng nội dung |
 | Mặt thẻ — `--surface` | `#ffffff` | Card, header, menu trái. Thẻ nội dung không viền, bóng `--shadow-card` |
-| Rãnh switch — `--track` · chip lọc `--chip` · đầu bảng `--table-head` | `#dedede` · `#f2f2f2` · `#f9f9f9` | |
+| Rãnh switch — `--track` · chip lọc `--chip` · đầu bảng `--table-head` | `#e6e6e6` · `#f2f2f2` · `#f9f9f9` | |
 | Đường kẻ — `--line` · trong bảng `--line-soft` · mặt phụ `--surface-muted` | xem `global.css` | Viền, nền ô phụ, hover |
 | Màu số liệu — `--data`, `--data-strong`, `--data-low`, `--data-off` | xanh ngọc, cam, xám | Chỉ cho biểu đồ, thanh mức và hình chai. Không dùng cho nút, liên kết |
 | Nhãn trạng thái — `--tone-*` | xem `global.css` | Nền và chữ của nhãn cần chú ý (mục 2.4) |
@@ -170,7 +170,7 @@ Mọi trang dựng từ bốn khối ở `src/shared/ui`: `Page`, `PageHead`, `P
 - Trang nhiều phần cùng cấp dùng `PageSwitch`, **không dùng `Tabs` gạch chân**, không tách thành nhiều
   mục menu. Mỗi phần tự dựng `PageCard` của mình.
 - Khoảng cách giữa các khối do `Page` lo (20px); không đặt `margin` lẻ, không tự bọc `padding: 24`.
-- Trang danh sách dùng hết bề ngang; trang chỉ có biểu mẫu thêm `className="is-narrow"` cho `Page`.
+- Mọi trang dùng hết bề ngang, kể cả trang chỉ có biểu mẫu; ô nhập xếp hai hoặc ba cột bằng `Row`/`Col` để không bị kéo quá dài.
 
 ### 2.3 Bảng và bộ lọc
 
