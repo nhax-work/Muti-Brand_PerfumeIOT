@@ -33,6 +33,7 @@ có bản ghi trong CSDL; và vì ACL phải đọc được bằng mắt khi v�
 | Topic | Chiều | QoS | Retain | FR |
 |---|---|---|---|---|
 | `scentstation/{serial}/heartbeat` | thiết bị → nền tảng | 0 | không | FR-IOT-01, 02, 03 |
+| `scentstation/{serial}/status` | broker → nền tảng (tin di chúc của thiết bị) | 1 | không | FR-IOT-03, ADR-0062 |
 | `scentstation/{serial}/telemetry` | thiết bị → nền tảng | 0 | không | FR-IOT-04, FR-INV-18 |
 | `scentstation/{serial}/event` | thiết bị → nền tảng | 1 | không | FR-IOT-05, 10, 11 |
 | `scentstation/{serial}/command` | nền tảng → thiết bị | 1 | **không** | FR-IOT-06, FR-DSP-03, 04 |
@@ -85,6 +86,7 @@ Thiết bị gửi theo chu kỳ `HEARTBEAT_INTERVAL_SEC` (FR-IOT-01).
 | `configuration_version` | integer | có | Nền tảng so với `machines.configuration_version`; lệch thì đẩy lại `config` |
 | `operating_mode` | enum | có | `NORMAL` \| `MAINTENANCE` \| `DISABLED` \| `TEST` |
 | `uptime_sec` | integer | không | Thời gian chạy từ lần khởi động gần nhất |
+| `connection_id` | string | không | Mã của kết nối MQTT đang dùng, trùng giá trị trong tin di chúc (§2.1). 8–32 ký tự `[0-9a-f]`. Firmware cũ không gửi |
 
 **Xử lý phía nền tảng.** Cập nhật `machines.last_seen_at`, rồi suy ra `machines.status`:
 
@@ -93,12 +95,51 @@ Thiết bị gửi theo chu kỳ `HEARTBEAT_INTERVAL_SEC` (FR-IOT-01).
 | Vừa nhận heartbeat | `ONLINE` | FR-MCH-08 |
 | Thiếu `MACHINE_UNSTABLE_MISSED` bản tin liên tiếp | `UNSTABLE` | FR-IOT-02 |
 | Không nhận gì trong `MACHINE_OFFLINE_SEC` | `OFFLINE` | FR-IOT-03 |
+| Nhận tin di chúc của kết nối mới nhất (§2.1) | `OFFLINE` | FR-IOT-03, ADR-0062 |
 
 Mọi lần đổi giá trị ghi một hàng `machine_status_histories` (cặp `*_connection_status`, để trống cặp
 `*_operating_mode`). Chuyển sang `OFFLINE` sinh cảnh báo (FR-ALR-01) và chặn tạo đơn mới (FR-IOT-12,
 lỗi `MACHINE_OFFLINE`).
 
 Ngưỡng lấy từ `spec/constraints.md`, đọc từ cấu hình — không hardcode.
+
+Trạng thái chỉ đi xuống theo thời gian (`ONLINE → UNSTABLE → OFFLINE`); chỉ heartbeat mới đưa máy về
+`ONLINE`.
+
+### 2.1 `status` — tin di chúc (Last Will, ADR-0062 mục 8)
+
+Mỗi lần mở kết nối, thiết bị đăng ký với broker một tin di chúc. Thiết bị **không bao giờ tự publish**
+topic này: broker phát thay khi kết nối mất mà không có gói `DISCONNECT` — mất điện, mất Wi-Fi, treo.
+Thiết bị gửi keepalive 15 giây; broker coi kết nối đã chết sau 1,5 lần keepalive, nên nền tảng biết
+máy mất kết nối sau khoảng 22 giây thay vì `MACHINE_OFFLINE_SEC`.
+
+```json
+{
+  "schema_version": 1,
+  "machine_serial": "M001",
+  "ts": "2026-12-18T08:30:00Z",
+  "state": "OFFLINE",
+  "connection_id": "9f3a61c2"
+}
+```
+
+| Trường | Kiểu | Bắt buộc | Ghi chú |
+|---|---|---|---|
+| `ts` | string (ISO-8601) | có | Lúc **mở** kết nối — nội dung tin được chốt khi kết nối, không phải lúc mất. Nền tảng dùng giờ máy chủ lúc nhận |
+| `state` | enum | có | Chỉ `OFFLINE` |
+| `connection_id` | string | có | Sinh ngẫu nhiên mỗi lần kết nối, 8–32 ký tự `[0-9a-f]`; heartbeat của kết nối đó mang cùng giá trị |
+
+**Kết nối.** Client id là `machine-{serial}-{connection_id}`, khác nhau mỗi lần kết nối. Dùng chung một
+client id thì khi máy khởi động lại nhanh, broker đá kết nối cũ và phát di chúc của nó ngay trước
+heartbeat của kết nối mới — nền tảng sẽ báo mất kết nối giả. Tin di chúc: QoS 1, không retain.
+Thiết bị chủ động ngắt (đổi Wi-Fi) thì gửi `DISCONNECT` trước, broker bỏ di chúc.
+
+**Xử lý phía nền tảng.** Nền tảng nhớ `connection_id` của heartbeat gần nhất từng máy. Di chúc mang
+đúng mã đó → máy `OFFLINE` ngay: ghi `machine_status_histories` (nguồn `SYSTEM`), sự kiện
+`CONNECTION_LOST` với `evidence = BROKER_WILL`, cảnh báo FR-ALR-01 như khi quá `MACHINE_OFFLINE_SEC`.
+Di chúc mang mã khác (kết nối cũ, broker phát muộn sau khi máy đã nối lại) hoặc nền tảng chưa biết mã
+nào (vừa khởi động lại) → bỏ qua; mốc `MACHINE_OFFLINE_SEC` vẫn là lưới an toàn. Máy đang `OFFLINE`
+thì không làm gì.
 
 ---
 
@@ -465,12 +506,16 @@ tự động khi đăng ký máy mới, theo mẫu `infra/mosquitto/config/acl.e
 ```
 user machine-M001
 topic write scentstation/M001/heartbeat
+topic write scentstation/M001/status
 topic write scentstation/M001/telemetry
 topic write scentstation/M001/event
 topic write scentstation/M001/command/result
 topic read  scentstation/M001/command
 topic read  scentstation/M001/config
 ```
+
+Broker kiểm quyền ghi topic di chúc ngay lúc kết nối: thiếu dòng `status` thì firmware mới bị từ chối
+kết nối. Thêm quyền trên broker **trước** khi nạp firmware có di chúc (ADR-0062 mục 8).
 
 Đây là tuyến phòng thủ cuối của BR-012 ở tầng hạ tầng: kể cả khi firmware bị chiếm, thiết bị vẫn
 không đọc được topic của máy khác.
@@ -484,7 +529,8 @@ không TLS. **Chỉ hợp lệ trên máy dev.** Các dòng bật `password_file
 có sẵn dạng comment trong file đó, bật từ tuần 6.
 
 Thiết bị phải tự kết nối lại trong tối đa 60 giây sau khi mạng phục hồi (NFR-REL-04). Thiết bị dùng
-keepalive 15 giây và coi là mất kết nối khi broker im lặng 30 giây.
+keepalive 15 giây và coi là mất kết nối khi broker im lặng 30 giây. Broker coi thiết bị mất kết nối
+sau khoảng 22 giây (1,5 lần keepalive) và phát tin di chúc (§2.1).
 
 Ngoại lệ: trong lúc chờ khách bấm nút (đã gửi ACK, tối đa `DISPENSE_PRESS_WINDOW_SEC`), thiết bị không
 nối lại để không bỏ sót lượt bấm; mốc 60 giây tính từ khi khách bấm hoặc hết giờ. Kết quả được lưu trên
@@ -529,7 +575,7 @@ Các ngưỡng giao dịch trong bảng dưới đọc từ cấu hình theo tê
 |---|---|
 | `HEARTBEAT_INTERVAL_SEC` | §2 chu kỳ heartbeat, §7 `heartbeat_interval_sec` |
 | `MACHINE_UNSTABLE_MISSED` | §2 ngưỡng `UNSTABLE` |
-| `MACHINE_OFFLINE_SEC` | §2 ngưỡng `OFFLINE` |
+| `MACHINE_OFFLINE_SEC` | §2 ngưỡng `OFFLINE` khi không có tin di chúc (§2.1) |
 | `DISPENSE_CMD_TTL_SEC` | §5 `expires_at` — hạn để nhận lệnh và sáng đèn |
 | `DISPENSE_PRESS_WINDOW_SEC` | §5.2 thời gian chờ bấm, §7 `press_window_sec` |
 | `DISPENSE_RESULT_TIMEOUT_SEC` | §6 ngưỡng chuyển `UNKNOWN` (cộng sau mốc chờ tương ứng) |

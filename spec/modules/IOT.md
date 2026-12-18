@@ -1,12 +1,34 @@
 # FR-IOT — Giao tiếp và giám sát thiết bị
 
 > Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A13 · 15 FR
-> Trạng thái AC: **một phần** — FR-IOT-04, 05, 06 (2026-10-26, lộ trình tuần 8); các FR khác chưa viết
+> Trạng thái AC: **một phần** — FR-IOT-04, 05, 06 (2026-10-26, lộ trình tuần 8), FR-IOT-03 (2026-12-18, ADR-0062); các FR khác chưa viết
 > Phụ trách: TV1
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
 
 Đọc kèm: `spec/glossary.md`, `spec/errors.md`, `spec/constraints.md`, `spec/contracts/mqtt.md`
 Mẫu định dạng AC: xem `spec/modules/SLT.md`
+
+---
+
+## FR-IOT-03 — Đánh dấu máy OFFLINE
+* **Statement:** Hệ thống phải đánh dấu máy là OFFLINE khi không nhận được heartbeat trong 90 giây, hoặc ngay khi broker báo kết nối đang dùng của máy bị đứt (tin di chúc MQTT, ADR-0062).
+* **Traces:** BR-006 · **Priority:** M
+* **API:** không có endpoint riêng; bản tin vào qua topic `heartbeat` và `status` (`mqtt.md` §2, §2.1)
+* **Acceptance criteria:**
+  * **AC1 (Hết giờ heartbeat):** Given máy `M` đang `ONLINE`,  
+    When không có heartbeat trong `MACHINE_OFFLINE_SEC`,  
+    Then `M` chuyển `OFFLINE`, có sự kiện `CONNECTION_LOST` với `evidence = HEARTBEAT_TIMEOUT` và một cảnh báo `MACHINE_OFFLINE` (FR-ALR-01).
+  * **AC2 (Tin di chúc):** Given heartbeat gần nhất của `M` mang `connection_id = C`,  
+    When broker phát tin di chúc `status` của `M` mang `C`,  
+    Then `M` chuyển `OFFLINE` ngay, lịch sử trạng thái nguồn `SYSTEM`, sự kiện `CONNECTION_LOST` với `evidence = BROKER_WILL`, cảnh báo như AC1. Tin di chúc lặp lại không sinh thêm sự kiện hay cảnh báo.
+  * **AC3 (Di chúc cũ):** Given `M` đã nối lại và gửi heartbeat với `connection_id = C2`,  
+    When di chúc của kết nối cũ `C1` tới muộn, hoặc hệ thống chưa biết mã nào của `M`,  
+    Then bỏ qua, `M` giữ nguyên trạng thái; AC1 vẫn áp dụng.
+  * **AC4 (Chỉ heartbeat đưa máy về ONLINE):** Given `M` vừa `OFFLINE` do di chúc,  
+    When lượt quét định kỳ chạy trong lúc `last_seen_at` còn mới,  
+    Then `M` vẫn `OFFLINE`; chỉ heartbeat kế tiếp mới đưa `M` về `ONLINE` (sự kiện `CONNECTION_RESTORED`).
+  * **AC5 (Đúng máy):** Tin di chúc mà `machine_serial` không khớp serial trong topic, `state` khác `OFFLINE` hoặc mã sai dạng bị bỏ qua (FR-IOT-09).
+* **Test:** `test_FR_IOT_02_03_marks_unstable_then_offline_and_records_alert_once`, `test_FR_IOT_03_broker_will_marks_offline_without_waiting_offline_threshold`, `test_FR_IOT_03_stale_will_of_old_connection_is_ignored`, `test_FR_IOT_03_will_ignored_when_heartbeat_has_no_connection_id`, `test_FR_IOT_03_sweep_never_restores_online_after_will`, `test_FR_IOT_09_will_on_another_machine_topic_is_rejected`, `test_FR_IOT_03_real_broker_will_marks_offline_and_stale_will_is_ignored`, `test_FR_IOT_03_each_connection_registers_will_with_its_own_connection_id`
 
 ---
 

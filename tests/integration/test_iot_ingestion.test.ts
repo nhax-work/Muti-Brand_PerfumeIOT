@@ -1,7 +1,7 @@
 /** MQTT → PostgreSQL thật: heartbeat, telemetry, khử trùng event và cấu hình 5 slot. */
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MqttClientAdapter } from '../../apps/api/src/adapters/mqtt/index.js';
 import { AlrService } from '../../apps/api/src/modules/alr/index.js';
 import { IotMqttGateway } from '../../apps/api/src/modules/iot/iot.mqtt.js';
@@ -321,5 +321,117 @@ describe('IOT — MQTT ingestion and configuration', () => {
         ])
       ).rows[0].configuration_version,
     ).toBe(42743);
+  });
+});
+
+describe('IOT — tin di chúc MQTT (ADR-0062 mục 8)', () => {
+  const status = async () =>
+    (await client.query('SELECT status FROM machines WHERE id = $1', [fx.machineId])).rows[0]
+      .status as string;
+  const heartbeat = (connectionId?: string) =>
+    deliver('heartbeat', {
+      firmware_version: 'will-test',
+      configuration_version: 0,
+      operating_mode: 'NORMAL',
+      ...(connectionId ? { connection_id: connectionId } : {}),
+    });
+  const will = (connectionId: string) =>
+    deliver('status', { state: 'OFFLINE', connection_id: connectionId });
+  const offlineAlerts = async () =>
+    Number(
+      (
+        await client.query('SELECT count(*) FROM alerts WHERE machine_id = $1 AND type = $2', [
+          fx.machineId,
+          'MACHINE_OFFLINE',
+        ])
+      ).rows[0].count,
+    );
+
+  beforeEach(async () => {
+    await client.query('DELETE FROM alerts WHERE machine_id = $1', [fx.machineId]);
+    await client.query(
+      "DELETE FROM device_events WHERE machine_id = $1 AND payload->>'source' = 'SERVER'",
+      [fx.machineId],
+    );
+    now = new Date(now.getTime() + 1000);
+  });
+
+  it('test_FR_IOT_03_broker_will_marks_offline_without_waiting_offline_threshold', async () => {
+    await heartbeat('a1b2c3d4e5f60718');
+    expect(await status()).toBe('ONLINE');
+    now = new Date(now.getTime() + 22_000);
+    await will('a1b2c3d4e5f60718');
+    expect(await status()).toBe('OFFLINE');
+    const lost = await client.query(
+      "SELECT payload FROM device_events WHERE machine_id = $1 AND event_type = 'CONNECTION_LOST'",
+      [fx.machineId],
+    );
+    expect(lost.rows).toHaveLength(1);
+    expect(lost.rows[0].payload).toMatchObject({
+      source: 'SERVER',
+      previous_status: 'ONLINE',
+      status: 'OFFLINE',
+      evidence: 'BROKER_WILL',
+      connection_id: 'a1b2c3d4e5f60718',
+      heartbeat_gap_sec: 22,
+    });
+    const history = await client.query(
+      `SELECT from_connection_status, to_connection_status FROM machine_status_histories
+        WHERE machine_id = $1 AND source = 'SYSTEM' AND occurred_at = $2`,
+      [fx.machineId, now],
+    );
+    expect(history.rows).toEqual([
+      { from_connection_status: 'ONLINE', to_connection_status: 'OFFLINE' },
+    ]);
+    expect(await offlineAlerts()).toBe(1);
+    // Broker phát lại (QoS 1) cùng tin: máy đã OFFLINE, không thêm sự kiện hay cảnh báo.
+    await will('a1b2c3d4e5f60718');
+    expect(await offlineAlerts()).toBe(1);
+  });
+
+  it('test_FR_IOT_03_sweep_never_restores_online_after_will — chỉ heartbeat mới đưa máy về ONLINE', async () => {
+    await heartbeat('0badc0de0badc0de');
+    await will('0badc0de0badc0de');
+    expect(await status()).toBe('OFFLINE');
+    // last_seen_at vẫn mới hơn mọi ngưỡng, nhưng quét định kỳ không được nâng trạng thái.
+    await iot.sweepConnections();
+    expect(await status()).toBe('OFFLINE');
+    now = new Date(now.getTime() + 5_000);
+    await heartbeat('feedfacefeedface');
+    expect(await status()).toBe('ONLINE');
+    const restored = await client.query(
+      `SELECT payload FROM device_events
+        WHERE machine_id = $1 AND event_type = 'CONNECTION_RESTORED' AND occurred_at = $2`,
+      [fx.machineId, now],
+    );
+    expect(restored.rows).toHaveLength(1);
+    expect(restored.rows[0].payload).toMatchObject({
+      previous_status: 'OFFLINE',
+      evidence: 'HEARTBEAT_RECEIVED',
+    });
+  });
+
+  it('test_FR_IOT_03_stale_will_of_old_connection_is_ignored', async () => {
+    await heartbeat('1111111111111111');
+    // Máy khởi động lại nhanh: heartbeat của kết nối mới tới trước di chúc của kết nối cũ.
+    await heartbeat('2222222222222222');
+    await will('1111111111111111');
+    expect(await status()).toBe('ONLINE');
+    expect(await offlineAlerts()).toBe(0);
+  });
+
+  it('test_FR_IOT_03_will_ignored_when_heartbeat_has_no_connection_id', async () => {
+    // Firmware cũ không gửi connection_id; backend vừa khởi động lại cũng chưa biết mã nào.
+    await heartbeat();
+    await will('3333333333333333');
+    expect(await status()).toBe('ONLINE');
+  });
+
+  it('test_FR_IOT_09_will_on_another_machine_topic_is_rejected', async () => {
+    await heartbeat('4444444444444444');
+    await deliver('status', { state: 'OFFLINE', connection_id: '4444444444444444' }, 'ANOTHER');
+    await deliver('status', { state: 'ONLINE', connection_id: '4444444444444444' });
+    await deliver('status', { state: 'OFFLINE', connection_id: 'NOT-HEX' });
+    expect(await status()).toBe('ONLINE');
   });
 });

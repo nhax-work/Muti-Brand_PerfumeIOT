@@ -113,6 +113,17 @@ class KioskApi {
     );
   }
 
+  /// FR-ORD-43 (ADR-0062 mục 4): khách chạm "Tôi đã sẵn sàng" — máy chủ mới tạo lệnh, nút sáng. Gọi
+  /// muộn hay gọi lại đều trả trạng thái hiện tại, không lỗi.
+  Future<OrderStatusView> confirmReady(String orderId) async {
+    final json = await _send(
+      'POST',
+      '/kiosk/orders/${Uri.encodeComponent(orderId)}/ready',
+      body: {'machineSerial': _config.machineSerial},
+    );
+    return OrderStatusView.fromJson(json as Map<String, dynamic>);
+  }
+
   /// FR-ORD-11: trạng thái đơn.
   Future<OrderStatusView> getOrderStatus(String orderId) async {
     final json = await _send(

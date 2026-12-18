@@ -27,7 +27,23 @@ user="machine-$serial"
 mosq() { docker run --rm -i -v "$SECRETS_DIR/mosquitto:/s" eclipse-mosquitto:2.0.20 "$@"; }
 
 if mosq grep -qx "user $user" /s/acl; then
-  echo "Đã có tài khoản $user — bỏ qua." >&2
+  # Máy cấp trước ADR-0062 chưa có quyền gửi tin di chúc: firmware mới khai báo tin này lúc
+  # kết nối và broker từ chối kết nối nếu thiếu quyền, nên phải bổ sung TRƯỚC khi nạp firmware.
+  # Mosquitto gộp quyền của các khối "user" trùng tên, nên chỉ cần nối thêm một khối ngắn.
+  if mosq grep -qx "topic write scentstation/$serial/status" /s/acl; then
+    echo "Đã có tài khoản $user — bỏ qua." >&2
+    exit 0
+  fi
+  mosq sh -c 'cat >> /s/acl' <<EOF
+
+# ADR-0062: tin di chúc của $user
+user $user
+topic write scentstation/$serial/status
+EOF
+  echo "Đã thêm quyền gửi tin di chúc cho $user."
+  if $restart; then
+    bash "$here/run.sh" restart mqtt
+  fi
   exit 0
 fi
 
@@ -42,6 +58,7 @@ topic write scentstation/$serial/heartbeat
 topic write scentstation/$serial/telemetry
 topic write scentstation/$serial/event
 topic write scentstation/$serial/command/result
+topic write scentstation/$serial/status
 topic read  scentstation/$serial/command
 topic read  scentstation/$serial/config
 topic read  scentstation/$serial/test/command

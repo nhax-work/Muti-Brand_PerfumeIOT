@@ -65,6 +65,11 @@ it('chỉ thanh toán thành công mới bật đúng slot, webhook trùng khôn
       expect((await flow.sendWebhook(webhook)).statusCode).toBe(200);
       expect((await flow.sendWebhook(webhook)).statusCode).toBe(200);
       expect(await app.get(IotMqttGateway).tick()).toBe(true);
+      // FR-ORD-43: đã trả tiền nhưng khách chưa chạm "Tôi đã sẵn sàng" — chưa có lệnh nào ra broker.
+      await jobs.tick();
+      expect(await flow.commandsOf(order.id)).toHaveLength(0);
+      expect(received).toHaveLength(before);
+      await flow.ready(order);
       await jobs.tick();
       await expect.poll(() => received.length, { timeout: 10000 }).toBe(before + 1);
       const command = received[before]!;

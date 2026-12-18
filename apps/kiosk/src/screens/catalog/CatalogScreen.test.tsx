@@ -68,6 +68,7 @@ vi.mock('@/shared/api', async (importOriginal) => {
       isPending: false,
       error: mockCancelError,
     }),
+    useConfirmReady: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
   };
 });
 

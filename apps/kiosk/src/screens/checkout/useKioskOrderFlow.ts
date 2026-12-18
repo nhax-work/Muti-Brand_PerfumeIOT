@@ -7,6 +7,7 @@ import {
   isNotCancellable,
   rememberPendingOrder,
   useCancelOrder,
+  useConfirmReady,
   useCreateOrder,
   useOrderStatus,
 } from '@/shared/api';
@@ -47,6 +48,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const createOrder = useCreateOrder();
   const cancelOrder = useCancelOrder();
+  const confirmReady = useConfirmReady();
   const created = createOrder.data;
   // Theo dõi cả sau khi mã hết hạn, chừng nào màn thanh toán còn mở (xem useOrderStatus).
   const statusQuery = useOrderStatus(created?.order.id ?? null, { followLatePayment: paying });
@@ -72,12 +74,14 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
     return () => clearInterval(timer);
   }, []);
 
+  // Đếm "đã chờ bao lâu" lại từ đầu mỗi khi đơn đổi trạng thái, và cả khi đơn PAID thôi chờ khách
+  // xác nhận (FR-ORD-43): khách vừa chạm "Tôi đã sẵn sàng" thì thấy "đang chuẩn bị", không phải "chờ lượt".
   const [prevStatus, setPrevStatus] = useState<string | null>(null);
   const [paidSince, setPaidSince] = useState<number | null>(null);
-  const currentStatus = view?.status ?? null;
+  const currentStatus = view ? `${view.status}${view.readyDeadline ? ':ready' : ''}` : null;
   if (currentStatus !== prevStatus) {
     setPrevStatus(currentStatus);
-    setPaidSince(currentStatus === 'PAID' ? now : null);
+    setPaidSince(view?.status === 'PAID' ? now : null);
   }
 
   const phase = phaseOf(view, paidSince === null ? 0 : now - paidSince);
@@ -160,6 +164,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
     setPaying(false);
     setConfirmingCancel(false);
     cancelOrder.reset();
+    confirmReady.reset();
     createOrder.reset();
     setPaidSince(null);
     setPrevStatus(null);
@@ -238,6 +243,11 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
     cancelPending: cancelOrder.isPending,
     /** Khách bấm đồng ý điều khoản (FR-ORD-25) → vào thẳng mã QR. */
     startPayment: () => setPaying(true),
+    /** FR-ORD-43: khách chạm "Tôi đã sẵn sàng" → máy chủ tạo lệnh, nút trên máy sáng. */
+    confirmReady: () => {
+      if (created && !confirmReady.isPending) confirmReady.mutate(created.order.id);
+    },
+    readyPending: confirmReady.isPending,
     retryCreate,
     discard,
     exit,

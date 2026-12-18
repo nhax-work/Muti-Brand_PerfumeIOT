@@ -125,6 +125,8 @@ export default function CatalogScreen() {
         phase={phase}
         now={flow.now}
         connectionLost={flow.connectionLost}
+        onReady={flow.confirmReady}
+        readyPending={flow.readyPending}
         goHome={() => flow.exit('home')}
       />
     );

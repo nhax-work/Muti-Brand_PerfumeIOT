@@ -51,6 +51,8 @@ export interface OrderRecord {
   readonly dispensedAt: Date | null;
   readonly failureCode: string | null;
   readonly needsManualReview: boolean;
+  /** Lúc khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43, ADR-0062). */
+  readonly readyConfirmedAt: Date | null;
   readonly createdAt: Date;
 }
 
@@ -568,6 +570,24 @@ export class OrdQueries {
     };
   }
 
+  /**
+   * FR-ORD-43: ghi lúc khách chạm "Tôi đã sẵn sàng". Chỉ đơn PAID chưa có lệnh và chưa ghi — gọi lại,
+   * hay gọi khi vòng ghi lệnh vừa nhặt đơn, không đổi gì.
+   *
+   * @returns true khi vừa ghi
+   */
+  async confirmReady(orderId: string, at: Date): Promise<boolean> {
+    const result = await this.db
+      .updateTable('orders')
+      // GREATEST: đồng hồ lệch vài mili giây cũng không vi phạm chk_order_ready_after_paid.
+      .set({ ready_confirmed_at: sql<Date>`GREATEST(${at}::timestamptz, paid_at)` })
+      .where('id', '=', orderId)
+      .where('status', '=', 'PAID')
+      .where('ready_confirmed_at', 'is', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  }
+
   // -----------------------------------------------------------------------------------
   // Tra cứu đơn cho web quản trị (FR-ORD-18, FR-ORD-22) — luôn qua brandScopedOrders
   // -----------------------------------------------------------------------------------
@@ -704,6 +724,7 @@ function toOrderRecord(row: Selectable<Orders>): OrderRecord {
     dispensedAt: row.dispensed_at,
     failureCode: row.failure_code,
     needsManualReview: row.needs_manual_review,
+    readyConfirmedAt: row.ready_confirmed_at,
     createdAt: row.created_at,
   };
 }

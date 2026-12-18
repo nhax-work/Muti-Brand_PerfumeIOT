@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@scentstation/contracts';
 import { config } from '@/shared/config';
 import { api } from './client';
@@ -16,6 +16,10 @@ const SETTLED_STATUSES = new Set([
   'REFUND_PENDING',
   'REFUNDED',
 ]);
+
+export function orderStatusQueryKey(orderId: string | null) {
+  return ['kiosk', 'order-status', orderId] as const;
+}
 
 export function isSettled(status: OrderStatusView['status'] | undefined): boolean {
   return status !== undefined && SETTLED_STATUSES.has(status);
@@ -111,6 +115,34 @@ export function useCancelOrder() {
   });
 }
 
+/**
+ * FR-ORD-43 (ADR-0062 mục 4): khách chạm "Tôi đã sẵn sàng" — máy chủ mới tạo lệnh và sáng đèn nút.
+ * Trả trạng thái đơn sau khi ghi; gọi muộn hay gọi lại đều trả trạng thái hiện tại, không lỗi.
+ */
+export function confirmKioskOrderReady(orderId: string) {
+  return unwrap(
+    api.POST('/kiosk/orders/{id}/ready', {
+      params: { path: { id: orderId } },
+      body: { machineSerial: config.machineSerial },
+      signal: AbortSignal.timeout(config.requestTimeoutMs),
+    }),
+  );
+}
+
+/**
+ * Chạm "Tôi đã sẵn sàng": ghi đè trạng thái đơn bằng phản hồi để màn đổi ngay, không chờ lần poll kế.
+ * Lỗi (mất mạng) thì để nguyên — máy chủ tự đi tiếp sau READY_CONFIRM_MAX_SEC.
+ */
+export function useConfirmReady() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => confirmKioskOrderReady(orderId),
+    onSuccess: (view, orderId) => {
+      queryClient.setQueryData(orderStatusQueryKey(orderId), view);
+    },
+  });
+}
+
 /** Cổng đã/đang nhận tiền nên đơn không hủy được — kiosk phải ở lại chờ kết quả thanh toán. */
 export function isNotCancellable(error: unknown): boolean {
   return error instanceof ApiRequestError && error.code === 'ORDER_NOT_CANCELLABLE';
@@ -128,7 +160,7 @@ export function useOrderStatus(
   options: { readonly followLatePayment?: boolean } = {},
 ) {
   return useQuery({
-    queryKey: ['kiosk', 'order-status', orderId],
+    queryKey: orderStatusQueryKey(orderId),
     queryFn: () =>
       unwrap(
         api.GET('/kiosk/orders/{id}/status', {

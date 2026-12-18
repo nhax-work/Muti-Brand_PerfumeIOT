@@ -83,6 +83,11 @@ không hoàn tiền, không kiểm tra thủ công, doanh thu vẫn ghi nhận (
 đã sáng (cửa mở, bảo trì, slot rỗng lúc bấm, mất điện) **không** phải `FORFEITED` mà đi theo FR-ORD-19.
 Lệnh ở trạng thái UNKNOWN **không** tự sinh lệnh mới (FR-DSP-19).
 
+**Khách xác nhận sẵn sàng** (ADR-0062 mục 4). Đơn vừa `PAID` chưa được tạo lệnh: kiosk hướng dẫn đứng và
+đưa cổ tay vào chỗ xịt, chờ khách chạm "Tôi đã sẵn sàng" (`orders.ready_confirmed_at`). Khách không chạm
+trong `READY_CONFIRM_MAX_SEC` thì máy chủ tự đi tiếp. Đây không phải trạng thái đơn mới — đơn vẫn `PAID`
+cho tới khi có lệnh (FR-ORD-43).
+
 ### SlotRental
 
 ```
@@ -229,6 +234,10 @@ Phiếu `MANUAL_FORM` (khách gửi form không cần mã QR, ADR-0052) mở khi
 |---|---|
 | Kết nối | `ONLINE`, `UNSTABLE`, `OFFLINE` |
 | Chế độ | `NORMAL`, `DRAINING`, `MAINTENANCE`, `DISABLED` |
+
+Kết nối chỉ đi xuống theo thời gian; chỉ heartbeat đưa máy về `ONLINE`. **Tin di chúc** (Last Will, ADR-0062
+mục 8): tin thiết bị gửi trước cho broker lúc kết nối, broker phát thay khi kết nối đứt đột ngột. Di chúc của
+đúng kết nối đang dùng đưa máy về `OFFLINE` ngay, không chờ `MACHINE_OFFLINE_SEC` (`mqtt.md` §2.1).
 
 ```
 NORMAL ──> DRAINING ──> MAINTENANCE ──> NORMAL   (sau checklist, FR-MNT-12)

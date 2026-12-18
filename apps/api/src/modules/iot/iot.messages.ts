@@ -6,11 +6,20 @@ const Common = z.object({
   ts: z.string().datetime({ offset: true }),
 });
 
+const ConnectionId = z.string().regex(/^[0-9a-f]{8,32}$/);
+
 export const HeartbeatMessage = Common.extend({
   firmware_version: z.string().min(1).max(100),
   configuration_version: z.number().int().nonnegative(),
   operating_mode: z.enum(['NORMAL', 'MAINTENANCE', 'DISABLED', 'TEST']),
   uptime_sec: z.number().int().nonnegative().optional(),
+  connection_id: ConnectionId.optional(),
+});
+
+/** Tin di chúc broker phát thay thiết bị khi kết nối mất đột ngột (mqtt.md §2.1, ADR-0062 mục 8). */
+export const StatusMessage = Common.extend({
+  state: z.literal('OFFLINE'),
+  connection_id: ConnectionId,
 });
 
 export const BottlePresence = z
@@ -116,6 +125,7 @@ export const EventMessage = Common.extend({
 });
 
 export type Heartbeat = z.infer<typeof HeartbeatMessage>;
+export type DeviceStatus = z.infer<typeof StatusMessage>;
 export type Telemetry = z.infer<typeof TelemetryMessage>;
 export type DeviceEvent = z.infer<typeof EventMessage>;
 

@@ -298,6 +298,16 @@ export class OrdService {
       order.commandStatus === 'ACKNOWLEDGED' && order.commandAcknowledgedAt
         ? new Date(order.commandAcknowledgedAt.getTime() + pressWindowMs).toISOString()
         : null;
+    // FR-ORD-43: còn chờ khách chạm "Tôi đã sẵn sàng" — kiosk đếm ngược tới mốc máy chủ tự tạo lệnh.
+    // Quá mốc thì null: đơn còn PAID lúc đó là đang chờ lượt (FR-DSP-26), không còn chờ khách.
+    const readyAt =
+      order.status === 'PAID' && order.paidAt && !order.readyConfirmedAt
+        ? order.paidAt.getTime() + this.config.constraint('READY_CONFIRM_MAX_SEC') * 1000
+        : null;
+    const readyDeadline =
+      readyAt !== null && readyAt > this.clock.now().getTime()
+        ? new Date(readyAt).toISOString()
+        : null;
     const needsSupport = order.needsManualReview || SUPPORT_STATUSES.has(order.status);
 
     return {
@@ -308,8 +318,35 @@ export class OrdService {
       failureCode: order.failureCode,
       slotNumber: order.slotNumber,
       pressDeadline,
+      readyDeadline,
       supportReference: needsSupport ? order.paymentReference : null,
     };
+  }
+
+  // -----------------------------------------------------------------------------------
+  // Khách xác nhận sẵn sàng (ADR-0062 mục 4)
+  // -----------------------------------------------------------------------------------
+
+  /**
+   * FR-ORD-43: khách chạm "Tôi đã sẵn sàng" → ghi `ready_confirmed_at`; nhịp điều phối kế tiếp mới tạo
+   * lệnh và sáng đèn (FR-DSP-01). Đơn vẫn PAID tới lúc đó.
+   *
+   * Không có lỗi trạng thái: đơn đã có lệnh vì quá READY_CONFIRM_MAX_SEC, đã kết thúc, chưa thanh toán
+   * hay đã ghi trước đó thì trả trạng thái hiện tại, không đổi gì — kiosk đi theo `status` trả về.
+   * Sai máy thì trả như không có đơn, như hủy đơn (FR-ORD-33).
+   */
+  async confirmKioskOrderReady(orderId: string, machineSerial: string): Promise<OrderStatusView> {
+    const [order, machine] = await Promise.all([
+      this.queries.findKioskOrder(orderId),
+      this.queries.findMachineBySerial(machineSerial),
+    ]);
+    if (!order || !machine || order.machineId !== machine.id) {
+      throw new AppError('NOT_FOUND', 'ord.orderNotFound');
+    }
+    if (await this.queries.confirmReady(orderId, this.clock.now())) {
+      this.logger.log(`Đơn ${orderId}: khách xác nhận sẵn sàng`);
+    }
+    return this.getKioskOrderStatus(orderId);
   }
 
   // -----------------------------------------------------------------------------------

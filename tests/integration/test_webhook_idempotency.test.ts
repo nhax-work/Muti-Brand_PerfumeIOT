@@ -189,7 +189,8 @@ describe('Idempotency webhook — đơn kiosk', () => {
     expect(await acceptedEvents(webhook.eventId)).toBe(1);
     expect(await paidTransitions(order.id)).toBe(1);
 
-    // Gate 3: webhook gửi lại 5 lần chỉ tạo 1 lệnh xịt.
+    // Gate 3: webhook gửi lại 5 lần chỉ tạo 1 lệnh xịt — sau khi khách chạm "Tôi đã sẵn sàng" (FR-ORD-43).
+    await flow.ready(order);
     await app.get(DspService).armQueuedOrders();
     await app.get(DspService).armQueuedOrders();
     expect(await flow.commandsOf(order.id)).toHaveLength(1);

@@ -37,8 +37,9 @@ class _DispenseFlowState extends State<DispenseFlow> {
   DateTime? _paidSeenAt;
 
   /// Giọng nói theo trạng thái máy chủ trả: lần đầu thấy đã trả tiền → "thanh toán thành công" (kể cả
-  /// khi máy chủ đã sang đèn sáng — xem [paidAckMin]), xịt xong → "cảm ơn". Đèn sáng (âm báo + ba bước)
-  /// do [PressScreen] phát để hình từng bước sáng theo câu đang đọc.
+  /// khi máy chủ đã sang đèn sáng — xem [paidAckMin]), kèm câu "đưa cổ tay cách vòi" nếu máy chủ còn
+  /// chờ khách xác nhận (FR-ORD-43); xịt xong → "cảm ơn". Đèn sáng (âm báo + ba bước) do [PressScreen]
+  /// phát để hình từng bước sáng theo câu đang đọc.
   void _announce(CheckoutPhase phase, KioskAudio? audio) {
     final prev = _lastPhase;
     if (phase == prev) return;
@@ -50,7 +51,14 @@ class _DispenseFlowState extends State<DispenseFlow> {
       CheckoutPhase.press,
       CheckoutPhase.checking,
     };
-    if (prev == null && inProgress.contains(phase)) {
+    if (prev == null && phase == CheckoutPhase.ready) {
+      unawaited(
+        audio.play(const [
+          Voice(VoiceClip.paid),
+          Voice(VoiceClip.guideApproach),
+        ]),
+      );
+    } else if (prev == null && inProgress.contains(phase)) {
       unawaited(audio.play(const [Voice(VoiceClip.paid)]));
     } else if (phase == CheckoutPhase.dispensed) {
       unawaited(audio.play(const [Voice(VoiceClip.thanks)]));
@@ -68,11 +76,17 @@ class _DispenseFlowState extends State<DispenseFlow> {
     final secondsLeft = phase == CheckoutPhase.press
         ? secondsUntil(view?.pressDeadline, flow.now)
         : null;
+    final readySecondsLeft = phase == CheckoutPhase.ready
+        ? secondsUntil(view?.readyDeadline, flow.now)
+        : null;
     // Đèn sáng nhưng đã quá hạn máy chủ đưa mà chưa có kết quả: chờ máy chủ, không tự kết luận.
+    // Hết giờ chờ khách xác nhận: máy chủ tự tạo lệnh ở nhịp kế — hiện "đang chuẩn bị".
     final paidSeenAt = _paidSeenAt ??= flow.now;
     final shown = displayPhase(
       phase == CheckoutPhase.press && secondsLeft == 0
           ? CheckoutPhase.checking
+          : phase == CheckoutPhase.ready && readySecondsLeft == 0
+          ? CheckoutPhase.preparing
           : phase,
       flow.now.difference(paidSeenAt),
     );
@@ -84,6 +98,39 @@ class _DispenseFlowState extends State<DispenseFlow> {
     switch (shown) {
       case CheckoutPhase.press:
         return PressScreen(slot: slotNo, secondsLeft: secondsLeft);
+
+      // FR-ORD-43 (ADR-0062): đã trả tiền, nút chưa sáng — khách đứng đúng chỗ rồi tự chạm để bắt đầu.
+      case CheckoutPhase.ready:
+        return _Page(
+          title: i18n.t('kiosk.paidTitle'),
+          children: [
+            const Icon(
+              Icons.back_hand_outlined,
+              size: K.touchMin,
+              color: K.text,
+            ),
+            const SizedBox(height: K.sp2),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: _hint(i18n.t('kiosk.readyHint', {'slot': slotNo})),
+            ),
+            const SizedBox(height: K.sp4),
+            PrimaryButton(
+              label: i18n.t('kiosk.readyConfirm'),
+              onPressed: flow.readyPending ? null : flow.confirmReady,
+            ),
+            if (readySecondsLeft != null) ...[
+              const SizedBox(height: K.sp2),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  i18n.t('kiosk.readyAutoStart', {'seconds': readySecondsLeft}),
+                  style: K.sansStyle(K.fsSmall, color: K.textMuted),
+                ),
+              ),
+            ],
+          ],
+        );
 
       // Đã trả tiền, máy còn phục vụ khách trước (FR-DSP-26): trấn an, không có nút thử lại.
       case CheckoutPhase.waitingTurn:

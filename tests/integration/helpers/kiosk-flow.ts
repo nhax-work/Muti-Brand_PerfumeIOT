@@ -92,9 +92,25 @@ export function kioskFlow(app: NestFastifyApplication, client: pg.Client, fx: Is
     expect(res.statusCode, res.body).toBe(200);
   }
 
+  /** Khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43) — trả trạng thái đơn kiosk nhận về. */
+  async function ready(order: Pick<OrderBody, 'id'>, machineSerial = fx.machineSerial) {
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/kiosk/orders/${order.id}/ready`,
+      payload: { machineSerial },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json<{ status: string; readyDeadline: string | null }>();
+  }
+
+  /**
+   * Đơn đã trả tiền và khách đã chạm "Tôi đã sẵn sàng" — đúng luồng kiosk, nên vòng ghi lệnh nhặt được
+   * ngay. Test cần đơn chưa sẵn sàng thì gọi `createOrder` + `pay`.
+   */
   async function paidOrder(slotIndex: number): Promise<OrderBody> {
     const order = await createOrder(slotIndex);
     await pay(order);
+    await ready(order);
     return order;
   }
 
@@ -148,6 +164,7 @@ export function kioskFlow(app: NestFastifyApplication, client: pg.Client, fx: Is
     sendWebhook,
     paidWebhook,
     pay,
+    ready,
     paidOrder,
     orderRow,
     commandsOf,

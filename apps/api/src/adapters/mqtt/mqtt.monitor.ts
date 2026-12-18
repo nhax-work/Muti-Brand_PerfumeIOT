@@ -64,6 +64,7 @@ export class MqttMonitor {
       'test/command',
       'test/result',
       'heartbeat',
+      'status',
       'telemetry',
       'event',
       'config',
@@ -171,8 +172,18 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
   };
   pick(value, 'ts', 'device_at');
   if (kind === 'heartbeat' || kind === 'config') {
-    for (const key of ['configuration_version', 'operating_mode', 'firmware_version', 'uptime_sec'])
+    for (const key of [
+      'configuration_version',
+      'operating_mode',
+      'firmware_version',
+      'uptime_sec',
+      'connection_id',
+    ])
       pick(value, key);
+  }
+  if (kind === 'status') {
+    pick(value, 'state');
+    pick(value, 'connection_id');
   }
   if (kind === 'telemetry') {
     pick(value, 'door_open');

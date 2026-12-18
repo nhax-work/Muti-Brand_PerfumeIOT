@@ -42,7 +42,12 @@ function view(overrides: Partial<OrderStatusView>): OrderStatusView {
 }
 
 /** Đóng vai CatalogScreen: tính phase từ trạng thái máy chủ và nhích đồng hồ mỗi 500ms. */
-function Harness(props: { view: OrderStatusView; phase?: CheckoutPhase; goHome: () => void }) {
+function Harness(props: {
+  view: OrderStatusView;
+  phase?: CheckoutPhase;
+  goHome: () => void;
+  onReady?: () => void;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
@@ -56,12 +61,14 @@ function Harness(props: { view: OrderStatusView; phase?: CheckoutPhase; goHome: 
       view={props.view}
       phase={props.phase ?? phaseOf(props.view)}
       now={now}
+      onReady={props.onReady}
       goHome={props.goHome}
     />
   );
 }
 
 const goHome = vi.fn();
+const onReady = vi.fn();
 
 const setFocusHeader = vi.fn();
 
@@ -69,7 +76,7 @@ function renderFlow(v: OrderStatusView, phase?: CheckoutPhase) {
   const ui = (next: OrderStatusView) => (
     <I18nProvider>
       <ShellChromeContext.Provider value={setFocusHeader}>
-        <Harness view={next} phase={phase} goHome={goHome} />
+        <Harness view={next} phase={phase} goHome={goHome} onReady={onReady} />
       </ShellChromeContext.Provider>
     </I18nProvider>
   );
@@ -109,6 +116,36 @@ describe('DispenseFlow — ánh xạ trạng thái máy chủ sang màn (FR-ORD-
     expect(screen.getByText('Đang chuẩn bị máy…')).toBeTruthy();
     expect(screen.queryByRole('timer')).toBeNull();
     expect(screen.queryByText(/ORD-20261004-ABC123/)).toBeNull();
+  });
+
+  it('test_FR_ORD_43_paid_asks_ready_before_button_lights — đã trả tiền: hướng dẫn tư thế, nút "Tôi đã sẵn sàng", đếm tới lúc tự bắt đầu', () => {
+    vi.useFakeTimers();
+    const readyDeadline = new Date(Date.now() + 30_000).toISOString();
+    const { update } = renderFlow(view({ status: 'PAID', readyDeadline }));
+
+    expect(screen.getByRole('heading', { name: 'Đã nhận thanh toán' })).toBeTruthy();
+    expect(screen.getByText(/cổ tay cách vòi 10–15 cm.*nút số 2 trên máy sẽ sáng/)).toBeTruthy();
+    expect(screen.getByRole('timer').textContent).toBe('Tự bắt đầu sau 30 giây');
+    expect(playChime).not.toHaveBeenCalled();
+
+    screen.getByRole('button', { name: 'Tôi đã sẵn sàng' }).click();
+    expect(onReady).toHaveBeenCalledOnce();
+
+    // Máy chủ đã ghi xác nhận: thôi hỏi, sang "đang chuẩn bị máy".
+    update(view({ status: 'PAID', readyDeadline: null }));
+    expect(screen.getByText('Đang chuẩn bị máy…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tôi đã sẵn sàng' })).toBeNull();
+  });
+
+  it('test_FR_ORD_43_ready_countdown_ends_in_preparing — khách không chạm: hết giờ thì "đang chuẩn bị", máy chủ tự đi tiếp', () => {
+    vi.useFakeTimers();
+    renderFlow(view({ status: 'PAID', readyDeadline: new Date(Date.now() + 3_000).toISOString() }));
+
+    expect(screen.getByRole('button', { name: 'Tôi đã sẵn sàng' })).toBeTruthy();
+    advance(4_000);
+    expect(screen.queryByRole('button', { name: 'Tôi đã sẵn sàng' })).toBeNull();
+    expect(screen.getByText('Đang chuẩn bị máy…')).toBeTruthy();
+    expect(screen.queryByText(/Xin lỗi/)).toBeNull();
   });
 
   it('test_FR_ORD_26_waiting_turn_reassures_without_error — đã trả tiền, chờ lượt (FR-DSP-26): lượt tiếp theo, tên hương, số nút, không nút thử lại', () => {

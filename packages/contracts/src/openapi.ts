@@ -3384,6 +3384,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kiosk/orders/{id}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Khách xác nhận đã sẵn sàng nhận lượt xịt
+         * @description FR-ORD-43 (ADR-0062 mục 4): trả tiền xong kiosk hiện hướng dẫn đứng và đưa tay vào chỗ xịt, cùng nút "Tôi đã sẵn sàng". Khách chạm nút thì kiosk gọi endpoint này; đơn PAID ghi readyConfirmedAt và máy chủ mới tạo lệnh xịt, đèn nút slot sáng (FR-DSP-01). Đơn vẫn ở PAID cho tới khi có lệnh.
+         *     Khách không chạm trong READY_CONFIRM_MAX_SEC kể từ paidAt thì máy chủ tự tạo lệnh, không cần endpoint này. Gọi khi đơn đã có lệnh, đã kết thúc, chưa thanh toán, hoặc gọi lại lần hai đều trả 200 cùng trạng thái hiện tại và không đổi gì. Không có mã lỗi riêng.
+         */
+        post: operations["confirmKioskOrderReady"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kiosk/interactions": {
         parameters: {
             query?: never;
@@ -5559,7 +5582,7 @@ export interface components {
             direction: "IN" | "OUT";
             topic: string;
             /** @enum {string} */
-            kind: "heartbeat" | "telemetry" | "event" | "config" | "command" | "command/result" | "test/command" | "test/result";
+            kind: "heartbeat" | "status" | "telemetry" | "event" | "config" | "command" | "command/result" | "test/command" | "test/result";
             /** @enum {string} */
             status: "ACCEPTED" | "IGNORED" | "REJECTED" | "SENT" | "FAILED";
             /** @description Chỉ thông số cho phép; command_ref là hash rút gọn để đối chiếu lệnh và phản hồi. */
@@ -7426,6 +7449,11 @@ export interface components {
             dispensedAt?: string | null;
             failureCode?: string | null;
             needsManualReview?: boolean;
+            /**
+             * Format: date-time
+             * @description Lúc khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43, ADR-0062). Null khi khách không chạm — lệnh được tạo sau paidAt + READY_CONFIRM_MAX_SEC.
+             */
+            readyConfirmedAt?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -7441,6 +7469,10 @@ export interface components {
         };
         /** @description Máy đang hiện đơn (ADR-0015). Đơn không thuộc máy này được trả như không tồn tại (404). */
         OrderCancel: {
+            machineSerial: string;
+        };
+        /** @description Máy đang hiện đơn (ADR-0062 mục 4). Đơn không thuộc máy này được trả như không tồn tại (404). */
+        OrderReadyConfirm: {
             machineSerial: string;
         };
         OrderCreated: {
@@ -7465,6 +7497,11 @@ export interface components {
              * @description acknowledgedAt + DISPENSE_PRESS_WINDOW_SEC, để kiosk đếm ngược (FR-ORD-26). Null khi đèn chưa sáng — kể cả đơn PAID đang chờ lượt vì máy còn lệnh khác (FR-DSP-26).
              */
             pressDeadline?: string | null;
+            /**
+             * Format: date-time
+             * @description paidAt + READY_CONFIRM_MAX_SEC khi đơn PAID và khách chưa chạm "Tôi đã sẵn sàng" (FR-ORD-43, ADR-0062). Kiosk hiện hướng dẫn cùng nút "Tôi đã sẵn sàng" và đếm ngược tới mốc này; tới mốc thì máy chủ tự tạo lệnh. Null khi khách đã chạm, đã quá mốc (đơn còn PAID lúc đó là đang chờ lượt, FR-DSP-26) hoặc đơn không ở PAID.
+             */
+            readyDeadline?: string | null;
             /** @description Mã tham chiếu sự cố hiển thị cho khách khi đã thanh toán nhưng lượt xịt thất bại (FR-ORD-21). */
             supportReference?: string | null;
             /** @description Mã khiếu nại dùng một lần, có khi đơn đủ điều kiện khiếu nại hoàn tiền và chưa có phiếu (FR-ORD-28, ADR-0012). Kiosk ghép với mã đơn thành mã QR sự cố dẫn tới trang khiếu nại. Null ở mọi trường hợp khác. */
@@ -13456,6 +13493,34 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    confirmKioskOrderReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderReadyConfirm"];
+            };
+        };
+        responses: {
+            /** @description Trạng thái đơn sau khi ghi nhận */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderStatusView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     recordKioskInteractions: {

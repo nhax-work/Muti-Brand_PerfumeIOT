@@ -23,12 +23,19 @@
 | `WEBHOOK_TO_ARMED_MAX_SEC` | 5 | NFR-PER-03 |
 | `PRESS_TO_ACTUATION_MAX_MS` | 300 | NFR-PER-07 |
 | `PAID_QUEUE_MAX_SEC` | 180 | FR-ORD-34 |
+| `READY_CONFIRM_MAX_SEC` | 30 | FR-ORD-43, ADR-0062 |
 
 Theo ADR-0007 (khách bấm nút vật lý), ba mốc lệnh xịt tách bạch: `DISPENSE_CMD_TTL_SEC` đo từ lúc tạo
 lệnh tới lúc thiết bị nhận và **sáng đèn**; `DISPENSE_PRESS_WINDOW_SEC` đo từ lúc sáng đèn tới lúc
 khách **bấm**; `DISPENSE_RESULT_TIMEOUT_SEC` cộng thêm sau mốc chờ tương ứng trước khi lệnh thành
 `UNKNOWN` (gửi → ACK, hoặc ACK + `DISPENSE_PRESS_WINDOW_SEC` → kết quả). `WEBHOOK_TO_ARMED_MAX_SEC`
 thay cho `WEBHOOK_TO_ACTUATION_MAX_SEC` cũ.
+
+Theo ADR-0062 mục 4, trả tiền xong máy chủ chưa tạo lệnh ngay: kiosk chờ khách chạm "Tôi đã sẵn
+sàng". `READY_CONFIRM_MAX_SEC` đo từ `paid_at`; quá mốc này mà khách chưa chạm thì máy chủ tự tạo lệnh,
+nên khách có tối đa `READY_CONFIRM_MAX_SEC` + `DISPENSE_PRESS_WINDOW_SEC` giây. `WEBHOOK_TO_ARMED_MAX_SEC`
+đo từ lúc sẵn sàng (khách chạm, hoặc hết `READY_CONFIRM_MAX_SEC`), không đo từ lúc nhận tiền.
+`PAID_QUEUE_MAX_SEC` vẫn đo từ `paid_at` và phải lớn hơn `READY_CONFIRM_MAX_SEC`.
 
 ## An toàn thiết bị
 

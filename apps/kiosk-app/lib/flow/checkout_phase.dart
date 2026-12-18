@@ -1,10 +1,11 @@
 import '../core/api/models.dart';
 
-/// Màn hình khách thấy ứng với trạng thái đơn + lệnh xịt (FR-ORD-11, 21, 26, 27). Kiosk không tự suy
-/// nghiệp vụ — chỉ đọc `status`/`dispenseStatus` máy chủ trả (QT5, ADR-0003). Chép từ
-/// `apps/kiosk/src/screens/checkout/checkout-phase.ts`.
+/// Màn hình khách thấy ứng với trạng thái đơn + lệnh xịt (FR-ORD-11, 21, 26, 27, 43). Kiosk không tự
+/// suy nghiệp vụ — chỉ đọc `status`/`dispenseStatus`/`readyDeadline` máy chủ trả (QT5, ADR-0003). Chép
+/// từ `apps/kiosk/src/screens/checkout/checkout-phase.ts`.
 enum CheckoutPhase {
   paying,
+  ready,
   preparing,
   waitingTurn,
   press,
@@ -34,7 +35,8 @@ CheckoutPhase displayPhase(CheckoutPhase phase, Duration sincePaidSeen) {
   };
 }
 
-/// [paidFor]: đơn đã ở PAID bao lâu (đo phía kiosk) — chỉ để phân biệt "đang chuẩn bị" với "chờ lượt".
+/// [paidFor]: đơn đã ở PAID bao lâu kể từ khi hết chờ khách xác nhận (đo phía kiosk) — chỉ để phân biệt
+/// "đang chuẩn bị" với "chờ lượt".
 CheckoutPhase phaseOf(
   OrderStatusView? view, [
   Duration paidFor = Duration.zero,
@@ -45,6 +47,8 @@ CheckoutPhase phaseOf(
     case 'PENDING_PAYMENT':
       return CheckoutPhase.paying;
     case 'PAID':
+      // FR-ORD-43: máy chủ còn chờ khách chạm "Tôi đã sẵn sàng" — chưa có lệnh, nút chưa sáng.
+      if (view.readyDeadline != null) return CheckoutPhase.ready;
       return paidFor >= waitingTurnAfter
           ? CheckoutPhase.waitingTurn
           : CheckoutPhase.preparing;

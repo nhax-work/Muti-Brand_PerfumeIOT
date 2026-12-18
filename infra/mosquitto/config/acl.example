@@ -9,6 +9,8 @@ topic write scentstation/M001/heartbeat
 topic write scentstation/M001/telemetry
 topic write scentstation/M001/event
 topic write scentstation/M001/command/result
+# Tin di chúc (Last Will) — broker kiểm tra quyền này ngay lúc thiết bị kết nối (ADR-0062).
+topic write scentstation/M001/status
 topic read  scentstation/M001/command
 topic read  scentstation/M001/config
 

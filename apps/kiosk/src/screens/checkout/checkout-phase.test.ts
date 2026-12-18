@@ -21,6 +21,10 @@ describe('phaseOf', () => {
     expect(phaseOf(undefined)).toBe('PAYING');
     expect(phaseOf(view({ status: 'PAID' }))).toBe('PREPARING');
     expect(phaseOf(view({ status: 'PAID' }), WAITING_TURN_AFTER_MS)).toBe('WAITING_TURN');
+    // FR-ORD-43: máy chủ còn chờ khách chạm "Tôi đã sẵn sàng" — kể cả đã trả tiền lâu.
+    const readyDeadline = new Date(30_000).toISOString();
+    expect(phaseOf(view({ status: 'PAID', readyDeadline }))).toBe('READY');
+    expect(phaseOf(view({ status: 'PAID', readyDeadline }), WAITING_TURN_AFTER_MS)).toBe('READY');
     expect(phaseOf(view({ status: 'DISPENSE_REQUESTED', dispenseStatus: 'SENT' }))).toBe(
       'PREPARING',
     );

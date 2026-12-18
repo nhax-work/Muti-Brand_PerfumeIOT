@@ -125,6 +125,11 @@ export const kiosk = {
   machineBusyHint: 'Vui lòng chờ trong giây lát',
   chooseAnother: 'Chọn hương khác',
   waitingTurnHint: 'Bạn là lượt tiếp theo · Máy sẽ sẵn sàng trong giây lát',
+  // Màn xác nhận sẵn sàng trước khi nút sáng (FR-ORD-43, ADR-0062)
+  readyHint:
+    'Đứng trước máy, đưa cổ tay cách vòi 10–15 cm. Khi đã sẵn sàng, chạm nút bên dưới — nút số {slot} trên máy sẽ sáng.',
+  readyConfirm: 'Tôi đã sẵn sàng',
+  readyAutoStart: 'Tự bắt đầu sau {seconds} giây',
   // Màn nhấn nút: tiêu đề và ba bước (FR-ORD-26)
   pressButtonN: 'Nhấn nút số {slot}',
   guideStepApproach: 'Đưa cổ tay cách vòi 10–15 cm',
