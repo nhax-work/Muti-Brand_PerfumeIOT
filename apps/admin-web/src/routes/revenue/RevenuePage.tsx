@@ -1,9 +1,10 @@
-import { Alert, Card, Col, DatePicker, Row, Select, Space, Statistic, Typography } from 'antd';
+import { DatePicker, Select, Statistic, Typography } from 'antd';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
 import { formatDate, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import { useMachineOptions, useRevenueSplit } from './api';
 
 /**
@@ -46,70 +47,77 @@ export default function RevenuePage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.revenueSplit')}</Typography.Title>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t('ui.revenueSplitHint')}
-        />
-        <Space style={{ marginBottom: 16 }} wrap>
-          <DatePicker.RangePicker
-            onChange={(dates) =>
-              setRange(
-                dates?.[0] && dates[1]
-                  ? [
-                      dates[0].startOf('day').toISOString(),
-                      dates[1].add(1, 'day').startOf('day').toISOString(),
-                    ]
-                  : undefined,
-              )
-            }
-          />
-          <Select<string>
-            style={{ width: 260 }}
-            value={machineId ?? 'ALL'}
-            showSearch
-            optionFilterProp="label"
-            onChange={(v) => setMachineId(v === 'ALL' ? undefined : v)}
-            options={[
-              { value: 'ALL', label: t('ui.allMachines') },
-              ...(machines.data?.items ?? []).map((m) => ({
-                value: m.id,
-                label: `${m.displayName} (${m.serialNumber})`,
-              })),
-            ]}
-          />
-          <ExportCsvButton fileName={t('ui.revenueSplit')} columns={csvColumns} rows={csvRows} />
-        </Space>
-        {data && (
-          <Typography.Paragraph type="secondary">
-            {t('ui.revenuePeriod', {
-              from: formatDate(data.periodStart),
-              to: formatDate(data.periodEnd),
-            })}
-          </Typography.Paragraph>
-        )}
-        <Row gutter={16}>
-          <Col xs={24} md={12}>
-            <Card loading={split.isLoading}>
-              <Statistic title={t('ui.revenueBrand')} value={formatVnd(data?.brandRevenue)} />
+      <Page>
+        <PageHead title={t('ui.revenueSplit')} />
+        <PageCard
+          lead={t('ui.revenueSplitHint')}
+          actions={
+            <ExportCsvButton fileName={t('ui.revenueSplit')} columns={csvColumns} rows={csvRows} />
+          }
+          filters={
+            <>
+              {' '}
+              <DatePicker.RangePicker
+                onChange={(dates) =>
+                  setRange(
+                    dates?.[0] && dates[1]
+                      ? [
+                          dates[0].startOf('day').toISOString(),
+                          dates[1].add(1, 'day').startOf('day').toISOString(),
+                        ]
+                      : undefined,
+                  )
+                }
+              />{' '}
+              <Select<string>
+                style={{ width: 260 }}
+                value={machineId ?? 'ALL'}
+                showSearch
+                optionFilterProp="label"
+                onChange={(v) => setMachineId(v === 'ALL' ? undefined : v)}
+                options={[
+                  { value: 'ALL', label: t('ui.allMachines') },
+                  ...(machines.data?.items ?? []).map((m) => ({
+                    value: m.id,
+                    label: `${m.displayName} (${m.serialNumber})`,
+                  })),
+                ]}
+              />
+            </>
+          }
+        >
+          {data && (
+            <Typography.Paragraph type="secondary" className="page-note">
+              {t('ui.revenuePeriod', {
+                from: formatDate(data.periodStart),
+                to: formatDate(data.periodEnd),
+              })}
+            </Typography.Paragraph>
+          )}
+          <div className="dash-metrics">
+            <div>
+              <Statistic
+                title={t('ui.revenueBrand')}
+                value={formatVnd(data?.brandRevenue)}
+                loading={split.isLoading}
+              />
               <Typography.Text type="secondary">
                 {t('ui.revenueOrderCount', { count: data?.orderCountBrand ?? 0 })}
               </Typography.Text>
-            </Card>
-          </Col>
-          <Col xs={24} md={12}>
-            <Card loading={split.isLoading}>
-              <Statistic title={t('ui.revenuePlatform')} value={formatVnd(data?.platformRevenue)} />
+            </div>
+            <div>
+              <Statistic
+                title={t('ui.revenuePlatform')}
+                value={formatVnd(data?.platformRevenue)}
+                loading={split.isLoading}
+              />
               <Typography.Text type="secondary">
                 {t('ui.revenueOrderCount', { count: data?.orderCountPlatform ?? 0 })}
               </Typography.Text>
-            </Card>
-          </Col>
-        </Row>
-      </div>
+            </div>
+          </div>
+        </PageCard>
+      </Page>
     </RequireRole>
   );
 }

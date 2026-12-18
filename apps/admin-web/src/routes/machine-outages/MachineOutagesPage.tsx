@@ -22,6 +22,7 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type MachineOutage,
   type MachineOutageDetail,
@@ -102,45 +103,43 @@ export default function MachineOutagesPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.machineOutages')}</Typography.Title>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t('ui.machineOutagesHint', {
+      <Page>
+        <PageHead title={t('ui.machineOutages')} />
+        <PageCard
+          lead={t('ui.machineOutagesHint', {
             hours: SPEC_CONSTRAINTS.OUTAGE_COMPENSATION_MIN_HOURS,
           })}
-        />
-        <div style={{ marginBottom: 16 }}>
-          <StatusChips
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
+          filters={
+            <StatusChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+              options={(Object.keys(STATUS_COLOR) as MachineOutageStatus[]).map((s) => ({
+                value: s,
+                label: codeLabel(t, 'machineOutageStatus', s),
+              }))}
+            />
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={outages.isLoading}
+            columns={columns}
+            dataSource={outages.data?.items ?? []}
+            scroll={{ x: 900 }}
+            locale={{ emptyText: t('ui.noMachineOutages') }}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: outages.data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-            options={(Object.keys(STATUS_COLOR) as MachineOutageStatus[]).map((s) => ({
-              value: s,
-              label: codeLabel(t, 'machineOutageStatus', s),
-            }))}
           />
-        </div>
-        <Table
-          rowKey="id"
-          loading={outages.isLoading}
-          columns={columns}
-          dataSource={outages.data?.items ?? []}
-          scroll={{ x: 900 }}
-          locale={{ emptyText: t('ui.noMachineOutages') }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: outages.data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        </PageCard>
         {selectedId && <OutageDrawer id={selectedId} onClose={() => setSelectedId(null)} />}
-      </div>
+      </Page>
     </RequireRole>
   );
 }

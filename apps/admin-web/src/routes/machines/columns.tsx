@@ -1,10 +1,11 @@
-import { Space, Tag, Typography } from 'antd';
+import { RightOutlined } from '@ant-design/icons';
+import { Button, Space, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { MachineConnectionStatus, MachineOperatingMode } from '@scentstation/contracts';
 import type { MessageKey, MessageParams } from '@scentstation/i18n';
 import type { Location, Machine } from './api';
 import { formatDateTime } from '@/shared/format';
-import { RowActions } from '@/shared/table';
+import { TwoLine } from '@/shared/ui';
 import {
   MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
   MACHINE_MODE_COLOR as MODE_COLOR_MAP,
@@ -23,51 +24,41 @@ export function getMachineColumns({
 }): ColumnsType<Machine> {
   return [
     {
-      title: t('ui.serialNumber'),
-      dataIndex: 'serialNumber',
-      key: 'serialNumber',
-      render: (val: string) => <Typography.Text strong>{val}</Typography.Text>,
-    },
-    {
-      title: t('ui.displayName'),
+      title: t('ui.machine'),
       dataIndex: 'displayName',
       key: 'displayName',
-    },
-    {
-      title: t('ui.location'),
-      dataIndex: 'locationId',
-      key: 'locationId',
-      render: (locId: string) => {
-        const loc = locationsMap.get(locId);
-        return loc ? loc.name : '—';
-      },
-    },
-    {
-      title: t('ui.slotCount'),
-      dataIndex: 'slotCount',
-      key: 'slotCount',
-      align: 'center',
-    },
-    {
-      title: t('ui.connectionStatus'),
-      dataIndex: 'status',
-      key: 'status',
-      align: 'center',
-      render: (status: MachineConnectionStatus) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-          <span className={`iot-status-dot ${status.toLowerCase()}`} />
-          <Tag color={STATUS_COLOR_MAP[status]} style={{ margin: 0, fontWeight: 500 }}>
-            {t(`machineStatus.${status}`)}
-          </Tag>
-        </span>
+      render: (name: string, m) => (
+        <TwoLine
+          main={name}
+          sub={
+            <>
+              <span>{m.serialNumber}</span> · {locationsMap.get(m.locationId)?.name ?? '—'}
+            </>
+          }
+        />
       ),
     },
-
+    {
+      title: t('ui.dashConnection'),
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: MachineConnectionStatus, m) => (
+        <TwoLine
+          main={<Tag color={STATUS_COLOR_MAP[status]}>{t(`machineStatus.${status}`)}</Tag>}
+          sub={
+            m.lastSeenAt
+              ? t('ui.machineLastSeen', { time: formatDateTime(m.lastSeenAt) })
+              : status === 'ONLINE'
+                ? undefined
+                : t('ui.machineNeverSeen')
+          }
+        />
+      ),
+    },
     {
       title: t('ui.operatingMode'),
       dataIndex: 'operatingMode',
       key: 'operatingMode',
-      align: 'center',
       render: (mode: MachineOperatingMode, record: Machine) => {
         const isRefilling = mode === 'NORMAL' && Boolean(refillMachineIds?.has(record.id));
         return (
@@ -80,7 +71,7 @@ export function getMachineColumns({
             {mode === 'DRAINING' &&
               record.drainingOrdersCount !== undefined &&
               record.drainingOrdersCount > 0 && (
-                <Tag color="gold" style={{ fontWeight: 600 }}>
+                <Tag color="gold">
                   {t('ui.drainingOrdersCountBadge', { count: record.drainingOrdersCount })}
                 </Tag>
               )}
@@ -89,28 +80,19 @@ export function getMachineColumns({
       },
     },
     {
-      title: t('ui.lastSeenAt'),
-      dataIndex: 'lastSeenAt',
-      key: 'lastSeenAt',
-      render: (val: string | null) =>
-        val ? (
-          formatDateTime(val)
-        ) : (
-          <Typography.Text type="secondary">{t('ui.never')}</Typography.Text>
-        ),
+      title: t('ui.slotCount'),
+      dataIndex: 'slotCount',
+      key: 'slotCount',
+      align: 'right',
     },
     {
-      title: t('ui.actions'),
       key: 'actions',
-      align: 'center',
+      align: 'right',
+      width: 140,
       render: (_, record) => (
-        <RowActions
-          primary={{
-            key: 'view',
-            label: t('ui.viewDetail'),
-            onClick: () => onViewDetail(record),
-          }}
-        />
+        <Button type="link" className="link-strong" onClick={() => onViewDetail(record)}>
+          {t('ui.viewDetail')} <RightOutlined />
+        </Button>
       ),
     },
   ];

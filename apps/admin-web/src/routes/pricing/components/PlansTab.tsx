@@ -6,6 +6,7 @@ import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
 import { type StoragePlan, useSavePlan, useStoragePlans } from '../api';
 import { formatVnd, formatVndInput, parseVndInput } from '@/shared/format';
+import { PageCard } from '@/shared/ui';
 
 interface PlanForm {
   name: string;
@@ -130,21 +131,22 @@ export function PlansTab() {
 
   return (
     <>
-      <Button
-        type="primary"
-        icon={<PlusOutlined />}
-        style={{ marginBottom: 16 }}
-        onClick={() => open('new')}
+      <PageCard
+        lead={t('ui.pricingNotAffectInvoices')}
+        actions={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
+            {t('ui.pricingAddPlan')}
+          </Button>
+        }
       >
-        {t('ui.pricingAddPlan')}
-      </Button>
-      <Table
-        rowKey="id"
-        loading={isLoading}
-        columns={columns}
-        dataSource={data ?? []}
-        pagination={false}
-      />
+        <Table
+          rowKey="id"
+          loading={isLoading}
+          columns={columns}
+          dataSource={data ?? []}
+          pagination={false}
+        />
+      </PageCard>
       <Modal
         open={editing !== null}
         title={editing === 'new' ? t('ui.pricingAddPlan') : t('ui.pricingEditPlan')}

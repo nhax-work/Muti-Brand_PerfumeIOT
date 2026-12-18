@@ -44,6 +44,14 @@ function TestWrapper({ children }: { children: ReactNode }) {
   );
 }
 
+/** Thao tác ngoài "Cấu hình slot" nằm trong nút ⋮. */
+async function menuItem(label: string): Promise<HTMLElement> {
+  if (document.querySelector('[aria-expanded="true"], .ant-dropdown-open') === null) {
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác' }));
+  }
+  return (await screen.findByText(label)).closest('[role="menuitem"]') as HTMLElement;
+}
+
 describe('SlotCard Component', () => {
   const mockSlot: MachineSlot = {
     id: 's-1',
@@ -148,17 +156,17 @@ describe('SlotCard Component', () => {
     expect(onOpenConfig).toHaveBeenCalledWith(mockSlot);
   });
 
-  it('hiển thị nút Tắt slot khi slot đang khả dụng (AVAILABLE)', () => {
+  it('hiển thị nút Tắt slot khi slot đang khả dụng (AVAILABLE)', async () => {
     render(
       <TestWrapper>
         <SlotCard slot={mockSlot} rental={mockRental} brand={mockBrand} onOpenConfig={vi.fn()} />
       </TestWrapper>,
     );
 
-    expect(screen.getByText('Tắt slot')).toBeDefined();
+    expect(await menuItem('Tắt slot')).toBeTruthy();
   });
 
-  it('hiển thị nút Bật slot khi slot đang tạm ngưng (UNAVAILABLE)', () => {
+  it('hiển thị nút Bật slot khi slot đang tạm ngưng (UNAVAILABLE)', async () => {
     const unavailableSlot: MachineSlot = {
       ...mockSlot,
       status: 'UNAVAILABLE',
@@ -175,7 +183,7 @@ describe('SlotCard Component', () => {
       </TestWrapper>,
     );
 
-    expect(screen.getByText('Bật slot')).toBeDefined();
+    expect(await menuItem('Bật slot')).toBeTruthy();
     expect(screen.getByText(/tạm ngưng/i)).toBeDefined();
   });
 
@@ -203,7 +211,7 @@ describe('SlotCard Component', () => {
     expect(screen.getByText('MA-001')).toBeDefined();
     expect(screen.queryByText(/bottle-001/)).toBeNull();
   });
-  it('thanh mức còn lại tính theo dung tích chai thật, không biết dung tích thì không vẽ', () => {
+  it('hình chai tính mức còn lại theo dung tích chai thật, không biết dung tích thì không vẽ', () => {
     const card = (fullBottleMl: number | null) => (
       <TestWrapper>
         <SlotCard
@@ -215,19 +223,20 @@ describe('SlotCard Component', () => {
       </TestWrapper>
     );
     const { rerender } = render(card(500));
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('9');
+    expect(screen.getByRole('img', { name: 'Còn 45 ml, 9% chai' })).toBeTruthy();
 
     rerender(card(null));
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('img', { name: /% chai/ })).toBeNull();
   });
 
-  it('FR-MNT-09: nút xịt chẩn đoán chỉ hiện khi được phép, và khóa khi slot chưa hiệu chuẩn', () => {
+  it('FR-MNT-09: nút xịt chẩn đoán chỉ hiện khi được phép, và khóa khi slot chưa hiệu chuẩn', async () => {
     const onDiagnosticDispense = vi.fn();
     const { rerender } = render(
       <TestWrapper>
         <SlotCard slot={mockSlot} rental={mockRental} brand={mockBrand} onOpenConfig={vi.fn()} />
       </TestWrapper>,
     );
+    await menuItem('Tắt slot');
     expect(screen.queryByText('Xịt chẩn đoán')).toBeNull();
 
     rerender(
@@ -241,7 +250,7 @@ describe('SlotCard Component', () => {
         />
       </TestWrapper>,
     );
-    fireEvent.click(screen.getByText('Xịt chẩn đoán'));
+    fireEvent.click(await menuItem('Xịt chẩn đoán'));
     expect(onDiagnosticDispense).toHaveBeenCalledWith(mockSlot);
 
     rerender(
@@ -255,9 +264,9 @@ describe('SlotCard Component', () => {
         />
       </TestWrapper>,
     );
-    expect(screen.getByText('Xịt chẩn đoán').closest('button')?.disabled).toBe(true);
+    expect((await menuItem('Xịt chẩn đoán')).getAttribute('aria-disabled')).toBe('true');
   });
-  it('không cho bấm xịt chẩn đoán slot DISABLED dù còn liều hiệu chuẩn', () => {
+  it('không cho bấm xịt chẩn đoán slot DISABLED dù còn liều hiệu chuẩn', async () => {
     const onDiagnosticDispense = vi.fn();
     render(
       <TestWrapper>
@@ -270,8 +279,8 @@ describe('SlotCard Component', () => {
         />
       </TestWrapper>,
     );
-    const button = screen.getByText('Xịt chẩn đoán').closest('button')!;
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    const button = await menuItem('Xịt chẩn đoán');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(button);
     expect(onDiagnosticDispense).not.toHaveBeenCalled();
   });

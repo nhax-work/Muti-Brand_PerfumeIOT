@@ -2,7 +2,6 @@ import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   Form,
   Input,
@@ -16,6 +15,7 @@ import {
 import { useState } from 'react';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { PageCard } from '@/shared/ui';
 import {
   type BottleReturnCandidate,
   useBottleReturnCandidates,
@@ -70,30 +70,33 @@ export function ReturnPreparation() {
     options.push(selected);
   return (
     <>
-      <Card
+      <PageCard
         title={t('ui.returnCandidatesTitle')}
-        extra={
-          <Space>
+        lead={t('ui.returnCandidatesHelp')}
+        actions={
+          <>
+            {' '}
             <Button icon={<ReloadOutlined />} onClick={() => void candidates.refetch()}>
               {t('ui.refresh')}
-            </Button>
+            </Button>{' '}
             <Button type="primary" icon={<PlusOutlined />} onClick={() => choose()}>
               {t('ui.createBottleReturn')}
             </Button>
-          </Space>
+          </>
+        }
+        filters={
+          <Input.Search
+            aria-label={t('ui.returnCandidateSearch')}
+            placeholder={t('ui.returnCandidateSearch')}
+            allowClear
+            onSearch={(value) => {
+              setSearch(value.trim());
+              setPage(1);
+            }}
+            style={{ maxWidth: 440 }}
+          />
         }
       >
-        <Typography.Paragraph type="secondary">{t('ui.returnCandidatesHelp')}</Typography.Paragraph>
-        <Input.Search
-          aria-label={t('ui.returnCandidateSearch')}
-          placeholder={t('ui.returnCandidateSearch')}
-          allowClear
-          onSearch={(value) => {
-            setSearch(value.trim());
-            setPage(1);
-          }}
-          style={{ maxWidth: 440, marginBottom: 16 }}
-        />
         {candidates.isError && (
           <Alert type="error" showIcon message={t('ui.returnCandidatesError')} />
         )}
@@ -156,7 +159,7 @@ export function ReturnPreparation() {
             },
           ]}
         />
-      </Card>
+      </PageCard>
       <Modal
         title={t('ui.createBottleReturnTitle')}
         open={open}

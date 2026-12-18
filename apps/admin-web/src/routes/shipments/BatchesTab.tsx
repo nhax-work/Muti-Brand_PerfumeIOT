@@ -38,6 +38,7 @@ import {
   useSubmitAuthenticity,
 } from './api';
 import { formatDate, formatNumber } from '@/shared/format';
+import { PageCard } from '@/shared/ui';
 
 /** Số ml dạng 1.234,5 theo tiếng Việt. */
 const ml = (value: number) => formatNumber(value, 2);
@@ -295,30 +296,36 @@ export function BatchesTab({
   ];
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <StatusChips
-          value={statusFilter}
-          onChange={setStatusFilter}
-          options={(Object.keys(STATUS_TAGS) as AuthenticityStatus[]).map((status) => ({
-            value: status,
-            label: t(`authenticityStatus.${status}` as MessageKey),
-          }))}
+    <>
+      <PageCard
+        lead={t('ui.batchLead')}
+        actions={
+          canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+              {t('ui.createBatch')}
+            </Button>
+          )
+        }
+        filters={
+          <StatusChips
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={(Object.keys(STATUS_TAGS) as AuthenticityStatus[]).map((status) => ({
+              value: status,
+              label: t(`authenticityStatus.${status}` as MessageKey),
+            }))}
+          />
+        }
+      >
+        <Table
+          columns={columns}
+          dataSource={batches.data ? [...batches.data.items] : []}
+          rowKey="id"
+          loading={batches.isLoading}
+          locale={{ emptyText: t('ui.noBatchesFound') }}
+          pagination={{ pageSize: 10 }}
         />
-        {canCreate && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
-            {t('ui.createBatch')}
-          </Button>
-        )}
-      </div>
-      <Table
-        columns={columns}
-        dataSource={batches.data ? [...batches.data.items] : []}
-        rowKey="id"
-        loading={batches.isLoading}
-        locale={{ emptyText: t('ui.noBatchesFound') }}
-        pagination={{ pageSize: 10 }}
-      />
+      </PageCard>
 
       <Modal
         title={t('ui.createBatch')}
@@ -447,6 +454,6 @@ export function BatchesTab({
           </Form.Item>
         </Form>
       </Modal>
-    </Space>
+    </>
   );
 }

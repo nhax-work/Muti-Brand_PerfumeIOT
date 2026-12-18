@@ -23,12 +23,13 @@ import { ApiRequestError, errorMessage } from '@/shared/api';
 import { useResendVerification } from '@/shared/auth';
 import { formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import { useAvailableSlots, useCreateCheckout, useRentalQuote, type AvailableSlot } from './api';
 import { RentMachineCard } from './RentMachineCard';
 import { groupByMachine, machineCardId, mapLocations, type MapLocation } from './rentMachines';
 import { SlotMap } from './SlotMap';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 interface SelectedSlotConfig {
   slotId: string;
@@ -308,13 +309,8 @@ export default function AvailableSlotsPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>
-            {t('ui.availableSlotsTitle')}
-          </Title>
-          <Text type="secondary">{t('ui.availableSlotsSubtitle')}</Text>
-        </div>
+      <Page>
+        <PageHead title={t('ui.availableSlotsTitle')} />
 
         {unverifiedEmailAlert && (
           <Alert
@@ -360,15 +356,17 @@ export default function AvailableSlotsPage() {
           <Row gutter={[24, 24]} align="top">
             <Col xs={24} xl={16}>
               <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                <SlotMap
-                  locations={mapped.locations}
-                  missingCount={mapped.missingCount}
-                  onSelect={handleSelectLocation}
-                />
-                <Text type="secondary">{t('ui.slotInterestHint')}</Text>
-                <Text type="secondary">
-                  {t('ui.rentMachinesCount', { count: machines.length, slots: slots.length })}
-                </Text>
+                <PageCard className="slot-map-card" lead={t('ui.availableSlotsSubtitle')}>
+                  <SlotMap
+                    locations={mapped.locations}
+                    missingCount={mapped.missingCount}
+                    onSelect={handleSelectLocation}
+                  />
+                  <Typography.Paragraph type="secondary">
+                    {t('ui.rentMachinesCount', { count: machines.length, slots: slots.length })}{' '}
+                    {t('ui.slotInterestHint')}
+                  </Typography.Paragraph>
+                </PageCard>
                 {machines.map((machine) => (
                   <RentMachineCard
                     key={machine.machineId}
@@ -471,7 +469,7 @@ export default function AvailableSlotsPage() {
           onAccepted={handleCheckout}
           busy={createCheckout.isPending}
         />
-      </Space>
+      </Page>
     </RequireRole>
   );
 }

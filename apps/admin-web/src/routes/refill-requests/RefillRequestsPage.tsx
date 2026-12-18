@@ -2,7 +2,6 @@ import { PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
-  Card,
   DatePicker,
   Form,
   Input,
@@ -24,6 +23,7 @@ import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips, type RowAction } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type RefillRequest,
   type RefillRequestReason,
@@ -222,22 +222,18 @@ export default function RefillRequestsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'INVENTORY_STAFF', 'BRAND_ADMIN']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-          <div>
-            <Typography.Title level={3} style={{ margin: 0 }}>
-              {t('ui.refillRequests')}
-            </Typography.Title>
-            <Typography.Text type="secondary">{t('ui.refillRequestsSubtitle')}</Typography.Text>
-          </div>
-          {canCreate && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              {t('ui.refillRequestCreate')}
-            </Button>
-          )}
-        </Space>
-        <Card>
-          <div style={{ marginBottom: 16 }}>
+      <Page>
+        <PageHead title={t('ui.refillRequests')} />
+        <PageCard
+          lead={t('ui.refillRequestsSubtitle')}
+          actions={
+            canCreate && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+                {t('ui.refillRequestCreate')}
+              </Button>
+            )
+          }
+          filters={
             <StatusChips
               value={status}
               onChange={(v) => {
@@ -249,7 +245,8 @@ export default function RefillRequestsPage() {
                 label: codeLabel(t, 'refillRequestStatus', s),
               }))}
             />
-          </div>
+          }
+        >
           <Table
             rowKey="id"
             loading={requests.isLoading}
@@ -264,8 +261,8 @@ export default function RefillRequestsPage() {
               onChange: setPage,
             }}
           />
-        </Card>
-      </Space>
+        </PageCard>
+      </Page>
 
       {canCreate && (
         <CreateModal

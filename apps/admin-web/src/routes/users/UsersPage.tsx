@@ -22,6 +22,7 @@ import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type RoleCode,
   type User,
@@ -171,58 +172,66 @@ export default function UsersPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.users')}</Typography.Title>
-        <Space style={{ marginBottom: 16 }} wrap>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              form.resetFields();
-              setCreating(true);
+      <Page>
+        <PageHead title={t('ui.users')} />
+        <PageCard
+          actions={
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                form.resetFields();
+                setCreating(true);
+              }}
+            >
+              {t('ui.userAdd')}
+            </Button>
+          }
+          filters={
+            <>
+              {' '}
+              <Select<RoleCode | 'ALL'>
+                style={{ width: 220 }}
+                value={role ?? 'ALL'}
+                onChange={(v) => {
+                  setRole(v === 'ALL' ? undefined : v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: t('ui.userAllRoles') },
+                  ...(Object.keys(ROLE_LABELS) as RoleCode[]).map((r) => ({
+                    value: r,
+                    label: t(ROLE_LABELS[r]),
+                  })),
+                ]}
+              />
+              <Select
+                allowClear
+                style={{ width: 240 }}
+                placeholder={t('ui.userBrand')}
+                value={brandId}
+                onChange={(v: string | undefined) => {
+                  setBrandId(v);
+                  setPage(1);
+                }}
+                options={brandOptions}
+              />
+            </>
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={isLoading}
+            columns={columns}
+            dataSource={data?.items ?? []}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-          >
-            {t('ui.userAdd')}
-          </Button>
-          <Select<RoleCode | 'ALL'>
-            style={{ width: 220 }}
-            value={role ?? 'ALL'}
-            onChange={(v) => {
-              setRole(v === 'ALL' ? undefined : v);
-              setPage(1);
-            }}
-            options={[
-              { value: 'ALL', label: t('ui.userAllRoles') },
-              ...(Object.keys(ROLE_LABELS) as RoleCode[]).map((r) => ({
-                value: r,
-                label: t(ROLE_LABELS[r]),
-              })),
-            ]}
           />
-          <Select
-            allowClear
-            style={{ width: 240 }}
-            placeholder={t('ui.userBrand')}
-            value={brandId}
-            onChange={(v: string | undefined) => {
-              setBrandId(v);
-              setPage(1);
-            }}
-            options={brandOptions}
-          />
-        </Space>
-        <Table
-          rowKey="id"
-          loading={isLoading}
-          columns={columns}
-          dataSource={data?.items ?? []}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        </PageCard>
 
         <Modal
           open={creating}
@@ -298,7 +307,7 @@ export default function UsersPage() {
             {secret?.password}
           </Typography.Paragraph>
         </Modal>
-      </div>
+      </Page>
     </RequireRole>
   );
 }

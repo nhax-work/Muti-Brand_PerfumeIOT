@@ -29,6 +29,7 @@ import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type Notification,
   type NotificationChannel,
@@ -107,14 +108,14 @@ export default function NotificationsPage() {
       title: t('ui.notificationCreatedAtLabel'),
       dataIndex: 'createdAt',
       key: 'createdAt',
-      width: 150,
+      width: 170,
       render: (value: string) => formatDateTime(value),
     },
     {
       title: t('ui.notificationChannelLabel'),
       dataIndex: 'channel',
       key: 'channel',
-      width: 110,
+      width: 150,
       render: (value: NotificationChannel) => <ChannelTag channel={value} />,
     },
     ...(isAuditor
@@ -141,7 +142,7 @@ export default function NotificationsPage() {
       title: t('ui.claimStatus'),
       dataIndex: 'status',
       key: 'status',
-      width: 120,
+      width: 170,
       render: (value: NotificationStatus) => <StatusTag status={value} />,
     },
     {
@@ -177,64 +178,61 @@ export default function NotificationsPage() {
     <RequireRole
       allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'INVENTORY_STAFF', 'BRAND_ADMIN']}
     >
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div>
-          <Typography.Title level={3} style={{ marginBottom: 4 }}>
-            {t('ui.notificationListTitle')}
-          </Typography.Title>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            {t('ui.notificationListSubtitle')}
-          </Typography.Paragraph>
-        </div>
-
-        <Space wrap>
-          {isAuditor && (
-            <Select<NotificationChannel>
-              allowClear
-              value={channel}
-              onChange={(value) => {
-                setChannel(value);
-                setPage(1);
-              }}
-              style={{ width: 180 }}
-              placeholder={t('ui.filterAllChannels')}
-              options={(['EMAIL', 'IN_APP'] as const).map((c) => ({
-                value: c,
-                label: t(`notificationChannel.${c}`),
-              }))}
-            />
-          )}
-        </Space>
-
-        <StatusChips
-          value={status}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-          options={(Object.keys(STATUS_TAGS) as NotificationStatus[]).map((s) => ({
-            value: s,
-            label: t(`notificationStatus.${s}` as MessageKey),
-          }))}
-        />
-
-        <Table<Notification>
-          rowKey="id"
-          columns={columns}
-          dataSource={list.data ? [...list.data.items] : []}
-          loading={list.isLoading}
-          pagination={{
-            current: page,
-            pageSize,
-            total: list.data?.meta.total ?? 0,
-            showSizeChanger: true,
-            onChange: (p, ps) => {
-              setPage(p);
-              setPageSize(ps);
-            },
-          }}
-          locale={{ emptyText: <Empty description={t('ui.noNotificationsFound')} /> }}
-        />
+      <Page>
+        <PageHead title={t('ui.notificationListTitle')} />
+        <PageCard
+          lead={t('ui.notificationListSubtitle')}
+          filters={
+            <>
+              {' '}
+              <StatusChips
+                value={status}
+                onChange={(value) => {
+                  setStatus(value);
+                  setPage(1);
+                }}
+                options={(Object.keys(STATUS_TAGS) as NotificationStatus[]).map((s) => ({
+                  value: s,
+                  label: t(`notificationStatus.${s}` as MessageKey),
+                }))}
+              />
+              {isAuditor && (
+                <Select<NotificationChannel>
+                  allowClear
+                  value={channel}
+                  onChange={(value) => {
+                    setChannel(value);
+                    setPage(1);
+                  }}
+                  style={{ width: 180 }}
+                  placeholder={t('ui.filterAllChannels')}
+                  options={(['EMAIL', 'IN_APP'] as const).map((c) => ({
+                    value: c,
+                    label: t(`notificationChannel.${c}`),
+                  }))}
+                />
+              )}
+            </>
+          }
+        >
+          <Table<Notification>
+            rowKey="id"
+            columns={columns}
+            dataSource={list.data ? [...list.data.items] : []}
+            loading={list.isLoading}
+            pagination={{
+              current: page,
+              pageSize,
+              total: list.data?.meta.total ?? 0,
+              showSizeChanger: true,
+              onChange: (p, ps) => {
+                setPage(p);
+                setPageSize(ps);
+              },
+            }}
+            locale={{ emptyText: <Empty description={t('ui.noNotificationsFound')} /> }}
+          />
+        </PageCard>
 
         <Drawer
           title={t('ui.notificationEvidenceModalTitle')}
@@ -321,7 +319,7 @@ export default function NotificationsPage() {
             </Space>
           )}
         </Drawer>
-      </Space>
+      </Page>
     </RequireRole>
   );
 }

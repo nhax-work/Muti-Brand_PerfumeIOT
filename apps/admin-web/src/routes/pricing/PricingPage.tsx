@@ -1,9 +1,12 @@
-import { Alert, Tabs, Typography } from 'antd';
+import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageHead, PageSwitch } from '@/shared/ui';
 import { PackagesTab } from './components/PackagesTab';
 import { PlansTab } from './components/PlansTab';
 import { SlotPricesTab } from './components/SlotPricesTab';
+
+type PricingSection = 'packages' | 'plans' | 'slots';
 
 /**
  * Bảng giá thuê slot của Platform Super Admin (FR-SLT-30 ÷ 32, ADR-0006): gói thuê, gói bảo quản và
@@ -12,24 +15,26 @@ import { SlotPricesTab } from './components/SlotPricesTab';
  */
 export default function PricingPage() {
   const { t } = useI18n();
+  const [section, setSection] = useState<PricingSection>('packages');
+
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.pricing')}</Typography.Title>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t('ui.pricingNotAffectInvoices')}
-        />
-        <Tabs
-          items={[
-            { key: 'packages', label: t('ui.pricingPackagesTab'), children: <PackagesTab /> },
-            { key: 'plans', label: t('ui.pricingPlansTab'), children: <PlansTab /> },
-            { key: 'slots', label: t('ui.pricingSlotPricesTab'), children: <SlotPricesTab /> },
+      <Page>
+        <PageHead title={t('ui.pricing')} />
+        <PageSwitch<PricingSection>
+          label={t('ui.pricing')}
+          value={section}
+          onChange={setSection}
+          options={[
+            { value: 'packages', label: t('ui.pricingPackagesTab') },
+            { value: 'plans', label: t('ui.pricingPlansTab') },
+            { value: 'slots', label: t('ui.pricingSlotPricesTab') },
           ]}
         />
-      </div>
+        {section === 'packages' && <PackagesTab />}
+        {section === 'plans' && <PlansTab />}
+        {section === 'slots' && <SlotPricesTab />}
+      </Page>
     </RequireRole>
   );
 }

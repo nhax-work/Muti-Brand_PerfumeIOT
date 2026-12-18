@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Button, Card, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { AppstoreAddOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { RequireRole } from '@/app/guards/RequireRole';
@@ -9,8 +9,9 @@ import { useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 import { useSlotRentals, type RentalInvoiceStage, type SlotRental } from './api';
 import { formatDate, formatVnd } from '@/shared/format';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 const STAGE_TAGS: Record<RentalInvoiceStage, { color: string; labelKey: string }> = {
   AWAITING_PAYMENT: { color: 'gold', labelKey: 'ui.stageAwaitingPayment' },
@@ -121,7 +122,7 @@ export default function RentalsPage() {
       title: t('ui.actions'),
       key: 'actions',
       fixed: 'right',
-      width: 130,
+      width: 150,
       render: (_, record) => {
         if (isBrandAdmin && record.stage === 'AWAITING_PAYMENT' && record.checkoutId) {
           return (
@@ -150,16 +151,21 @@ export default function RentalsPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN', 'PLATFORM_SUPER_ADMIN']}>
-      <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-          <div>
-            <Title level={3} style={{ margin: 0 }}>
-              {t('ui.rentalsList')}
-            </Title>
-            <Text type="secondary">{t('ui.rentalsListSubtitle')}</Text>
-          </div>
-          <Space>
-            {isBrandAdmin && (
+      <Page>
+        <PageHead
+          title={t('ui.rentalsList')}
+          extra={
+            <Button
+              icon={<ReloadOutlined />}
+              aria-label={t('ui.refresh')}
+              onClick={() => void refetch()}
+            />
+          }
+        />
+        <PageCard
+          lead={t('ui.rentalsListSubtitle')}
+          actions={
+            isBrandAdmin && (
               <Button
                 type="primary"
                 icon={<AppstoreAddOutlined />}
@@ -167,17 +173,9 @@ export default function RentalsPage() {
               >
                 {t('ui.rentNewSlot')}
               </Button>
-            )}
-            <Button
-              icon={<ReloadOutlined />}
-              aria-label={t('ui.refresh')}
-              onClick={() => void refetch()}
-            />
-          </Space>
-        </Space>
-
-        <Card className="filter-card">
-          <Space wrap>
+            )
+          }
+          filters={
             <Select
               allowClear
               placeholder={t('ui.rentalStage')}
@@ -189,7 +187,8 @@ export default function RentalsPage() {
                 value: stage,
               }))}
             />
-          </Space>
+          }
+        >
           <Table
             rowKey="id"
             columns={columns}
@@ -206,8 +205,8 @@ export default function RentalsPage() {
               },
             }}
           />
-        </Card>
-      </Space>
+        </PageCard>
+      </Page>
     </RequireRole>
   );
 }

@@ -2,6 +2,7 @@ import { Alert, Button, Card, InputNumber, Space, Typography, message } from 'an
 import { useState } from 'react';
 import { ReauthCancelled } from '@/shared/auth';
 import { errorMessage } from '@/shared/api';
+import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useDoorAccess, useSetDoorAccess } from '../api';
 
@@ -23,7 +24,7 @@ export function DoorAccessCard({
       },
     });
   return (
-    <Card title={t('ui.doorAccessTitle')} style={{ marginBottom: 24 }}>
+    <Card title={t('ui.doorAccessTitle')}>
       <Space direction="vertical" size="middle">
         {access.isError && <Alert type="error" message={errorMessage(access.error, t)} />}
         <Typography.Text>
@@ -34,7 +35,7 @@ export function DoorAccessCard({
         )}
         {access.data?.manualUntil && (
           <Typography.Text>
-            {t('ui.doorAccessUntil', { until: new Date(access.data.manualUntil).toLocaleString() })}
+            {t('ui.doorAccessUntil', { until: formatDateTime(access.data.manualUntil) })}
           </Typography.Text>
         )}
         <Typography.Paragraph type="secondary">{t('ui.doorAccessHint')}</Typography.Paragraph>

@@ -191,25 +191,25 @@ function renderPage(initialEntry = '/my-slots') {
 describe('MySlotsPage — Slot của tôi', () => {
   it('chỉ liệt kê slot đang giữ, ghép số slot, trạng thái bán, lượt còn lại và doanh thu', () => {
     renderPage();
-    const sellingRow = screen.getByText('Máy Vincom #1 · Slot #1').closest('tr')!;
+    const sellingRow = screen.getByText(/^Slot #1 · /).closest('tr')!;
     expect(within(sellingRow).getByText('Aurore Matinale')).toBeTruthy();
     expect(within(sellingRow).getByText('Đang bán')).toBeTruthy();
     expect(within(sellingRow).getByText('412')).toBeTruthy();
-    expect(within(sellingRow).getByText('12')).toBeTruthy();
+    expect(within(sellingRow).getByText('12 đơn')).toBeTruthy();
     expect(within(sellingRow).getByText(/420\.000 VND/)).toBeTruthy();
 
     // Slot chưa đặt giá: chưa nhận đơn (FR-SLT-29) — hiện "Chưa cấu hình", không phải "Tạm ngưng".
-    const unpricedRow = screen.getByText('Máy Vincom #1 · Slot #2').closest('tr')!;
+    const unpricedRow = screen.getByText(/^Slot #2 · /).closest('tr')!;
     expect(within(unpricedRow).getByText('Chưa cấu hình')).toBeTruthy();
 
     // Hóa đơn đã kết thúc không thuộc "slot của tôi".
-    expect(screen.queryByText('Máy Vincom #1 · Slot #4')).toBeNull();
+    expect(screen.queryByText(/^Slot #4/)).toBeNull();
     expect(screen.getAllByRole('row')).toHaveLength(4); // tiêu đề + 3 slot
   });
 
   it('slot chờ nạp hàng đã cấu hình: tên sản phẩm lấy từ danh mục, nhãn Chờ nạp hàng chỉ hiện một lần', () => {
     renderPage();
-    const row = screen.getByText('Máy Vincom #1 · Slot #3').closest('tr')!;
+    const row = screen.getByText(/^Slot #3 · /).closest('tr')!;
     expect(within(row).getByText('Aurore Soir')).toBeTruthy();
     expect(within(row).getAllByText('Chờ nạp hàng')).toHaveLength(1);
   });
@@ -223,7 +223,7 @@ describe('MySlotsPage — Slot của tôi', () => {
   it('nút Cấu hình mở modal cấu hình ngay tại trang, không rời Slot của tôi', async () => {
     renderPage();
     // Slot sắp hết: nút hiện sẵn là "Yêu cầu bổ sung", Cấu hình nằm trong ⋮.
-    await clickRowAction('Máy Vincom #1 · Slot #2', 'Cấu hình');
+    await clickRowAction(/^Slot #2 · /, 'Cấu hình');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Cấu hình slot')).toBeTruthy();
     expect(within(dialog).getByText('Máy Vincom #1 · Slot #2')).toBeTruthy();
@@ -235,12 +235,12 @@ describe('MySlotsPage — Slot của tôi', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Máy Vincom #1 · Slot #2')).toBeTruthy();
     expect(within(dialog).getByText('Aurore Soir')).toBeTruthy();
-    expect(within(dialog).getByText('Giá mỗi lượt xịt: 40.000 VND')).toBeTruthy();
+    expect(await within(dialog).findByText('Giá mỗi lượt xịt: 40.000 VND')).toBeTruthy();
   });
 
   it('nút Hóa đơn vẫn dẫn tới trang hóa đơn của slot', async () => {
     renderPage();
-    await clickRowAction('Máy Vincom #1 · Slot #2', 'Hóa đơn');
+    await clickRowAction(/^Slot #2 · /, 'Hóa đơn');
     expect(mockNavigate).toHaveBeenCalledWith('/rentals/r-unpriced');
   });
 });

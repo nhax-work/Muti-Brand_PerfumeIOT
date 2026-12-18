@@ -1,6 +1,7 @@
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
+  ExclamationCircleOutlined,
   ToolOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons';
@@ -30,6 +31,7 @@ import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
 import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
 import { MachineTestConfirmation } from '@/routes/machines/components/MachineTestConfirmation';
+import { PageCard, TwoLine, When } from '@/shared/ui';
 import { PhotoPicker } from './ShipmentPhotos';
 import { PHOTO_MAX_PER_KIND } from './shipment-photos';
 import {
@@ -281,90 +283,81 @@ export function RefillTab({
     />
   );
 
-  const workColumns: ColumnsType<RefillWorkItem> = [
+  const items = worklist.data?.items ?? [];
+  const isBlocked = (w: RefillWorkItem) => w.blocker !== null && w.openRefillSessionId === null;
+  const ready = items.filter((w) => !isBlocked(w));
+  const blocked = items.filter(isBlocked);
+
+  // Hai bảng dùng chung ba cột đầu nên phải cùng độ rộng để mắt dò thẳng từ trên xuống.
+  const workBase: ColumnsType<RefillWorkItem> = [
     {
-      title: t('ui.refillWorkMachineSlot'),
+      title: t('ui.refillPlace'),
       key: 'slot',
+      width: '24%',
       render: (_, w) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text strong>
-            {w.machineName} · {t('ui.refillSlotLabel', { slotNumber: w.slotNumber })}
-          </Typography.Text>
-          <Typography.Text type="secondary">{w.locationName}</Typography.Text>
-        </Space>
+        <TwoLine
+          main={`${w.machineName} · ${t('ui.refillSlotLabel', { slotNumber: w.slotNumber })}`}
+          sub={w.locationName}
+        />
       ),
     },
     {
-      title: t('ui.refillWorkBrandProduct'),
+      title: t('ui.invProduct'),
       key: 'product',
-      render: (_, w) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text>{w.brandName}</Typography.Text>
-          <Typography.Text type={w.productName ? undefined : 'secondary'}>
-            {workText(w).product}
-          </Typography.Text>
-        </Space>
-      ),
+      width: '20%',
+      render: (_, w) => <TwoLine main={workText(w).product} sub={w.brandName} />,
     },
     {
       title: t('ui.refillWorkTask'),
       key: 'task',
+      width: '24%',
       render: (_, w) => (
-        <Space orientation="vertical" size={2}>
-          <Space size={4} wrap>
-            <Tag color={KIND_COLORS[w.kind]}>{t(`refillWorkKind.${w.kind}` as MessageKey)}</Tag>
-            {w.refillRequestReason && (
-              <Tag>{t(`refillRequestReason.${w.refillRequestReason}` as MessageKey)}</Tag>
-            )}
-            {w.openRefillSessionId && (
-              <Tag color="processing" icon={<ToolOutlined />}>
-                {t('ui.refillWorkInProgress')}
-              </Tag>
-            )}
-          </Space>
-          <Typography.Text type="secondary">
-            {w.estimatedRemainingSprays === null
+        <TwoLine
+          main={t(`refillWorkKind.${w.kind}` as MessageKey)}
+          sub={[
+            w.estimatedRemainingSprays === null
               ? t('ui.refillWorkNoBottle')
-              : t('ui.refillWorkRemaining', { count: w.estimatedRemainingSprays })}
-            {w.scheduledAt &&
-              ` · ${t('ui.refillWorkScheduled', { time: formatDateTime(w.scheduledAt) })}`}
-          </Typography.Text>
-          {w.blocker && (
-            <Typography.Text type="warning">
-              {w.blocker === 'NO_STOCK' && w.pendingShipment
-                ? t('ui.refillWorkAwaitingShipment')
-                : t(`refillWorkBlocker.${w.blocker}` as MessageKey)}
-            </Typography.Text>
-          )}
-        </Space>
+              : t('ui.refillWorkRemaining', { count: w.estimatedRemainingSprays }),
+            w.refillRequestReason &&
+              t(`refillRequestReason.${w.refillRequestReason}` as MessageKey),
+            w.scheduledAt && t('ui.refillWorkScheduled', { time: formatDateTime(w.scheduledAt) }),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
       ),
     },
+  ];
+
+  const readyColumns: ColumnsType<RefillWorkItem> = [
+    ...workBase,
     {
       title: t('ui.refillWorkBottle'),
       key: 'bottle',
       render: (_, w) =>
         w.suggestedBottle ? (
-          <Space orientation="vertical" size={0}>
-            <Typography.Text code>{w.suggestedBottle.identifier}</Typography.Text>
-            <Typography.Text type="secondary">
-              {t('ui.refillWorkAvailable', { count: w.availableBottleCount })}
-            </Typography.Text>
-          </Space>
+          <TwoLine
+            main={w.suggestedBottle.identifier}
+            sub={t('ui.refillWorkAvailable', { count: w.availableBottleCount })}
+          />
         ) : (
           '—'
         ),
     },
     {
-      title: t('ui.actions'),
+      title: '',
       key: 'actions',
+      align: 'right',
+      width: 170,
       render: (_, w) => {
         const session = w.openRefillSessionId ? sessionById.get(w.openRefillSessionId) : undefined;
         if (session) return sessionActions(session);
+        // Người khác vừa mở phiếu mà danh sách phiếu chưa tải lại: không cho mở thêm phiếu thứ hai.
+        if (w.openRefillSessionId) return <Tag color="blue">{t('ui.refillWorkInProgress')}</Tag>;
         return (
           <Button
+            type="primary"
             size="small"
-            icon={<ToolOutlined />}
-            disabled={w.blocker !== null || w.openRefillSessionId !== null}
             onClick={() => startOpen({ machineId: w.machineId, slotId: w.slotId })}
           >
             {t('ui.openRefillSession')}
@@ -374,35 +367,49 @@ export function RefillTab({
     },
   ];
 
+  const blockedColumns: ColumnsType<RefillWorkItem> = [
+    ...workBase,
+    {
+      title: t('ui.refillBlockedReason'),
+      key: 'blocker',
+      render: (_, w) => (
+        <Typography.Text type="warning" className="icon-text">
+          <ExclamationCircleOutlined />
+          <span>
+            {w.blocker === 'NO_STOCK' && w.pendingShipment
+              ? t('ui.refillWorkAwaitingShipment')
+              : t(`refillWorkBlocker.${w.blocker}` as MessageKey)}
+          </span>
+        </Typography.Text>
+      ),
+    },
+  ];
+
   const columns: ColumnsType<RefillSession> = [
     {
-      title: t('ui.invMachine'),
-      dataIndex: 'machineId',
-      key: 'machineId',
-      render: (id: string) =>
-        machineNames.get(id) ?? <Typography.Text code>{id.slice(0, 8)}</Typography.Text>,
-    },
-    {
-      title: t('ui.invSlot'),
-      dataIndex: 'slotNumber',
-      key: 'slotNumber',
-      render: (n: number | undefined) => n ?? '—',
-    },
-    {
-      title: t('ui.refillWorkBrandProduct'),
-      key: 'brandProduct',
+      title: t('ui.refillPlace'),
+      key: 'place',
       render: (_, s) => (
-        <Space orientation="vertical" size={0}>
-          <Typography.Text>{s.brandName ?? '—'}</Typography.Text>
-          <Typography.Text type="secondary">{s.productName ?? '—'}</Typography.Text>
-        </Space>
+        <TwoLine
+          main={machineNames.get(s.machineId) ?? '—'}
+          sub={
+            s.slotNumber === undefined
+              ? undefined
+              : t('ui.refillSlotLabel', { slotNumber: s.slotNumber })
+          }
+        />
       ),
+    },
+    {
+      title: t('ui.invProduct'),
+      key: 'brandProduct',
+      render: (_, s) => <TwoLine main={s.productName ?? '—'} sub={s.brandName} />,
     },
     {
       title: t('ui.invStartedAt'),
       dataIndex: 'startedAt',
       key: 'startedAt',
-      render: (value: string) => formatDateTime(value),
+      render: (value: string) => <When value={value} />,
     },
     {
       title: t('ui.invStatus'),
@@ -480,47 +487,55 @@ export function RefillTab({
   const selectedWork = selectedSlot ? workBySlot.get(selectedSlot) : undefined;
 
   return (
-    <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+    <>
       {canOperate && (
-        <Space orientation="vertical" style={{ width: '100%' }}>
-          <Typography.Title level={5} style={{ margin: 0 }}>
-            {t('ui.refillWorklist')}
-          </Typography.Title>
-          <Typography.Text type="secondary">{t('ui.refillWorklistHint')}</Typography.Text>
+        <PageCard
+          lead={t('ui.refillLead')}
+          actions={<Button onClick={() => startOpen({})}>{t('ui.refillOpenOther')}</Button>}
+        >
+          <div className="work-group">
+            {t('ui.refillReady')}
+            <span>{t('ui.refillReadyHint', { count: ready.length })}</span>
+          </div>
           <Table
-            columns={workColumns}
-            dataSource={worklist.data ? [...worklist.data.items] : []}
+            columns={readyColumns}
+            dataSource={ready}
             rowKey="slotId"
             loading={worklist.isLoading}
             pagination={false}
+            tableLayout="fixed"
+            scroll={{ x: 900 }}
             locale={{ emptyText: t('ui.refillWorklistEmpty') }}
-            // Việc chưa làm được vẫn hiện để Thủ Kho biết vì sao, nhưng làm mờ cho khỏi lẫn.
-            onRow={(w) => ({
-              style: w.blocker && !w.openRefillSessionId ? { opacity: 0.6 } : undefined,
-            })}
           />
-        </Space>
+          {blocked.length > 0 && (
+            <>
+              <div className="work-group">
+                {t('ui.refillBlocked')}
+                <span>{t('ui.refillBlockedHint', { count: blocked.length })}</span>
+              </div>
+              <Table
+                columns={blockedColumns}
+                dataSource={blocked}
+                rowKey="slotId"
+                pagination={false}
+                tableLayout="fixed"
+                scroll={{ x: 900 }}
+              />
+            </>
+          )}
+        </PageCard>
       )}
 
-      <Space orientation="vertical" style={{ width: '100%' }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Typography.Title level={5} style={{ margin: 0 }}>
-            {t('ui.refillSessionsHistory')}
-          </Typography.Title>
-          {canOperate && (
-            <Button icon={<ToolOutlined />} onClick={() => startOpen({})}>
-              {t('ui.openRefillSession')}
-            </Button>
-          )}
-        </Space>
+      <PageCard title={t('ui.refillSessionsOpened')}>
         <Table
           columns={columns}
           dataSource={sessions.data ? [...sessions.data.items] : []}
           rowKey="id"
           loading={sessions.isLoading}
+          scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
         />
-      </Space>
+      </PageCard>
 
       <Modal
         title={t('ui.openRefillSession')}
@@ -785,6 +800,6 @@ export function RefillTab({
           onClose={() => setTestFor(null)}
         />
       )}
-    </Space>
+    </>
   );
 }

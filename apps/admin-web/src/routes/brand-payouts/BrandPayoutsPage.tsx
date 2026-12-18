@@ -23,6 +23,7 @@ import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type BrandPayout,
   type BrandPayoutStatus,
@@ -134,56 +135,64 @@ export default function BrandPayoutsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.brandPayouts')}</Typography.Title>
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('ui.payoutHint')} />
-        <Space style={{ marginBottom: 16 }} wrap>
-          <StatusChips
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-            options={(Object.keys(STATUS_COLOR) as BrandPayoutStatus[]).map((s) => ({
-              value: s,
-              label: codeLabel(t, 'brandPayoutStatus', s),
-            }))}
-          />
-          {isSuperAdmin && (
-            <Select<string>
-              style={{ width: 240 }}
-              value={brandId ?? 'ALL'}
-              showSearch
-              optionFilterProp="label"
-              onChange={(v) => {
-                setBrandId(v === 'ALL' ? undefined : v);
-                setPage(1);
-              }}
-              options={[
-                { value: 'ALL', label: t('ui.allBrands') },
-                ...(brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })),
-              ]}
+      <Page>
+        <PageHead title={t('ui.brandPayouts')} />
+        <PageCard
+          lead={t('ui.payoutHint')}
+          actions={
+            <ExportCsvButton
+              fileName={t('ui.brandPayouts')}
+              columns={csvColumns}
+              rows={payouts.data?.items}
             />
-          )}
-          <ExportCsvButton
-            fileName={t('ui.brandPayouts')}
-            columns={csvColumns}
-            rows={payouts.data?.items}
+          }
+          filters={
+            <>
+              {' '}
+              <StatusChips
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                options={(Object.keys(STATUS_COLOR) as BrandPayoutStatus[]).map((s) => ({
+                  value: s,
+                  label: codeLabel(t, 'brandPayoutStatus', s),
+                }))}
+              />
+              {isSuperAdmin && (
+                <Select<string>
+                  style={{ width: 240 }}
+                  value={brandId ?? 'ALL'}
+                  showSearch
+                  optionFilterProp="label"
+                  onChange={(v) => {
+                    setBrandId(v === 'ALL' ? undefined : v);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: 'ALL', label: t('ui.allBrands') },
+                    ...(brands.data?.items ?? []).map((b) => ({ value: b.id, label: b.name })),
+                  ]}
+                />
+              )}
+            </>
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={payouts.isLoading}
+            columns={columns}
+            dataSource={payouts.data?.items ?? []}
+            scroll={{ x: 900 }}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: payouts.data?.meta.total ?? 0,
+              onChange: setPage,
+            }}
           />
-        </Space>
-        <Table
-          rowKey="id"
-          loading={payouts.isLoading}
-          columns={columns}
-          dataSource={payouts.data?.items ?? []}
-          scroll={{ x: 900 }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: payouts.data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        </PageCard>
         <PayoutDrawer
           payout={selected}
           isSuperAdmin={isSuperAdmin}
@@ -191,7 +200,7 @@ export default function BrandPayoutsPage() {
           onChanged={setSelected}
           onClose={() => setSelected(null)}
         />
-      </div>
+      </Page>
     </RequireRole>
   );
 }

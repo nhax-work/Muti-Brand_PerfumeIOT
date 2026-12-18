@@ -1,12 +1,13 @@
 import { PlusOutlined } from '@ant-design/icons';
 import type { components } from '@scentstation/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Space, Table, Tag, Typography } from 'antd';
+import { Button, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { api, unwrap } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import { LocationEditorModal } from './LocationEditorModal';
 
 type Location = components['schemas']['Location'];
@@ -57,31 +58,34 @@ export default function LocationsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.locations')}</Typography.Title>
-        <Space style={{ marginBottom: 16 }}>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setCreating(true);
+      <Page>
+        <PageHead title={t('ui.locations')} />
+        <PageCard
+          actions={
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setCreating(true);
+              }}
+            >
+              {t('ui.locationAdd')}
+            </Button>
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={locations.isLoading}
+            columns={columns}
+            dataSource={locations.data?.items ?? []}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: locations.data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-          >
-            {t('ui.locationAdd')}
-          </Button>
-        </Space>
-        <Table
-          rowKey="id"
-          loading={locations.isLoading}
-          columns={columns}
-          dataSource={locations.data?.items ?? []}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: locations.data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+          />
+        </PageCard>
         {(creating || editing !== null) && (
           <LocationEditorModal
             editing={editing}
@@ -91,7 +95,7 @@ export default function LocationsPage() {
             }}
           />
         )}
-      </div>
+      </Page>
     </RequireRole>
   );
 }

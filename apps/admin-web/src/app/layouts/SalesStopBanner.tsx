@@ -1,5 +1,5 @@
 import type { MessageKey } from '@scentstation/i18n';
-import { Alert, Button, Space, Typography } from 'antd';
+import { Alert, Button, Typography } from 'antd';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
@@ -46,32 +46,39 @@ export function SalesStopBanner() {
       : reason;
   };
 
+  const row = (s: MachineSalesStop) => {
+    const handle = handleAt(s);
+    return (
+      <span key={s.machineId} className="sales-stop-row">
+        <Typography.Text strong>{s.machineName}</Typography.Text>
+        <Typography.Text type="secondary">{s.locationName}</Typography.Text>
+        <span>{describe(s)}</span>
+        {handle && (
+          <Button size="small" onClick={() => void navigate(handle.path)}>
+            {t(handle.label)}
+          </Button>
+        )}
+      </span>
+    );
+  };
+
+  // Một máy thì gọn trên một dòng; nhiều máy mới xuống danh sách.
+  const single = items.length === 1 ? items[0] : undefined;
   return (
     <Alert
-      type="warning"
+      type="error"
       showIcon
-      className="admin-notice"
+      className="admin-notice sales-stop"
       role="status"
-      title={t('ui.salesStopTitle', { count: items.length })}
-      description={
-        <Space orientation="vertical" size={2} style={{ width: '100%' }}>
-          {items.map((s) => {
-            const handle = handleAt(s);
-            return (
-              <Space key={s.machineId} size={8} wrap>
-                <Typography.Text strong>{s.machineName}</Typography.Text>
-                <Typography.Text type="secondary">{s.locationName}</Typography.Text>
-                <Typography.Text>— {describe(s)}</Typography.Text>
-                {handle && (
-                  <Button size="small" onClick={() => void navigate(handle.path)}>
-                    {t(handle.label)}
-                  </Button>
-                )}
-              </Space>
-            );
-          })}
-        </Space>
+      title={
+        <span className="sales-stop-row">
+          <span className="sales-stop-title">
+            {t('ui.salesStopTitle', { count: items.length })}
+          </span>
+          {single && row(single)}
+        </span>
       }
+      description={single ? undefined : <div className="sales-stop-list">{items.map(row)}</div>}
     />
   );
 }

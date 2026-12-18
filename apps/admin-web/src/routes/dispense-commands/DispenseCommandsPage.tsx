@@ -1,4 +1,4 @@
-import { Alert, DatePicker, Select, Space, Table, Tag, Typography } from 'antd';
+import { DatePicker, Select, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -7,6 +7,7 @@ import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useNameLookups } from '@/shared/lookups';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type CommandStatus,
   type DispenseCommand,
@@ -93,85 +94,86 @@ export default function DispenseCommandsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.dispenseCommands')}</Typography.Title>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t('ui.dispenseCommandsHint')}
-        />
-        <Space style={{ marginBottom: 16 }} wrap>
-          {machineId && (
-            <Tag
-              closable
-              color="blue"
-              onClose={() => {
-                setParams({});
-                setPage(1);
-              }}
-            >
-              {t('ui.filteredByMachine')}
-            </Tag>
-          )}
-          <Select<DispenseType | 'ALL'>
-            style={{ width: 200 }}
-            value={commandType ?? 'ALL'}
-            onChange={(v) => {
-              setCommandType(v === 'ALL' ? undefined : v);
-              setPage(1);
+      <Page>
+        <PageHead title={t('ui.dispenseCommands')} />
+        <PageCard
+          lead={t('ui.dispenseCommandsHint')}
+          filters={
+            <>
+              {' '}
+              {machineId && (
+                <Tag
+                  closable
+                  color="blue"
+                  onClose={() => {
+                    setParams({});
+                    setPage(1);
+                  }}
+                >
+                  {t('ui.filteredByMachine')}
+                </Tag>
+              )}
+              <Select<DispenseType | 'ALL'>
+                style={{ width: 200 }}
+                value={commandType ?? 'ALL'}
+                onChange={(v) => {
+                  setCommandType(v === 'ALL' ? undefined : v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: t('ui.allCommandTypes') },
+                  ...COMMAND_TYPES.map((type) => ({
+                    value: type,
+                    label: codeLabel(t, 'dispenseType', type),
+                  })),
+                ]}
+              />
+              <Select<CommandStatus | 'ALL'>
+                style={{ width: 200 }}
+                value={status ?? 'ALL'}
+                onChange={(v) => {
+                  setStatus(v === 'ALL' ? undefined : v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: t('ui.allStatuses') },
+                  ...(Object.keys(STATUS_COLOR) as CommandStatus[]).map((s) => ({
+                    value: s,
+                    label: codeLabel(t, 'commandStatus', s),
+                  })),
+                ]}
+              />
+              <DatePicker.RangePicker
+                onChange={(dates) => {
+                  setRange(
+                    dates?.[0] && dates[1]
+                      ? [
+                          dates[0].startOf('day').toISOString(),
+                          dates[1].add(1, 'day').startOf('day').toISOString(),
+                        ]
+                      : undefined,
+                  );
+                  setPage(1);
+                }}
+              />
+            </>
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={commands.isLoading}
+            columns={columns}
+            dataSource={commands.data?.items ?? []}
+            scroll={{ x: 900 }}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: commands.data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-            options={[
-              { value: 'ALL', label: t('ui.allCommandTypes') },
-              ...COMMAND_TYPES.map((type) => ({
-                value: type,
-                label: codeLabel(t, 'dispenseType', type),
-              })),
-            ]}
           />
-          <Select<CommandStatus | 'ALL'>
-            style={{ width: 200 }}
-            value={status ?? 'ALL'}
-            onChange={(v) => {
-              setStatus(v === 'ALL' ? undefined : v);
-              setPage(1);
-            }}
-            options={[
-              { value: 'ALL', label: t('ui.allStatuses') },
-              ...(Object.keys(STATUS_COLOR) as CommandStatus[]).map((s) => ({
-                value: s,
-                label: codeLabel(t, 'commandStatus', s),
-              })),
-            ]}
-          />
-          <DatePicker.RangePicker
-            onChange={(dates) => {
-              setRange(
-                dates?.[0] && dates[1]
-                  ? [
-                      dates[0].startOf('day').toISOString(),
-                      dates[1].add(1, 'day').startOf('day').toISOString(),
-                    ]
-                  : undefined,
-              );
-              setPage(1);
-            }}
-          />
-        </Space>
-        <Table
-          rowKey="id"
-          loading={commands.isLoading}
-          columns={columns}
-          dataSource={commands.data?.items ?? []}
-          scroll={{ x: 900 }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: commands.data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
-      </div>
+        </PageCard>
+      </Page>
     </RequireRole>
   );
 }

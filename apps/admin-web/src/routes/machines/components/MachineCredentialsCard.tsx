@@ -1,4 +1,3 @@
-import { KeyOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -54,14 +53,7 @@ export function MachineCredentialsCard({ machineId }: { machineId: string }) {
 
   return (
     <Card
-      className="premium-card"
-      style={{ marginTop: 24 }}
-      title={
-        <Space>
-          <KeyOutlined style={{ color: '#0284c7' }} />
-          <span>{t('ui.credentialTitle')}</span>
-        </Space>
-      }
+      title={t('ui.credentialTitle')}
       extra={
         <Space>
           {active && (

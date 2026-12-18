@@ -39,6 +39,7 @@ import {
 } from './api';
 import { ManualClaimPanel } from './ManualClaimPanel';
 import { formatDateTime, formatVnd } from '@/shared/format';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 
 const STATUS_TAGS: Record<RefundClaimStatus, { color: string; label: MessageKey }> = {
   OPEN: { color: 'gold', label: 'ui.claimStatusOpen' },
@@ -151,55 +152,60 @@ export default function RefundClaimsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.refundClaims')}</Typography.Title>
-        <Space style={{ marginBottom: 16 }} wrap>
-          <Input.Search
-            allowClear
-            style={{ width: 240 }}
-            placeholder={t('ui.claimSearchByCode')}
-            aria-label={t('ui.claimSearchByCode')}
-            onSearch={(value) => {
-              setCode(value.trim());
-              setPage(1);
-            }}
-          />
-          <StatusChips
-            value={status}
-            disabled={code !== ''}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-            options={(Object.keys(STATUS_TAGS) as RefundClaimStatus[]).map((s) => ({
-              value: s,
-              label: t(STATUS_TAGS[s].label),
-            }))}
-          />
-          {isOps && (
-            <Space>
-              <Switch
-                checked={onlyMine}
-                onChange={setOnlyMine}
-                aria-label={t('ui.claimOnlyMine')}
+      <Page>
+        <PageHead title={t('ui.refundClaims')} />
+        <PageCard
+          filters={
+            <>
+              {' '}
+              <StatusChips
+                value={status}
+                disabled={code !== ''}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                options={(Object.keys(STATUS_TAGS) as RefundClaimStatus[]).map((s) => ({
+                  value: s,
+                  label: t(STATUS_TAGS[s].label),
+                }))}
               />
-              <span>{t('ui.claimOnlyMine')}</span>
-            </Space>
-          )}
-        </Space>
-
-        <Table<RefundClaim>
-          rowKey="id"
-          loading={isLoading}
-          columns={columns}
-          dataSource={data?.items ?? []}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+              <Input.Search
+                allowClear
+                style={{ width: 240 }}
+                placeholder={t('ui.claimSearchByCode')}
+                aria-label={t('ui.claimSearchByCode')}
+                onSearch={(value) => {
+                  setCode(value.trim());
+                  setPage(1);
+                }}
+              />
+              {isOps && (
+                <Space>
+                  <Switch
+                    checked={onlyMine}
+                    onChange={setOnlyMine}
+                    aria-label={t('ui.claimOnlyMine')}
+                  />
+                  <span>{t('ui.claimOnlyMine')}</span>
+                </Space>
+              )}
+            </>
+          }
+        >
+          <Table<RefundClaim>
+            rowKey="id"
+            loading={isLoading}
+            columns={columns}
+            dataSource={data?.items ?? []}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: data?.meta.total ?? 0,
+              onChange: setPage,
+            }}
+          />
+        </PageCard>
 
         {/* `key`: đổi phiếu là bỏ hết dữ liệu đang giữ, không để tài khoản khách này hiện dưới phiếu khác. */}
         <ClaimDrawer
@@ -210,7 +216,7 @@ export default function RefundClaimsPage() {
           currentUserId={user?.id ?? null}
           onClose={() => setSelectedId(null)}
         />
-      </div>
+      </Page>
     </RequireRole>
   );
 }

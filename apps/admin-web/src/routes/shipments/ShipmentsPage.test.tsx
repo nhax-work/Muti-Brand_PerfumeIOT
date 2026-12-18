@@ -311,7 +311,7 @@ vi.mock('./api', async (importOriginal) => ({
 }));
 
 function openTab(name: RegExp) {
-  fireEvent.click(screen.getByRole('tab', { name }));
+  fireEvent.click(screen.getByRole('radio', { name }));
 }
 
 /**
@@ -384,14 +384,15 @@ describe('ShipmentsPage', () => {
 
   it('test_FR_INV_36_worklist_default_tab_for_inventory_staff — Thủ Kho vào thẳng việc cần nạp: loại việc, lý do bị chặn, chai gợi ý', () => {
     renderScreen(<ShipmentsPage />);
-    expect(screen.getByText('Việc cần nạp')).toBeTruthy();
+    expect(screen.getByText('Làm được ngay')).toBeTruthy();
     expect(screen.getByText('Theo yêu cầu bổ sung')).toBeTruthy();
     expect(screen.getByText('SEN-1-001')).toBeTruthy();
     expect(screen.getByText('2 chai lắp được')).toBeTruthy();
-    // Bị chặn vì hàng chưa về: nói rõ đang chờ kho nhận hàng, nút mở phiếu bị khóa.
+    // Bị chặn vì hàng chưa về: nằm ở nhóm "Đang vướng", nói rõ lý do và không có nút mở phiếu.
+    expect(screen.getByText('Đang vướng')).toBeTruthy();
     const blocked = screen.getByText('Chờ kho nhận hàng thương hiệu đã khai báo').closest('tr')!;
     expect(within(blocked).getByText('Lắp chai đầu tiên')).toBeTruthy();
-    expect(within(blocked).getByText('Mở phiếu nạp').closest('button')!.disabled).toBe(true);
+    expect(within(blocked).queryByText('Mở phiếu nạp')).toBeNull();
   });
 
   it('test_FR_INV_36_open_from_worklist_links_request — mở phiếu từ việc: đúng slot, gắn yêu cầu bổ sung', async () => {

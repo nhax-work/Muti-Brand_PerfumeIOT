@@ -1,10 +1,10 @@
-import { DashboardOutlined } from '@ant-design/icons';
-import { Alert, Card, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import type { MessageKey } from '@scentstation/i18n';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
+import { PageCard } from '@/shared/ui';
 import {
   type DeviceEvent,
   type MachineSlot,
@@ -48,33 +48,29 @@ export function TelemetryCard({
 }) {
   const { t } = useI18n();
   const slotNumber = new Map(slots.map((s) => [s.id, s.slotNumber]));
+  const [tab, setTab] = useState<'readings' | 'events'>('readings');
 
   return (
-    <Card
-      className="premium-card"
-      style={{ marginTop: 24 }}
-      title={
-        <Space>
-          <DashboardOutlined style={{ color: '#0284c7' }} />
-          <span>{t('ui.telemetryTitle')}</span>
-        </Space>
+    <PageCard
+      title={t('ui.telemetryTitle')}
+      extra={
+        <Segmented<'readings' | 'events'>
+          aria-label={t('ui.telemetryTitle')}
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'readings', label: t('ui.telemetryReadings') },
+            { value: 'events', label: t('ui.telemetryEvents') },
+          ]}
+        />
       }
     >
-      <Tabs
-        items={[
-          {
-            key: 'readings',
-            label: t('ui.telemetryReadings'),
-            children: <ReadingsTab machineId={machineId} slotNumber={slotNumber} slots={slots} />,
-          },
-          {
-            key: 'events',
-            label: t('ui.telemetryEvents'),
-            children: <EventsTab machineId={machineId} />,
-          },
-        ]}
-      />
-    </Card>
+      {tab === 'readings' ? (
+        <ReadingsTab machineId={machineId} slotNumber={slotNumber} slots={slots} />
+      ) : (
+        <EventsTab machineId={machineId} />
+      )}
+    </PageCard>
   );
 }
 
@@ -160,7 +156,7 @@ function ReadingsTab({
 
   return (
     <>
-      <Space style={{ marginBottom: 12 }} wrap>
+      <div className="page-filters">
         <Select<string>
           style={{ width: 160 }}
           value={slotId ?? 'ALL'}
@@ -185,7 +181,7 @@ function ReadingsTab({
             ...READING_TYPES.map((type) => ({ value: type, label: type })),
           ]}
         />
-      </Space>
+      </div>
       <Table
         rowKey="id"
         size="small"
@@ -272,8 +268,10 @@ function EventsTab({ machineId }: { machineId: string }) {
   ];
 
   return (
-    <Space orientation="vertical" style={{ width: '100%' }}>
-      <Alert type="info" showIcon message={t('ui.machineEventHelp')} />
+    <>
+      <div className="page-filters">
+        <Typography.Text type="secondary">{t('ui.machineEventHelp')}</Typography.Text>
+      </div>
       <Table
         rowKey="id"
         size="small"
@@ -296,6 +294,6 @@ function EventsTab({ machineId }: { machineId: string }) {
           onChange: setPage,
         }}
       />
-    </Space>
+    </>
   );
 }

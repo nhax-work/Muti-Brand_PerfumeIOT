@@ -23,6 +23,7 @@ import { formatDate } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
 import { useNameLookups } from '@/shared/lookups';
+import { PageCard, TwoLine } from '@/shared/ui';
 import { BottleHistoryDrawer } from './BottleHistoryDrawer';
 import {
   BOTTLE_STATUS_COLOR,
@@ -61,10 +62,10 @@ const BOTTLE_KINDS: readonly BottleKind[] = ['ORIGINAL', 'PLATFORM'];
 
 /** Màu thanh dung tích: sắp hết vàng, hết / hỏng / quá hạn đỏ, còn lại theo màu chính. */
 const VOLUME_STROKE: Partial<Record<BottleStatus, string>> = {
-  LOW: '#faad14',
-  EMPTY: '#ff4d4f',
-  DAMAGED: '#ff4d4f',
-  EXPIRED: '#ff4d4f',
+  LOW: 'var(--data-low)',
+  EMPTY: 'var(--tone-err)',
+  DAMAGED: 'var(--tone-err)',
+  EXPIRED: 'var(--tone-err)',
 };
 
 interface RegisterBottleValues {
@@ -226,50 +227,45 @@ export function BottlesTab({
       // Mã chai không bẻ dòng; mã tem chữ nhỏ ngay dưới — mỗi chai tối đa hai dòng thấp.
       render: (value: string, record) => (
         <div style={{ whiteSpace: 'nowrap' }}>
-          <Space size={6}>
-            <Typography.Text strong>{value}</Typography.Text>
-            <Tag
-              color={
-                record.status === 'INSTALLED'
-                  ? 'green'
-                  : record.kind === 'PLATFORM'
-                    ? 'geekblue'
-                    : 'default'
-              }
-            >
-              {t(
-                record.status === 'INSTALLED'
-                  ? 'ui.bottleKindLoaded'
-                  : record.kind === 'PLATFORM'
-                    ? 'ui.bottleKindPlatform'
-                    : 'ui.bottleKindOriginal',
+          <Typography.Text strong>{value}</Typography.Text>
+          <div>
+            <Space size={8}>
+              <Tag
+                color={
+                  record.status === 'INSTALLED'
+                    ? 'green'
+                    : record.kind === 'PLATFORM'
+                      ? 'geekblue'
+                      : 'default'
+                }
+              >
+                {t(
+                  record.status === 'INSTALLED'
+                    ? 'ui.bottleKindLoaded'
+                    : record.kind === 'PLATFORM'
+                      ? 'ui.bottleKindPlatform'
+                      : 'ui.bottleKindOriginal',
+                )}
+              </Tag>
+              {record.sealCode && (
+                <Typography.Text type="secondary" copyable style={{ fontSize: 12 }}>
+                  {t('ui.sealCodeValue', { code: record.sealCode })}
+                </Typography.Text>
               )}
-            </Tag>
-          </Space>
-          {record.sealCode && (
-            <div>
-              <Typography.Text type="secondary" copyable style={{ fontSize: 12 }}>
-                {t('ui.sealCodeValue', { code: record.sealCode })}
-              </Typography.Text>
-            </div>
-          )}
+            </Space>
+          </div>
         </div>
       ),
     },
-    ...(isPlatform
-      ? [
-          {
-            title: t('ui.batchBrandLabel'),
-            dataIndex: 'brandId',
-            key: 'brandId',
-            render: (brandId: string) => brandName(brandId),
-          },
-        ]
-      : []),
     {
       title: t('ui.invProduct'),
       key: 'product',
-      render: (_, record) => resolveProductName(record),
+      render: (_, record) => (
+        <TwoLine
+          main={resolveProductName(record)}
+          sub={isPlatform ? brandName(record.brandId) : undefined}
+        />
+      ),
     },
     {
       title: t('ui.bottleBatchLabel'),
@@ -287,7 +283,7 @@ export function BottlesTab({
               percent={Math.min(100, Math.round((ml / record.initialVolumeMl) * 100))}
               size="small"
               showInfo={false}
-              strokeColor={VOLUME_STROKE[record.status]}
+              strokeColor={VOLUME_STROKE[record.status] ?? 'var(--data)'}
               style={{ margin: 0 }}
             />
             <Typography.Text style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
@@ -299,25 +295,10 @@ export function BottlesTab({
         ),
     },
     {
-      title: t('ui.slot'),
-      dataIndex: 'installedSlotId',
-      key: 'installedSlotId',
-      render: (slotId: string | null | undefined) =>
-        slotId ? (
-          slotLabel(slotId)
-        ) : (
-          <Typography.Text type="secondary">{t('ui.inStockSlotLabel')}</Typography.Text>
-        ),
-    },
-    {
       title: t('ui.bottleOwnerLabel'),
       dataIndex: 'owner',
       key: 'owner',
-      render: (owner: Bottle['owner']) => (
-        <Tag color={owner === 'BRAND' ? 'blue' : 'purple'}>
-          {codeLabel(t, 'revenueOwner', owner)}
-        </Tag>
-      ),
+      render: (owner: Bottle['owner']) => codeLabel(t, 'revenueOwner', owner),
     },
     {
       title: t('ui.bottleExpiresAt'),
@@ -331,8 +312,13 @@ export function BottlesTab({
       title: t('ui.invStatus'),
       dataIndex: 'status',
       key: 'status',
-      render: (status: BottleStatus) => (
-        <Tag color={BOTTLE_STATUS_COLOR[status]}>{codeLabel(t, 'bottleStatus', status)}</Tag>
+      render: (status: BottleStatus, record) => (
+        <TwoLine
+          main={
+            <Tag color={BOTTLE_STATUS_COLOR[status]}>{codeLabel(t, 'bottleStatus', status)}</Tag>
+          }
+          sub={record.installedSlotId ? slotLabel(record.installedSlotId) : undefined}
+        />
       ),
     },
     {
@@ -383,117 +369,123 @@ export function BottlesTab({
       : null;
 
   return (
-    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-      <StatusChips
-        label={t('ui.invStatus')}
-        value={statusFilter}
-        onChange={selectStatus}
-        allCount={countsReady ? totalCount : '…'}
-        options={visibleStatuses.map((status) => ({
-          value: status,
-          label: codeLabel(t, 'bottleStatus', status),
-          count: statusCounts[status] ?? '…',
-        }))}
-      />
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <Space wrap>
-          <Select<BottleKind | 'ALL'>
-            style={{ width: 180 }}
-            aria-label={t('ui.bottleKindFilter')}
-            value={kindFilter ?? 'ALL'}
-            onChange={(value) => {
-              setKindFilter(value === 'ALL' ? undefined : value);
-              setPage(1);
-            }}
-            options={[
-              { value: 'ALL', label: t('ui.bottleKindAll') },
-              ...BOTTLE_KINDS.map((kind) => ({
-                value: kind,
-                label: t(kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal'),
-              })),
-            ]}
-          />
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            style={{ width: 240 }}
-            aria-label={t('ui.invProduct')}
-            placeholder={t('ui.bottleProductFilter')}
-            value={productFilter}
-            loading={products.isLoading}
-            onChange={(value: string | undefined) => {
-              setProductFilter(value);
-              setPage(1);
-            }}
-            options={(products.data?.items ?? []).map((product) => ({
-              value: product.id,
-              label: isPlatform ? `${product.name} — ${brandName(product.brandId)}` : product.name,
-            }))}
-          />
-          <Select
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            style={{ width: 260 }}
-            placeholder={t('ui.selectBatchPlaceholder')}
-            value={batchFilter}
-            loading={batches.isLoading}
-            onChange={(value: string | undefined) => {
-              setBatchFilter(value);
-              setPage(1);
-            }}
-            options={(batches.data?.items ?? []).map((b) => ({
-              value: b.id,
-              label: b.productName ? `${b.batchNumber} — ${b.productName}` : b.batchNumber,
-            }))}
-          />
-          {hasFilters && (
-            <Button
-              onClick={() => {
-                setBatchFilter(undefined);
-                setKindFilter(undefined);
-                setProductFilter(undefined);
+    <>
+      <PageCard
+        lead={t('ui.bottleLead')}
+        actions={
+          canManage && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setRegisterOpen(true)}>
+              {t('ui.registerBottle')}
+            </Button>
+          )
+        }
+        filters={
+          <>
+            {' '}
+            <StatusChips
+              label={t('ui.invStatus')}
+              value={statusFilter}
+              onChange={selectStatus}
+              allCount={countsReady ? totalCount : '…'}
+              options={visibleStatuses.map((status) => ({
+                value: status,
+                label: codeLabel(t, 'bottleStatus', status),
+                count: statusCounts[status] ?? '…',
+              }))}
+            />
+            <Select<BottleKind | 'ALL'>
+              style={{ width: 180 }}
+              aria-label={t('ui.bottleKindFilter')}
+              value={kindFilter ?? 'ALL'}
+              onChange={(value) => {
+                setKindFilter(value === 'ALL' ? undefined : value);
                 setPage(1);
               }}
-            >
-              {t('ui.clearFilter')}
-            </Button>
-          )}
-        </Space>
-
-        {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setRegisterOpen(true)}>
-            {t('ui.registerBottle')}
-          </Button>
-        )}
-      </div>
-
-      <Table
-        columns={columns}
-        dataSource={
-          bottles.data
-            ? [...bottles.data.items].sort((a, b) => {
-                const aEmpty = Number(a.currentEstimatedMl) <= 0 ? 1 : 0;
-                const bEmpty = Number(b.currentEstimatedMl) <= 0 ? 1 : 0;
-                return aEmpty - bEmpty;
-              })
-            : []
+              options={[
+                { value: 'ALL', label: t('ui.bottleKindAll') },
+                ...BOTTLE_KINDS.map((kind) => ({
+                  value: kind,
+                  label: t(kind === 'PLATFORM' ? 'ui.bottleKindPlatform' : 'ui.bottleKindOriginal'),
+                })),
+              ]}
+            />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 240 }}
+              aria-label={t('ui.invProduct')}
+              placeholder={t('ui.bottleProductFilter')}
+              value={productFilter}
+              loading={products.isLoading}
+              onChange={(value: string | undefined) => {
+                setProductFilter(value);
+                setPage(1);
+              }}
+              options={(products.data?.items ?? []).map((product) => ({
+                value: product.id,
+                label: isPlatform
+                  ? `${product.name} — ${brandName(product.brandId)}`
+                  : product.name,
+              }))}
+            />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              style={{ width: 260 }}
+              placeholder={t('ui.selectBatchPlaceholder')}
+              value={batchFilter}
+              loading={batches.isLoading}
+              onChange={(value: string | undefined) => {
+                setBatchFilter(value);
+                setPage(1);
+              }}
+              options={(batches.data?.items ?? []).map((b) => ({
+                value: b.id,
+                label: b.productName ? `${b.batchNumber} — ${b.productName}` : b.batchNumber,
+              }))}
+            />
+            {hasFilters && (
+              <Button
+                onClick={() => {
+                  setBatchFilter(undefined);
+                  setKindFilter(undefined);
+                  setProductFilter(undefined);
+                  setPage(1);
+                }}
+              >
+                {t('ui.clearFilter')}
+              </Button>
+            )}
+          </>
         }
-        rowKey="id"
-        size="middle"
-        scroll={{ x: 'max-content' }}
-        loading={bottles.isLoading}
-        locale={{ emptyText: t('ui.noBottlesFound') }}
-        pagination={{
-          current: page,
-          pageSize: PAGE_SIZE,
-          total: bottles.data?.meta.total ?? 0,
-          onChange: (nextPage) => setPage(nextPage),
-          showSizeChanger: false,
-        }}
-      />
+      >
+        <Table
+          columns={columns}
+          dataSource={
+            bottles.data
+              ? [...bottles.data.items].sort((a, b) => {
+                  const aEmpty = Number(a.currentEstimatedMl) <= 0 ? 1 : 0;
+                  const bEmpty = Number(b.currentEstimatedMl) <= 0 ? 1 : 0;
+                  return aEmpty - bEmpty;
+                })
+              : []
+          }
+          rowKey="id"
+          size="middle"
+          scroll={{ x: 'max-content' }}
+          loading={bottles.isLoading}
+          locale={{ emptyText: t('ui.noBottlesFound') }}
+          pagination={{
+            current: page,
+            pageSize: PAGE_SIZE,
+            total: bottles.data?.meta.total ?? 0,
+            onChange: (nextPage) => setPage(nextPage),
+            showSizeChanger: false,
+          }}
+        />
+      </PageCard>
 
       <Modal
         title={
@@ -644,6 +636,6 @@ export function BottlesTab({
         batchNumber={historyBottle ? resolveBatchNumber(historyBottle) : undefined}
         onClose={() => setHistoryBottle(null)}
       />
-    </Space>
+    </>
   );
 }

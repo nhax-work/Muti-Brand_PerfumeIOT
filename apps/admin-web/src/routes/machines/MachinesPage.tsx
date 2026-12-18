@@ -1,21 +1,13 @@
 import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router';
-import { Button, Card, Col, Row, Segmented, Space, Table, Tag, Typography } from 'antd';
-import {
-  AppstoreOutlined,
-  UnorderedListOutlined,
-  CheckCircleOutlined,
-  CloudServerOutlined,
-  EnvironmentOutlined,
-  ArrowRightOutlined,
-  ControlOutlined,
-  PlusOutlined,
-} from '@ant-design/icons';
+import { Link, useNavigate } from 'react-router';
+import { Button, Segmented, Table, Tag } from 'antd';
+import { AppstoreOutlined, PlusOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import type { MachineConnectionStatus, MachineOperatingMode } from '@scentstation/contracts';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useAuth } from '@/shared/auth';
 import { useMachineSalesStops } from '@/app/layouts/status-api';
 import { useI18n } from '@/shared/i18n';
+import { Page, PageCard, PageHead, StatusLabel, TwoLine } from '@/shared/ui';
 import { useLocations, useMachines, type Location, type Machine } from './api';
 import { getMachineColumns } from './columns';
 import { MachineFilterBar } from './components/MachineFilterBar';
@@ -86,12 +78,9 @@ export default function MachinesPage() {
     const items = machinesData?.items ?? [];
     const total = machinesData?.meta?.total ?? items.length;
     const online = items.filter((m) => m.status === 'ONLINE').length;
-    const normal = items.filter(
-      (m) => m.operatingMode === 'NORMAL' && !refillMachineIds.has(m.id),
-    ).length;
     const totalSlots = items.reduce((acc, m) => acc + (m.slotCount ?? 0), 0);
-    return { total, online, normal, totalSlots };
-  }, [machinesData, refillMachineIds]);
+    return { total, online, totalSlots };
+  }, [machinesData]);
 
   const columns = useMemo(
     () =>
@@ -114,289 +103,132 @@ export default function MachinesPage() {
     setPage(1);
   };
 
+  const modeTag = (m: Machine) => (
+    <span className="status-label">
+      <Tag color={MODE_COLOR_MAP[m.operatingMode]}>
+        {t(`machineOperatingMode.${m.operatingMode}`)}
+      </Tag>
+      {m.operatingMode === 'DRAINING' && Boolean(m.drainingOrdersCount) && (
+        <Tag color="gold">
+          {t('ui.drainingOrdersCountBadge', { count: m.drainingOrdersCount ?? 0 })}
+        </Tag>
+      )}
+    </span>
+  );
+
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'INVENTORY_STAFF']}>
-      <div>
-        {/* TIÊU ĐỀ TRANG */}
-        <div
-          style={{
-            marginBottom: 20,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div>
-            <Typography.Title
-              level={3}
-              style={{ margin: 0, fontWeight: 700, letterSpacing: '-0.02em' }}
-            >
-              {t('ui.machineList')}
-            </Typography.Title>
-            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              {t('ui.machineListSubtitle')}
-            </Typography.Text>
-          </div>
-          <Space>
-            {isSuperAdmin && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setRegisterOpen(true)}>
-                {t('ui.machineRegister')}
-              </Button>
-            )}
-            <Segmented
-              value={viewMode}
-              onChange={(val) => setViewMode(val as 'table' | 'grid')}
-              options={[
-                { value: 'table', icon: <UnorderedListOutlined />, label: t('ui.tableView') },
-                { value: 'grid', icon: <AppstoreOutlined />, label: t('ui.gridView') },
-              ]}
-            />
-          </Space>
-        </div>
+      <Page>
+        <PageHead title={t('ui.machineList')} />
         <RegisterMachineModal
           open={registerOpen}
           locations={locationsData?.items ?? []}
           onClose={() => setRegisterOpen(false)}
         />
-
-        {/* CÁC THẺ KPI / METRICS STATS */}
-        <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-          <Col xs={24} sm={12} lg={6}>
-            <div className="kpi-card">
-              <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        <PageCard
+          lead={t('ui.machineListLead', {
+            total: stats.total,
+            online: stats.online,
+            slots: stats.totalSlots,
+          })}
+          actions={
+            <>
+              <Segmented<'table' | 'grid'>
+                aria-label={t('ui.chartViewMode')}
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  { value: 'table', icon: <UnorderedListOutlined />, label: t('ui.tableView') },
+                  { value: 'grid', icon: <AppstoreOutlined />, label: t('ui.gridView') },
+                ]}
+              />
+              {isSuperAdmin && (
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => setRegisterOpen(true)}
                 >
-                  <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                    {t('ui.totalMachines')}
-                  </Typography.Text>
-                  <CloudServerOutlined style={{ fontSize: 18 }} />
-                </div>
-                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
-                  {stats.total}
-                </Typography.Title>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {t('ui.totalMachinesDesc')}
-                </Typography.Text>
-              </Space>
-            </div>
-          </Col>
-
-          <Col xs={24} sm={12} lg={6}>
-            <div className="kpi-card emerald">
-              <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                    {t('ui.onlineMachines')}
-                  </Typography.Text>
-                  <span className="iot-status-dot online" />
-                </div>
-                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
-                  {stats.online}
-                </Typography.Title>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {stats.total > 0
-                    ? t('ui.onlinePercent', {
-                        percent: Math.round((stats.online / stats.total) * 100),
-                      })
-                    : '0%'}
-                </Typography.Text>
-              </Space>
-            </div>
-          </Col>
-
-          <Col xs={24} sm={12} lg={6}>
-            <div className="kpi-card amber">
-              <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                    {t('ui.normalOperatingMode')}
-                  </Typography.Text>
-                  <CheckCircleOutlined style={{ fontSize: 18 }} />
-                </div>
-                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
-                  {stats.normal}
-                </Typography.Title>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {t('ui.normalOperatingModeDesc')}
-                </Typography.Text>
-              </Space>
-            </div>
-          </Col>
-
-          <Col xs={24} sm={12} lg={6}>
-            <div className="kpi-card indigo">
-              <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                    {t('ui.totalSlots')}
-                  </Typography.Text>
-                  <ControlOutlined style={{ fontSize: 18 }} />
-                </div>
-                <Typography.Title level={2} style={{ margin: '4px 0', fontWeight: 800 }}>
-                  {stats.totalSlots}
-                </Typography.Title>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {t('ui.availableSlotsDesc')}
-                </Typography.Text>
-              </Space>
-            </div>
-          </Col>
-        </Row>
-
-        {/* BỘ LỌC TÌM KIẾM */}
-        <MachineFilterBar
-          searchTerm={searchTerm}
-          onSearchChange={setSearchTerm}
-          locationId={locationId}
-          onLocationChange={(loc) => {
-            setLocationId(loc);
-            setPage(1);
-          }}
-          status={status}
-          onStatusChange={(st) => {
-            setStatus(st);
-            setPage(1);
-          }}
-          operatingMode={operatingMode}
-          onOperatingModeChange={(op) => {
-            setOperatingMode(op);
-            setPage(1);
-          }}
-          onReset={handleResetFilters}
-          locations={locationsData?.items ?? []}
-          loadingLocations={loadingLocations}
-        />
-
-        {/* HIỂN THỊ DỮ LIỆU: BẢNG HOẶC LƯỚI THẺ */}
-        {viewMode === 'table' ? (
-          <Table<Machine>
-            rowKey="id"
-            className="premium-card"
-            columns={columns}
-            dataSource={filteredItems}
-            loading={loadingMachines}
-            onRow={(record) => ({
-              onDoubleClick: () => void navigate(`/machines/${record.id}`),
-              style: { cursor: 'pointer' },
-            })}
-            pagination={{
-              current: page,
-              pageSize,
-              total: machinesData?.meta?.total ?? filteredItems.length,
-              showSizeChanger: true,
-              onChange: (p, ps) => {
-                setPage(p);
-                setPageSize(ps);
-              },
-            }}
-          />
-        ) : (
-          <Row gutter={[16, 16]}>
-            {filteredItems.map((m) => {
-              const loc = locationsMap.get(m.locationId);
-              return (
-                <Col xs={24} sm={12} lg={8} key={m.id}>
-                  <Card
-                    className="premium-card"
-                    style={{
-                      height: '100%',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      cursor: 'pointer',
-                    }}
-                    styles={{ body: { display: 'flex', flexDirection: 'column', height: '100%' } }}
-                    onDoubleClick={() => void navigate(`/machines/${m.id}`)}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 12,
-                      }}
-                    >
-                      <Tag
-                        color="cyan"
-                        style={{ margin: 0, fontWeight: 700, fontFamily: 'monospace' }}
-                      >
-                        {m.serialNumber}
-                      </Tag>
-                      <Space size={6}>
-                        <span className={`iot-status-dot ${m.status.toLowerCase()}`} />
-                        <Tag color={STATUS_COLOR_MAP[m.status]} style={{ margin: 0 }}>
-                          {t(`machineStatus.${m.status}`)}
-                        </Tag>
-                        <Tag color={MODE_COLOR_MAP[m.operatingMode]} style={{ margin: 0 }}>
-                          {t(`machineOperatingMode.${m.operatingMode}`)}
-                        </Tag>
-                        {m.operatingMode === 'DRAINING' &&
-                          m.drainingOrdersCount !== undefined &&
-                          m.drainingOrdersCount > 0 && (
-                            <Tag color="gold" style={{ margin: 0, fontWeight: 600 }}>
-                              {t('ui.drainingOrdersCountBadge', { count: m.drainingOrdersCount })}
-                            </Tag>
-                          )}
-                      </Space>
-                    </div>
-
-                    <Typography.Title
-                      level={4}
-                      style={{ margin: '0 0 8px 0', cursor: 'pointer', color: '#0f172a' }}
-                      onClick={() => void navigate(`/machines/${m.id}`)}
-                    >
-                      {m.displayName}
-                    </Typography.Title>
-
-                    <Space size={6} style={{ color: '#64748b', fontSize: 13, marginBottom: 16 }}>
-                      <EnvironmentOutlined />
-                      <span>{loc ? loc.name : '—'}</span>
-                    </Space>
-
-                    <div
-                      style={{
-                        marginTop: 'auto',
-                        paddingTop: 14,
-                        borderTop: '1px solid #f1f5f9',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <Space size={8}>
-                        <Tag color="purple" style={{ margin: 0 }}>
-                          {m.slotCount} slots
-                        </Tag>
-                        {m.firmwareVersion && (
-                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            v{m.firmwareVersion}
-                          </Typography.Text>
-                        )}
-                      </Space>
-                      <Button
-                        type="link"
-                        icon={<ArrowRightOutlined />}
-                        iconPosition="end"
-                        onClick={() => void navigate(`/machines/${m.id}`)}
-                      >
-                        {t('ui.viewDetail')}
-                      </Button>
-                    </div>
-                  </Card>
-                </Col>
-              );
-            })}
-          </Row>
-        )}
-      </div>
+                  {t('ui.machineRegister')}
+                </Button>
+              )}
+            </>
+          }
+          filters={
+            <MachineFilterBar
+              searchTerm={searchTerm}
+              onSearchChange={setSearchTerm}
+              locationId={locationId}
+              onLocationChange={(loc) => {
+                setLocationId(loc);
+                setPage(1);
+              }}
+              status={status}
+              onStatusChange={(st) => {
+                setStatus(st);
+                setPage(1);
+              }}
+              operatingMode={operatingMode}
+              onOperatingModeChange={(op) => {
+                setOperatingMode(op);
+                setPage(1);
+              }}
+              onReset={handleResetFilters}
+              locations={locationsData?.items ?? []}
+              loadingLocations={loadingLocations}
+            />
+          }
+        >
+          {viewMode === 'table' ? (
+            <Table<Machine>
+              rowKey="id"
+              columns={columns}
+              dataSource={filteredItems}
+              loading={loadingMachines}
+              scroll={{ x: 900 }}
+              onRow={(record) => ({
+                onDoubleClick: () => void navigate(`/machines/${record.id}`),
+              })}
+              pagination={{
+                current: page,
+                pageSize,
+                total: machinesData?.meta?.total ?? filteredItems.length,
+                showSizeChanger: true,
+                onChange: (p, ps) => {
+                  setPage(p);
+                  setPageSize(ps);
+                },
+              }}
+            />
+          ) : (
+            <ul className="machine-grid">
+              {filteredItems.map((m) => (
+                <li key={m.id}>
+                  <Link to={`/machines/${m.id}`} className="machine-tile">
+                    <span className="detail-top">
+                      <StatusLabel color={STATUS_COLOR_MAP[m.status]}>
+                        {t(`machineStatus.${m.status}`)}
+                      </StatusLabel>
+                      {modeTag(m)}
+                    </span>
+                    <TwoLine
+                      main={m.displayName}
+                      sub={
+                        <>
+                          {m.serialNumber} · {locationsMap.get(m.locationId)?.name ?? '—'}
+                        </>
+                      }
+                    />
+                    <span className="detail-top two-line-sub">
+                      <span>{t('ui.machineSlotCount', { count: m.slotCount ?? 0 })}</span>
+                      {m.firmwareVersion && <span>v{m.firmwareVersion}</span>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </PageCard>
+      </Page>
     </RequireRole>
   );
 }

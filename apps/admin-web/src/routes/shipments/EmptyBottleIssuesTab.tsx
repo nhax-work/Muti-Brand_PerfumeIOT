@@ -33,6 +33,7 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { formatDateTime } from '@/shared/format';
 import { RowActions } from '@/shared/table';
+import { PageCard, TwoLine, When } from '@/shared/ui';
 import {
   EMPTY_ISSUE_STATUS_COLOR,
   type EmptyBottleIssue,
@@ -251,61 +252,53 @@ export function EmptyBottleIssuesTab({
 
   const columns: ColumnsType<EmptyBottleIssue> = [
     {
-      title: t('ui.createdAt'),
-      dataIndex: 'createdAt',
+      title: canIssue ? t('ui.brandName') : t('ui.createdAt'),
       key: 'createdAt',
-      render: (v: string) => formatDateTime(v),
-    },
-    ...(canIssue
-      ? [
-          {
-            title: t('ui.brandName'),
-            dataIndex: 'brandName',
-            key: 'brandName',
-          },
-        ]
-      : []),
-    {
-      title: t('ui.plannedVolumeMlColumn'),
-      dataIndex: 'plannedVolumeMl',
-      key: 'plannedVolumeMl',
-      render: (v: number | null | undefined) => (v != null ? `${v} ml` : '—'),
+      width: 160,
+      render: (_, r) =>
+        canIssue ? (
+          <TwoLine main={r.brandName ?? '—'} sub={formatDateTime(r.createdAt)} />
+        ) : (
+          <When value={r.createdAt} />
+        ),
     },
     {
-      title: t('ui.requestedQuantity'),
-      dataIndex: 'requestedQuantity',
-      key: 'requestedQuantity',
-    },
-    {
-      title: t('ui.issuedQuantity'),
-      dataIndex: 'issuedQuantity',
-      key: 'issuedQuantity',
-      render: (v: number | null) => v ?? '—',
-    },
-    {
-      title: t('ui.receivedQuantity'),
-      dataIndex: 'receivedQuantity',
-      key: 'receivedQuantity',
-      render: (v: number | null) => v ?? '—',
+      title: t('ui.emptyQuantity'),
+      key: 'quantity',
+      width: 160,
+      render: (_, r) => (
+        <TwoLine
+          main={
+            r.plannedVolumeMl != null
+              ? t('ui.emptyQuantityWithVolume', {
+                  count: r.requestedQuantity,
+                  ml: r.plannedVolumeMl,
+                })
+              : t('ui.emptyQuantityCount', { count: r.requestedQuantity })
+          }
+          sub={t('ui.emptyQuantitySub', {
+            issued: r.issuedQuantity ?? '—',
+            received: r.receivedQuantity ?? '—',
+          })}
+        />
+      ),
     },
     {
       title: t('ui.invStatus'),
       dataIndex: 'status',
       key: 'status',
+      width: 130,
       render: (status: EmptyBottleIssue['status']) => (
         <Tag color={EMPTY_ISSUE_STATUS_COLOR[status]}>{t(`emptyBottleIssueStatus.${status}`)}</Tag>
       ),
     },
     {
       title: t('ui.shippingAddress'),
-      dataIndex: 'shippingAddress',
       key: 'shippingAddress',
-      render: (v: string | null | undefined) => v || '—',
-    },
-    {
-      title: t('ui.emptyIssueNotes'),
-      key: 'notes',
-      render: (_, r) => r.discrepancyNotes || r.notes || '—',
+      width: 220,
+      render: (_, r) => (
+        <TwoLine main={r.shippingAddress || '—'} sub={r.discrepancyNotes || r.notes || undefined} />
+      ),
     },
     {
       title: t('ui.shipmentPhotos'),
@@ -342,6 +335,7 @@ export function EmptyBottleIssuesTab({
       title: t('ui.actions'),
       key: 'actions',
       fixed: 'right',
+      width: 200,
       render: (_, record) => {
         const actions = [];
         if (canIssue && record.status === 'REQUESTED') {
@@ -414,29 +408,32 @@ export function EmptyBottleIssuesTab({
   ];
 
   return (
-    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-      {(canRequest || canIssue) && (
-        <Space>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              createForm.resetFields();
-              setCreateOpen(true);
-            }}
-          >
-            {canIssue ? t('ui.emptyIssueCreateDirect') : t('ui.requestEmptyBottles')}
-          </Button>
-        </Space>
-      )}
-
-      <Table
-        rowKey="id"
-        loading={issues.isLoading}
-        dataSource={issues.data?.items ?? []}
-        columns={columns}
-        scroll={{ x: 'max-content' }}
-      />
+    <>
+      <PageCard
+        lead={t('ui.emptyBottleLead')}
+        actions={
+          (canRequest || canIssue) && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                createForm.resetFields();
+                setCreateOpen(true);
+              }}
+            >
+              {canIssue ? t('ui.emptyIssueCreateDirect') : t('ui.requestEmptyBottles')}
+            </Button>
+          )
+        }
+      >
+        <Table
+          rowKey="id"
+          loading={issues.isLoading}
+          dataSource={issues.data?.items ?? []}
+          columns={columns}
+          scroll={{ x: 1000 }}
+        />
+      </PageCard>
 
       <Modal
         title={canIssue ? t('ui.emptyIssueCreateDirect') : t('ui.requestEmptyBottles')}
@@ -842,6 +839,6 @@ export function EmptyBottleIssuesTab({
           </Form.Item>
         </Form>
       </Modal>
-    </Space>
+    </>
   );
 }

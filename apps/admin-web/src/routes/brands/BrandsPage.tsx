@@ -21,6 +21,7 @@ import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type Brand,
   type BrandStatus,
@@ -185,36 +186,41 @@ export default function BrandsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.brands')}</Typography.Title>
-        <Space style={{ marginBottom: 16 }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
-            {t('ui.brandAdd')}
-          </Button>
-          <StatusChips
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
+      <Page>
+        <PageHead title={t('ui.brands')} />
+        <PageCard
+          actions={
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
+              {t('ui.brandAdd')}
+            </Button>
+          }
+          filters={
+            <StatusChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+              options={(Object.keys(STATUS_TAGS) as BrandStatus[]).map((s) => ({
+                value: s,
+                label: t(STATUS_TAGS[s].label),
+              }))}
+            />
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={isLoading}
+            columns={columns}
+            dataSource={data?.items ?? []}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-            options={(Object.keys(STATUS_TAGS) as BrandStatus[]).map((s) => ({
-              value: s,
-              label: t(STATUS_TAGS[s].label),
-            }))}
           />
-        </Space>
-        <Table
-          rowKey="id"
-          loading={isLoading}
-          columns={columns}
-          dataSource={data?.items ?? []}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        </PageCard>
         <Modal
           open={editing !== null}
           title={editing === 'new' ? t('ui.brandAdd') : t('ui.brandEdit')}
@@ -324,7 +330,7 @@ export default function BrandsPage() {
             </Space>
           )}
         </Modal>
-      </div>
+      </Page>
     </RequireRole>
   );
 }

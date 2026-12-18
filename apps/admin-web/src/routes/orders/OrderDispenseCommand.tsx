@@ -14,14 +14,14 @@ export function OrderDispenseCommand({ orderId }: { orderId: string | undefined 
 
   return (
     <>
-      <Typography.Title level={5} style={{ marginTop: 24 }}>
+      <Typography.Title level={5} className="detail-section">
         {t('ui.orderDispenseCommand')}{' '}
         <Typography.Text type="secondary" style={{ fontWeight: 'normal', fontSize: 14 }}>
           {t('ui.orderDispenseCommandSource')}
         </Typography.Text>
       </Typography.Title>
       {command.data ? (
-        <Descriptions column={1} size="small" bordered>
+        <Descriptions column={1} size="small" colon={false} className="detail-kv">
           <Descriptions.Item label={t('ui.pricingStatus')}>
             {codeLabel(t, 'commandStatus', command.data.status)}
           </Descriptions.Item>

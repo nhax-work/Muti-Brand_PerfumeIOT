@@ -4,6 +4,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { useI18n } from '@/shared/i18n';
+import { PageCard } from '@/shared/ui';
 import { type RentalPackage, useRentalPackages, useSavePackage } from '../api';
 
 interface PackageForm {
@@ -98,21 +99,22 @@ export function PackagesTab() {
 
   return (
     <>
-      <Button
-        type="primary"
-        icon={<PlusOutlined />}
-        style={{ marginBottom: 16 }}
-        onClick={() => open('new')}
+      <PageCard
+        lead={t('ui.pricingNotAffectInvoices')}
+        actions={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
+            {t('ui.pricingAddPackage')}
+          </Button>
+        }
       >
-        {t('ui.pricingAddPackage')}
-      </Button>
-      <Table
-        rowKey="id"
-        loading={isLoading}
-        columns={columns}
-        dataSource={data ?? []}
-        pagination={false}
-      />
+        <Table
+          rowKey="id"
+          loading={isLoading}
+          columns={columns}
+          dataSource={data ?? []}
+          pagination={false}
+        />
+      </PageCard>
       <Modal
         open={editing !== null}
         title={editing === 'new' ? t('ui.pricingAddPackage') : t('ui.pricingEditPackage')}

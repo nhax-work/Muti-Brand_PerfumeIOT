@@ -1,21 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useOutletContext, useParams } from 'react-router';
 import { useBottles } from '../shipments/api';
+import { Alert, Button, Descriptions, Empty, Space, Spin, Tag, Typography, message } from 'antd';
 import {
-  Alert,
-  Button,
-  Card,
-  Col,
-  Descriptions,
-  Row,
-  Space,
-  Spin,
-  Tag,
-  Typography,
-  message,
-} from 'antd';
-import {
-  ArrowLeftOutlined,
   CloudUploadOutlined,
   ControlOutlined,
   EditOutlined,
@@ -28,7 +15,7 @@ import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { ReauthCancelled, useAuth } from '@/shared/auth';
 import { codeLabel } from '@/shared/codes';
-import { formatDateTime, formatMl } from '@/shared/format';
+import { formatDate, formatDateTime, formatMl, formatNumber } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import {
   useBrands,
@@ -59,16 +46,20 @@ import { TelemetryCard } from './components/TelemetryCard';
 import { MqttMonitorCard } from './components/MqttMonitorCard';
 import { MachineWifiStatus } from './components/MachineWifiStatus';
 import { DeviceTestDrawer } from './components/DeviceTestDrawer';
+import { Page, PageCard, PageHead, PageSwitch, StatusLabel } from '@/shared/ui';
 import {
   MACHINE_CONNECTION_COLOR as STATUS_COLOR_MAP,
   MACHINE_MODE_COLOR as MODE_COLOR_MAP,
 } from '@/shared/status-colors';
+
+type Section = 'slots' | 'connection' | 'info' | 'service' | 'history';
 
 export default function MachineDetailPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { id: machineId } = useParams<{ id: string }>();
 
+  const [section, setSection] = useState<Section>('slots');
   const [modeModalOpen, setModeModalOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
@@ -221,128 +212,58 @@ export default function MachineDetailPage() {
 
   if (machineError || !machine) {
     return (
-      <div style={{ padding: 24 }}>
-        <Alert
-          message={t('common.notFound')}
-          description={t('mch.machineNotFound')}
-          type="error"
-          showIcon
-          action={
-            <Button onClick={() => void navigate('/machines')}>{t('ui.backToMachines')}</Button>
-          }
-        />
-      </div>
+      <Alert
+        title={t('common.notFound')}
+        description={t('mch.machineNotFound')}
+        type="error"
+        showIcon
+        action={
+          <Button onClick={() => void navigate('/machines')}>{t('ui.backToMachines')}</Button>
+        }
+      />
     );
   }
 
   const location = locationsMap.get(machine.locationId);
 
+  const handlePushConfig = () =>
+    pushConfig
+      .mutateAsync(machine.id)
+      .then((updated) =>
+        message.success(t('ui.configPushed', { version: updated.configurationVersion ?? '' })),
+      )
+      .catch((error: unknown) => {
+        if (!(error instanceof ReauthCancelled)) message.error(errorMessage(error, t));
+      });
+
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'OPERATIONS_STAFF', 'INVENTORY_STAFF']}>
-      <div>
-        {/* HERO BANNER TỔNG QUAN MÁY */}
-        <div
-          className="premium-card"
-          style={{
-            padding: '24px 28px',
-            marginBottom: 20,
-            background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
-          }}
-        >
-          <Button
-            type="text"
-            icon={<ArrowLeftOutlined />}
-            onClick={() => void navigate('/machines')}
-            style={{ paddingLeft: 0, marginBottom: 12, color: '#64748b' }}
-          >
-            {t('ui.backToMachines')}
-          </Button>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 16,
-            }}
-          >
-            <div>
-              <Space align="center" size={12} style={{ marginBottom: 6 }}>
-                <Typography.Title level={2} style={{ margin: 0, fontWeight: 800 }}>
-                  {machine.displayName}
-                </Typography.Title>
-                <Tag
-                  color="cyan"
-                  style={{
-                    fontSize: 13,
-                    padding: '2px 8px',
-                    fontWeight: 700,
-                    fontFamily: 'monospace',
-                  }}
-                >
-                  {machine.serialNumber}
+      <Page>
+        <PageHead
+          title={machine.displayName}
+          onBack={() => void navigate('/machines')}
+          meta={
+            <>
+              <StatusLabel color={STATUS_COLOR_MAP[machine.status]}>
+                {t(`machineStatus.${machine.status}`)}
+              </StatusLabel>
+              <StatusLabel color={MODE_COLOR_MAP[machine.operatingMode]}>
+                {t(`machineOperatingMode.${machine.operatingMode}`)}
+              </StatusLabel>
+              {machine.operatingMode === 'DRAINING' && (
+                <Tag color="gold">
+                  {t('ui.drainingOrdersCountBadge', { count: machine.drainingOrdersCount ?? 0 })}
                 </Tag>
-              </Space>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-                  <span className={`iot-status-dot ${machine.status.toLowerCase()}`} />
-                  <Tag
-                    color={STATUS_COLOR_MAP[machine.status]}
-                    style={{ margin: 0, fontWeight: 600 }}
-                  >
-                    {t(`machineStatus.${machine.status}`)}
-                  </Tag>
-                </span>
-                <Tag
-                  color={MODE_COLOR_MAP[machine.operatingMode]}
-                  style={{ margin: 0, fontWeight: 600 }}
-                >
-                  {t(`machineOperatingMode.${machine.operatingMode}`)}
-                </Tag>
-                {machine.operatingMode === 'DRAINING' && (
-                  <Tag color="gold" style={{ margin: 0, fontWeight: 700 }}>
-                    {t('ui.drainingOrdersCountBadge', { count: machine.drainingOrdersCount ?? 0 })}
-                  </Tag>
-                )}
-                {location && (
-                  <Space size={4} style={{ color: '#475569', fontSize: 13 }}>
-                    <EnvironmentOutlined style={{ color: 'var(--text-muted)' }} />
-                    <span>{location.name}</span>
-                  </Space>
-                )}
-              </div>
-            </div>
-
-            <Space wrap>
-              {isSuperAdmin && !machine.decommissionedAt && (
-                <Button danger size="large" onClick={() => setDecommissionOpen(true)}>
-                  {t('ui.decommission')}
-                </Button>
               )}
-              <Button
-                type="primary"
-                size="large"
-                disabled={!canPushConfig && !canTest}
-                icon={<EditOutlined />}
-                onClick={() => {
-                  setModeModalInitialForce(false);
-                  setModeModalOpen(true);
-                }}
-              >
-                {t('ui.changeMode')}
-              </Button>
-            </Space>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         {machine.decommissionedAt && (
           <Alert
             type="error"
             showIcon
-            style={{ marginBottom: 20 }}
-            message={t('ui.decommissionedBanner', {
+            title={t('ui.decommissionedBanner', {
               at: formatDateTime(machine.decommissionedAt),
               reason: codeLabel(t, 'machineDecommissionReason', machine.decommissionReason),
             })}
@@ -356,261 +277,270 @@ export default function MachineDetailPage() {
           />
         )}
 
-        {/* CẢNH BÁO MÁY ĐANG DRAINING */}
         {machine.operatingMode === 'DRAINING' && (
           <Alert
             type="warning"
             showIcon
-            style={{ marginBottom: 20, borderRadius: 10, border: '1px solid #fde047' }}
-            message={
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12,
+            title={t('ui.drainingStatusBanner', { count: machine.drainingOrdersCount ?? 0 })}
+            action={
+              <Button
+                danger
+                type="primary"
+                size="small"
+                onClick={() => {
+                  setModeModalInitialForce(true);
+                  setModeModalOpen(true);
                 }}
               >
-                <span style={{ fontWeight: 600 }}>
-                  {t('ui.drainingStatusBanner', { count: machine.drainingOrdersCount ?? 0 })}
-                </span>
-                <Button
-                  danger
-                  type="primary"
-                  size="small"
-                  onClick={() => {
-                    setModeModalInitialForce(true);
-                    setModeModalOpen(true);
-                  }}
-                >
-                  {t('ui.forceMaintenanceNow')}
-                </Button>
-              </div>
-            }
-          />
-        )}
-
-        {/* CÁC THẺ THỐNG KÊ NHANH CHO MÁY NÀY */}
-        <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
-          <Col xs={12} sm={6}>
-            <div className="kpi-card">
-              <Space direction="vertical" size={2}>
-                <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {t('ui.totalSlots')}
-                </Typography.Text>
-                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
-                  {machine.slotCount}
-                </Typography.Title>
-              </Space>
-            </div>
-          </Col>
-          <Col xs={12} sm={6}>
-            <div className="kpi-card emerald">
-              <Space direction="vertical" size={2}>
-                <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {t('ui.rentedSlots')}
-                </Typography.Text>
-                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
-                  {machineSlotStats.rented} / {machine.slotCount}
-                </Typography.Title>
-              </Space>
-            </div>
-          </Col>
-          <Col xs={12} sm={6}>
-            <div className="kpi-card indigo">
-              <Space direction="vertical" size={2}>
-                <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {t('ui.fragranceVolume')}
-                </Typography.Text>
-                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
-                  {machineSlotStats.totalMl}
-                </Typography.Title>
-              </Space>
-            </div>
-          </Col>
-          <Col xs={12} sm={6}>
-            <div className="kpi-card amber">
-              <Space direction="vertical" size={2}>
-                <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 600 }}>
-                  {t('ui.availableSprays')}
-                </Typography.Text>
-                <Typography.Title level={3} style={{ margin: 0, fontWeight: 800 }}>
-                  {machineSlotStats.totalSprays} {t('ui.sprays')}
-                </Typography.Title>
-              </Space>
-            </div>
-          </Col>
-        </Row>
-
-        <MqttMonitorCard machineId={machine.id} status={machine.status} />
-        <DoorAccessCard machineId={machine.id} canOperate={canPushConfig} />
-        {/* THÔNG TIN CHI TIẾT PHẦN CỨNG & TELEMETRY */}
-        <Card
-          className="premium-card"
-          title={
-            <Space>
-              <ThunderboltOutlined style={{ color: 'var(--text-muted)' }} />
-              <span>{t('ui.machineInfo')}</span>
-            </Space>
-          }
-          style={{ marginBottom: 24 }}
-          extra={
-            <Space wrap>
-              {canManageMachine && (
-                <Button icon={<EnvironmentOutlined />} onClick={() => setLocationModalOpen(true)}>
-                  {t('ui.machineLocationEdit')}
-                </Button>
-              )}
-              {canPushConfig && (
-                <Button
-                  icon={<CloudUploadOutlined />}
-                  loading={pushConfig.isPending}
-                  onClick={() =>
-                    pushConfig
-                      .mutateAsync(machine.id)
-                      .then((updated) =>
-                        message.success(
-                          t('ui.configPushed', { version: updated.configurationVersion ?? '' }),
-                        ),
-                      )
-                      .catch((error: unknown) => {
-                        if (!(error instanceof ReauthCancelled))
-                          message.error(errorMessage(error, t));
-                      })
-                  }
-                >
-                  {t('ui.pushConfig')}
-                </Button>
-              )}
-            </Space>
-          }
-        >
-          <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-            <Descriptions.Item label={t('ui.serialNumber')}>
-              <Typography.Text strong copyable>
-                {machine.serialNumber}
-              </Typography.Text>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.displayName')}>{machine.displayName}</Descriptions.Item>
-            <Descriptions.Item label={t('ui.location')}>
-              {location ? location.name : '—'}
-              {location?.address ? ` — ${location.address}` : ''}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.firmwareVersion')}>
-              <Tag color="geekblue">
-                {machine.firmwareVersion ? `v${machine.firmwareVersion}` : '-'}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.configVersion')}>
-              <Tag color="purple">v{machine.configurationVersion}</Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.lastSeenAt')}>
-              {machine.lastSeenAt ? formatDateTime(machine.lastSeenAt) : t('ui.never')}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.machineWifi')}>
-              <MachineWifiStatus machineId={machine.id} status={machine.status} />
-            </Descriptions.Item>
-          </Descriptions>
-        </Card>
-
-        {/* DANH SÁCH SLOT CỦA MÁY */}
-        <div
-          style={{
-            marginBottom: 16,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <div>
-            <Typography.Title level={4} style={{ margin: 0, fontWeight: 700 }}>
-              {t('ui.slots')}
-            </Typography.Title>
-            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              {t('ui.slotsSubtitle')}
-            </Typography.Text>
-          </div>
-          <Space>
-            <Button
-              icon={<ThunderboltOutlined />}
-              onClick={() => void navigate(`/dispense-commands?machineId=${machine.id}`)}
-            >
-              {t('ui.viewDispenseCommands')}
-            </Button>
-            {isSuperAdmin && !machine.decommissionedAt && slots && slots.length > 1 && (
-              <Button
-                icon={<ControlOutlined />}
-                onClick={() => setConfigSlotIds(slots.map((s) => s.id))}
-              >
-                {t('ui.configSlotsTitle')}
+                {t('ui.forceMaintenanceNow')}
               </Button>
-            )}
-          </Space>
-        </div>
-
-        {loadingSlots ? (
-          <div style={{ textAlign: 'center', padding: '60px 0' }}>
-            <Spin size="large" />
-          </div>
-        ) : !slots || slots.length === 0 ? (
-          <Card className="premium-card">
-            <Typography.Text type="secondary">{t('ui.noSlotsConfigured')}</Typography.Text>
-          </Card>
-        ) : (
-          <div className="slots-grid-container five-slots">
-            {slotsWithRentals.map(({ slot, rental, brand, product }) => (
-              <SlotCard
-                key={slot.id}
-                slot={slot}
-                rental={rental}
-                brand={brand}
-                product={product}
-                warehouseStock={
-                  product?.id
-                    ? (warehouseStockByProductId.get(product.id) ?? { original: 0, platform: 0 })
-                    : undefined
-                }
-                canNotifyRestock={canNotifyRestock}
-                onOpenConfig={
-                  isSuperAdmin ? (targetSlot) => setConfigSlotIds([targetSlot.id]) : undefined
-                }
-                onDiagnosticDispense={
-                  user?.permissions.includes('dispense.diagnostic')
-                    ? (targetSlot) => setSelectedSlotForDiagnostic(targetSlot)
-                    : undefined
-                }
-                canOperate={canPushConfig}
-              />
-            ))}
-          </div>
-        )}
-
-        {isSuperAdmin && <MachineCredentialsCard machineId={machine.id} />}
-        {isSuperAdmin && (
-          <CameraLabelCard
-            key={machine.cameraLabel ?? ''}
-            machineId={machine.id}
-            cameraLabel={machine.cameraLabel ?? null}
-          />
-        )}
-        {isSuperAdmin && machine.nextPeriodicMaintenanceAt && (
-          <PeriodicMaintenanceCard
-            key={`${machine.periodicMaintenanceStaffId ?? ''}-${machine.nextPeriodicMaintenanceAt}`}
-            machineId={machine.id}
-            staffId={machine.periodicMaintenanceStaffId ?? null}
-            intervalDays={
-              machine.periodicMaintenanceIntervalDays ??
-              SPEC_CONSTRAINTS.PERIODIC_MAINTENANCE_DEFAULT_DAYS
             }
-            nextDueAt={machine.nextPeriodicMaintenanceAt}
-            lastDoneAt={machine.lastPeriodicMaintenanceAt ?? null}
           />
         )}
-        <StatusHistoryCard machineId={machine.id} />
-        <TelemetryCard machineId={machine.id} slots={slots ?? []} />
 
-        {/* MODALS */}
+        <PageCard
+          lead={
+            <>
+              <span>{machine.serialNumber}</span>
+              {location && ` · ${location.name}`}
+              {location?.address && `, ${location.address}`}
+            </>
+          }
+          actions={
+            <>
+              {isSuperAdmin && !machine.decommissionedAt && (
+                <Button danger onClick={() => setDecommissionOpen(true)}>
+                  {t('ui.decommission')}
+                </Button>
+              )}
+              <Button
+                type="primary"
+                disabled={!canPushConfig && !canTest}
+                icon={<EditOutlined />}
+                onClick={() => {
+                  setModeModalInitialForce(false);
+                  setModeModalOpen(true);
+                }}
+              >
+                {t('ui.changeMode')}
+              </Button>
+            </>
+          }
+        >
+          <Descriptions
+            layout="vertical"
+            colon={false}
+            className="machine-facts"
+            column={{ xs: 2, sm: 2, md: 3, lg: 5 }}
+            items={[
+              {
+                key: 'rented',
+                label: t('ui.rentedSlots'),
+                children: `${machineSlotStats.rented} / ${machine.slotCount}`,
+              },
+              {
+                key: 'volume',
+                label: t('ui.fragranceVolume'),
+                children: machineSlotStats.totalMl,
+              },
+              {
+                key: 'sprays',
+                label: t('ui.availableSprays'),
+                children: `${formatNumber(machineSlotStats.totalSprays)} ${t('ui.sprays')}`,
+              },
+              {
+                key: 'seen',
+                label: t('ui.lastSeenAt'),
+                children: machine.lastSeenAt ? formatDateTime(machine.lastSeenAt) : t('ui.never'),
+              },
+              ...(machine.nextPeriodicMaintenanceAt
+                ? [
+                    {
+                      key: 'maintenance',
+                      label: t('ui.periodicNext'),
+                      children: formatDate(machine.nextPeriodicMaintenanceAt),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </PageCard>
+
+        <PageSwitch<Section>
+          label={t('ui.machineSections')}
+          value={section}
+          onChange={setSection}
+          options={[
+            { value: 'slots', label: t('ui.machineSectionSlots') },
+            { value: 'connection', label: t('ui.machineSectionConnection') },
+            { value: 'info', label: t('ui.machineInfo') },
+            { value: 'service', label: t('ui.machineSectionService') },
+            { value: 'history', label: t('ui.machineSectionHistory') },
+          ]}
+        />
+
+        {section === 'slots' && (
+          <PageCard
+            lead={t('ui.slotsSubtitle')}
+            actions={
+              <>
+                <Button
+                  icon={<ThunderboltOutlined />}
+                  onClick={() => void navigate(`/dispense-commands?machineId=${machine.id}`)}
+                >
+                  {t('ui.viewDispenseCommands')}
+                </Button>
+                {isSuperAdmin && !machine.decommissionedAt && slots && slots.length > 1 && (
+                  <Button
+                    icon={<ControlOutlined />}
+                    onClick={() => setConfigSlotIds(slots.map((s) => s.id))}
+                  >
+                    {t('ui.configSlotsTitle')}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            {loadingSlots ? (
+              <div className="page-loading">
+                <Spin size="large" />
+              </div>
+            ) : !slots || slots.length === 0 ? (
+              <div className="page-loading">
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={t('ui.noSlotsConfigured')}
+                />
+              </div>
+            ) : (
+              <div className="slot-rack">
+                {slotsWithRentals.map(({ slot, rental, brand, product }) => (
+                  <SlotCard
+                    key={slot.id}
+                    slot={slot}
+                    rental={rental}
+                    brand={brand}
+                    product={product}
+                    warehouseStock={
+                      product?.id
+                        ? (warehouseStockByProductId.get(product.id) ?? {
+                            original: 0,
+                            platform: 0,
+                          })
+                        : undefined
+                    }
+                    canNotifyRestock={canNotifyRestock}
+                    onOpenConfig={
+                      isSuperAdmin ? (targetSlot) => setConfigSlotIds([targetSlot.id]) : undefined
+                    }
+                    onDiagnosticDispense={
+                      user?.permissions.includes('dispense.diagnostic')
+                        ? (targetSlot) => setSelectedSlotForDiagnostic(targetSlot)
+                        : undefined
+                    }
+                    canOperate={canPushConfig}
+                  />
+                ))}
+              </div>
+            )}
+          </PageCard>
+        )}
+
+        {section === 'connection' && (
+          <>
+            <MqttMonitorCard machineId={machine.id} status={machine.status} />
+            {isSuperAdmin && <MachineCredentialsCard machineId={machine.id} />}
+          </>
+        )}
+
+        {section === 'info' && (
+          <>
+            <PageCard
+              padded
+              className="machine-info"
+              lead={t('ui.machineInfoLead')}
+              actions={
+                <Space wrap>
+                  {canManageMachine && (
+                    <Button
+                      icon={<EnvironmentOutlined />}
+                      onClick={() => setLocationModalOpen(true)}
+                    >
+                      {t('ui.machineLocationEdit')}
+                    </Button>
+                  )}
+                  {canPushConfig && (
+                    <Button
+                      icon={<CloudUploadOutlined />}
+                      loading={pushConfig.isPending}
+                      onClick={() => void handlePushConfig()}
+                    >
+                      {t('ui.pushConfig')}
+                    </Button>
+                  )}
+                </Space>
+              }
+            >
+              <Descriptions bordered size="small" column={{ xs: 1, sm: 1, md: 2 }}>
+                <Descriptions.Item label={t('ui.serialNumber')}>
+                  <Typography.Text strong copyable>
+                    {machine.serialNumber}
+                  </Typography.Text>
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ui.displayName')}>
+                  {machine.displayName}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ui.location')}>
+                  {location ? location.name : '—'}
+                  {location?.address ? ` — ${location.address}` : ''}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ui.firmwareVersion')}>
+                  {machine.firmwareVersion ? `v${machine.firmwareVersion}` : '—'}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ui.configVersion')}>
+                  v{machine.configurationVersion}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('ui.machineWifi')}>
+                  <MachineWifiStatus machineId={machine.id} status={machine.status} />
+                </Descriptions.Item>
+              </Descriptions>
+            </PageCard>
+            {isSuperAdmin && (
+              <CameraLabelCard
+                key={machine.cameraLabel ?? ''}
+                machineId={machine.id}
+                cameraLabel={machine.cameraLabel ?? null}
+              />
+            )}
+          </>
+        )}
+
+        {section === 'service' && (
+          <>
+            <DoorAccessCard machineId={machine.id} canOperate={canPushConfig} />
+            {isSuperAdmin && machine.nextPeriodicMaintenanceAt && (
+              <PeriodicMaintenanceCard
+                key={`${machine.periodicMaintenanceStaffId ?? ''}-${machine.nextPeriodicMaintenanceAt}`}
+                machineId={machine.id}
+                staffId={machine.periodicMaintenanceStaffId ?? null}
+                intervalDays={
+                  machine.periodicMaintenanceIntervalDays ??
+                  SPEC_CONSTRAINTS.PERIODIC_MAINTENANCE_DEFAULT_DAYS
+                }
+                nextDueAt={machine.nextPeriodicMaintenanceAt}
+                lastDoneAt={machine.lastPeriodicMaintenanceAt ?? null}
+              />
+            )}
+          </>
+        )}
+
+        {section === 'history' && (
+          <>
+            <StatusHistoryCard machineId={machine.id} />
+            <TelemetryCard machineId={machine.id} slots={slots ?? []} />
+          </>
+        )}
+
         {locationModalOpen && canManageMachine && (
           <MachineLocationModal
             key={machine.id}
@@ -641,7 +571,7 @@ export default function MachineDetailPage() {
             onClose={() => setConfigSlotIds(null)}
           />
         )}
-      </div>
+      </Page>
     </RequireRole>
   );
 }

@@ -1,4 +1,3 @@
-import { VideoCameraOutlined } from '@ant-design/icons';
 import { Button, Card, Input, Space, Typography, message } from 'antd';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
@@ -22,13 +21,7 @@ export function CameraLabelCard({
   const changed = value.trim() !== (cameraLabel ?? '');
 
   return (
-    <Card
-      title={
-        <Space>
-          <VideoCameraOutlined /> {t('ui.cameraLabel')}
-        </Space>
-      }
-    >
+    <Card title={t('ui.cameraLabel')}>
       <Space.Compact className="camera-label-input">
         <Input
           value={value}

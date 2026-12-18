@@ -1,18 +1,14 @@
 import {
-  AppstoreAddOutlined,
   FileTextOutlined,
-  InteractionOutlined,
+  PlusOutlined,
+  ExperimentOutlined,
   ReloadOutlined,
-  SettingOutlined,
 } from '@ant-design/icons';
 import type { MessageKey } from '@scentstation/i18n';
 import {
-  Alert,
+  Avatar,
   Button,
-  Card,
-  Col,
   Empty,
-  Row,
   Segmented,
   Space,
   Statistic,
@@ -27,10 +23,11 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useBrandProducts } from '@/routes/rentals/api';
 import { SlotSetupModal } from '@/routes/rentals/SlotSetupModal';
-import { formatDate, formatVnd } from '@/shared/format';
+import { formatDate, formatNumber, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, type RowAction } from '@/shared/table';
 import { CONFIGURE_PARAM, PRODUCT_PARAM } from '@/shared/return-to';
+import { Page, PageCard, PageHead, TwoLine } from '@/shared/ui';
 import {
   HELD_STAGES,
   type BrandSlotReportItem,
@@ -65,6 +62,17 @@ export interface MySlotRow {
   readonly invoice: RentalInvoice | undefined;
   readonly map: MachineMapSlot | undefined;
   readonly report: BrandSlotReportItem | undefined;
+}
+
+/** Chưa cấu hình, sắp hết nước hoa, hoặc hóa đơn sắp hết hạn: thương hiệu phải làm gì đó. */
+function needsAttention({ rental, map }: MySlotRow): boolean {
+  return (
+    !rental.pricePerSpray ||
+    !rental.fragranceProductId ||
+    Boolean(map?.lowStock) ||
+    rental.stage === 'EXPIRING' ||
+    rental.stage === 'GRACE'
+  );
 }
 
 /**
@@ -115,8 +123,6 @@ export default function MySlotsPage() {
   const report = useBrandSlotReport(range.from, range.to);
   // Slot chờ nạp hàng chưa có trên sơ đồ máy: tên sản phẩm vừa gán tra từ danh mục của thương hiệu.
   const products = useBrandProducts();
-  const productName = (id: string | null | undefined) =>
-    id ? products.data?.items.find((p) => p.id === id)?.name : undefined;
 
   const rows: MySlotRow[] = useMemo(() => {
     const mapBySlot = new Map<string, MachineMapSlot>();
@@ -131,6 +137,11 @@ export default function MySlotsPage() {
   }, [held, invoices, maps, report.data]);
   // Lấy dòng mới nhất trong danh sách để modal thấy ngay sản phẩm vừa lưu.
   const configuring = rows.find((r) => r.rental.id === configuringId) ?? null;
+
+  // Slot cần thương hiệu làm gì đó lên đầu; trong mỗi nhóm giữ thứ tự máy chủ trả về.
+  const sortedRows = [...rows].sort(
+    (a, b) => Number(needsAttention(b)) - Number(needsAttention(a)),
+  );
 
   const totalOrders = (report.data ?? []).reduce((sum, r) => sum + r.orderCount, 0);
   const totalRevenue = (report.data ?? []).reduce((sum, r) => sum + Number(r.revenue), 0);
@@ -158,91 +169,114 @@ export default function MySlotsPage() {
     {
       title: t('ui.mySlotsSlot'),
       key: 'slot',
-      width: 180,
-      render: (_, { invoice, rental }) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text strong>
-            {invoice ? `${invoice.machineDisplayName ?? ''} · Slot #${invoice.slotNumber}` : '…'}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {invoice?.locationName ?? ''}
-            {rental.stage && STAGE_TAGS[rental.stage] && (
-              <Tag color={STAGE_TAGS[rental.stage]!.color} style={{ marginLeft: 8 }}>
-                {t(STAGE_TAGS[rental.stage]!.label)}
-              </Tag>
-            )}
-          </Typography.Text>
-        </Space>
-      ),
+      width: 230,
+      render: (_, { invoice }) =>
+        invoice ? (
+          <TwoLine
+            main={invoice.machineDisplayName ?? '—'}
+            sub={`Slot #${invoice.slotNumber} · ${invoice.locationName ?? ''}`}
+          />
+        ) : (
+          '…'
+        ),
     },
     {
-      title: `${t('ui.mySlotsProduct')} · ${t('ui.mySlotsSelling')}`,
+      title: t('ui.mySlotsProduct'),
       key: 'product',
-      width: 180,
-      // Trạng thái bán và giá mỗi lượt nằm cùng ô sản phẩm, để bảng vừa khung 1280px.
-      render: (_, row) => {
-        const { map, report: r, rental } = row;
+      width: 220,
+      render: (_, { map, report: r, rental }) => {
+        const product = products.data?.items.find((p) => p.id === rental.fragranceProductId);
+        const name = map?.productName ?? r?.productName ?? product?.name;
+        if (!name) {
+          return <Typography.Text type="secondary">{t('ui.mySlotsNoProduct')}</Typography.Text>;
+        }
         return (
-          <Space direction="vertical" size={2}>
-            {map?.productName ?? r?.productName ?? productName(rental.fragranceProductId) ?? '—'}
-            {sellingTag(row)}
-            {rental.pricePerSpray != null && (
-              <Typography.Text type="secondary">
-                {formatVnd(rental.pricePerSpray)} / {t('ui.mySlotsPerSpray')}
-              </Typography.Text>
-            )}
-          </Space>
+          <span className="cell-media">
+            <Avatar
+              shape="square"
+              size={40}
+              src={product?.imageUrl ?? undefined}
+              icon={<ExperimentOutlined />}
+              alt=""
+            />
+            <TwoLine
+              main={name}
+              sub={
+                rental.pricePerSpray != null
+                  ? `${formatVnd(rental.pricePerSpray)} / ${t('ui.mySlotsPerSpray')}`
+                  : undefined
+              }
+            />
+          </span>
         );
       },
     },
     {
-      title: t('ui.mySlotsRemainingSprays'),
+      title: t('ui.mySlotsRemaining'),
       key: 'remaining',
-      render: (_, { map }) => (
-        <Space size={4}>
-          {map?.estimatedRemainingSprays ?? '—'}
-          {map?.lowStock && <Tag color="orange">{t('ui.mySlotsLowStock')}</Tag>}
+      width: 90,
+      render: (_, { map }) =>
+        map?.estimatedRemainingSprays != null ? (
+          <TwoLine
+            main={formatNumber(map.estimatedRemainingSprays)}
+            sub={t('ui.mySlotsPerSpray')}
+          />
+        ) : (
+          '—'
+        ),
+    },
+    {
+      title: t('ui.mySlotsState'),
+      key: 'state',
+      render: (_, row) => (
+        <Space size={[4, 4]} wrap>
+          {sellingTag(row)}
+          {row.map?.lowStock && <Tag color="orange">{t('ui.mySlotsLowStock')}</Tag>}
         </Space>
       ),
     },
     {
-      title: t('ui.mySlotsOrders'),
-      key: 'orders',
-      render: (_, { report: r }) => r?.orderCount ?? 0,
-    },
-    {
       title: t('ui.mySlotsRevenue'),
       key: 'revenue',
+      width: 150,
       align: 'right',
       render: (_, { report: r }) => (
-        <span className="text-nowrap">{formatVnd(r?.revenue ?? '0')}</span>
+        <TwoLine
+          main={formatVnd(r?.revenue ?? '0')}
+          sub={t('ui.dashOrdersDetail', { count: r?.orderCount ?? 0 })}
+        />
       ),
     },
     {
       title: t('ui.mySlotsRentalEnds'),
       key: 'ends',
-      className: 'text-nowrap',
-      render: (_, { rental }) =>
-        rental.stage === 'AWAITING_STOCK' ? '—' : formatDate(rental.endsAt),
+      width: 130,
+      render: (_, { rental }) => {
+        if (rental.stage === 'AWAITING_STOCK') return '—';
+        const stage = rental.stage && rental.stage !== 'ACTIVE' ? STAGE_TAGS[rental.stage] : null;
+        return (
+          <TwoLine
+            main={formatDate(rental.endsAt)}
+            sub={stage ? <Tag color={stage.color}>{t(stage.label)}</Tag> : undefined}
+          />
+        );
+      },
     },
     {
       title: t('ui.actions'),
       key: 'actions',
       fixed: 'right' as const,
-      width: 130,
+      width: 200,
       render: (_, row) => {
         const configure: RowAction = {
           key: 'configure',
           label: t('ui.mySlotsConfigure'),
-          icon: <SettingOutlined />,
           onClick: () => setConfiguringId(row.rental.id),
         };
         // FR-RFQ-03: máy chủ gắn cờ sắp hết thì việc cần làm trước là tạo yêu cầu nạp (điền sẵn slot).
         const refill: RowAction = {
           key: 'refill',
           label: t('ui.mySlotsRequestRefill'),
-          icon: <InteractionOutlined />,
-          danger: true,
           visible: Boolean(row.map?.lowStock),
           onClick: () => void navigate(`/refill-requests?rentalId=${row.rental.id}`),
         };
@@ -263,83 +297,94 @@ export default function MySlotsPage() {
 
   return (
     <RequireRole allow={['BRAND_ADMIN']}>
-      <div>
-        <Row justify="space-between" align="middle" style={{ marginBottom: 8 }}>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('ui.mySlots')}
-          </Typography.Title>
-          <Space>
+      <Page>
+        <PageHead
+          title={t('ui.mySlots')}
+          extra={
+            <>
+              <Segmented<PeriodKey>
+                shape="round"
+                aria-label={t('ui.mySlotsPeriod')}
+                value={period}
+                onChange={setPeriod}
+                options={PERIODS.map((p) => ({ value: p.value, label: t(p.label) }))}
+              />
+              <Button
+                icon={<ReloadOutlined />}
+                aria-label={t('ui.refresh')}
+                onClick={() => {
+                  void rentals.refetch();
+                  void report.refetch();
+                }}
+              />
+            </>
+          }
+        />
+
+        <PageCard className="kpi-strip">
+          <div>
+            <Statistic
+              title={t('ui.mySlotsRevenue')}
+              value={totalRevenue}
+              groupSeparator="."
+              suffix="VND"
+              loading={report.isLoading}
+            />
+            <Typography.Text type="secondary">{t('ui.mySlotsRevenueSub')}</Typography.Text>
+          </div>
+          <div>
+            <Statistic
+              title={t('ui.mySlotsOrders')}
+              value={totalOrders}
+              groupSeparator="."
+              loading={report.isLoading}
+            />
+            <Typography.Text type="secondary">{t('ui.mySlotsOrdersSub')}</Typography.Text>
+          </div>
+          <div>
+            <Statistic
+              title={t('ui.mySlotsTotalSlots')}
+              value={held.length}
+              loading={rentals.isLoading}
+            />
+            <Typography.Text type="secondary">
+              {t('ui.mySlotsMachines', { count: new Set(held.map((r) => r.machineId)).size })}
+            </Typography.Text>
+          </div>
+          <div>
+            <Statistic
+              title={t('ui.mySlotsAttention')}
+              value={rows.filter(needsAttention).length}
+              suffix={t('ui.mySlotsSlot').toLowerCase()}
+              loading={rentals.isLoading}
+            />
+            <Typography.Text type="secondary">{t('ui.mySlotsAttentionSub')}</Typography.Text>
+          </div>
+        </PageCard>
+
+        <PageCard
+          lead={t('ui.mySlotsIntro')}
+          actions={
             <Button
-              icon={<AppstoreAddOutlined />}
               type="primary"
+              icon={<PlusOutlined />}
               onClick={() => void navigate('/rentals/available')}
             >
               {t('ui.rentNewSlot')}
             </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={() => {
-                void rentals.refetch();
-                void report.refetch();
-              }}
-            />
-          </Space>
-        </Row>
-        <Typography.Paragraph type="secondary">{t('ui.mySlotsIntro')}</Typography.Paragraph>
-
-        <Space wrap style={{ marginBottom: 16 }}>
-          <Typography.Text>{t('ui.mySlotsPeriod')}:</Typography.Text>
-          <Segmented<PeriodKey>
-            value={period}
-            onChange={setPeriod}
-            options={PERIODS.map((p) => ({ value: p.value, label: t(p.label) }))}
-          />
-        </Space>
-
-        <Row gutter={16} style={{ marginBottom: 16 }}>
-          <Col xs={24} md={8}>
-            <Card>
-              <Statistic title={t('ui.mySlotsTotalSlots')} value={held.length} />
-            </Card>
-          </Col>
-          <Col xs={24} md={8}>
-            <Card>
-              <Statistic
-                title={t('ui.mySlotsOrders')}
-                value={totalOrders}
-                loading={report.isLoading}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} md={8}>
-            <Card>
-              <Statistic
-                title={t('ui.mySlotsRevenue')}
-                value={totalRevenue}
-                suffix="VND"
-                loading={report.isLoading}
-              />
-            </Card>
-          </Col>
-        </Row>
-
-        <Card>
+          }
+        >
           <Table
             rowKey={(row) => row.rental.id}
             loading={rentals.isLoading}
             columns={columns}
-            dataSource={rows}
+            dataSource={sortedRows}
             pagination={false}
-            scroll={{ x: 880 }}
+            scroll={{ x: 1060 }}
             locale={{ emptyText: <Empty description={t('ui.mySlotsEmpty')} /> }}
           />
-          <Alert
-            style={{ marginTop: 16 }}
-            type="info"
-            showIcon
-            message={t('ui.mySlotsRevenueNote')}
-          />
-        </Card>
+        </PageCard>
+        <Typography.Text type="secondary">{t('ui.mySlotsRevenueNote')}</Typography.Text>
 
         {configuring && (
           <SlotSetupModal
@@ -357,7 +402,7 @@ export default function MySlotsPage() {
             onClose={() => setConfiguringId(null)}
           />
         )}
-      </div>
+      </Page>
     </RequireRole>
   );
 }

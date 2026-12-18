@@ -137,14 +137,21 @@ describe('OrdersPage (FR-ORD-18, 19, 22)', () => {
     renderScreen(<OrdersPage />);
     expect(screen.getByText('Cần kiểm tra thủ công')).toBeTruthy();
     expect(reviewQuery).toHaveBeenCalledWith(true);
-    expect(screen.getAllByText('Doanh thu của').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getAllByText('Chi tiết')[0]!);
     expect(await screen.findByText(/đã trả tiền nhưng không nhận được lượt xịt/)).toBeTruthy();
     expect(screen.getByText(/Hệ thống · Chờ lượt quá lâu/)).toBeTruthy();
+    expect(screen.getByText('Doanh thu của')).toBeTruthy();
     // FR-DSP-20: ngăn chi tiết hiện lệnh xịt của đơn và trạng thái của lệnh.
     expect(screen.getByText('cmd_test_unknown')).toBeTruthy();
     expect(screen.getByText('Không rõ kết quả')).toBeTruthy();
+  });
+
+  it('mở thẳng phần cần kiểm tra thủ công khi tới từ Tổng quan; bấm switch thì về tra cứu', () => {
+    renderScreen(<OrdersPage />, '/orders?tab=review');
+    expect(screen.queryByPlaceholderText('Mã thanh toán')).toBeNull();
+    fireEvent.click(screen.getByText('Tra cứu'));
+    expect(screen.getByPlaceholderText('Mã thanh toán')).toBeTruthy();
   });
 
   it('Brand Admin không có tab kiểm tra thủ công, không thấy cột chủ sở hữu doanh thu', () => {
@@ -152,8 +159,9 @@ describe('OrdersPage (FR-ORD-18, 19, 22)', () => {
     renderScreen(<OrdersPage />);
     expect(screen.queryByText('Cần kiểm tra thủ công')).toBeNull();
     expect(reviewQuery).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getAllByText('Chi tiết')[0]!);
     expect(screen.queryByText('Doanh thu của')).toBeNull();
-    expect(screen.getByText('ORD-20261016-QUEUE1')).toBeTruthy();
+    expect(screen.getAllByText('ORD-20261016-QUEUE1').length).toBeGreaterThan(0);
   });
 
   it('test_FR_AUD_11_order_trace — người có audit.read mở truy vết từ ngăn chi tiết; người khác không thấy nút', async () => {

@@ -24,6 +24,7 @@ import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useRecordParam } from '@/shared/record-param';
 import { StatusChips } from '@/shared/table';
+import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
   type RentalRelocation,
   type RentalRelocationChoice,
@@ -114,41 +115,39 @@ export default function RentalRelocationsPage() {
 
   return (
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'BRAND_ADMIN']}>
-      <div>
-        <Typography.Title level={3}>{t('ui.rentalRelocations')}</Typography.Title>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={t('ui.rentalRelocationsHint')}
-        />
-        <div style={{ marginBottom: 16 }}>
-          <StatusChips
-            value={status}
-            onChange={(v) => {
-              setStatus(v);
-              setPage(1);
+      <Page>
+        <PageHead title={t('ui.rentalRelocations')} />
+        <PageCard
+          lead={t('ui.rentalRelocationsHint')}
+          filters={
+            <StatusChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                setPage(1);
+              }}
+              options={(Object.keys(STATUS_COLOR) as RentalRelocationStatus[]).map((s) => ({
+                value: s,
+                label: codeLabel(t, 'rentalRelocationStatus', s),
+              }))}
+            />
+          }
+        >
+          <Table
+            rowKey="id"
+            loading={relocations.isLoading}
+            columns={columns}
+            dataSource={relocations.data?.items ?? []}
+            scroll={{ x: 1000 }}
+            locale={{ emptyText: t('ui.noRentalRelocations') }}
+            pagination={{
+              current: page,
+              pageSize: 20,
+              total: relocations.data?.meta.total ?? 0,
+              onChange: setPage,
             }}
-            options={(Object.keys(STATUS_COLOR) as RentalRelocationStatus[]).map((s) => ({
-              value: s,
-              label: codeLabel(t, 'rentalRelocationStatus', s),
-            }))}
           />
-        </div>
-        <Table
-          rowKey="id"
-          loading={relocations.isLoading}
-          columns={columns}
-          dataSource={relocations.data?.items ?? []}
-          scroll={{ x: 1000 }}
-          locale={{ emptyText: t('ui.noRentalRelocations') }}
-          pagination={{
-            current: page,
-            pageSize: 20,
-            total: relocations.data?.meta.total ?? 0,
-            onChange: setPage,
-          }}
-        />
+        </PageCard>
         {selectedId && (
           <RelocationDrawer
             key={selectedId}
@@ -157,7 +156,7 @@ export default function RentalRelocationsPage() {
             onClose={() => select(null)}
           />
         )}
-      </div>
+      </Page>
     </RequireRole>
   );
 }

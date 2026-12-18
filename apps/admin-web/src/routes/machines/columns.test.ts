@@ -1,3 +1,5 @@
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { translate, type MessageKey, type MessageParams } from '@scentstation/i18n';
 import { getMachineColumns } from './columns';
@@ -41,24 +43,24 @@ describe('getMachineColumns', () => {
 
   it('định nghĩa đủ các cột cần thiết cho danh sách máy', () => {
     const keys = columns.map((c) => ('key' in c ? c.key : undefined));
-    expect(keys).toContain('serialNumber');
     expect(keys).toContain('displayName');
-    expect(keys).toContain('locationId');
     expect(keys).toContain('slotCount');
     expect(keys).toContain('status');
     expect(keys).toContain('operatingMode');
-    expect(keys).toContain('lastSeenAt');
     expect(keys).toContain('actions');
   });
 
-  it('ánh xạ đúng tên địa điểm từ locationsMap', () => {
-    const locationCol = columns.find((c) => 'key' in c && c.key === 'locationId');
+  it('cột máy có số sê-ri và đúng tên địa điểm từ locationsMap', () => {
+    const locationCol = columns.find((c) => 'key' in c && c.key === 'displayName');
     expect(locationCol).toBeDefined();
     if (locationCol && 'render' in locationCol && typeof locationCol.render === 'function') {
-      const rendered = locationCol.render('loc-1', mockMachine, 0);
-      expect(String(rendered)).toContain('Vincom Đồng Khởi');
+      const rendered = renderToStaticMarkup(
+        locationCol.render('Máy Vincom #1', mockMachine, 0) as ReactElement,
+      );
+      expect(rendered).toContain('M001');
+      expect(rendered).toContain('Vincom Đồng Khởi');
       // Mã địa điểm là mã nội bộ: danh sách máy chỉ hiện tên.
-      expect(String(rendered)).not.toContain('HCM_Q1');
+      expect(rendered).not.toContain('HCM_Q1');
     }
   });
 
