@@ -2,13 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:scentstation_kiosk/core/api/models.dart';
 import 'package:scentstation_kiosk/flow/checkout_phase.dart';
 
-OrderStatusView view(String status, {String? dispenseStatus}) =>
-    OrderStatusView(
-      orderId: 'order-1',
-      status: status,
-      dispenseStatus: dispenseStatus,
-      slotNumber: 2,
-    );
+OrderStatusView view(
+  String status, {
+  String? dispenseStatus,
+  String? readyDeadline,
+}) => OrderStatusView(
+  orderId: 'order-1',
+  status: status,
+  dispenseStatus: dispenseStatus,
+  readyDeadline: readyDeadline,
+  slotNumber: 2,
+);
 
 void main() {
   test(
@@ -43,6 +47,23 @@ void main() {
         phaseOf(view('DISPENSE_REQUESTED', dispenseStatus: 'UNKNOWN')),
         CheckoutPhase.problem,
       );
+    },
+  );
+
+  test(
+    'test_FR_ORD_43_ready_phase_while_server_waits — máy chủ còn chờ khách chạm "Tôi đã sẵn sàng"',
+    () {
+      const deadline = '2026-12-18T08:00:30Z';
+      expect(
+        phaseOf(view('PAID', readyDeadline: deadline)),
+        CheckoutPhase.ready,
+      );
+      // Đã trả tiền lâu vẫn là chờ khách, không phải chờ lượt.
+      expect(
+        phaseOf(view('PAID', readyDeadline: deadline), waitingTurnAfter),
+        CheckoutPhase.ready,
+      );
+      expect(phaseOf(view('PAID')), CheckoutPhase.preparing);
     },
   );
 

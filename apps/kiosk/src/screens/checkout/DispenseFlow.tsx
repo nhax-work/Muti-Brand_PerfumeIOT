@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { STEP_SOURCES } from '@/assets/steps';
 import type { OrderStatusView } from '@/shared/api';
 import { playChime } from '@/shared/audio/chime';
 import { claimUrlFor, config } from '@/shared/config';
 import { useI18n } from '@/shared/i18n';
 import { secondsUntil, type CheckoutPhase } from './checkout-phase';
 import { PressScreen } from './PressScreen';
+import { StepAnimation } from './StepAnimation';
 import styles from './DispenseFlow.module.css';
 
 export interface DispenseFlowProps {
@@ -17,6 +19,9 @@ export interface DispenseFlowProps {
   now: number;
   /** Kiosk không hỏi được máy chủ; màn danh mục đã hiện dải báo mất kết nối. */
   connectionLost?: boolean;
+  /** Khách chạm "Tôi đã sẵn sàng" (FR-ORD-43). */
+  onReady?: () => void;
+  readyPending?: boolean;
   goHome: () => void;
 }
 
@@ -24,6 +29,9 @@ export interface DispenseFlowProps {
  * Sau thanh toán (FR-ORD-11, 21, 26, 27, 28; ADR-0007): mỗi trạng thái máy chủ trả ứng với đúng một
  * màn, kiosk không tự suy nghiệp vụ (QT5).
  *
+ * - PAID, máy chủ còn chờ khách (FR-ORD-43, ADR-0062): hướng dẫn đứng và đưa cổ tay vào chỗ xịt, nút
+ *   "Tôi đã sẵn sàng" và dòng "tự bắt đầu sau N giây" theo `readyDeadline`. Hết giờ thì sang "đang
+ *   chuẩn bị" — máy chủ tự tạo lệnh.
  * - PAID / lệnh chưa tới máy: "Đã nhận thanh toán · Đang chuẩn bị máy" — KHÔNG có đồng hồ.
  * - PAID lâu (máy đang phục vụ khách trước, FR-DSP-26): "Bạn là lượt tiếp theo" kèm tên hương, số
  *   nút, chuyển động chờ nhẹ — không báo lỗi, không nút thử lại.
@@ -42,13 +50,22 @@ export default function DispenseFlow({
   phase,
   now,
   connectionLost = false,
+  onReady,
+  readyPending = false,
   goHome,
 }: DispenseFlowProps) {
   const { t } = useI18n();
   const slotNo = view?.slotNumber ?? slot;
   const secondsLeft = phase === 'PRESS' ? secondsUntil(view?.pressDeadline, now) : null;
+  const readySecondsLeft = phase === 'READY' ? secondsUntil(view?.readyDeadline, now) : null;
   // Đèn sáng nhưng đã quá hạn máy chủ đưa mà chưa có kết quả: chờ máy chủ, không tự kết luận.
-  const shown: CheckoutPhase = phase === 'PRESS' && secondsLeft === 0 ? 'CHECKING' : phase;
+  // Hết giờ chờ khách xác nhận: máy chủ tự tạo lệnh ở nhịp kế — hiện "đang chuẩn bị".
+  const shown: CheckoutPhase =
+    phase === 'PRESS' && secondsLeft === 0
+      ? 'CHECKING'
+      : phase === 'READY' && readySecondsLeft === 0
+        ? 'PREPARING'
+        : phase;
 
   // Âm báo một lần mỗi khi đèn vừa sáng.
   const chimed = useRef(false);
@@ -61,6 +78,34 @@ export default function DispenseFlow({
   }, [phase]);
 
   if (shown === 'PRESS') return <PressScreen slot={slotNo} secondsLeft={secondsLeft} />;
+
+  // FR-ORD-43: đã trả tiền, nút chưa sáng — khách đứng đúng chỗ rồi tự chạm để bắt đầu.
+  if (shown === 'READY') {
+    return (
+      <section className={styles.page} aria-labelledby="dispense-title">
+        <h1 id="dispense-title" className={styles.title}>
+          {t('kiosk.paidTitle')}
+        </h1>
+        <div className={styles.readyArt}>
+          <StepAnimation source={STEP_SOURCES[0]} slot={slotNo} active />
+        </div>
+        <p className={styles.hint}>{t('kiosk.readyHint', { slot: slotNo })}</p>
+        <button
+          type="button"
+          className={styles.ready}
+          onClick={onReady}
+          disabled={readyPending || !onReady}
+        >
+          {t('kiosk.readyConfirm')}
+        </button>
+        {readySecondsLeft !== null && (
+          <p className={styles.note} role="timer">
+            {t('kiosk.readyAutoStart', { seconds: readySecondsLeft })}
+          </p>
+        )}
+      </section>
+    );
+  }
 
   // Đã trả tiền, máy còn phục vụ khách trước (FR-DSP-26): trấn an, không có nút thử lại — đơn đã
   // giữ chỗ, máy chủ tự tạo lệnh khi tới lượt.

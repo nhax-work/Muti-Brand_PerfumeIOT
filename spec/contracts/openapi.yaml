@@ -3500,6 +3500,12 @@ components:
         dispensedAt: { type: [string, 'null'], format: date-time }
         failureCode: { type: [string, 'null'] }
         needsManualReview: { type: boolean }
+        readyConfirmedAt:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            Lúc khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43, ADR-0062). Null khi khách không
+            chạm — lệnh được tạo sau paidAt + READY_CONFIRM_MAX_SEC.
         createdAt: { type: string, format: date-time }
     OrderCreate:
       type: object
@@ -3516,6 +3522,13 @@ components:
       required: [machineSerial]
       description: >-
         Máy đang hiện đơn (ADR-0015). Đơn không thuộc máy này được trả như không tồn tại (404).
+      properties:
+        machineSerial: { type: string }
+    OrderReadyConfirm:
+      type: object
+      required: [machineSerial]
+      description: >-
+        Máy đang hiện đơn (ADR-0062 mục 4). Đơn không thuộc máy này được trả như không tồn tại (404).
       properties:
         machineSerial: { type: string }
     OrderCreated:
@@ -3553,6 +3566,14 @@ components:
           description: >-
             acknowledgedAt + DISPENSE_PRESS_WINDOW_SEC, để kiosk đếm ngược (FR-ORD-26). Null khi đèn chưa
             sáng — kể cả đơn PAID đang chờ lượt vì máy còn lệnh khác (FR-DSP-26).
+        readyDeadline:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            paidAt + READY_CONFIRM_MAX_SEC khi đơn PAID và khách chưa chạm "Tôi đã sẵn sàng" (FR-ORD-43,
+            ADR-0062). Kiosk hiện hướng dẫn cùng nút "Tôi đã sẵn sàng" và đếm ngược tới mốc này; tới
+            mốc thì máy chủ tự tạo lệnh. Null khi khách đã chạm, đã quá mốc (đơn còn PAID lúc đó là
+            đang chờ lượt, FR-DSP-26) hoặc đơn không ở PAID.
         supportReference:
           type: [string, 'null']
           description: >-
@@ -8994,6 +9015,37 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /kiosk/orders/{id}/ready:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    post:
+      tags: [ORD]
+      summary: Khách xác nhận đã sẵn sàng nhận lượt xịt
+      operationId: confirmKioskOrderReady
+      security: []
+      description: >-
+        FR-ORD-43 (ADR-0062 mục 4): trả tiền xong kiosk hiện hướng dẫn đứng và đưa tay vào chỗ xịt,
+        cùng nút "Tôi đã sẵn sàng". Khách chạm nút thì kiosk gọi endpoint này; đơn PAID ghi
+        readyConfirmedAt và máy chủ mới tạo lệnh xịt, đèn nút slot sáng (FR-DSP-01). Đơn vẫn ở PAID
+        cho tới khi có lệnh.
+
+        Khách không chạm trong READY_CONFIRM_MAX_SEC kể từ paidAt thì máy chủ tự tạo lệnh, không cần
+        endpoint này. Gọi khi đơn đã có lệnh, đã kết thúc, chưa thanh toán, hoặc gọi lại lần hai
+        đều trả 200 cùng trạng thái hiện tại và không đổi gì. Không có mã lỗi riêng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderReadyConfirm' }
+      responses:
+        '200':
+          description: Trạng thái đơn sau khi ghi nhận
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderStatusView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /kiosk/interactions:
     post:

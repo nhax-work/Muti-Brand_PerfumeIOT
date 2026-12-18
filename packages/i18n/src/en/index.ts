@@ -3463,6 +3463,10 @@ export const en: SameKeysAs<typeof vi> = {
     machineBusyHint: 'Please wait a moment',
     chooseAnother: 'Choose another scent',
     waitingTurnHint: 'You are next · The machine will be ready in a moment',
+    readyHint:
+      'Stand in front of the machine with your wrist 10–15 cm from the nozzle. When you are ready, tap the button below — button {slot} on the machine will light up.',
+    readyConfirm: "I'm ready",
+    readyAutoStart: 'Starts automatically in {seconds} seconds',
     pressButtonN: 'Press button {slot}',
     guideStepApproach: 'Wrist 10–15 cm from the nozzle',
     guideStepPress: 'Press the lit button {slot}',

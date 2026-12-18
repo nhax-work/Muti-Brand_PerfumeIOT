@@ -1,7 +1,7 @@
 # FR-ORD — Đơn hàng và thanh toán
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A11 · 35 FR  
-> Trạng thái AC: **hoàn thành** (FR-ORD-10, 17, 19 sửa và FR-ORD-24÷27 thêm ngày 2026-09-29 theo ADR-0007; FR-ORD-20 viết lại, FR-ORD-28÷32 thêm ngày 2026-10-13 theo ADR-0012; FR-ORD-19 soát lại, FR-ORD-33÷35 thêm ngày 2026-10-17 theo ADR-0015 — dừng bán an toàn; FR-ORD-29 sửa, FR-ORD-36÷37 thêm ngày 2026-11-17 theo ADR-0031 — khách theo dõi phiếu khiếu nại; FR-ORD-38÷39 thêm cùng ngày theo ADR-0032 — bằng chứng camera)  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A11 · 43 FR  
+> Trạng thái AC: **hoàn thành** (FR-ORD-10, 17, 19 sửa và FR-ORD-24÷27 thêm ngày 2026-09-29 theo ADR-0007; FR-ORD-20 viết lại, FR-ORD-28÷32 thêm ngày 2026-10-13 theo ADR-0012; FR-ORD-19 soát lại, FR-ORD-33÷35 thêm ngày 2026-10-17 theo ADR-0015 — dừng bán an toàn; FR-ORD-29 sửa, FR-ORD-36÷37 thêm ngày 2026-11-17 theo ADR-0031 — khách theo dõi phiếu khiếu nại; FR-ORD-38÷39 thêm cùng ngày theo ADR-0032 — bằng chứng camera; FR-ORD-43 thêm ngày 2026-12-18 theo ADR-0062 mục 4 — khách xác nhận sẵn sàng)  
 > Phụ trách: TV1 / Tài  
 
 Đọc kèm: `spec/glossary.md`, `spec/errors.md`, `spec/constraints.md`
@@ -665,3 +665,26 @@
   * **AC5 (Từ chối):** Phiếu chưa nối đơn từ chối được kèm lý do, không cần bằng chứng camera; đã nối đơn thì theo FR-ORD-38.
   * **AC6 (Quá hạn):** Phiếu chưa nối đơn vẫn bị cảnh báo quá `REFUND_CLAIM_SLA_HOURS` (gắn máy khách khai) và tự `EXPIRED` như FR-ORD-32.
 * **Test:** `test_FR_ORD_42_suggests_matching_orders_first`, `test_FR_ORD_42_link_order_then_refund`, `test_FR_ORD_42_link_rejects_unclaimable_claimed_and_kiosk_claims`, `test_FR_ORD_42_unlinked_claim_cannot_be_refunded_but_can_be_rejected`, `test_FR_ORD_42_unlinked_claim_raises_sla_alert`, `test_FR_ORD_42_reference_found_in_bank_transfer_content`, `test_FR_ORD_42_staff_links_order_before_payout`, `test_FR_ORD_42_only_assignee_can_choose_order`
+
+---
+
+## FR-ORD-43 — Khách xác nhận sẵn sàng rồi nút mới sáng
+* **Statement:** Hệ thống phải, sau khi đơn hàng đã thanh toán, hiển thị trên kiosk hướng dẫn đứng và đưa tay vào chỗ xịt cùng nút xác nhận đã sẵn sàng, chỉ tạo lệnh xịt khi khách xác nhận hoặc khi quá `READY_CONFIRM_MAX_SEC` giây kể từ lúc thanh toán.
+* **Traces:** BR-001, BR-002 · **Priority:** M · ADR-0062 mục 4 · sửa FR-DSP-01
+* **API:** `POST /kiosk/orders/{id}/ready`; `GET /kiosk/orders/{id}/status` trả thêm `readyDeadline`
+* **Acceptance criteria:**
+  * **AC1 (Chờ khách):** Given đơn `O` vừa `PAID` và khách chưa chạm,  
+    When kiosk hỏi trạng thái và nhịp điều phối chạy,  
+    Then trạng thái trả `readyDeadline = paid_at + READY_CONFIRM_MAX_SEC`, kiosk hiện "Đã nhận thanh toán", hướng dẫn đưa cổ tay cách vòi 10–15 cm, nút "Tôi đã sẵn sàng" và dòng "Tự bắt đầu sau N giây"; chưa có lệnh xịt, đơn vẫn `PAID`.
+  * **AC2 (Khách chạm):** Given AC1,  
+    When khách chạm "Tôi đã sẵn sàng",  
+    Then kiosk gọi `POST /kiosk/orders/{id}/ready` với số sê-ri máy; đơn ghi `ready_confirmed_at`, vẫn `PAID`, `readyDeadline` thành null; nhịp điều phối kế tiếp tạo lệnh và đèn nút sáng (FR-DSP-01, FR-ORD-26).
+  * **AC3 (Khách không chạm):** Given đơn `PAID` chưa xác nhận,  
+    When quá `READY_CONFIRM_MAX_SEC` kể từ `paid_at`,  
+    Then máy chủ tự tạo lệnh như AC2, `ready_confirmed_at` giữ null; `readyDeadline` thành null kể cả khi máy còn bận (đơn khi đó là chờ lượt, FR-DSP-26). Khách có tối đa `READY_CONFIRM_MAX_SEC` + `DISPENSE_PRESS_WINDOW_SEC` giây; không bấm nút thì vẫn `FORFEITED` như FR-ORD-27.
+  * **AC4 (Gọi muộn, gọi lại, gọi sớm):** Given đơn đã có lệnh, đã kết thúc, chưa thanh toán hoặc đã xác nhận,  
+    When kiosk gọi `POST /kiosk/orders/{id}/ready`,  
+    Then trả 200 cùng trạng thái hiện tại và không đổi gì — không có mã lỗi riêng. CSDL chặn `ready_confirmed_at` trước `paid_at` (`chk_order_ready_after_paid`).
+  * **AC5 (Sai máy):** Given số sê-ri không phải máy của đơn, hoặc đơn không tồn tại, Then trả 404 `NOT_FOUND`, như FR-ORD-33.
+* **Ghi chú:** `PAID_QUEUE_MAX_SEC` vẫn đo từ `paid_at`; `WEBHOOK_TO_ARMED_MAX_SEC` đo từ lúc sẵn sàng. Kiosk app bản cũ không có nút: khách chờ thêm `READY_CONFIRM_MAX_SEC` rồi nút mới sáng — cập nhật app trên máy cùng lúc với máy chủ.
+* **Test:** `test_FR_ORD_43_paid_order_waits_for_ready_tap`, `test_FR_ORD_43_arms_without_tap_after_ready_window`, `test_FR_ORD_43_ready_before_payment_and_repeat_change_nothing`, `test_FR_ORD_43_ready_from_other_machine_not_found`, `test_FR_ORD_43_ready_tap_cannot_precede_payment_in_db`, `test_FR_ORD_43_paid_asks_ready_before_button_lights`, `test_FR_ORD_43_ready_countdown_ends_in_preparing`, `test_FR_ORD_43_ready_phase_while_server_waits`, `test_FR_ORD_43_ready_tap_lights_button`

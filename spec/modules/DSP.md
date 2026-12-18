@@ -3,6 +3,7 @@
 > Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A12 · 27 FR  
 > Trạng thái AC: **một phần** — FR-DSP-18÷27 đã có AC (FR-DSP-18÷20 viết 2026-10-21); FR-DSP-01÷17 **chưa viết**.  
 > Lưu ý: FR-DSP-06, 08, 11÷15, 18 đã đổi phát biểu theo ADR-0007 — viết AC theo phát biểu mới trong `docs/`.
+> FR-DSP-01 đổi phát biểu theo ADR-0062 mục 4: lệnh chỉ tạo khi khách đã xác nhận sẵn sàng hoặc quá `READY_CONFIRM_MAX_SEC` — AC nằm ở FR-ORD-43.
 > Phụ trách: TV1
 > Mức chi tiết: **bắt buộc viết AC đầy đủ**
 

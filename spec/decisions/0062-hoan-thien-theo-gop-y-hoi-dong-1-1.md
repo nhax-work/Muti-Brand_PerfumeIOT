@@ -1,8 +1,12 @@
 # ADR-0062 — Hoàn thiện logic theo góp ý của hội đồng 1.1
 
-**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt, chưa triển khai · **Người quyết:** TV1
+**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 4 đã triển khai, các mục khác chưa · **Người quyết:** TV1
 
 ADR này chỉ chốt quyết định. Contract, migration, code và kiểm thử của các mục 1 ÷ 6 làm ở đợt sau.
+
+- **Mục 4** (2026-12-18): migration `1797580800000_adr-0062-xac-nhan-san-sang.sql`, endpoint
+  `POST /kiosk/orders/{id}/ready`, trường `readyDeadline` trong `OrderStatusView`, FR-ORD-43, màn sẵn sàng
+  trên kiosk web và kiosk app.
 
 Gộp mọi thay đổi contract cần cho góp ý ngày 13/12/2026 vào một ADR, như ADR-0037 và ADR-0038. ADR này
 thay câu "chỉ hiển thị" của ADR-0060 (năm công tắc bình) và bổ sung ADR-0007 (khách bấm nút), ADR-0017

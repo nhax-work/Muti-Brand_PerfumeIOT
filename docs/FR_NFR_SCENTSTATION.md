@@ -421,12 +421,13 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ORD-40 | Hệ thống phải hiển thị trên kiosk, ở trang chi tiết sản phẩm và trước khi hiện mã QR thanh toán, một cảnh báo dị ứng chung: nước hoa có thể gây kích ứng với người dị ứng, tránh xịt vào mắt và mặt | BR-001, BR-002 | M |
 | FR-ORD-41 | Hệ thống phải cho phép khách gửi khiếu nại hoàn tiền qua trang công khai mà không cần mã QR sự cố, bằng cách khai mã máy, sự cố, thời điểm trả tiền, số tiền, nội dung chuyển khoản, email, tài khoản nhận hoàn tiền và đồng ý xử lý dữ liệu cá nhân | BR-002, BR-008 | M |
 | FR-ORD-42 | Hệ thống phải gợi ý các đơn có khả năng khớp với thông tin khách khai, cho người được phân công nối phiếu với đúng một đơn được hoàn tiền, và không cho ghi nhận hoàn tiền khi phiếu chưa nối đơn | BR-002 | M |
+| FR-ORD-43 | Hệ thống phải, sau khi đơn hàng đã thanh toán, hiển thị trên kiosk hướng dẫn đứng và đưa tay vào chỗ xịt cùng nút xác nhận đã sẵn sàng, chỉ tạo lệnh xịt khi khách xác nhận hoặc khi quá `READY_CONFIRM_MAX_SEC` giây kể từ lúc thanh toán | BR-001, BR-002 | M |
 
 ## A12. FR-DSP — Điều khiển lượt xịt an toàn
 
 | Mã | Yêu cầu | BR | Ưu tiên |
 |---|---|---|---|
-| FR-DSP-01 | Hệ thống phải chỉ tạo lệnh xịt sau khi đơn hàng đã chuyển sang trạng thái PAID | BR-002 | M |
+| FR-DSP-01 | Hệ thống phải chỉ tạo lệnh xịt sau khi đơn hàng đã chuyển sang trạng thái PAID và khách đã xác nhận sẵn sàng hoặc đã quá `READY_CONFIRM_MAX_SEC` giây kể từ lúc thanh toán (FR-ORD-43) | BR-002 | M |
 | FR-DSP-02 | Hệ thống phải gán cho mỗi lệnh xịt một mã lệnh duy nhất trên toàn hệ thống | BR-002 | M |
 | FR-DSP-03 | Hệ thống phải gán cho mỗi lệnh xịt định danh máy đích, định danh slot đích, thời điểm tạo và thời hạn hiệu lực | BR-002 | M |
 | FR-DSP-04 | Hệ thống phải ký số mỗi lệnh xịt trước khi gửi tới thiết bị | BR-002 | M |
@@ -707,10 +708,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 314 |
+| **M — Must** (phạm vi MVP 13 tuần) | 315 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **339** |
+| **Tổng FR** (không tính mức X) | **340** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -721,7 +722,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | Module | Số FR | Module | Số FR |
 |---|---|---|---|
 | AUTH | 12 | RFQ | 12 |
-| BND | 14 | ORD | 42 |
+| BND | 14 | ORD | 43 |
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
 | MCH | 18 | ALR | 17 |
@@ -904,3 +905,8 @@ migration `1797066010000_adr-0052-khieu-nai-khong-can-ma.sql`.
 **Ghi chú bổ sung (2026-12-13).** Áp ADR-0058 và ADR-0059: phí ân hạn còn nợ cộng vào hóa đơn gia hạn, không trừ lại
 vào kỳ chi trả; hợp đồng khung v2.2 ghi cách thu này. Sửa FR-EXP-12. Thống kê không đổi. Không thêm ngưỡng hay mã lỗi.
 Contract áp cùng migration `1797235260000_renewal-grace-fees.sql`.
+
+**Ghi chú bổ sung (2026-12-18).** Áp ADR-0062 mục 4: trả tiền xong kiosk hỏi "Tôi đã sẵn sàng" rồi nút mới
+sáng; khách không chạm trong `READY_CONFIRM_MAX_SEC` thì máy chủ tự đi tiếp. Thêm FR-ORD-43 và viết AC, sửa câu
+FR-DSP-01. Thống kê: M +1; dòng ORD trong bảng phân bố sửa thành 43. Thêm ngưỡng `READY_CONFIRM_MAX_SEC`; không
+thêm mã lỗi. Contract áp cùng migration `1797580800000_adr-0062-xac-nhan-san-sang.sql`.

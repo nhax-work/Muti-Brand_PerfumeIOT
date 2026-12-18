@@ -83,6 +83,11 @@ không hoàn tiền, không kiểm tra thủ công, doanh thu vẫn ghi nhận (
 đã sáng (cửa mở, bảo trì, slot rỗng lúc bấm, mất điện) **không** phải `FORFEITED` mà đi theo FR-ORD-19.
 Lệnh ở trạng thái UNKNOWN **không** tự sinh lệnh mới (FR-DSP-19).
 
+**Khách xác nhận sẵn sàng** (ADR-0062 mục 4). Đơn vừa `PAID` chưa được tạo lệnh: kiosk hướng dẫn đứng và
+đưa cổ tay vào chỗ xịt, chờ khách chạm "Tôi đã sẵn sàng" (`orders.ready_confirmed_at`). Khách không chạm
+trong `READY_CONFIRM_MAX_SEC` thì máy chủ tự đi tiếp. Đây không phải trạng thái đơn mới — đơn vẫn `PAID`
+cho tới khi có lệnh (FR-ORD-43).
+
 ### SlotRental
 
 ```

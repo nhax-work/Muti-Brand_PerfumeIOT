@@ -685,6 +685,9 @@ export interface EmailVerifications {
 }
 
 export interface EmptyBottleIssues {
+  /**
+   * ADR-0061: mã tem niêm phong dán thùng gửi chai rỗng cho brand (sinh khi kho xuất).
+   */
   box_seal_code: string | null;
   brand_id: string;
   created_at: Generated<Timestamp>;
@@ -694,16 +697,31 @@ export interface EmptyBottleIssues {
   issued_by: string | null;
   issued_quantity: number | null;
   notes: string | null;
+  /**
+   * ADR-0061: mảng URL ảnh đóng gói chai rỗng do Inventory Staff chụp khi xuất gửi cho brand.
+   */
   packing_photo_urls: Generated<Json>;
+  /**
+   * ADR-0061: tổng dung tích (ml) brand dự kiến chiết gửi về kho, làm căn cứ gợi ý số chai rỗng 500 ml.
+   */
   planned_volume_ml: Numeric | null;
   received_at: Timestamp | null;
   received_by: string | null;
   received_quantity: number | null;
   requested_by: string;
   requested_quantity: number;
+  /**
+   * ADR-0061: mảng mã tem niêm phong hệ thống tự sinh theo số chai rỗng brand xác nhận đã nhận. Ẩn (null) đối với Inventory Staff.
+   */
   seal_codes: Generated<Json>;
+  /**
+   * ADR-0061: địa chỉ nhận chai rỗng của thương hiệu (nhập tay hoặc lấy từ brands.address).
+   */
   shipping_address: string | null;
   status: Generated<EmptyBottleIssueStatus>;
+  /**
+   * ADR-0061: bằng chứng ảnh/video khui thùng chai rỗng do brand tải khi xác nhận nhận hàng.
+   */
   unboxing_evidence: Generated<Json>;
   updated_at: Generated<Timestamp>;
 }
@@ -1065,6 +1083,10 @@ export interface Orders {
   paid_at: Timestamp | null;
   payment_reference: string;
   product_name_snapshot: string;
+  /**
+   * Lúc khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43, ADR-0062). NULL khi khách chưa chạm: đơn PAID chỉ được tạo lệnh khi đã có giá trị này hoặc đã quá paid_at + READY_CONFIRM_MAX_SEC.
+   */
+  ready_confirmed_at: Timestamp | null;
   /**
    * Ảnh chụp bất biến tại thời điểm tạo đơn: BRAND hoặc PLATFORM (FR-REV-01/02/03). Không có đường cập nhật (NFR-DAT-06).
    */

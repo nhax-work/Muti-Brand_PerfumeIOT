@@ -53,6 +53,9 @@ const OrderCreateBody = z.object({
 /** openapi `OrderCancel` — máy đang hiện đơn; sai máy thì như không có đơn. */
 const OrderCancelBody = z.object({ machineSerial: z.string().min(1).max(100) });
 
+/** openapi `OrderReadyConfirm` — như `OrderCancel`. */
+const OrderReadyBody = z.object({ machineSerial: z.string().min(1).max(100) });
+
 /** Header Idempotency-Key bắt buộc (openapi `parameters.idempotencyKey`). */
 const IdempotencyHeader = z.object({ 'idempotency-key': z.string().min(1).max(150) });
 
@@ -143,6 +146,16 @@ export class KioskController {
     const { id } = parseBody(IdParam, params);
     const { machineSerial } = parseBody(OrderCancelBody, body);
     const view = await this.service.cancelKioskOrder(id, machineSerial);
+    return { ...view, claimToken: await this.claims.claimTokenForOrder(id) };
+  }
+
+  /** FR-ORD-43 (ADR-0062 mục 4): khách chạm "Tôi đã sẵn sàng"; trả trạng thái đơn sau khi ghi. */
+  @Post('orders/:id/ready')
+  @HttpCode(200)
+  async ready(@Param() params: unknown, @Body() body: unknown) {
+    const { id } = parseBody(IdParam, params);
+    const { machineSerial } = parseBody(OrderReadyBody, body);
+    const view = await this.service.confirmKioskOrderReady(id, machineSerial);
     return { ...view, claimToken: await this.claims.claimTokenForOrder(id) };
   }
 

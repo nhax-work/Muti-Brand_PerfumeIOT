@@ -58,6 +58,9 @@ class OrderFlowController extends ChangeNotifier {
   bool cancelPending = false;
   Object? cancelError;
 
+  /// Đang gửi "Tôi đã sẵn sàng" (FR-ORD-43).
+  bool readyPending = false;
+
   OrderStatusView? view;
   String? _prevStatus;
 
@@ -155,6 +158,7 @@ class OrderFlowController extends ChangeNotifier {
     confirmingCancel = false;
     cancelPending = false;
     cancelError = null;
+    readyPending = false;
     created = null;
     _createPending = false;
     createError = null;
@@ -194,6 +198,29 @@ class OrderFlowController extends ChangeNotifier {
   void dismissCancel() {
     confirmingCancel = false;
     _notify();
+  }
+
+  /// FR-ORD-43: khách chạm "Tôi đã sẵn sàng" → máy chủ tạo lệnh, nút trên máy sáng. Phản hồi thay
+  /// trạng thái đơn ngay, không chờ lần poll kế. Lỗi (mất mạng) thì để nguyên — máy chủ tự đi tiếp sau
+  /// READY_CONFIRM_MAX_SEC.
+  Future<void> confirmReady() async {
+    final order = created;
+    if (order == null || readyPending) return;
+    readyPending = true;
+    _notify();
+    final gen = _generation;
+    try {
+      final v = await _api.confirmReady(order.order.id);
+      if (_disposed || gen != _generation) return;
+      _applyView(v);
+    } catch (_) {
+      // Lần poll sau vẫn đưa khách sang đúng màn.
+    } finally {
+      if (!_disposed && gen == _generation) {
+        readyPending = false;
+        _notify();
+      }
+    }
   }
 
   /// FR-ORD-33: hủy đơn ở máy chủ rồi mới đóng. Cổng báo tiền đã/đang về → ở lại màn QR; lỗi khác →
@@ -311,8 +338,11 @@ class OrderFlowController extends ChangeNotifier {
   void _applyView(OrderStatusView v) {
     view = v;
     _lastContact = _clock();
-    if (v.status != _prevStatus) {
-      _prevStatus = v.status;
+    // Đếm lại cả khi đơn PAID thôi chờ khách xác nhận (FR-ORD-43): khách vừa chạm "Tôi đã sẵn sàng"
+    // thì thấy "đang chuẩn bị", không phải "chờ lượt".
+    final key = '${v.status}${v.readyDeadline != null ? ':ready' : ''}';
+    if (key != _prevStatus) {
+      _prevStatus = key;
       _paidSince = v.status == 'PAID' ? _now : null;
     }
     // Ghi nhớ đơn chỉ trong lúc còn chờ thanh toán — đã trả tiền hay đã kết thúc thì không hủy nữa.

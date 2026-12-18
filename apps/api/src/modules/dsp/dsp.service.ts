@@ -7,6 +7,7 @@
  * Luồng outbox — lệnh KHÔNG được publish trong transaction webhook, vì transaction rollback sau khi
  * máy đã xịt là vi phạm BR-002:
  *   webhook ─tx─▶ đơn PAID
+ *   kiosk "Tôi đã sẵn sàng" ─▶ orders.ready_confirmed_at (FR-ORD-43), hoặc hết READY_CONFIRM_MAX_SEC
  *   armQueuedOrders ─tx─▶ dispense_commands CREATED + đơn DISPENSE_REQUESTED
  *   listOutgoing → publish → markSent (SENT)
  *   handleDeviceResult ─tx─▶ ACKNOWLEDGED | SUCCEEDED/FAILED/REJECTED + đơn DISPENSED/FAILED/FORFEITED
@@ -134,13 +135,18 @@ export class DspService {
   }
 
   /**
-   * FR-DSP-01, FR-DSP-26: ghi lệnh CUSTOMER cho đơn PAID cũ nhất của mỗi máy đang rảnh.
+   * FR-DSP-01, FR-DSP-26: ghi lệnh CUSTOMER cho đơn PAID cũ nhất của mỗi máy đang rảnh. Chỉ đơn khách
+   * đã chạm "Tôi đã sẵn sàng", hoặc đã quá READY_CONFIRM_MAX_SEC kể từ lúc trả tiền (FR-ORD-43,
+   * ADR-0062 mục 4).
    *
    * @returns số lệnh đã ghi
    */
   async armQueuedOrders(): Promise<number> {
     let armed = 0;
-    for (const candidate of await this.queries.listArmableOrders()) {
+    const readyAutoBefore = new Date(
+      this.clock.now().getTime() - this.config.constraint('READY_CONFIRM_MAX_SEC') * 1000,
+    );
+    for (const candidate of await this.queries.listArmableOrders(readyAutoBefore)) {
       try {
         const created = await this.queries.transaction(async (tx) => {
           if (candidate.dosageMl === null) {

@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **61 bảng**, **42 kiểu enum**.
+Tổng: **62 bảng**, **43 kiểu enum**.
 
 ---
 
@@ -39,6 +39,7 @@ Tổng: **61 bảng**, **42 kiểu enum**.
 | `command_status` | `CREATED` · `SENT` · `ACKNOWLEDGED` · `SUCCEEDED` · `FAILED` · `REJECTED` · `EXPIRED` · `UNKNOWN` |
 | `credential_status` | `ACTIVE` · `REVOKED` · `EXPIRED` |
 | `dispense_type` | `CUSTOMER` · `DIAGNOSTIC` |
+| `empty_bottle_issue_status` | `REQUESTED` · `ISSUED` · `RECEIVED` · `DISCREPANCY` · `CANCELLED` |
 | `evidence_kind` | `VIDEO` · `IMAGE` |
 | `footage_request_status` | `OPEN` · `FULFILLED` · `UNAVAILABLE` |
 | `kiosk_interaction_type` | `PRODUCT_IMPRESSION` · `PRODUCT_SELECTED` |
@@ -923,12 +924,14 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `received_bottle_volume_ml` | `numeric(14,4)` | có |  | Dung tích ghi trên nhãn chai kho thực nhận (ADR-0038 mục 4). Khác declared_bottle_volume_ml thì khai báo vào DISCREPANCY. Chai sinh lúc nhận lấy số này làm initial_volume_ml. NULL với phiếu chưa nhận, nhận 0 chai hoặc nhận trước ADR-0038. |
 | `expiry_date` | `date` | có |  | Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048. |
 | `discrepancy_evidence` | `jsonb` | — | `'[]'::jsonb` | Bằng chứng ảnh/video do kho tải khi đối soát (ADR-0055). Lệch số lượng phải có ít nhất một tệp; phiếu cũ giữ mảng rỗng. |
+| `seal_codes` | `jsonb` | — | `'[]'::jsonb` | ADR-0061: mảng mã tem hệ thống sinh cho brand in và dán lên từng chai nền tảng. Không trả cho Inventory Staff (chỉ thấy trên chai vật lý). Khai báo trước ADR-0061 là mảng rỗng. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_declared_quantity_positive` — `CHECK ((declared_quantity > 0))`
 - `chk_received_bottle_volume_positive` — `CHECK (((received_bottle_volume_ml IS NULL) OR (received_bottle_volume_ml > (0)::numeric)))`
 - `chk_shipment_discrepancy_evidence` — `CHECK (((jsonb_typeof(discrepancy_evidence) = 'array'::text) AND (jsonb_array_length(discrepancy_evidence) <= 3)))`
+- `chk_shipment_seal_codes_array` — `CHECK ((jsonb_typeof(seal_codes) = 'array'::text))`
 
 **Khóa ngoại**
 
@@ -1039,8 +1042,8 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `damaged_at` | `timestamp with time zone` | có |  | Thời điểm Inventory Staff ghi nhận chai hư hỏng (POST /bottles/{id}/mark-damaged, ADR-0018). |
 | `damage_reason` | `text` | có |  | Lý do hư hỏng do Inventory Staff nhập — căn cứ của khoản bồi thường (FR-SLT-44). |
 | `kind` | `bottle_kind` | — | `'ORIGINAL'::bottle_kind` | ORIGINAL: chai gốc thương hiệu gửi tới. PLATFORM: chai nền tảng kho chiết ra; chỉ chai này lắp được vào máy (FR-INV-41, ADR-0038 mục 5). |
-| `decant_session_id` | `uuid` | có |  | Chai gốc: phiếu chiết đã mở nó (chỉ khi DECANTED). Chai nền tảng: phiếu chiết đã tạo ra nó. |
-| `seal_code` | `character varying(16)` | có |  | Mã tem niêm phong dán trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Không trả cho thương hiệu, không ghi vào AuditLog hay thông báo (ADR-0038 mục 5.3). |
+| `decant_session_id` | `uuid` | có |  | Chai gốc: phiếu chiết đã mở nó. Chai nền tảng: phiếu chiết đã tạo ra nó; NULL nếu brand chiết (ADR-0061). |
+| `seal_code` | `character varying(16)` | có |  | Mã tem niêm phong trên chai nền tảng: 10 ký tự Crockford base32, lưu không dấu gạch. Hệ thống sinh khi kho chiết (ADR-0038) hoặc khi brand khai báo gửi hàng (ADR-0061). Không trả cho Inventory Staff, không ghi vào AuditLog hay thông báo. |
 | `pre_decant_ml` | `numeric(14,4)` | có |  | Chai gốc đã chiết: current_estimated_ml ngay trước khi chiết, để hủy phiếu chiết trả lại đúng số ml (ADR-0041). NULL với chai chưa chiết và chai nền tảng. |
 | `damage_photos` | `jsonb` | — | `'[]'::jsonb` | Mảng URL ảnh hư hỏng trong MEDIA_STORAGE do Inventory Staff chụp lúc ghi nhận (ADR-0049). Ghi nhận qua POST /bottles/{id}/mark-damaged bắt buộc ít nhất một ảnh; rỗng với chai hỏng trước ADR-0049 hoặc hỏng khi vận chuyển trả hàng (bằng chứng nằm ở báo cáo hư hỏng của thương hiệu). |
 
@@ -1050,7 +1053,7 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 - `chk_bottle_damage_photos` — `CHECK ((jsonb_typeof(damage_photos) = 'array'::text))`
 - `chk_bottle_initial_nonnegative` — `CHECK ((initial_volume_ml >= (0)::numeric))`
 - `chk_bottle_original_decanted` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((seal_code IS NULL) AND ((decant_session_id IS NOT NULL) = ((status)::text = 'DECANTED'::text)))))`
-- `chk_bottle_platform_sealed` — `CHECK (((kind = 'ORIGINAL'::bottle_kind) OR ((decant_session_id IS NOT NULL) AND (seal_code IS NOT NULL) AND ((status)::text <> 'DECANTED'::text))))`
+- `chk_bottle_platform_sealed` — `CHECK (((kind = 'ORIGINAL'::bottle_kind) OR ((seal_code IS NOT NULL) AND ((status)::text <> 'DECANTED'::text))))`
 - `chk_bottle_pre_decant_ml` — `CHECK (((kind = 'PLATFORM'::bottle_kind) OR ((pre_decant_ml IS NOT NULL) = ((status)::text = 'DECANTED'::text))))`
 - `chk_bottle_returned_has_return` — `CHECK ((((status)::text <> 'RETURNED_TO_BRAND'::text) OR (bottle_return_id IS NOT NULL)))`
 
@@ -1271,10 +1274,12 @@ Phiếu trả hàng khi thương hiệu chủ động không gia hạn (ADR-0014
 | `manual_review_resolved_at` | `timestamp with time zone` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `ready_confirmed_at` | `timestamp with time zone` | có |  | Lúc khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43, ADR-0062). NULL khi khách chưa chạm: đơn PAID chỉ được tạo lệnh khi đã có giá trị này hoặc đã quá paid_at + READY_CONFIRM_MAX_SEC. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_order_amount_nonnegative` — `CHECK ((amount >= (0)::numeric))`
+- `chk_order_ready_after_paid` — `CHECK (((ready_confirmed_at IS NULL) OR ((paid_at IS NOT NULL) AND (ready_confirmed_at >= paid_at))))`
 
 **Khóa ngoại**
 
@@ -2173,6 +2178,59 @@ Phiếu chiết (FR-INV-40, ADR-0038 mục 5.2): kho mở nguyên originalCount 
 - `idx_device_test_lease` — `USING btree (status, lease_until)`
 - `uq_device_test_machine_active` (UNIQUE) — `USING btree (machine_id) WHERE ((status)::text = ANY ((ARRAY['PREPARING'::character varying, 'STARTING'::character varying, 'ACTIVE'::character varying, 'STOPPING'::character varying])::text[]))`
 
+### `empty_bottle_issues`
+
+ADR-0061: phiếu cấp chai nền tảng rỗng cho thương hiệu tự chiết (quản lý theo số lượng).
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `brand_id` | `uuid` | — |  |  |
+| `requested_quantity` | `integer` | — |  |  |
+| `issued_quantity` | `integer` | có |  |  |
+| `received_quantity` | `integer` | có |  |  |
+| `status` | `empty_bottle_issue_status` | — | `'REQUESTED'::empty_bottle_issue_status` |  |
+| `notes` | `text` | có |  |  |
+| `discrepancy_notes` | `text` | có |  |  |
+| `requested_by` | `uuid` | — |  |  |
+| `issued_by` | `uuid` | có |  |  |
+| `issued_at` | `timestamp with time zone` | có |  |  |
+| `received_by` | `uuid` | có |  |  |
+| `received_at` | `timestamp with time zone` | có |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `shipping_address` | `text` | có |  | ADR-0061: địa chỉ nhận chai rỗng của thương hiệu (nhập tay hoặc lấy từ brands.address). |
+| `packing_photo_urls` | `jsonb` | — | `'[]'::jsonb` | ADR-0061: mảng URL ảnh đóng gói chai rỗng do Inventory Staff chụp khi xuất gửi cho brand. |
+| `seal_codes` | `jsonb` | — | `'[]'::jsonb` | ADR-0061: mảng mã tem niêm phong hệ thống tự sinh theo số chai rỗng brand xác nhận đã nhận. Ẩn (null) đối với Inventory Staff. |
+| `planned_volume_ml` | `numeric(14,4)` | có |  | ADR-0061: tổng dung tích (ml) brand dự kiến chiết gửi về kho, làm căn cứ gợi ý số chai rỗng 500 ml. |
+| `box_seal_code` | `character varying(16)` | có |  | ADR-0061: mã tem niêm phong dán thùng gửi chai rỗng cho brand (sinh khi kho xuất). |
+| `unboxing_evidence` | `jsonb` | — | `'[]'::jsonb` | ADR-0061: bằng chứng ảnh/video khui thùng chai rỗng do brand tải khi xác nhận nhận hàng. |
+
+**Ràng buộc kiểm tra**
+
+- `chk_empty_issue_discrepancy_notes` — `CHECK (((status <> 'DISCREPANCY'::empty_bottle_issue_status) OR ((discrepancy_notes IS NOT NULL) AND (length(TRIM(BOTH FROM discrepancy_notes)) > 0))))`
+- `chk_empty_issue_issued_fields` — `CHECK (((status = ANY (ARRAY['REQUESTED'::empty_bottle_issue_status, 'CANCELLED'::empty_bottle_issue_status])) OR ((issued_quantity IS NOT NULL) AND (issued_by IS NOT NULL) AND (issued_at IS NOT NULL))))`
+- `chk_empty_issue_issued_positive` — `CHECK (((issued_quantity IS NULL) OR (issued_quantity > 0)))`
+- `chk_empty_issue_packing_photos` — `CHECK ((jsonb_typeof(packing_photo_urls) = 'array'::text))`
+- `chk_empty_issue_planned_volume_positive` — `CHECK (((planned_volume_ml IS NULL) OR (planned_volume_ml > (0)::numeric)))`
+- `chk_empty_issue_received_fields` — `CHECK (((status <> ALL (ARRAY['RECEIVED'::empty_bottle_issue_status, 'DISCREPANCY'::empty_bottle_issue_status])) OR ((received_quantity IS NOT NULL) AND (received_by IS NOT NULL) AND (received_at IS NOT NULL))))`
+- `chk_empty_issue_received_nonnegative` — `CHECK (((received_quantity IS NULL) OR (received_quantity >= 0)))`
+- `chk_empty_issue_requested_positive` — `CHECK ((requested_quantity > 0))`
+- `chk_empty_issue_seal_codes` — `CHECK ((jsonb_typeof(seal_codes) = 'array'::text))`
+- `chk_empty_issue_unboxing_evidence` — `CHECK (((jsonb_typeof(unboxing_evidence) = 'array'::text) AND (jsonb_array_length(unboxing_evidence) <= 3)))`
+
+**Khóa ngoại**
+
+- `empty_bottle_issues_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `empty_bottle_issues_issued_by_fkey` — `FOREIGN KEY (issued_by) REFERENCES users(id)`
+- `empty_bottle_issues_received_by_fkey` — `FOREIGN KEY (received_by) REFERENCES users(id)`
+- `empty_bottle_issues_requested_by_fkey` — `FOREIGN KEY (requested_by) REFERENCES users(id)`
+
+**Index**
+
+- `empty_bottle_issues_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_empty_bottle_issues_brand_status` — `USING btree (brand_id, status)`
+
 ### `machine_outages`
 
 Một lần máy ngừng bán dài hơn OUTAGE_COMPENSATION_MIN_HOURS (FR-SLT-57). Ngừng bán là kết nối khác ONLINE hoặc chế độ khác NORMAL; các nguyên nhân nối tiếp hoặc chồng nhau là một lần. Không gồm đoạn đang làm phiếu PERIODIC_INSPECTION.
@@ -2242,7 +2300,7 @@ Ngày bù đã cộng cho từng hóa đơn khi duyệt một lần ngừng bán
 
 ### `rental_grace_fees`
 
-Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tính từ ends_at là một dòng, ghi khi khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees; khoản đã miễn có dư nợ 0.
+Sổ phí lưu kho ân hạn (FR-EXP-10, ADR-0037): mỗi khoảng 24 giờ tính từ ends_at là một dòng, ghi khi khoảng bắt đầu và trước grace_ends_at. Dư nợ = amount trừ tổng đã phân bổ ở brand_payout_grace_fees và renewal_amount khi checkout đã trả; khoản đã miễn có dư nợ 0.
 
 | Cột | Kiểu | Null | Mặc định | Mô tả |
 |---|---|---|---|---|

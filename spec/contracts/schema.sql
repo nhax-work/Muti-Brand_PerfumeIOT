@@ -73,6 +73,9 @@
 --                  refund_claim_incident; refund_claims.order_id, brand_id nới NULL, thêm source,
 --                  reported_*, statement_ciphertext, contact_digest, linked_*; áp bằng
 --                  migrations/1797066010000_*.
+--                  ADR-0062 mục 4 (khách xác nhận sẵn sàng rồi mới tạo lệnh xịt) —
+--                  orders.ready_confirmed_at, chk_order_ready_after_paid; áp bằng
+--                  migrations/1797580800000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -1372,8 +1375,11 @@ CREATE TABLE orders (
     manual_review_resolved_at timestamptz,
     created_at                timestamptz        NOT NULL DEFAULT now(),
     updated_at                timestamptz        NOT NULL DEFAULT now(),
+    ready_confirmed_at        timestamptz,
 
-    CONSTRAINT chk_order_amount_nonnegative CHECK (amount >= 0)
+    CONSTRAINT chk_order_amount_nonnegative CHECK (amount >= 0),
+    CONSTRAINT chk_order_ready_after_paid
+        CHECK (ready_confirmed_at IS NULL OR (paid_at IS NOT NULL AND ready_confirmed_at >= paid_at))
 );
 
 CREATE INDEX idx_orders_brand         ON orders (brand_id, created_at);
@@ -1396,6 +1402,9 @@ COMMENT ON COLUMN orders.needs_manual_review IS
     'Đặt true khi đã thanh toán nhưng lượt xịt thất bại, không xác định, bị thiết bị từ chối (kể cả '
     'trước khi đèn sáng) hoặc chờ lượt quá PAID_QUEUE_MAX_SEC (FR-ORD-19, FR-ORD-34, ADR-0015). Không '
     'đặt với đơn FORFEITED. Dẫn vào luồng hoàn tiền thủ công (FR-ORD-20, ADR-0012).';
+COMMENT ON COLUMN orders.ready_confirmed_at IS
+    'Lúc khách chạm "Tôi đã sẵn sàng" trên kiosk (FR-ORD-43, ADR-0062). NULL khi khách chưa chạm: '
+    'đơn PAID chỉ được tạo lệnh khi đã có giá trị này hoặc đã quá paid_at + READY_CONFIRM_MAX_SEC.';
 
 CREATE TABLE order_status_histories (
     id          uuid         PRIMARY KEY DEFAULT gen_random_uuid(),

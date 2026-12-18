@@ -50,6 +50,28 @@
   }
 }
 
+/* --- Xác nhận sẵn sàng (FR-ORD-43): hình tư thế, nút đen lớn, dòng tự bắt đầu. */
+.readyArt {
+  width: min(320px, 40vw);
+}
+
+.ready {
+  min-width: calc(var(--touch-min) * 5);
+  min-height: calc(var(--touch-min) + var(--sp-2));
+  margin-top: var(--sp-1);
+  padding: 0 var(--sp-4);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--action);
+  color: var(--on-action);
+  font-size: var(--fs-body);
+  font-weight: 500;
+}
+
+.ready:disabled {
+  opacity: 0.6;
+}
+
 /* --- Chờ lượt: số nút + tên hương, ba chấm sáng lần lượt thật chậm. */
 .queued {
   display: flex;

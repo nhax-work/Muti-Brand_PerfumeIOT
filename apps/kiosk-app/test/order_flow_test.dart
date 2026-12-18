@@ -233,6 +233,86 @@ void main() {
     );
   }
 
+  for (final size in const [Size(1280, 800), Size(1024, 600)]) {
+    testWidgets(
+      'test_FR_ORD_43_ready_tap_lights_button — ${size.width.toInt()}×${size.height.toInt()}: trả tiền xong hỏi "Tôi đã sẵn sàng", chạm thì gửi máy chủ và sang đang chuẩn bị, không tràn',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final now = DateTime.now();
+        final deadline = now.add(const Duration(seconds: 30)).toUtc();
+        var confirmed = false;
+        String? readyBody;
+        final s = testServices(
+          i18n,
+          client: MockClient((req) async {
+            final path = req.url.path;
+            if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
+              return http.Response(jsonEncode(createdJson()), 201);
+            }
+            if (req.method == 'POST' && path.endsWith('/order-1/ready')) {
+              confirmed = true;
+              readyBody = req.body;
+            }
+            if (path.endsWith('/status') || path.endsWith('/ready')) {
+              return http.Response(
+                jsonEncode({
+                  'orderId': 'order-1',
+                  'status': 'PAID',
+                  'revenueOwner': 'BRAND',
+                  'readyDeadline': confirmed
+                      ? null
+                      : deadline.toIso8601String(),
+                }),
+                200,
+              );
+            }
+            return http.Response('{}', 200);
+          }),
+        );
+        s.catalog.data = const KioskCatalog(
+          machineSerial: 'M001',
+          machineStatus: 'ONLINE',
+          operatingMode: 'NORMAL',
+          items: [chanel],
+        );
+        await tester.pumpWidget(
+          harness(
+            s,
+            CatalogScreen(onHome: () {}, clock: () => now),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('Chanel No 5').first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.textContaining('Thanh toán').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(find.text(i18n.t('kiosk.paidTitle')), findsOneWidget);
+        expect(
+          find.text(i18n.t('kiosk.readyAutoStart', {'seconds': 30})),
+          findsOneWidget,
+        );
+        final button = find.text(i18n.t('kiosk.readyConfirm'));
+        expect(button, findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(button);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(confirmed, isTrue);
+        expect(jsonDecode(readyBody!), {'machineSerial': 'M001'});
+        expect(find.text(i18n.t('kiosk.readyConfirm')), findsNothing);
+        expect(find.text(i18n.t('kiosk.preparingHint')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets('mạng rớt giữa phần thân phản hồi cũng hết hạn, không treo mãi', (
     tester,
   ) async {

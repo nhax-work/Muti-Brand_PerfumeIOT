@@ -12,11 +12,13 @@ export { recordKioskInteraction, type RecordInteractionParams } from './interact
 export {
   cancelKioskOrder,
   cancelOrphanedOrder,
+  confirmKioskOrderReady,
   forgetPendingOrder,
   isNotCancellable,
   rememberPendingOrder,
   isSettled,
   useCancelOrder,
+  useConfirmReady,
   useCreateOrder,
   useOrderStatus,
   type CreateOrderParams,

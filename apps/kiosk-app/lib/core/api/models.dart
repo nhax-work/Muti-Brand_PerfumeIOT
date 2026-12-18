@@ -273,6 +273,7 @@ class OrderStatusView {
     this.failureCode,
     this.slotNumber,
     this.pressDeadline,
+    this.readyDeadline,
     this.supportReference,
     this.claimToken,
   });
@@ -285,6 +286,7 @@ class OrderStatusView {
         failureCode: json['failureCode'] as String?,
         slotNumber: json['slotNumber'] as int?,
         pressDeadline: json['pressDeadline'] as String?,
+        readyDeadline: json['readyDeadline'] as String?,
         supportReference: json['supportReference'] as String?,
         claimToken: json['claimToken'] as String?,
       );
@@ -301,6 +303,10 @@ class OrderStatusView {
 
   /// acknowledgedAt + DISPENSE_PRESS_WINDOW_SEC (FR-ORD-26); `null` khi đèn chưa sáng.
   final String? pressDeadline;
+
+  /// paidAt + READY_CONFIRM_MAX_SEC khi đơn PAID và khách chưa chạm "Tôi đã sẵn sàng" (FR-ORD-43,
+  /// ADR-0062); `null` khi đã chạm, đã quá mốc hoặc đơn không ở PAID.
+  final String? readyDeadline;
 
   /// FR-ORD-21.
   final String? supportReference;

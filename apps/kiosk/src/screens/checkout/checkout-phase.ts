@@ -1,11 +1,13 @@
 import type { OrderStatusView } from '@/shared/api';
 
 /**
- * Màn hình khách thấy ứng với trạng thái đơn + lệnh xịt (FR-ORD-11, FR-ORD-21, FR-ORD-26, FR-ORD-27).
- * Kiosk không tự suy nghiệp vụ — chỉ đọc `status`/`dispenseStatus` máy chủ trả (QT5, ADR-0003).
+ * Màn hình khách thấy ứng với trạng thái đơn + lệnh xịt (FR-ORD-11, FR-ORD-21, FR-ORD-26, FR-ORD-27,
+ * FR-ORD-43). Kiosk không tự suy nghiệp vụ — chỉ đọc `status`/`dispenseStatus`/`readyDeadline` máy
+ * chủ trả (QT5, ADR-0003).
  */
 export type CheckoutPhase =
   | 'PAYING'
+  | 'READY'
   | 'PREPARING'
   | 'WAITING_TURN'
   | 'PRESS'
@@ -19,8 +21,8 @@ export type CheckoutPhase =
 export const WAITING_TURN_AFTER_MS = 3000;
 
 /**
- * @param paidForMs đơn đã ở PAID bao lâu (đo phía kiosk) — chỉ dùng để phân biệt "đang chuẩn bị" với
- *   "đang chờ lượt"
+ * @param paidForMs đơn đã ở PAID bao lâu kể từ khi hết chờ khách xác nhận (đo phía kiosk) — chỉ dùng
+ *   để phân biệt "đang chuẩn bị" với "đang chờ lượt"
  */
 export function phaseOf(view: OrderStatusView | undefined, paidForMs = 0): CheckoutPhase {
   if (!view) return 'PAYING';
@@ -29,6 +31,8 @@ export function phaseOf(view: OrderStatusView | undefined, paidForMs = 0): Check
     case 'PENDING_PAYMENT':
       return 'PAYING';
     case 'PAID':
+      // FR-ORD-43: máy chủ còn chờ khách chạm "Tôi đã sẵn sàng" — chưa có lệnh, nút chưa sáng.
+      if (view.readyDeadline) return 'READY';
       return paidForMs >= WAITING_TURN_AFTER_MS ? 'WAITING_TURN' : 'PREPARING';
     case 'DISPENSE_REQUESTED':
       if (view.dispenseStatus === 'ACKNOWLEDGED') return 'PRESS';

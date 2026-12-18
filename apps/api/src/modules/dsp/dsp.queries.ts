@@ -163,9 +163,10 @@ export class DspQueries {
    * Mỗi máy ONLINE chưa có lệnh CUSTOMER hiệu lực: đơn PAID trả tiền sớm nhất (FR-DSP-26 — đơn trả sau
    * "chờ lượt"). Máy NORMAL hoặc DRAINING (phục vụ nốt, ADR-0015 mục 7) và không có phiếu nạp mở (cửa
    * đang mở, mục 6). Máy mất kết nối, bảo trì hay đang nạp thì đơn giữ PAID — job chờ lượt lo phần
-   * còn lại (FR-ORD-34).
+   * còn lại (FR-ORD-34). Đơn chưa sẵn sàng (FR-ORD-43) chưa tính, nên đơn trả sau mà khách đã chạm
+   * "Tôi đã sẵn sàng" được đi trước đơn trả trước còn đang chờ khách.
    */
-  async listArmableOrders(): Promise<ArmableOrder[]> {
+  async listArmableOrders(readyAutoBefore: Date): Promise<ArmableOrder[]> {
     const rows = await this.db
       .selectFrom('orders as o')
       .innerJoin('machines as m', 'm.id', 'o.machine_id')
@@ -173,6 +174,10 @@ export class DspQueries {
       .select(['o.id', 'm.serial_number', 'ms.slot_number', 'ms.calibrated_dosage_ml'])
       .distinctOn('o.machine_id')
       .where('o.status', '=', 'PAID')
+      // FR-ORD-43: khách đã chạm "Tôi đã sẵn sàng", hoặc đã quá READY_CONFIRM_MAX_SEC kể từ lúc trả tiền.
+      .where((eb) =>
+        eb.or([eb('o.ready_confirmed_at', 'is not', null), eb('o.paid_at', '<=', readyAutoBefore)]),
+      )
       .where('m.status', '=', 'ONLINE')
       .where('m.operating_mode', 'in', [...MODES_SERVING_PAID_QUEUE])
       .where(({ not }) => not(openRefillSessionOn('m.id')))
