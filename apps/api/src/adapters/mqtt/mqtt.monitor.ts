@@ -169,6 +169,7 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
     )
       fields[label] = field;
   };
+  pick(value, 'ts', 'device_at');
   if (kind === 'heartbeat' || kind === 'config') {
     for (const key of ['configuration_version', 'operating_mode', 'firmware_version', 'uptime_sec'])
       pick(value, key);
@@ -176,6 +177,18 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
   if (kind === 'telemetry') {
     pick(value, 'door_open');
     pick(value, 'power_status');
+    for (const [source, prefix, keys] of [
+      ['wifi', 'wifi_', ['connected', 'ssid', 'role', 'rssi_dbm', 'channel']],
+      [
+        'door_alarm',
+        '',
+        ['sensor_present', 'inputs_valid', 'authorized', 'buzzer_on', 'door_1_open', 'door_2_open'],
+      ],
+    ] as const) {
+      const nested = value[source];
+      if (nested && typeof nested === 'object' && !Array.isArray(nested))
+        for (const key of keys) pick(nested as Record<string, unknown>, key, `${prefix}${key}`);
+    }
     if (Array.isArray(value.slots)) {
       for (const rawSlot of value.slots.slice(0, 100)) {
         if (!rawSlot || typeof rawSlot !== 'object') continue;
@@ -186,6 +199,9 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
           Number(slot.slot_number) > 5
         )
           continue;
+        const slotPrefix = `slot_${slot.slot_number}_`;
+        pick(slot, 'actuator_status', `${slotPrefix}actuator_status`);
+        pick(slot, 'estimated_remaining_ml', `${slotPrefix}estimated_remaining_ml`);
         if (!slot.bottle_presence || typeof slot.bottle_presence !== 'object') continue;
         const bottle = slot.bottle_presence as Record<string, unknown>;
         if (!['PRESENT', 'ABSENT', 'UNKNOWN'].includes(String(bottle.state))) continue;
@@ -200,6 +216,7 @@ function summary(kind: DeviceTopicSuffix, raw: unknown): Record<string, Field> {
       pick(driver, 'healthy', 'driver_healthy');
       pick(driver, 'fault_code');
       pick(driver, 'i2c_detail');
+      for (const key of ['hard_timeout', 'pcf_expected', 'pcf_actual']) pick(driver, key);
     }
   }
   if (kind === 'event') pick(value, 'event_type');

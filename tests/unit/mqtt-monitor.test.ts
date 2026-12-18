@@ -44,6 +44,80 @@ const heartbeat = {
   uptime_sec: 120,
 };
 describe('Bộ đệm giám sát MQTT', () => {
+  it('giữ thông số máy, cửa, mạng và từng cụm tải theo danh sách cho phép', () => {
+    const { monitor } = fixture();
+    monitor.record('scentstation/M001/telemetry', 'IN', 'ACCEPTED', {
+      ts: '2026-12-11T00:00:00Z',
+      door_open: true,
+      power_status: 'AC',
+      wifi: {
+        connected: true,
+        ssid: 'Demo',
+        role: 'PRIMARY',
+        rssi_dbm: -48,
+        channel: 6,
+        password: 'secret-wifi',
+      },
+      door_alarm: {
+        sensor_present: true,
+        inputs_valid: true,
+        door_1_open: false,
+        door_2_open: true,
+        authorized: false,
+        buzzer_on: true,
+        secret: 'secret-alarm',
+      },
+      driver: {
+        healthy: false,
+        fault_code: 'READ_MISMATCH',
+        hard_timeout: false,
+        pcf_expected: 65535,
+        pcf_actual: 65534,
+        i2c_detail: 0,
+        secret: 'secret-driver',
+      },
+      slots: [
+        { slot_number: 1, actuator_status: 'IDLE', estimated_remaining_ml: 0 },
+        {
+          slot_number: 5,
+          actuator_status: 'FAULT',
+          bottle_presence: { state: 'ABSENT', sample_valid: true, sample_age_ms: 0 },
+        },
+        { slot_number: 6, actuator_status: 'RUNNING', estimated_remaining_ml: 123 },
+      ],
+    });
+    const fields = monitor.snapshot('M001', true).latestTelemetry!.fields;
+    expect(fields).toMatchObject({
+      device_at: '2026-12-11T00:00:00Z',
+      door_open: true,
+      power_status: 'AC',
+      wifi_connected: true,
+      wifi_ssid: 'Demo',
+      wifi_role: 'PRIMARY',
+      wifi_rssi_dbm: -48,
+      wifi_channel: 6,
+      sensor_present: true,
+      inputs_valid: true,
+      door_1_open: false,
+      door_2_open: true,
+      authorized: false,
+      buzzer_on: true,
+      driver_healthy: false,
+      fault_code: 'READ_MISMATCH',
+      hard_timeout: false,
+      pcf_expected: 65535,
+      pcf_actual: 65534,
+      i2c_detail: 0,
+      slot_1_actuator_status: 'IDLE',
+      slot_1_estimated_remaining_ml: 0,
+      slot_5_actuator_status: 'FAULT',
+      slot_5_bottle_state: 'ABSENT',
+      slot_5_bottle_valid: true,
+      slot_5_bottle_age_ms: 0,
+    });
+    expect(Object.keys(fields).some((key) => key.startsWith('slot_6_'))).toBe(false);
+    expect(JSON.stringify(fields)).not.toContain('secret');
+  });
   it('chỉ giữ trạng thái bình cho 5 vị trí, không lấy payload cảm biến tùy ý', () => {
     const { monitor } = fixture();
     monitor.record('scentstation/M001/telemetry', 'IN', 'ACCEPTED', {

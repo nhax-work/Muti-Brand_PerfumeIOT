@@ -1,0 +1,20 @@
+{
+  "sheets": [
+    "W01-power-controller",
+    "W02-five-pumps-valves",
+    "W03-five-illuminated-buttons",
+    "W04-five-bottle-switches"
+  ],
+  "formats": [
+    "png",
+    "svg",
+    "drawio"
+  ],
+  "wireBranches": 86,
+  "pcb": "Rev C / USB20-HCT-FP2",
+  "validation": [
+    "FP2 pad/net matching",
+    "no collinear segments of different wire nets",
+    "draw.io XML and image URI syntax"
+  ]
+}

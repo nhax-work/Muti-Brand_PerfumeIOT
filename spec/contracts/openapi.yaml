@@ -3418,6 +3418,8 @@ components:
         machineSerial: { type: string }
         machineStatus: { $ref: '#/components/schemas/MachineConnectionStatus' }
         operatingMode: { $ref: '#/components/schemas/MachineOperatingMode' }
+        diagnostics:
+          $ref: '#/components/schemas/KioskMachineDiagnostics'
         doors:
           type: array
           maxItems: 2
@@ -3431,6 +3433,26 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/KioskCatalogItem' }
+    KioskMachineDiagnostics:
+      type: object
+      required: [observedAt, brokerState, heartbeat, telemetry]
+      description: Thông số MQTT đã lọc như web, chỉ từ heartbeat/telemetry được chấp nhận của đúng máy. Không chứa lệnh, token hoặc chữ ký. Bộ đệm xóa khi backend khởi động lại; dữ liệu thiếu/cũ không xác nhận trạng thái hiện tại.
+      properties:
+        observedAt: { type: string, format: date-time }
+        brokerState: { type: string, enum: [CONNECTED, DISCONNECTED, DISABLED] }
+        heartbeat:
+          oneOf: [{ $ref: '#/components/schemas/KioskDeviceReport' }, { type: 'null' }]
+        telemetry:
+          oneOf: [{ $ref: '#/components/schemas/KioskDeviceReport' }, { type: 'null' }]
+    KioskDeviceReport:
+      type: object
+      required: [receivedAt, fields]
+      properties:
+        receivedAt: { type: string, format: date-time }
+        fields:
+          type: object
+          description: Chỉ thông số nằm trong danh sách cho phép của bộ giám sát MQTT.
+          additionalProperties: { type: [string, number, boolean, 'null'] }
     KioskDoorState:
       type: object
       required: [doorNumber, status, measuredAt]

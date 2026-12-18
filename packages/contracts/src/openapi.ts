@@ -7356,11 +7356,29 @@ export interface components {
             machineSerial: string;
             machineStatus: components["schemas"]["MachineConnectionStatus"];
             operatingMode: components["schemas"]["MachineOperatingMode"];
+            diagnostics?: components["schemas"]["KioskMachineDiagnostics"];
             /** @description ADR-0044. Hai cửa độc lập. UNKNOWN khi chưa có số đo, lỗi đọc, dữ liệu cũ hoặc máy mất kết nối. Backend cũ có thể không trả trường này. */
             doors?: components["schemas"]["KioskDoorState"][];
             /** @description Trạng thái bình từ MQTT, hiển thị trong cấu hình kiosk. UNKNOWN khi chưa có dữ liệu mới hoặc máy mất kết nối. Không đại diện cho dung tích còn lại. */
             bottles?: components["schemas"]["KioskBottleState"][];
             items: components["schemas"]["KioskCatalogItem"][];
+        };
+        /** @description Thông số MQTT đã lọc như web, chỉ từ heartbeat/telemetry được chấp nhận của đúng máy. Không chứa lệnh, token hoặc chữ ký. Bộ đệm xóa khi backend khởi động lại; dữ liệu thiếu/cũ không xác nhận trạng thái hiện tại. */
+        KioskMachineDiagnostics: {
+            /** Format: date-time */
+            observedAt: string;
+            /** @enum {string} */
+            brokerState: "CONNECTED" | "DISCONNECTED" | "DISABLED";
+            heartbeat: components["schemas"]["KioskDeviceReport"] | null;
+            telemetry: components["schemas"]["KioskDeviceReport"] | null;
+        };
+        KioskDeviceReport: {
+            /** Format: date-time */
+            receivedAt: string;
+            /** @description Chỉ thông số nằm trong danh sách cho phép của bộ giám sát MQTT. */
+            fields: {
+                [key: string]: string | number | boolean | null;
+            };
         };
         KioskDoorState: {
             doorNumber: number;

@@ -7,6 +7,8 @@
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { DoorAccessStore } from '../../shared/device/door-access.js';
+import { MqttClientAdapter } from '../../adapters/mqtt/mqtt.client.js';
+import { buildKioskDiagnostics } from './kiosk-diagnostics.js';
 import type { Schema } from '@scentstation/contracts';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import type { Kysely } from 'kysely';
@@ -105,6 +107,7 @@ export class OrdService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(AlrService) private readonly alr: Pick<AlrService, 'notifyPermissionHolders'>,
     @Optional() @Inject(DoorAccessStore) private readonly doorAccess?: DoorAccessStore,
+    @Optional() @Inject(MqttClientAdapter) private readonly mqtt?: MqttClientAdapter,
   ) {
     // Ngưỡng đọc lười: hằng có thể bị ghi đè qua biến môi trường (app-config.ts).
     this.orderLimiter = new PerMinuteRateLimiter(clock, () =>
@@ -139,6 +142,9 @@ export class OrdService {
       return { doorNumber, status, measuredAt: reading?.measured_at.toISOString() ?? null };
     });
     return {
+      ...(this.mqtt
+        ? { diagnostics: buildKioskDiagnostics(this.mqtt.diagnostics(machineSerial)) }
+        : {}),
       doors,
       bottles: [1, 2, 3, 4, 5].map((slotNumber) => {
         const reading = bottleReadings.find((r) => r.slot_number === slotNumber);

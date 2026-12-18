@@ -13,6 +13,8 @@ export const kiosk = {
   outOfServiceHint: 'Vui lòng quay lại sau ít phút.',
   doorStatesTitle: 'Trạng thái cửa hộp',
   bottleStatesTitle: 'Trạng thái bình · MQTT',
+  machineDiagnosticsTitle: 'Thông số máy · MQTT',
+  machineTelemetryReceivedAt: 'Thông số máy nhận gần nhất',
   bottleNumber: 'Bình {slot}',
   bottlePresent: 'Có bình',
   bottleAbsent: 'Không có bình',
