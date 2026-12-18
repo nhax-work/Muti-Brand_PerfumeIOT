@@ -1,12 +1,14 @@
 # ADR-0062 — Hoàn thiện logic theo góp ý của hội đồng 1.1
 
-**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 4 đã triển khai, các mục khác chưa · **Người quyết:** TV1
+**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 4 và 8 đã triển khai, các mục khác chưa · **Người quyết:** TV1
 
 ADR này chỉ chốt quyết định. Contract, migration, code và kiểm thử của các mục 1 ÷ 6 làm ở đợt sau.
 
 - **Mục 4** (2026-12-18): migration `1797580800000_adr-0062-xac-nhan-san-sang.sql`, endpoint
   `POST /kiosk/orders/{id}/ready`, trường `readyDeadline` trong `OrderStatusView`, FR-ORD-43, màn sẵn sàng
   trên kiosk web và kiosk app.
+- **Mục 8** (2026-12-18): topic `scentstation/{serial}/status` (mqtt.md §2.1), trường `connection_id` trong
+  heartbeat, quyền ACL mới, firmware `scentstation-fp2-service-test-9`, câu FR-IOT-03 và AC.
 
 Gộp mọi thay đổi contract cần cho góp ý ngày 13/12/2026 vào một ADR, như ADR-0037 và ADR-0038. ADR này
 thay câu "chỉ hiển thị" của ADR-0060 (năm công tắc bình) và bổ sung ADR-0007 (khách bấm nút), ADR-0017
@@ -101,18 +103,28 @@ lượt đếm từ `dispense_results` thành công, gồm cả lượt thử c�
 Không đổi API. Thẻ slot và danh sách hóa đơn hiện máy, số slot, số hóa đơn, ngày bắt đầu, ngày kết thúc, số
 ngày còn lại. Làm cùng đợt sửa giao diện.
 
-### 8. Báo mất kết nối nhanh hơn — làm sau
+### 8. Báo mất kết nối nhanh hơn (FR-IOT-03)
 
 Dùng tin "di chúc" của MQTT (Last Will) thì broker tự báo khi máy mất điện, khoảng 22 giây thay cho 90 giây.
-Cần sửa `mqtt.md`, quyền trên broker và nạp lại firmware, nên tách ra, chỉ làm khi còn thời gian thử trên máy.
+Cần sửa `mqtt.md`, quyền trên broker và nạp lại firmware.
+
+Mỗi lần kết nối, firmware sinh một mã kết nối ngẫu nhiên, dùng làm đuôi client id, gắn vào di chúc và vào mọi
+heartbeat. Máy chủ chỉ hạ OFFLINE khi di chúc mang đúng mã của heartbeat gần nhất. Lý do: máy khởi động lại
+nhanh thì broker phát di chúc của kết nối cũ ngay khi kết nối mới vào; không có mã thì máy vừa lên đã bị báo
+mất. Không thêm ngưỡng: `MACHINE_OFFLINE_SEC` giữ nguyên làm lưới an toàn khi di chúc không tới (máy chủ vừa
+khởi động lại, firmware cũ, broker mất tin).
+
+Thứ tự triển khai bắt buộc: thêm quyền `topic write scentstation/{serial}/status` trên broker trước
+(`infra/staging/mqtt-device.sh` bổ sung cho máy đã cấp), rồi mới nạp firmware. Broker kiểm quyền này ngay lúc
+kết nối, nên nạp firmware trước sẽ mất kết nối.
 
 ## Hệ quả
 
 - **Contract:** `schema.sql` (hai cột mới ở `machine_slots`, `orders`; cột bằng chứng ở `refill_sessions`;
   bảng `slot_product_periods`), `openapi.yaml`, `errors.md` (`BOTTLE_NOT_DETECTED`), `constraints.md`
-  (`READY_CONFIRM_MAX_SEC`). `mqtt.md` không đổi.
+  (`READY_CONFIRM_MAX_SEC`). `mqtt.md` thêm topic `status` và trường `connection_id` trong heartbeat (mục 8).
 - **Module:** IOT, ALR, MCH, INV, ORD, DSP, SLT, RPT; kiosk web và kiosk app (mục 4).
-- **Firmware:** không đổi. Mục 1 và 2 chỉ có tác dụng khi máy bật `PCF_BOTTLE_PRESENCE_ENABLED=1` sau khi đấu
+- **Firmware:** mục 8 cần nạp `scentstation-fp2-service-test-9` sau khi đã thêm quyền trên broker. Mục 1 và 2 chỉ có tác dụng khi máy bật `PCF_BOTTLE_PRESENCE_ENABLED=1` sau khi đấu
   đủ công tắc. Trước đó mọi slot là `UNKNOWN`.
 - **Kiosk app cũ** không có nút "Sẵn sàng": khách chờ thêm `READY_CONFIRM_MAX_SEC` rồi nút mới sáng. Phải cập
   nhật app trên máy cùng lúc với máy chủ.

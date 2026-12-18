@@ -126,6 +126,9 @@ WiFiClientSecure transport;
 WiFiClient transport;
 #endif
 MqttClient mqtt(transport);
+// Random per MQTT connection; client id and broker will carry it so a late will of an old link
+// cannot mark a reconnected machine OFFLINE (spec/contracts/mqtt.md §2.1, ADR-0062 item 8).
+String connectionId;
 hw_timer_t* cutoffTimer = nullptr;
 volatile bool hardTimeout = false;
 volatile bool serviceContinuousRunning = false;
@@ -1569,10 +1572,11 @@ void publishHealth() {
   if (millis() - lastHeartbeat >= heartbeatMs) {
     JsonDocument doc;
     commonFields(doc);
-    doc["firmware_version"] = "scentstation-fp2-service-test-8";
+    doc["firmware_version"] = "scentstation-fp2-service-test-9";
     doc["configuration_version"] = configurationVersion;
     doc["operating_mode"] = operatingMode;
     doc["uptime_sec"] = millis() / 1000;
+    doc["connection_id"] = connectionId;
     String payload; serializeJson(doc, payload);
     if (publishPayload("heartbeat", payload, 0)) lastHeartbeat = millis();
   }
@@ -1652,10 +1656,29 @@ bool serviceWifiFailover() {
   return connected;
 }
 
+// New client id and Last Will for every attempt. The broker publishes the will only when the link
+// dies without DISCONNECT (power, Wi-Fi, hang); mqtt.stop() on a planned switch sends DISCONNECT.
+void prepareConnection() {
+  char id[17];
+  snprintf(id, sizeof(id), "%08lx%08lx", static_cast<unsigned long>(esp_random()),
+           static_cast<unsigned long>(esp_random()));
+  connectionId = id;
+  mqtt.setId(String("machine-") + MACHINE_SERIAL + "-" + connectionId);
+  JsonDocument will;
+  commonFields(will);
+  will["state"] = "OFFLINE";
+  will["connection_id"] = connectionId;
+  String payload; serializeJson(will, payload);
+  mqtt.beginWill(topic("status"), payload.length(), false, 1);
+  mqtt.print(payload);
+  mqtt.endWill();
+}
+
 void connectNetwork() {
   const unsigned long now = millis();
   if (!serviceWifiFailover()) return;
   if (!mqttLink.connectDue(now, mqtt.connected(), clockReady, state == DeviceState::WAITING)) return;
+  prepareConnection();
   const bool connected = mqtt.connect(MQTT_HOST, MQTT_PORT);
   mqttLink.attemptFinished(millis());
   if (!connected) {
@@ -1732,7 +1755,6 @@ void setup() {
   transport.setConnectionTimeout(MqttLink::TLS_CONNECT_MS);
   transport.setHandshakeTimeout(MqttLink::TLS_HANDSHAKE_SEC);
 #endif
-  mqtt.setId(String("machine-") + MACHINE_SERIAL);
   mqtt.setUsernamePassword(MQTT_USERNAME, MQTT_PASSWORD);
   mqtt.setCleanSession(true); // Pending commands must not survive a device reboot.
   mqtt.setKeepAliveInterval(MqttLink::KEEPALIVE_MS);

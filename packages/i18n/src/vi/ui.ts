@@ -160,6 +160,7 @@ export const ui = {
   mqttMachine: 'Máy',
   mqttMessageKind: 'Loại bản tin',
   mqttKindHeartbeat: 'Tín hiệu hoạt động',
+  mqttKindStatus: 'Báo mất kết nối (broker)',
   mqttKindTelemetry: 'Thông số máy',
   mqttKindEvent: 'Sự kiện thiết bị',
   mqttKindConfig: 'Cấu hình máy',

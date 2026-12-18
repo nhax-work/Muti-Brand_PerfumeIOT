@@ -3,6 +3,7 @@ import type { MachineMqttMonitor } from '../api';
 
 export const MQTT_KIND_LABELS = {
   heartbeat: 'ui.mqttKindHeartbeat',
+  status: 'ui.mqttKindStatus',
   telemetry: 'ui.mqttKindTelemetry',
   event: 'ui.mqttKindEvent',
   config: 'ui.mqttKindConfig',

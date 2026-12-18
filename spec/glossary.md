@@ -235,6 +235,10 @@ Phiếu `MANUAL_FORM` (khách gửi form không cần mã QR, ADR-0052) mở khi
 | Kết nối | `ONLINE`, `UNSTABLE`, `OFFLINE` |
 | Chế độ | `NORMAL`, `DRAINING`, `MAINTENANCE`, `DISABLED` |
 
+Kết nối chỉ đi xuống theo thời gian; chỉ heartbeat đưa máy về `ONLINE`. **Tin di chúc** (Last Will, ADR-0062
+mục 8): tin thiết bị gửi trước cho broker lúc kết nối, broker phát thay khi kết nối đứt đột ngột. Di chúc của
+đúng kết nối đang dùng đưa máy về `OFFLINE` ngay, không chờ `MACHINE_OFFLINE_SEC` (`mqtt.md` §2.1).
+
 ```
 NORMAL ──> DRAINING ──> MAINTENANCE ──> NORMAL   (sau checklist, FR-MNT-12)
    └──────────────────────> MAINTENANCE           (ép chuyển khẩn cấp, lý do bắt buộc — FR-MNT-17)

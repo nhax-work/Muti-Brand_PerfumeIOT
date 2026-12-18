@@ -449,6 +449,31 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
     );
   });
 
+  it('test_FR_IOT_03_each_connection_registers_will_with_its_own_connection_id', () => {
+    // ADR-0062 mục 8 / mqtt.md §2.1: client id và di chúc mới cho mỗi lần thử, trước connect().
+    const prepare = body('prepareConnection');
+    expect(prepare).toContain('esp_random()');
+    expect(prepare).toContain(
+      'mqtt.setId(String("machine-") + MACHINE_SERIAL + "-" + connectionId)',
+    );
+    expect(prepare).toContain('will["state"] = "OFFLINE"');
+    expect(prepare).toContain('will["connection_id"] = connectionId');
+    // QoS 1, không retain: di chúc cũ không được nằm lại trên broker.
+    expect(prepare).toContain('mqtt.beginWill(topic("status"), payload.length(), false, 1)');
+    expect(prepare.indexOf('mqtt.beginWill(')).toBeLessThan(prepare.indexOf('mqtt.endWill()'));
+    const connect = body('connectNetwork');
+    expect(connect.indexOf('prepareConnection()')).toBeGreaterThan(
+      connect.indexOf('mqttLink.connectDue('),
+    );
+    expect(connect.indexOf('prepareConnection()')).toBeLessThan(
+      connect.indexOf('mqtt.connect(MQTT_HOST'),
+    );
+    expect(body('setup')).not.toContain('mqtt.setId(');
+    expect(body('publishHealth')).toContain('doc["connection_id"] = connectionId');
+    // Đổi Wi-Fi có chủ đích dùng stop() (gửi DISCONNECT) để broker bỏ di chúc.
+    expect(body('serviceWifiFailover')).toContain('mqtt.stop()');
+  });
+
   it('quyền mở cửa cần chữ ký thật, khớp version và có hạn; FLOW chỉ nhận USB', () => {
     const config = body('applyConfiguration');
     expect(config).toContain('doorAlarm.revoke()');

@@ -1,5 +1,7 @@
 # Firmware cho bảng mạch Rev C hiện tại
 
+Bản `scentstation-fp2-service-test-9` đăng ký tin di chúc MQTT (ADR-0062 mục 8): mỗi lần kết nối có client id `machine-<serial>-<mã ngẫu nhiên>`, heartbeat mang cùng mã đó trong `connection_id`. Mất điện hoặc mất Wi-Fi thì máy chủ báo OFFLINE sau khoảng 22 giây thay vì 90 giây. **Trước khi nạp**, tài khoản MQTT của máy phải có quyền `topic write scentstation/<serial>/status`: trên staging chạy lại `bash infra/staging/mqtt-device.sh <serial>` (script tự bổ sung quyền cho máy đã cấp). Thiếu quyền này thì broker từ chối kết nối.
+
 Từ bản `scentstation-fp2-service-test-8`, telemetry gửi tên Wi-Fi đang kết nối, nhãn PRIMARY/BACKUP, RSSI/kênh để hiển thị tại web **Chi tiết máy → Thông tin máy → Wi-Fi của ESP**. Không gửi mật khẩu; cần backend/web hỗ trợ ADR-0053. Mẫu được lưu có timestamp, không coi tên mạng cũ là kết nối hiện tại khi máy offline.
 
 ## TEST từ web (ADR-0047)

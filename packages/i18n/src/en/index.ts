@@ -1114,6 +1114,7 @@ export const en: SameKeysAs<typeof vi> = {
     mqttMachine: 'Machine',
     mqttMessageKind: 'Message type',
     mqttKindHeartbeat: 'Device heartbeat',
+    mqttKindStatus: 'Connection lost (broker)',
     mqttKindTelemetry: 'Machine telemetry',
     mqttKindEvent: 'Device event',
     mqttKindConfig: 'Machine configuration',

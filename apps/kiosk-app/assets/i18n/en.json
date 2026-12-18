@@ -841,6 +841,7 @@
   "ui.mqttMachine": "Machine",
   "ui.mqttMessageKind": "Message type",
   "ui.mqttKindHeartbeat": "Device heartbeat",
+  "ui.mqttKindStatus": "Connection lost (broker)",
   "ui.mqttKindTelemetry": "Machine telemetry",
   "ui.mqttKindEvent": "Device event",
   "ui.mqttKindConfig": "Machine configuration",

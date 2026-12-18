@@ -149,6 +149,7 @@ Mọi lệnh chạy trên VM, trong `/opt/scentstation/app`:
 | Mở psql | `bash infra/staging/run.sh psql` |
 | Sao lưu CSDL | `bash infra/staging/run.sh exec -T db pg_dump -U scent scentstation \| gzip > ~/backup-$(date +%F).sql.gz` |
 | Thêm máy mới | `bash infra/staging/mqtt-device.sh M002` |
+| Thêm quyền tin di chúc cho máy đã cấp (ADR-0062 mục 8, làm **trước** khi nạp firmware `service-test-9`) | `bash infra/staging/mqtt-device.sh M001` |
 
 **Xem CSDL bằng DBeaver.** CSDL chỉ nghe trên `127.0.0.1` của VM, internet không tới được; DBeaver
 tự mở đường hầm SSH. *New Database Connection → PostgreSQL*:

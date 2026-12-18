@@ -7,6 +7,7 @@ const PREFIX = 'scentstation';
 
 export type DeviceTopicSuffix =
   | 'heartbeat'
+  | 'status'
   | 'telemetry'
   | 'event'
   | 'command'

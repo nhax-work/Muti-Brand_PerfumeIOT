@@ -1119,7 +1119,7 @@ components:
         at: { type: string, format: date-time }
         direction: { type: string, enum: [IN, OUT] }
         topic: { type: string }
-        kind: { type: string, enum: [heartbeat, telemetry, event, config, command, command/result, test/command, test/result] }
+        kind: { type: string, enum: [heartbeat, status, telemetry, event, config, command, command/result, test/command, test/result] }
         status: { type: string, enum: [ACCEPTED, IGNORED, REJECTED, SENT, FAILED] }
         fields:
           type: object

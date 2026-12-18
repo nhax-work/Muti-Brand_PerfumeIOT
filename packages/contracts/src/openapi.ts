@@ -5582,7 +5582,7 @@ export interface components {
             direction: "IN" | "OUT";
             topic: string;
             /** @enum {string} */
-            kind: "heartbeat" | "telemetry" | "event" | "config" | "command" | "command/result" | "test/command" | "test/result";
+            kind: "heartbeat" | "status" | "telemetry" | "event" | "config" | "command" | "command/result" | "test/command" | "test/result";
             /** @enum {string} */
             status: "ACCEPTED" | "IGNORED" | "REJECTED" | "SENT" | "FAILED";
             /** @description Chỉ thông số cho phép; command_ref là hash rút gọn để đối chiếu lệnh và phản hồi. */

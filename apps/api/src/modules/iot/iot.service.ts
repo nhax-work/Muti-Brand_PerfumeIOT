@@ -17,7 +17,7 @@ import type {
 import type { Transaction } from 'kysely';
 import { AlrService } from '../alr/index.js';
 import { machineHasActiveDispenseWork } from '../mch/index.js';
-import type { DeviceEvent, Heartbeat, Telemetry } from './iot.messages.js';
+import type { DeviceEvent, DeviceStatus, Heartbeat, Telemetry } from './iot.messages.js';
 import { telemetrySlots } from './iot.messages.js';
 
 export interface DeviceConfiguration {
@@ -47,6 +47,9 @@ export interface DeviceConfiguration {
 export class IotService {
   // Chỉ cache nội dung đã publish thành công; version và dữ liệu nguồn vẫn nằm trong DB.
   private readonly published = new Map<string, string>();
+  // connection_id trong heartbeat gần nhất của từng máy (mqtt.md §2.1). Chỉ giữ trong bộ nhớ: sau khi
+  // backend khởi động lại thì bỏ qua di chúc tới khi có heartbeat, MACHINE_OFFLINE_SEC vẫn bắt được.
+  private readonly connections = new Map<string, string>();
 
   constructor(
     @Inject(DATABASE) private readonly db: Database,
@@ -73,6 +76,8 @@ export class IotService {
         .executeTakeFirst();
       if (!machine) return false;
       const now = this.clock.now();
+      if (message.connection_id) this.connections.set(machine.id, message.connection_id);
+      else this.connections.delete(machine.id);
       await tx
         .updateTable('machines')
         .set({
@@ -287,6 +292,43 @@ export class IotService {
     return true;
   }
 
+  /**
+   * Tin di chúc (mqtt.md §2.1, ADR-0062 mục 8): broker báo kết nối của máy vừa mất mà không có
+   * DISCONNECT. Chỉ tin di chúc của đúng kết nối đang gửi heartbeat mới hạ máy xuống OFFLINE — di chúc
+   * của kết nối cũ tới muộn không được đè lên kết nối mới.
+   *
+   * @returns `true` nếu đã chuyển máy sang OFFLINE
+   */
+  async connectionWill(message: DeviceStatus): Promise<boolean> {
+    return this.db.transaction().execute(async (tx) => {
+      const machine = await tx
+        .selectFrom('machines')
+        .select(['id', 'status', 'last_seen_at'])
+        .where('serial_number', '=', message.machine_serial)
+        .where('simulator_enabled', '=', false)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!machine || machine.status === 'OFFLINE') return false;
+      if (this.connections.get(machine.id) !== message.connection_id) return false;
+      this.connections.delete(machine.id);
+      const now = this.clock.now();
+      await this.markOffline(tx, machine, now, {
+        ...(machine.last_seen_at
+          ? {
+              last_heartbeat_at: machine.last_seen_at.toISOString(),
+              heartbeat_gap_sec: Math.max(
+                0,
+                Math.floor((now.getTime() - machine.last_seen_at.getTime()) / 1000),
+              ),
+            }
+          : {}),
+        connection_id: message.connection_id,
+        evidence: 'BROKER_WILL',
+      });
+      return true;
+    });
+  }
+
   async sweepConnections(): Promise<number> {
     const now = this.clock.now();
     const unstableMs =
@@ -308,41 +350,28 @@ export class IotService {
           : Infinity;
         const next =
           elapsed >= offlineMs ? 'OFFLINE' : elapsed >= unstableMs ? 'UNSTABLE' : 'ONLINE';
-        if (machine.status === next) continue;
-        await tx
-          .updateTable('machines')
-          .set({ status: next, updated_at: now })
-          .where('id', '=', machine.id)
-          .execute();
-        await this.history(tx, machine.id, machine.status, next, now, 'SYSTEM');
-        if (next !== 'ONLINE' && machine.last_seen_at)
-          await this.connectionEvent(
-            tx,
-            machine.id,
-            next === 'OFFLINE' ? 'CONNECTION_LOST' : 'CONNECTION_UNSTABLE',
-            now,
-            {
-              previous_status: machine.status,
-              status: next,
+        // Chỉ đi xuống theo thời gian (mqtt.md §2): máy bị di chúc hạ OFFLINE vẫn có last_seen_at mới,
+        // nhưng chỉ heartbeat mới được đưa nó về ONLINE.
+        if (CONNECTION_RANK[next] <= CONNECTION_RANK[machine.status]) continue;
+        const evidence = machine.last_seen_at
+          ? {
               last_heartbeat_at: machine.last_seen_at.toISOString(),
               heartbeat_gap_sec: Math.max(0, Math.floor(elapsed / 1000)),
               threshold_sec: (next === 'OFFLINE' ? offlineMs : unstableMs) / 1000,
-              cause: 'UNKNOWN',
               evidence: 'HEARTBEAT_TIMEOUT',
-            },
-          );
+            }
+          : null;
         if (next === 'OFFLINE') {
-          await this.alr.raiseAlert(
-            {
-              machineId: machine.id,
-              type: 'MACHINE_OFFLINE',
-              severity: 'HIGH',
-              deduplicationKey: `machine-offline:${machine.id}`,
-              title: translate(DEFAULT_LOCALE, 'alr.machineOfflineAlertTitle'),
-              at: now,
-            },
-            tx,
-          );
+          await this.markOffline(tx, machine, now, evidence);
+        } else {
+          await this.setConnectionStatus(tx, machine, next, now);
+          if (evidence)
+            await this.connectionEvent(tx, machine.id, 'CONNECTION_UNSTABLE', now, {
+              previous_status: machine.status,
+              status: next,
+              ...evidence,
+              cause: 'UNKNOWN',
+            });
         }
         count++;
       }
@@ -554,6 +583,48 @@ export class IotService {
     });
   }
 
+  private async setConnectionStatus(
+    tx: Transaction<DB>,
+    machine: { id: string; status: MachineConnectionStatus },
+    next: MachineConnectionStatus,
+    now: Date,
+  ): Promise<void> {
+    await tx
+      .updateTable('machines')
+      .set({ status: next, updated_at: now })
+      .where('id', '=', machine.id)
+      .execute();
+    await this.history(tx, machine.id, machine.status, next, now, 'SYSTEM');
+  }
+
+  /** OFFLINE do hết giờ heartbeat hay do di chúc đều ghi lịch sử, sự kiện và cảnh báo như nhau. */
+  private async markOffline(
+    tx: Transaction<DB>,
+    machine: { id: string; status: MachineConnectionStatus },
+    now: Date,
+    evidence: Record<string, unknown> | null,
+  ): Promise<void> {
+    await this.setConnectionStatus(tx, machine, 'OFFLINE', now);
+    if (evidence)
+      await this.connectionEvent(tx, machine.id, 'CONNECTION_LOST', now, {
+        previous_status: machine.status,
+        status: 'OFFLINE',
+        ...evidence,
+        cause: 'UNKNOWN',
+      });
+    await this.alr.raiseAlert(
+      {
+        machineId: machine.id,
+        type: 'MACHINE_OFFLINE',
+        severity: 'HIGH',
+        deduplicationKey: `machine-offline:${machine.id}`,
+        title: translate(DEFAULT_LOCALE, 'alr.machineOfflineAlertTitle'),
+        at: now,
+      },
+      tx,
+    );
+  }
+
   private async connectionEvent(
     tx: Transaction<DB>,
     machineId: string,
@@ -594,6 +665,12 @@ export class IotService {
       .execute();
   }
 }
+
+const CONNECTION_RANK: Record<MachineConnectionStatus, number> = {
+  ONLINE: 0,
+  UNSTABLE: 1,
+  OFFLINE: 2,
+};
 
 /**
  * Chế độ gửi xuống thiết bị (mqtt.md §7). DRAINING chỉ tồn tại ở backend (ADR-0015 mục 7): thiết bị

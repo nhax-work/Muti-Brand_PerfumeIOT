@@ -834,6 +834,7 @@
   "ui.mqttMachine": "Máy",
   "ui.mqttMessageKind": "Loại bản tin",
   "ui.mqttKindHeartbeat": "Tín hiệu hoạt động",
+  "ui.mqttKindStatus": "Báo mất kết nối (broker)",
   "ui.mqttKindTelemetry": "Thông số máy",
   "ui.mqttKindEvent": "Sự kiện thiết bị",
   "ui.mqttKindConfig": "Cấu hình máy",
