@@ -11,12 +11,18 @@ class KioskCatalog {
     required this.items,
     this.doors = const [],
     this.bottles = const [],
+    this.diagnostics,
   });
 
   factory KioskCatalog.fromJson(Map<String, dynamic> json) => KioskCatalog(
     machineSerial: json['machineSerial'] as String,
     machineStatus: json['machineStatus'] as String,
     operatingMode: json['operatingMode'] as String,
+    diagnostics: json['diagnostics'] is Map<String, dynamic>
+        ? KioskMachineDiagnostics.fromJson(
+            json['diagnostics'] as Map<String, dynamic>,
+          )
+        : null,
     doors: ((json['doors'] as List<dynamic>?) ?? const [])
         .map((e) => KioskDoorState.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -38,6 +44,70 @@ class KioskCatalog {
   final List<KioskCatalogItem> items;
   final List<KioskDoorState> doors;
   final List<KioskBottleState> bottles;
+  final KioskMachineDiagnostics? diagnostics;
+}
+
+/// Cùng thông số đã lọc với web; không mang lệnh hoặc thông tin xác thực.
+class KioskMachineDiagnostics {
+  const KioskMachineDiagnostics({
+    required this.observedAt,
+    required this.brokerState,
+    this.heartbeat,
+    this.telemetry,
+  });
+  factory KioskMachineDiagnostics.fromJson(
+    Map<String, dynamic> json,
+  ) => KioskMachineDiagnostics(
+    observedAt: json['observedAt'] as String? ?? '',
+    brokerState: json['brokerState'] as String? ?? 'DISABLED',
+    heartbeat: json['heartbeat'] is Map<String, dynamic>
+        ? KioskDeviceReport.fromJson(json['heartbeat'] as Map<String, dynamic>)
+        : null,
+    telemetry: json['telemetry'] is Map<String, dynamic>
+        ? KioskDeviceReport.fromJson(json['telemetry'] as Map<String, dynamic>)
+        : null,
+  );
+  final String observedAt;
+  final String brokerState;
+  final KioskDeviceReport? heartbeat;
+  final KioskDeviceReport? telemetry;
+
+  /// Tuổi bản tin dùng đồng hồ server, cộng thời gian chờ trên kiosk; không tin giờ ESP.
+  bool isFresh(KioskDeviceReport? report, Duration elapsed, Duration maxAge) {
+    final observed = DateTime.tryParse(observedAt);
+    final received = DateTime.tryParse(report?.receivedAt ?? '');
+    if (brokerState != 'CONNECTED' ||
+        observed == null ||
+        received == null ||
+        elapsed.isNegative) {
+      return false;
+    }
+    final initialAge = observed.difference(received);
+    return !initialAge.isNegative && initialAge + elapsed <= maxAge;
+  }
+}
+
+class KioskDeviceReport {
+  const KioskDeviceReport({required this.receivedAt, required this.fields});
+  factory KioskDeviceReport.fromJson(Map<String, dynamic> json) {
+    final raw = json['fields'] as Map<String, dynamic>? ?? const {};
+    return KioskDeviceReport(
+      receivedAt: json['receivedAt'] as String? ?? '',
+      fields: Map.unmodifiable(
+        Map.fromEntries(
+          raw.entries.where(
+            (e) =>
+                e.value == null ||
+                e.value is String ||
+                e.value is num ||
+                e.value is bool,
+          ),
+        ),
+      ),
+    );
+  }
+  final String receivedAt;
+  final Map<String, Object?> fields;
 }
 
 class KioskBottleState {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/api/models.dart';
@@ -5,17 +6,38 @@ import '../../core/i18n.dart';
 import '../theme.dart';
 
 /// Hai cửa độc lập; mất mạng hoặc chưa có dữ liệu không được hiển thị là cửa đóng.
-class DoorStatusPanel extends StatelessWidget {
+class DoorStatusPanel extends StatefulWidget {
   const DoorStatusPanel({super.key});
   @override
+  State<DoorStatusPanel> createState() => _DoorStatusPanelState();
+}
+
+class _DoorStatusPanelState extends State<DoorStatusPanel> {
+  late final Timer _expiry;
+  @override
+  void initState() {
+    super.initState();
+    _expiry = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _expiry.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final catalog = AppScope.of(context).catalog;
+    final services = AppScope.of(context);
+    final catalog = services.catalog;
     return ListenableBuilder(
       listenable: catalog,
       builder: (context, _) {
         final i18n = context.i18n;
-        final live =
-            catalog.error == null && catalog.data?.machineStatus == 'ONLINE';
+        final live = catalog.isTelemetryFreshFor(services.config.machineSerial);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [

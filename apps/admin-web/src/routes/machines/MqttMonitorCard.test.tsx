@@ -64,6 +64,58 @@ afterEach(() => {
   mocks.refresh.mockClear();
 });
 describe('Thẻ giám sát MQTT theo máy', () => {
+  it('hiện hai cửa ngay trong tổng quan và chỉ đổi đúng cửa có tín hiệu thay đổi', () => {
+    data.broker.state = 'CONNECTED';
+    data.heartbeat.state = 'ONLINE';
+    data.latestTelemetry = {
+      id: 'doors',
+      at: new Date(Date.now() - 1000).toISOString(),
+      direction: 'IN',
+      kind: 'telemetry',
+      topic: 'scentstation/M001/telemetry',
+      status: 'ACCEPTED',
+      fields: { sensor_present: true, inputs_valid: true, door_1_open: true, door_2_open: false },
+    };
+    const view = renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Cửa 1')).toBeTruthy();
+    expect(screen.getByText('Cửa 2')).toBeTruthy();
+    expect(screen.getByText('Đang mở')).toBeTruthy();
+    expect(screen.getByText('Đã đóng')).toBeTruthy();
+    data.latestTelemetry.fields.door_1_open = false;
+    view.rerender(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getAllByText('Đã đóng')).toHaveLength(2);
+    expect(screen.queryByText('Đang mở')).toBeNull();
+    data.broker.state = 'DISCONNECTED';
+    view.rerender(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getAllByText('Chưa rõ')).toHaveLength(2);
+    expect(screen.queryByText('Đã đóng')).toBeNull();
+  });
+  it('mở dòng bản tin để xem thông số đầy đủ có nhãn, không in JSON', () => {
+    data.messages = [
+      {
+        id: 'details',
+        at: data.observedAt,
+        direction: 'IN',
+        kind: 'telemetry',
+        topic: 'scentstation/M001/telemetry',
+        status: 'ACCEPTED',
+        fields: {
+          power_status: 'AC',
+          wifi_ssid: 'Demo network',
+          wifi_rssi_dbm: -48,
+          slot_1_actuator_status: 'IDLE',
+        },
+      },
+    ];
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Nguồn điện chính')).toBeTruthy();
+    expect(screen.queryByText('Demo network')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand row' }));
+    expect(screen.getByText('Demo network')).toBeTruthy();
+    expect(screen.getByText('-48 dBm')).toBeTruthy();
+    expect(screen.getByText('Cụm chấp hành 1')).toBeTruthy();
+    expect(screen.queryByText(/"wifi_ssid"/)).toBeNull();
+  });
   it('hiện từng bình và không hiển thị trạng thái cũ khi broker mất kết nối', () => {
     data.broker.state = 'CONNECTED';
     data.heartbeat.state = 'ONLINE';
@@ -154,6 +206,10 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     expect(screen.getByText('Chờ ESP nhận cấu hình')).toBeTruthy();
     expect(screen.getByText('Backend → ESP')).toBeTruthy();
     expect(screen.getByText('scentstation/M001/config')).toBeTruthy();
+    expect(screen.getByText('Cấu hình máy')).toBeTruthy();
+    expect(screen.getByText('Phiên bản cấu hình')).toBeTruthy();
+    expect(screen.getAllByText('M001').length).toBeGreaterThan(0);
+    expect(screen.queryByText('{"configuration_version":12}')).toBeNull();
     expect(screen.getByText('Đã gửi tới broker')).toBeTruthy();
     expect(screen.getByText(/READ_MISMATCH/)).toBeTruthy();
     expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();

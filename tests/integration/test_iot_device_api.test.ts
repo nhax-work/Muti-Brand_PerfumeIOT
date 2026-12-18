@@ -149,6 +149,8 @@ describe('Telemetry (FR-IOT-04)', () => {
       'ACTUATOR_STATUS',
       'BOTTLE_PRESENCE',
       'BOTTLE_PRESENCE',
+      'DOOR_1_OPEN',
+      'DOOR_2_OPEN',
       'DOOR_OPEN',
       'POWER_STATUS',
     ]);
@@ -156,7 +158,16 @@ describe('Telemetry (FR-IOT-04)', () => {
       (r) => r.readingType === 'ACTUATOR_STATUS' && r.slotId === fx.slots[1],
     );
     expect(slot2).toMatchObject({ slotId: fx.slots[1], measuredAt: ts });
-    expect(body.meta.total).toBe(6);
+    expect(body.meta.total).toBe(8);
+    // Thiếu tín hiệu từng cửa phải ghi UNKNOWN, không suy từ door_open tổng hợp.
+    for (const door of [1, 2]) {
+      expect(body.items.find((r) => r.readingType === `DOOR_${door}_OPEN`)).toMatchObject({
+        slotId: null,
+        numericValue: null,
+        measuredAt: ts,
+        payload: { door_number: door, status: 'UNKNOWN' },
+      });
+    }
   });
 
   it('lỗi driver được lưu, đọc qua API và tạo cảnh báo một lần cho mỗi slot bị khóa', async () => {

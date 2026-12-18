@@ -182,17 +182,17 @@ export class IotService {
       add('DOOR_OPEN', null, message.door_open ? 1 : 0, null, { door_open: message.door_open });
       if (message.door_alarm) {
         add('DOOR_ALARM', null, message.door_alarm.buzzer_on ? 1 : 0, null, message.door_alarm);
-        for (const door of [1, 2] as const) {
-          const open = message.door_alarm[`door_${door}_open`];
-          const valid =
-            message.door_alarm.sensor_present &&
-            message.door_alarm.inputs_valid !== false &&
-            typeof open === 'boolean';
-          add(`DOOR_${door}_OPEN`, null, valid ? (open ? 1 : 0) : null, null, {
-            door_number: door,
-            status: valid ? (open ? 'OPEN' : 'CLOSED') : 'UNKNOWN',
-          });
-        }
+      }
+      for (const door of [1, 2] as const) {
+        const open = message.door_alarm?.[`door_${door}_open`];
+        const valid =
+          message.door_alarm?.sensor_present &&
+          message.door_alarm?.inputs_valid !== false &&
+          typeof open === 'boolean';
+        add(`DOOR_${door}_OPEN`, null, valid ? (open ? 1 : 0) : null, null, {
+          door_number: door,
+          status: valid ? (open ? 'OPEN' : 'CLOSED') : 'UNKNOWN',
+        });
       }
       add('POWER_STATUS', null, null, null, { power_status: message.power_status });
       if (message.wifi)

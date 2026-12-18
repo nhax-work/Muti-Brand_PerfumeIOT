@@ -18,6 +18,8 @@ import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { useMqttMonitor, type Machine, type MachineMqttMonitor } from '../api';
 import { MachineWifiStatus } from './MachineWifiStatus';
+import { MqttMessageDetails } from './MqttMessageDetails';
+import { MQTT_KIND_LABELS } from './mqtt-message-labels';
 
 type Trace = MachineMqttMonitor['messages'][number];
 const STATUS = {
@@ -47,7 +49,7 @@ export function MqttMonitorCard({
   const unknown = t('ui.mqttUnknown');
   const driver = data?.latestTelemetry?.fields;
   const telemetryAge = data?.latestTelemetry ? now - Date.parse(data.latestTelemetry.at) : Infinity;
-  const bottlesFresh =
+  const telemetryFresh =
     !query.isError &&
     data?.broker.state === 'CONNECTED' &&
     data.heartbeat.state === 'ONLINE' &&
@@ -83,6 +85,9 @@ export function MqttMonitorCard({
             bordered
             style={{ margin: '16px 0' }}
           >
+            <Descriptions.Item label={t('ui.mqttMachine')} span={{ xs: 1, sm: 2 }}>
+              <Typography.Text strong>{data.machineSerial}</Typography.Text>
+            </Descriptions.Item>
             <Descriptions.Item label={t('ui.mqttBroker')}>
               <Tag color={data.broker.state === 'CONNECTED' ? 'green' : 'red'}>
                 {t(
@@ -145,6 +150,27 @@ export function MqttMonitorCard({
                     : unknown}
               </Tag>
             </Descriptions.Item>
+            {[1, 2].map((door) => {
+              const open = driver?.[`door_${door}_open`];
+              const valid =
+                telemetryFresh &&
+                driver?.sensor_present === true &&
+                driver.inputs_valid !== false &&
+                typeof open === 'boolean';
+              return (
+                <Descriptions.Item key={door} label={t('ui.doorNumber', { door })}>
+                  <Tag color={valid ? (open ? 'red' : 'green') : 'default'}>
+                    {t(
+                      !valid
+                        ? 'ui.doorStateUnknown'
+                        : open
+                          ? 'ui.doorStateOpen'
+                          : 'ui.doorStateClosed',
+                    )}
+                  </Tag>
+                </Descriptions.Item>
+              );
+            })}
             <Descriptions.Item label={t('ui.machineWifi')} span={{ xs: 1, sm: 2 }}>
               <MachineWifiStatus machineId={machineId} status={status} />
             </Descriptions.Item>
@@ -184,7 +210,7 @@ export function MqttMonitorCard({
               const prefix = `slot_${slot}_bottle_`;
               const sampleAge = driver?.[`${prefix}age_ms`];
               const valid =
-                bottlesFresh &&
+                telemetryFresh &&
                 driver?.[`${prefix}valid`] === true &&
                 typeof sampleAge === 'number' &&
                 sampleAge >= 0 &&
@@ -210,22 +236,40 @@ export function MqttMonitorCard({
           <Typography.Paragraph>
             {t('ui.mqttWindow', { at: formatDateTime(data.windowStartedAt), ...data.counters })}
           </Typography.Paragraph>
+          <Typography.Paragraph type="secondary">
+            {t('ui.mqttHistoricalFields')} {t('ui.mqttExpandHint')}
+          </Typography.Paragraph>
           <Table<Trace>
             rowKey="id"
             size="small"
             dataSource={data.messages}
             pagination={{ pageSize: 10, showSizeChanger: false }}
-            scroll={{ x: 800 }}
+            scroll={{ x: 1100 }}
             locale={{ emptyText: t('ui.mqttEmpty') }}
+            expandable={{
+              expandedRowRender: (message) => <MqttMessageDetails message={message} />,
+              rowExpandable: (message) =>
+                message.status !== 'REJECTED' &&
+                message.status !== 'FAILED' &&
+                Object.keys(message.fields).length > 0,
+            }}
             columns={[
+              {
+                title: t('ui.mqttMachine'),
+                key: 'machine',
+                width: 90,
+                render: () => <Typography.Text strong>{data.machineSerial}</Typography.Text>,
+              },
               {
                 title: t('ui.telemetryAt'),
                 dataIndex: 'at',
+                width: 140,
                 render: (at: string) => formatDateTime(at),
               },
               {
                 title: t('ui.mqttDirection'),
                 dataIndex: 'direction',
+                width: 140,
                 render: (d: Trace['direction']) => (
                   <Tag color={d === 'IN' ? 'blue' : 'purple'}>
                     {t(d === 'IN' ? 'ui.mqttInbound' : 'ui.mqttOutbound')}
@@ -233,17 +277,25 @@ export function MqttMonitorCard({
                 ),
               },
               {
-                title: 'Topic',
-                dataIndex: 'topic',
-                render: (topic: string) => (
-                  <Typography.Text code style={{ overflowWrap: 'anywhere' }}>
-                    {topic}
-                  </Typography.Text>
+                title: t('ui.mqttMessageKind'),
+                key: 'kind',
+                width: 180,
+                render: (_: unknown, message: Trace) => (
+                  <Space orientation="vertical" size={4}>
+                    <Typography.Text>{t(MQTT_KIND_LABELS[message.kind])}</Typography.Text>
+                    <Typography.Text
+                      type="secondary"
+                      style={{ fontSize: 12, overflowWrap: 'anywhere' }}
+                    >
+                      {message.topic}
+                    </Typography.Text>
+                  </Space>
                 ),
               },
               {
                 title: t('ui.telemetryValue'),
                 dataIndex: 'status',
+                width: 140,
                 render: (s: Trace['status']) => (
                   <Tag
                     color={
@@ -260,11 +312,9 @@ export function MqttMonitorCard({
               },
               {
                 title: t('ui.mqttFields'),
-                dataIndex: 'fields',
-                render: (f: Trace['fields']) => (
-                  <Typography.Text style={{ overflowWrap: 'anywhere' }}>
-                    {JSON.stringify(f)}
-                  </Typography.Text>
+                key: 'fields',
+                render: (_: unknown, message: Trace) => (
+                  <MqttMessageDetails message={message} compact />
                 ),
               },
             ]}

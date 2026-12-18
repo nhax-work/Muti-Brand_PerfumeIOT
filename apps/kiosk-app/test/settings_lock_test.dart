@@ -78,6 +78,7 @@ void main() {
       );
       expect(find.text(i18n.t('kiosk.settingsLockOn')), findsOneWidget);
 
+      await tester.ensureVisible(find.text(i18n.t('kiosk.settingsLockUnlock')));
       await tester.tap(find.text(i18n.t('kiosk.settingsLockUnlock')));
       await tester.pumpAndSettle();
 
@@ -97,6 +98,7 @@ void main() {
       );
       final remove = find.text(i18n.t('kiosk.settingsLockRemove'));
 
+      await tester.ensureVisible(remove);
       await tester.tap(remove);
       await tester.pumpAndSettle();
       await tester.tap(find.text(i18n.t('kiosk.cancel')));
@@ -104,6 +106,7 @@ void main() {
       expect(platform.calls, isNot(contains('relinquish')));
       expect(find.text(i18n.t('kiosk.settingsLockOn')), findsOneWidget);
 
+      await tester.ensureVisible(remove);
       await tester.tap(remove);
       await tester.pumpAndSettle();
       await tester.tap(remove.last); // nút xác nhận trong hộp thoại

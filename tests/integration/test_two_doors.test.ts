@@ -139,4 +139,17 @@ describe('Hai cửa độc lập dùng chung còi', () => {
     await app.get(IotService).telemetry(old);
     expect((await catalog()).doors.map((d) => d.status)).toEqual(['UNKNOWN', 'UNKNOWN']);
   });
+  it('bản tin mới không có door_alarm xóa xác nhận cũ của cả hai cửa', async () => {
+    await send(false, false);
+    const old = TelemetryMessage.parse({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: new Date().toISOString(),
+      door_open: false,
+      power_status: 'AC',
+      slots: [],
+    });
+    await app.get(IotService).telemetry(old);
+    expect((await catalog()).doors.map((door) => door.status)).toEqual(['UNKNOWN', 'UNKNOWN']);
+  });
 });

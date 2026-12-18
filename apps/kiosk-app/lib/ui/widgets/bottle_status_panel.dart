@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/api/models.dart';
 import '../../core/i18n.dart';
-import '../../generated/constraints.g.dart';
 import '../theme.dart';
 
 /// Chỉ dùng trong màn cấu hình; trạng thái do API tổng hợp từ MQTT, không suy ra tồn kho.
@@ -40,17 +39,7 @@ class _BottleStatusPanelState extends State<BottleStatusPanel> {
       listenable: catalog,
       builder: (context, _) {
         final i18n = context.i18n;
-        final refreshed = catalog.lastRefreshedAt;
-        final age = refreshed == null
-            ? null
-            : DateTime.now().difference(refreshed);
-        final live =
-            catalog.error == null &&
-            catalog.data?.machineStatus == 'ONLINE' &&
-            catalog.data?.machineSerial == services.config.machineSerial &&
-            age != null &&
-            !age.isNegative &&
-            age <= const Duration(seconds: SpecConstraints.MACHINE_OFFLINE_SEC);
+        final live = catalog.isTelemetryFreshFor(services.config.machineSerial);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
