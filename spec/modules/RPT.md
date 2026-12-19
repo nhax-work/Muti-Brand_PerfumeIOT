@@ -1,13 +1,14 @@
 # FR-RPT — Dashboard và báo cáo
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A16 · 15 FR  
-> Trạng thái AC: **một phần** — FR-RPT-04 soát lại và có AC theo ADR-0015; FR-RPT-13, 14 có AC theo ADR-0038 mục 6 (2026-12-07); các FR khác dạng CRUD/báo cáo tổng hợp  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A16 · 16 FR  
+> Trạng thái AC: **một phần** — FR-RPT-04 soát lại và có AC theo ADR-0015; FR-RPT-13, 14 có AC theo ADR-0038 mục 6 (2026-12-07); FR-RPT-16 có AC theo ADR-0062 mục 6 (2026-12-19); các FR khác dạng CRUD/báo cáo tổng hợp  
 > Phụ trách: TV4 / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu  
 
 Đọc kèm: `spec/glossary.md`, `spec/errors.md`, `spec/constraints.md`,
 `spec/decisions/0015-dung-ban-an-toan-va-bao-ve-khach-tai-may.md`,
-`spec/decisions/0038-hoan-thien-theo-nhan-xet-review-2.md`
+`spec/decisions/0038-hoan-thien-theo-nhan-xet-review-2.md`,
+`spec/decisions/0062-hoan-thien-theo-gop-y-hoi-dong-1-1.md`
 
 ---
 
@@ -77,6 +78,27 @@
   * **AC2 (Excel đọc đúng):** File mã hóa UTF-8 có BOM, ngăn dòng CRLF; ô có dấu phẩy, ngoặc kép hoặc xuống dòng được bọc ngoặc kép.
   * **AC3 (Chống chèn công thức):** Ô chữ bắt đầu bằng `=`, `+`, `-`, `@` (và tab, CR) được thêm dấu `'` phía trước. Số do hệ thống tính giữ nguyên.
 * **Test:** `test_FR_RPT_14_*` (`apps/admin-web/src/shared/csv/csv.test.ts`, `apps/admin-web/src/routes/reports/ReportsPage.test.tsx`)
+
+---
+
+## FR-RPT-16 — Tổng quan theo thương hiệu
+* **Statement:** Hệ thống phải hiển thị tổng quan theo từng thương hiệu gồm slot đang thuê, máy, hóa đơn hết hạn gần nhất, hóa đơn quá hạn, phí lưu kho còn nợ, slot sắp hết hàng, số đơn và doanh thu trong kỳ, và cho xem chi tiết từng slot của một thương hiệu (ADR-0062 mục 6).
+* **Traces:** BR-003, BR-009 · **Priority:** M · ADR-0062
+* **API:** `GET /reports/brand-overview?from&to`, `GET /reports/brand-overview/{brandId}/slots?from&to`; lịch sử sản phẩm lấy ở `GET /slot-rentals/{id}/product-periods` (FR-SLT-63)
+* **Acceptance criteria:**
+  * **AC1 (Một dòng mỗi thương hiệu):** Given tài khoản nền tảng,  
+    When xem tổng quan,  
+    Then mỗi thương hiệu có đúng một dòng, kể cả thương hiệu chưa thuê slot nào (các số bằng 0).
+  * **AC2 (Đang thuê, máy, hạn):** "Đang thuê" là hóa đơn đã trả tiền còn giữ slot: chờ lắp chai, `ACTIVE`, `EXPIRING`, `GRACE`. Dòng có số hóa đơn đang thuê, danh sách máy có slot đó, hóa đơn `ACTIVE`/`EXPIRING` hết hạn sớm nhất và số hóa đơn quá hạn (`GRACE`). Hóa đơn `LIQUIDATED` không tính là đang thuê.
+  * **AC3 (Phí lưu kho còn nợ):** Tổng các khoản phí ân hạn chưa miễn, trừ phần đã trừ vào kỳ chi trả và phần đã thu qua hóa đơn gia hạn (FR-EXP-12).
+  * **AC4 (Sắp hết hàng, doanh thu):** Slot sắp hết dùng cùng điều kiện với báo cáo tồn kho (FR-RPT-07) và chỉ xét hóa đơn đang đứng bán. Số đơn và doanh thu tính đơn `DISPENSED`, `FORFEITED` có `paid_at` trong `[from, to)` và `revenueOwner = BRAND`: đơn sau thanh lý không thuộc thương hiệu nào (FR-REV-06). Thiếu `from`/`to` thì không giới hạn phía đó; `from ≥ to` trả HTTP 400 `VALIDATION_ERROR`.
+  * **AC5 (Từng slot):** Given bấm vào một thương hiệu,  
+    When xem chi tiết,  
+    Then mỗi hóa đơn đang thuê, và mỗi hóa đơn đã thôi giữ slot nhưng có đơn trong kỳ, có một dòng: máy, địa điểm, số slot, sản phẩm, nhãn hóa đơn (FR-SLT-41), ngày bắt đầu, ngày kết thúc, ngày trả tiền, tồn còn lại, cờ sắp hết, số đơn, doanh thu và phí lưu kho còn nợ. Tồn chỉ hiện khi hóa đơn còn đứng bán trên slot. Mở một dòng thấy lịch sử sản phẩm của hóa đơn (FR-SLT-63).
+  * **AC6 (Phạm vi):** Given Brand Admin,  
+    When xem tổng quan,  
+    Then chỉ có dòng của thương hiệu mình (FR-RPT-10); xem chi tiết thương hiệu khác trả HTTP 403 `FORBIDDEN_SCOPE`. Tài khoản nền tảng hỏi thương hiệu không tồn tại nhận HTTP 404 `NOT_FOUND`.
+* **Test:** `test_FR_RPT_16_*` (`tests/integration/test_rpt_brand_overview.test.ts`, `apps/admin-web/src/routes/reports/ReportsPage.test.tsx`)
 
 ---
 

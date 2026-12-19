@@ -4,7 +4,7 @@
  * Sơ đồ máy (FR-RPT-12) — đường DUY NHẤT để Brand Admin nhìn thấy slot của mình trên một máy dùng
  * chung —, báo cáo theo slot (FR-RPT-08), xếp hạng sản phẩm (FR-RPT-06), doanh thu bán gói
  * (FR-SLT-47, chỉ Super Admin), dashboard nền tảng (FR-RPT-01, 03, 04), chuỗi thời gian đơn hàng
- * (FR-RPT-02) và báo cáo tồn kho (FR-INV-21, FR-RPT-07).
+ * (FR-RPT-02), báo cáo tồn kho (FR-INV-21, FR-RPT-07) và tổng quan theo thương hiệu (FR-RPT-16).
  */
 
 import { Inject, Injectable } from '@nestjs/common';
@@ -20,6 +20,7 @@ import {
 } from './machine-uptime.js';
 import {
   RptQueries,
+  type BrandOverviewSlotRow,
   type MachineMapRow,
   type ProductRankingFilter,
   type ReportPeriod,
@@ -28,6 +29,8 @@ import {
 
 export type MachineMapSlotDto = Schema<'MachineMapSlot'>;
 export type BrandSlotReportDto = Schema<'BrandSlotReportItem'>;
+export type BrandOverviewDto = Schema<'BrandOverviewItem'>;
+export type BrandOverviewSlotDto = Schema<'BrandOverviewSlot'>;
 export type ProductRankingDto = Schema<'ProductRankingItem'>;
 export type RentalSalesReportDto = Schema<'RentalSalesReport'>;
 export type MachineUptimeReportDto = Schema<'MachineUptimeReport'>;
@@ -65,6 +68,26 @@ function toOwnSlotDto(row: MachineMapRow): MachineMapSlotDto {
     estimatedRemainingSprays: row.estimatedRemainingSprays,
     lowStock: row.lowStock,
   };
+}
+
+/** FR-SLT-41 AC1: cùng cách suy nhãn với `stageOf` của SLT (openapi `RentalInvoiceStage`). */
+function invoiceStage(row: BrandOverviewSlotRow): BrandOverviewSlotDto['stage'] {
+  switch (row.status) {
+    case 'DRAFT':
+      return row.paidAt ? 'AWAITING_STOCK' : 'AWAITING_PAYMENT';
+    case 'RENEWED':
+    case 'CLOSED':
+    case 'TERMINATED':
+      return 'ENDED';
+    default:
+      return row.status;
+  }
+}
+
+function assertPeriod(period: ReportPeriod): void {
+  if (period.from && period.to && period.from >= period.to) {
+    throw invalidField('to', 'validation.periodEndBeforeStart');
+  }
 }
 
 @Injectable()
@@ -116,6 +139,62 @@ export class RptService {
       ...(row.productName !== null ? { productName: row.productName } : {}),
       orderCount: row.orderCount,
       revenue: row.revenue,
+    }));
+  }
+
+  /**
+   * FR-RPT-16 (ADR-0062 mục 6): mỗi thương hiệu một dòng. Tài khoản nền tảng thấy mọi thương hiệu,
+   * Brand Admin chỉ thấy thương hiệu mình (FR-RPT-10).
+   */
+  async getBrandOverview(scope: BrandScope, period: ReportPeriod): Promise<BrandOverviewDto[]> {
+    assertPeriod(period);
+    const rows = await this.queries.brandOverview(scope, period);
+    return rows.map((row) => ({
+      ...row,
+      machines: [...row.machines],
+      nextExpiry: row.nextExpiry
+        ? { ...row.nextExpiry, endsAt: row.nextExpiry.endsAt.toISOString() }
+        : null,
+    }));
+  }
+
+  /**
+   * FR-RPT-16 AC5: từng slot của một thương hiệu. Brand Admin hỏi thương hiệu khác nhận FORBIDDEN_SCOPE
+   * trước cả khi biết thương hiệu đó có tồn tại hay không.
+   */
+  async getBrandOverviewSlots(
+    scope: BrandScope,
+    brandId: string,
+    period: ReportPeriod,
+  ): Promise<BrandOverviewSlotDto[]> {
+    if (scope.kind === 'BRAND' && scope.brandId !== brandId) {
+      throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
+    }
+    assertPeriod(period);
+    if (!(await this.queries.brandExists(brandId))) {
+      throw new AppError('NOT_FOUND', 'common.notFound');
+    }
+    const rows = await this.queries.brandOverviewSlots(scope, brandId, period);
+    return rows.map((row) => ({
+      slotRentalId: row.slotRentalId,
+      invoiceNumber: row.invoiceNumber,
+      stage: invoiceStage(row),
+      machineId: row.machineId,
+      machineDisplayName: row.machineDisplayName,
+      locationName: row.locationName,
+      slotId: row.slotId,
+      slotNumber: row.slotNumber,
+      fragranceProductId: row.fragranceProductId,
+      productName: row.productName,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt.toISOString(),
+      paidAt: row.paidAt ? row.paidAt.toISOString() : null,
+      remainingMl: row.remainingMl,
+      remainingSprays: row.remainingSprays,
+      lowStock: row.lowStock,
+      orderCount: row.orderCount,
+      revenue: row.revenue,
+      outstandingGraceFee: row.outstandingGraceFee,
     }));
   }
 

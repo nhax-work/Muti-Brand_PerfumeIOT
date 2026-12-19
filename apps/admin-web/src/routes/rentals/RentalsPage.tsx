@@ -12,19 +12,9 @@ import { useSlotRentals, type RentalInvoiceStage, type SlotRental } from './api'
 import { formatDate, formatVnd } from '@/shared/format';
 import { Page, PageCard, PageHead } from '@/shared/ui';
 import { RentalTermLabel } from './RentalTermLabel';
+import { STAGE_TAGS } from './stage-tags';
 
 const { Text } = Typography;
-
-const STAGE_TAGS: Record<RentalInvoiceStage, { color: string; labelKey: string }> = {
-  AWAITING_PAYMENT: { color: 'gold', labelKey: 'ui.stageAwaitingPayment' },
-  AWAITING_STOCK: { color: 'blue', labelKey: 'ui.stageAwaitingStock' },
-  ACTIVE: { color: 'green', labelKey: 'ui.stageActive' },
-  EXPIRING: { color: 'gold', labelKey: 'ui.stageExpiring' },
-  GRACE: { color: 'orange', labelKey: 'ui.stageGrace' },
-  LIQUIDATED: { color: 'purple', labelKey: 'ui.stageLiquidated' },
-  ENDED: { color: 'default', labelKey: 'ui.stageEnded' },
-  CANCELLED: { color: 'default', labelKey: 'ui.stageCancelled' },
-};
 
 export default function RentalsPage() {
   const { t } = useI18n();

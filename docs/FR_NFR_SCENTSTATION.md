@@ -542,6 +542,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy (ADR-0038) | BR-006 | S |
 | FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV (ADR-0038) | BR-007 | S |
 | FR-RPT-15 | Hệ thống phải chỉ cho phép Platform Super Admin xem báo cáo tổng hợp toàn nền tảng | BR-003, BR-012 | M |
+| FR-RPT-16 | Hệ thống phải hiển thị tổng quan theo từng thương hiệu gồm slot đang thuê, máy, hóa đơn hết hạn gần nhất, hóa đơn quá hạn, phí lưu kho còn nợ, slot sắp hết hàng, số đơn và doanh thu trong kỳ, và cho xem chi tiết từng slot của một thương hiệu (ADR-0062) | BR-003, BR-009 | M |
 
 ## A17. FR-AUD — Nhật ký kiểm toán
 
@@ -709,10 +710,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 316 |
+| **M — Must** (phạm vi MVP 13 tuần) | 317 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **341** |
+| **Tổng FR** (không tính mức X) | **342** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -728,7 +729,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | PRD | 6 | IOT | 15 |
 | MCH | 18 | ALR | 17 |
 | SLT | 50 | MNT | 20 |
-| EXP | 28 | RPT | 15 |
+| EXP | 28 | RPT | 16 |
 | REV | 7 | AUD | 11 |
 | INV | 33 | | |
 
@@ -920,3 +921,11 @@ lỗi. Contract đổi ở `mqtt.md` (topic `status`), không có migration.
 trigger trên `slot_rentals` ghi, nạp lại dữ liệu cũ từ nhật ký gán sản phẩm. Thêm FR-SLT-63 và viết AC. Thống kê: M +1;
 dòng SLT trong bảng phân bố sửa thành 50. Không thêm ngưỡng hay mã lỗi. Contract áp cùng migration
 `1797667200000_adr-0062-lich-su-san-pham-slot.sql`.
+
+Cùng ngày áp ADR-0062 mục 6: tổng quan theo thương hiệu cho nền tảng và Brand Admin, bấm vào một thương hiệu
+xem từng slot. Thêm FR-RPT-16 và viết AC. Thống kê: M +1; dòng RPT trong bảng phân bố sửa thành 16. Không thêm
+ngưỡng hay mã lỗi. Contract thêm `GET /reports/brand-overview` và `GET /reports/brand-overview/{brandId}/slots`,
+không có migration.
+
+Cùng ngày áp ADR-0062 mục 7: danh sách hóa đơn và thẻ slot hiện máy, số slot, ngày bắt đầu, ngày kết thúc và
+số ngày còn lại. Chỉ đổi giao diện; không thêm FR, ngưỡng, mã lỗi hay contract.

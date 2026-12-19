@@ -1,14 +1,4 @@
-import {
-  Alert,
-  DatePicker,
-  Segmented,
-  Select,
-  Space,
-  Statistic,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, Segmented, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
@@ -29,30 +19,13 @@ import {
   useProductRanking,
   useRentalSales,
 } from './api';
-
-type Range = readonly [string, string] | undefined;
-
-/** Khoảng ngày chọn trên lịch → `[from, to)` ISO: từ đầu ngày đầu tới đầu ngày sau ngày cuối. */
-function RangeFilter({ onChange }: { onChange: (range: Range) => void }) {
-  return (
-    <DatePicker.RangePicker
-      onChange={(dates) =>
-        onChange(
-          dates?.[0] && dates[1]
-            ? [
-                dates[0].startOf('day').toISOString(),
-                dates[1].add(1, 'day').startOf('day').toISOString(),
-              ]
-            : undefined,
-        )
-      }
-    />
-  );
-}
+import { BrandOverviewTab } from './BrandOverviewTab';
+import { type Range, RangeFilter } from './RangeFilter';
 
 /**
- * Báo cáo (FR-RPT-06, FR-RPT-13, FR-SLT-47). Xếp hạng sản phẩm cho Super Admin và Brand Admin — Brand Admin chỉ
- * nhận sản phẩm của mình, máy chủ lọc (FR-RPT-10). Doanh thu bán gói chỉ Super Admin (`revenue.manage`,
+ * Báo cáo (FR-RPT-06, FR-RPT-13, FR-RPT-16, FR-SLT-47). Tổng quan theo thương hiệu cho cả nền tảng và Brand
+ * Admin, Brand Admin chỉ thấy thương hiệu mình (FR-RPT-16). Xếp hạng sản phẩm cho Super Admin và Brand Admin —
+ * Brand Admin chỉ nhận sản phẩm của mình, máy chủ lọc (FR-RPT-10). Doanh thu bán gói chỉ Super Admin (`revenue.manage`,
  * FR-RPT-15). Thời gian chạy/ngừng theo máy chỉ tài khoản nền tảng (FR-RPT-13). Mỗi bảng có nút xuất CSV
  * đúng dữ liệu đang hiện (FR-RPT-14). Mọi con số do máy chủ tính (FE5).
  */
@@ -63,6 +36,15 @@ export default function ReportsPage() {
   const isPlatform = user?.brandId == null;
 
   const tabs = [
+    ...(can('report.brand') || can('report.platform')
+      ? [
+          {
+            key: 'brand-overview',
+            label: t('ui.brandOverview'),
+            children: <BrandOverviewTab isPlatform={isPlatform} />,
+          },
+        ]
+      : []),
     ...(can('report.brand')
       ? [
           {

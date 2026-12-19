@@ -4404,6 +4404,90 @@ components:
         productName: { type: string }
         orderCount: { type: integer }
         revenue: { $ref: '#/components/schemas/Money' }
+    BrandOverviewItem:
+      type: object
+      required:
+        [brandId, brandName, rentedSlotCount, machines, nextExpiry, overdueRentalCount,
+         outstandingGraceFee, lowStockSlotCount, orderCount, revenue]
+      description: >-
+        Một dòng của tổng quan theo thương hiệu (FR-RPT-16, ADR-0062 mục 6). "Đang thuê" là hóa đơn
+        đã trả tiền và còn giữ slot: chờ lắp chai, ACTIVE, EXPIRING, GRACE.
+      properties:
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        rentedSlotCount:
+          type: integer
+          minimum: 0
+          description: Số hóa đơn đang thuê.
+        machines:
+          type: array
+          description: Máy có slot đang thuê, xếp theo tên.
+          items:
+            type: object
+            required: [machineId, displayName]
+            properties:
+              machineId: { type: string, format: uuid }
+              displayName: { type: string }
+        nextExpiry:
+          type: ['object', 'null']
+          description: Hóa đơn ACTIVE hoặc EXPIRING hết hạn sớm nhất; null nếu không có.
+          required: [slotRentalId, invoiceNumber, endsAt]
+          properties:
+            slotRentalId: { type: string, format: uuid }
+            invoiceNumber: { type: string }
+            endsAt: { type: string, format: date-time }
+        overdueRentalCount:
+          type: integer
+          minimum: 0
+          description: Số hóa đơn quá hạn đang trong ân hạn (GRACE).
+        outstandingGraceFee:
+          $ref: '#/components/schemas/Money'
+          description: >-
+            Phí lưu kho còn nợ của mọi hóa đơn: phí chưa miễn, trừ phần đã trừ vào kỳ chi trả và phần
+            đã thu qua hóa đơn gia hạn (FR-EXP-12).
+        lowStockSlotCount:
+          type: integer
+          minimum: 0
+          description: Số slot đang thuê có chai sắp hết hoặc hết (cùng điều kiện với FR-RPT-07).
+        orderCount:
+          type: integer
+          minimum: 0
+          description: Số đơn DISPENSED và FORFEITED trả tiền trong kỳ.
+        revenue:
+          $ref: '#/components/schemas/Money'
+          description: Tổng tiền các đơn đó.
+    BrandOverviewSlot:
+      type: object
+      required:
+        [slotRentalId, invoiceNumber, stage, machineId, machineDisplayName, locationName, slotId,
+         slotNumber, fragranceProductId, productName, startsAt, endsAt, paidAt, remainingMl,
+         remainingSprays, lowStock, orderCount, revenue, outstandingGraceFee]
+      description: Một slot trong tổng quan của một thương hiệu (FR-RPT-16 AC5).
+      properties:
+        slotRentalId: { type: string, format: uuid }
+        invoiceNumber: { type: string }
+        stage: { $ref: '#/components/schemas/RentalInvoiceStage' }
+        machineId: { type: string, format: uuid }
+        machineDisplayName: { type: string }
+        locationName: { type: string }
+        slotId: { type: string, format: uuid }
+        slotNumber: { type: integer }
+        fragranceProductId: { type: [string, 'null'], format: uuid }
+        productName: { type: [string, 'null'] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        remainingMl:
+          type: [number, 'null']
+          description: Tồn ước tính của slot; null khi hóa đơn không còn đứng bán trên slot.
+        remainingSprays: { type: [integer, 'null'] }
+        lowStock: { type: boolean }
+        orderCount:
+          type: integer
+          minimum: 0
+          description: Số đơn DISPENSED và FORFEITED của hóa đơn, trả tiền trong kỳ.
+        revenue: { $ref: '#/components/schemas/Money' }
+        outstandingGraceFee: { $ref: '#/components/schemas/Money' }
     InventoryReportItem:
       type: object
       required: [brandId, fragranceProductId, slotId, estimatedRemainingMl, lowStock]
@@ -10684,6 +10768,59 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/BrandSlotReportItem' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/brand-overview:
+    get:
+      tags: [RPT]
+      summary: Tổng quan theo thương hiệu
+      operationId: getBrandOverview
+      description: >-
+        FR-RPT-16 (ADR-0062 mục 6): mỗi thương hiệu một dòng gồm slot đang thuê, máy, hóa đơn hết
+        hạn gần nhất, hóa đơn quá hạn, phí lưu kho còn nợ, slot sắp hết hàng, số đơn và doanh thu
+        trong kỳ. Tài khoản nền tảng thấy mọi thương hiệu; Brand Admin chỉ thấy thương hiệu mình
+        (FR-RPT-10). Chỉ tính đơn revenueOwner = BRAND (FR-REV-06).
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+      responses:
+        '200':
+          description: Tổng quan theo thương hiệu
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BrandOverviewItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /reports/brand-overview/{brandId}/slots:
+    parameters:
+      - name: brandId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [RPT]
+      summary: Từng slot của một thương hiệu
+      operationId: getBrandOverviewSlots
+      description: >-
+        FR-RPT-16 AC5: các slot thương hiệu đang giữ, kèm hóa đơn đã kết thúc có đơn trong kỳ. Lịch
+        sử sản phẩm của từng hóa đơn lấy ở GET /slot-rentals/{id}/product-periods. Brand Admin xem
+        thương hiệu khác nhận 403 FORBIDDEN_SCOPE; thương hiệu không tồn tại trả 404.
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+      responses:
+        '200':
+          description: Danh sách slot
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BrandOverviewSlot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /reports/inventory:
     get:

@@ -11,6 +11,16 @@ import { useSlotProductPeriods, type SlotProductPeriod } from './api';
  */
 export function ProductPeriodsCard({ rentalId }: { rentalId: string }) {
   const { t } = useI18n();
+  return (
+    <PageCard title={t('ui.productPeriodsTitle')} lead={t('ui.productPeriodsLead')}>
+      <ProductPeriodsTable rentalId={rentalId} />
+    </PageCard>
+  );
+}
+
+/** Bảng giai đoạn của một hóa đơn; tổng quan theo thương hiệu cũng dùng (FR-RPT-16 AC5). */
+export function ProductPeriodsTable({ rentalId }: { rentalId: string }) {
+  const { t } = useI18n();
   const { data = [], isLoading } = useSlotProductPeriods(rentalId);
 
   const columns: ColumnsType<SlotProductPeriod> = [
@@ -49,17 +59,15 @@ export function ProductPeriodsCard({ rentalId }: { rentalId: string }) {
   ];
 
   return (
-    <PageCard title={t('ui.productPeriodsTitle')} lead={t('ui.productPeriodsLead')}>
-      <Table
-        rowKey="id"
-        size="small"
-        loading={isLoading}
-        columns={columns}
-        dataSource={data}
-        pagination={false}
-        scroll={{ x: 720 }}
-        locale={{ emptyText: <Empty description={t('ui.productPeriodsEmpty')} /> }}
-      />
-    </PageCard>
+    <Table
+      rowKey="id"
+      size="small"
+      loading={isLoading}
+      columns={columns}
+      dataSource={data}
+      pagination={false}
+      scroll={{ x: 720 }}
+      locale={{ emptyText: <Empty description={t('ui.productPeriodsEmpty')} /> }}
+    />
   );
 }

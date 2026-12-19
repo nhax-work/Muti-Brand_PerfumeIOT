@@ -136,6 +136,28 @@ export class RptController {
     return this.reports.getBrandSlotReport(scope, parseBody(PeriodQuery, query));
   }
 
+  /** FR-RPT-16 (ADR-0062 mục 6): tổng quan theo thương hiệu, Brand Admin chỉ thấy thương hiệu mình. */
+  @Get('brand-overview')
+  @RequireAnyPermission(REPORT_BRAND, REPORT_PLATFORM)
+  getBrandOverview(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
+    return this.reports.getBrandOverview(scope, parseBody(PeriodQuery, query));
+  }
+
+  /** FR-RPT-16 AC5: từng slot của một thương hiệu. */
+  @Get('brand-overview/:brandId/slots')
+  @RequireAnyPermission(REPORT_BRAND, REPORT_PLATFORM)
+  getBrandOverviewSlots(
+    @CurrentBrandScope() scope: BrandScope,
+    @Param('brandId') brandId: string,
+    @Query() query: unknown,
+  ) {
+    return this.reports.getBrandOverviewSlots(
+      scope,
+      parseBody(IdParam, brandId),
+      parseBody(PeriodQuery, query),
+    );
+  }
+
   /** FR-RPT-06, FR-RPT-10: xếp hạng sản phẩm theo lượt được chọn trên kiosk. */
   @Get('product-ranking')
   @RequirePermissions(REPORT_BRAND)
