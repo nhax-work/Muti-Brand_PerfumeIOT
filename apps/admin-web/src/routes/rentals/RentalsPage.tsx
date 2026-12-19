@@ -6,10 +6,12 @@ import { AppstoreAddOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/ic
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useBrands } from '@/routes/machines/api';
 import { useAuth } from '@/shared/auth';
+import { useNameLookups } from '@/shared/lookups';
 import { useI18n } from '@/shared/i18n';
 import { useSlotRentals, type RentalInvoiceStage, type SlotRental } from './api';
 import { formatDate, formatVnd } from '@/shared/format';
 import { Page, PageCard, PageHead } from '@/shared/ui';
+import { RentalTermLabel } from './RentalTermLabel';
 
 const { Text } = Typography;
 
@@ -33,6 +35,8 @@ export default function RentalsPage() {
   const { data: brandsData } = useBrands(!isBrandAdmin);
   const brandName = (brandId: string) =>
     brandsData?.items.find((b) => b.id === brandId)?.name ?? brandId.slice(0, 8);
+  // Máy và số slot của từng hóa đơn (ADR-0062 mục 7): API danh sách chỉ trả mã slot.
+  const { slotLabel } = useNameLookups();
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -69,6 +73,12 @@ export default function RentalsPage() {
       ),
     },
     {
+      title: t('ui.rentalMachineSlot'),
+      dataIndex: 'slotId',
+      key: 'slot',
+      render: (slotId: string) => <Text className="text-nowrap">{slotLabel(slotId)}</Text>,
+    },
+    {
       title: t('ui.rentalStage'),
       dataIndex: 'stage',
       key: 'stage',
@@ -96,16 +106,18 @@ export default function RentalsPage() {
     {
       title: t('ui.rentalPeriod'),
       key: 'period',
+      // Ngày bắt đầu, ngày kết thúc và số ngày còn lại (ADR-0062 mục 7). Chờ nạp hàng thì chưa có
+      // ngày: kỳ thuê tính từ lúc lắp chai (FR-SLT-24).
       render: (_, record) => (
         <Space direction="vertical" size={2}>
-          <Text>
-            {record.durationMonths ? t('ui.monthsCount', { months: record.durationMonths }) : '—'}
+          <Text className="text-nowrap">
+            {record.stage !== 'AWAITING_PAYMENT' && record.stage !== 'AWAITING_STOCK'
+              ? `${formatDate(record.startsAt)} – ${formatDate(record.endsAt)}`
+              : record.durationMonths
+                ? t('ui.monthsCount', { months: record.durationMonths })
+                : '—'}
           </Text>
-          {record.paidAt && (
-            <Text type="secondary" className="text-nowrap">
-              {t('ui.paidOnDate', { date: formatDate(record.paidAt) })}
-            </Text>
-          )}
+          <RentalTermLabel rental={record} />
         </Space>
       ),
     },
@@ -194,7 +206,7 @@ export default function RentalsPage() {
             columns={columns}
             dataSource={rentals}
             loading={isLoading}
-            scroll={{ x: 880 }}
+            scroll={{ x: 1080 }}
             pagination={{
               current: page,
               pageSize,

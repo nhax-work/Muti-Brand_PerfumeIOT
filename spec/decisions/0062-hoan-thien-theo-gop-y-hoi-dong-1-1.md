@@ -7,6 +7,9 @@ ADR này chỉ chốt quyết định. Contract, migration, code và kiểm th�
 - **Mục 4** (2026-12-18): migration `1797580800000_adr-0062-xac-nhan-san-sang.sql`, endpoint
   `POST /kiosk/orders/{id}/ready`, trường `readyDeadline` trong `OrderStatusView`, FR-ORD-43, màn sẵn sàng
   trên kiosk web và kiosk app.
+- **Mục 7** (2026-12-19): không đổi API. Danh sách hóa đơn thêm cột máy · slot, cột thời hạn hiện ngày bắt
+  đầu, ngày kết thúc và "còn N ngày" / "quá hạn N ngày"; thẻ slot ở trang chi tiết máy hiện số hóa đơn, thời
+  hạn và số ngày còn lại của hóa đơn đang giữ slot.
 - **Mục 8** (2026-12-18): topic `scentstation/{serial}/status` (mqtt.md §2.1), trường `connection_id` trong
   heartbeat, quyền ACL mới, firmware `scentstation-fp2-service-test-9`, câu FR-IOT-03 và AC.
 - **Mục 5** (2026-12-19): migration `1797667200000_adr-0062-lich-su-san-pham-slot.sql` (bảng

@@ -71,6 +71,15 @@ vi.mock('@/routes/machines/api', () => ({
 
 vi.mock('./SlotMap', () => ({ SlotMap: () => null }));
 
+vi.mock('@/shared/lookups', () => ({
+  useNameLookups: () => ({
+    machineName: () => 'Máy 01',
+    slotLabel: (id: string | null | undefined) => (id === 'slot-1' ? 'Máy 01 · Slot #1' : '—'),
+    brandName: () => '—',
+    userName: () => '—',
+  }),
+}));
+
 vi.mock('@/routes/rental-relocations/api', () => ({
   useRentalRelocations: () => ({ data: { items: mockRelocations } }),
 }));
@@ -376,6 +385,25 @@ describe('RentalsPage Component', () => {
     expect(screen.getByText('HD-20261001-234567')).toBeDefined();
     expect(screen.getByText('Maison Test')).toBeDefined();
     expect(screen.queryByText('Thuê thêm slot')).toBeNull();
+  });
+
+  it('test_FR_SLT_41_list_shows_machine_slot_dates_and_days_left', () => {
+    // ADR-0062 mục 7: hóa đơn hiện máy, số slot, ngày bắt đầu, ngày kết thúc và số ngày còn lại.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-22T00:00:00Z'));
+    render(
+      <TestWrapper>
+        <RentalsPage />
+      </TestWrapper>,
+    );
+
+    expect(screen.getByText('Máy 01 · Slot #1')).toBeDefined();
+    expect(
+      screen.getByText(
+        `${formatDate('2026-10-01T00:00:00Z')} – ${formatDate('2027-01-01T00:00:00Z')}`,
+      ),
+    ).toBeDefined();
+    expect(screen.getByText('Còn 10 ngày')).toBeDefined();
   });
 });
 
