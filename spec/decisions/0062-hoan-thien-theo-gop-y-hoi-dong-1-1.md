@@ -1,6 +1,6 @@
 # ADR-0062 — Hoàn thiện logic theo góp ý của hội đồng 1.1
 
-**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 4 và 8 đã triển khai, các mục khác chưa · **Người quyết:** TV1
+**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 4, 5 và 8 đã triển khai, các mục khác chưa · **Người quyết:** TV1
 
 ADR này chỉ chốt quyết định. Contract, migration, code và kiểm thử của các mục 1 ÷ 6 làm ở đợt sau.
 
@@ -9,6 +9,11 @@ ADR này chỉ chốt quyết định. Contract, migration, code và kiểm th�
   trên kiosk web và kiosk app.
 - **Mục 8** (2026-12-18): topic `scentstation/{serial}/status` (mqtt.md §2.1), trường `connection_id` trong
   heartbeat, quyền ACL mới, firmware `scentstation-fp2-service-test-9`, câu FR-IOT-03 và AC.
+- **Mục 5** (2026-12-19): migration `1797667200000_adr-0062-lich-su-san-pham-slot.sql` (bảng
+  `slot_product_periods`, trigger `trg_slot_rentals_product_period`, nạp lại dữ liệu cũ), endpoint
+  `GET /slot-rentals/{id}/product-periods`, FR-SLT-63, thẻ "Lịch sử sản phẩm" ở trang chi tiết hóa đơn.
+  Hóa đơn DRAFT đã trả tiền của lần thuê đầu tính từ lúc gán sản phẩm; hóa đơn LIQUIDATED vẫn mở giai
+  đoạn vì slot còn bán sản phẩm đó.
 
 Gộp mọi thay đổi contract cần cho góp ý ngày 13/12/2026 vào một ADR, như ADR-0037 và ADR-0038. ADR này
 thay câu "chỉ hiển thị" của ADR-0060 (năm công tắc bình) và bổ sung ADR-0007 (khách bấm nút), ADR-0017

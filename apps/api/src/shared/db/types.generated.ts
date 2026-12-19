@@ -1479,6 +1479,21 @@ export interface ShipmentDeclarationPhotos {
   url: string;
 }
 
+export interface SlotProductPeriods {
+  /**
+   * NULL khi đang bán. Đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn RENEWED, CLOSED, TERMINATED.
+   */
+  ended_at: Timestamp | null;
+  fragrance_product_id: string;
+  id: Generated<string>;
+  slot_id: string;
+  slot_rental_id: string;
+  /**
+   * Lúc bắt đầu bán: gán sản phẩm, kích hoạt hóa đơn gia hạn, hoặc chuyển sang slot mới.
+   */
+  started_at: Timestamp;
+}
+
 export interface SlotRentalRequests {
   brand_id: string;
   created_at: Generated<Timestamp>;
@@ -1732,6 +1747,7 @@ export interface DB {
   roles: Roles;
   sensor_readings: SensorReadings;
   shipment_declaration_photos: ShipmentDeclarationPhotos;
+  slot_product_periods: SlotProductPeriods;
   slot_rental_requests: SlotRentalRequests;
   slot_rentals: SlotRentals;
   storage_compensations: StorageCompensations;

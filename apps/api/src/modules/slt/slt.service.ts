@@ -59,6 +59,7 @@ export type AgreementVersionItem = AgreementVersion & {
 type SlotRental = Schema<'SlotRental'>;
 type RentalCheckout = Schema<'RentalCheckout'>;
 type RentalQuote = Schema<'RentalQuote'>;
+type SlotProductPeriod = Schema<'SlotProductPeriod'>;
 type RentalInvoice = Schema<'RentalInvoice'>;
 type RentalPaymentIntent = Schema<'RentalPaymentIntent'>;
 type RentalCheckoutAnnex = Schema<'RentalCheckoutAnnex'>;
@@ -171,6 +172,22 @@ export class SltService {
     const record = await this.queries.findById(scope, id);
     if (!record) throw notFoundFor(actor);
     return toDto(record);
+  }
+
+  /** FR-SLT-63 (ADR-0062 mục 5): lịch sử sản phẩm của hóa đơn, kèm số lượt xịt và doanh thu. */
+  async listProductPeriods(
+    actor: AuthenticatedUser,
+    scope: BrandScope,
+    id: string,
+  ): Promise<SlotProductPeriod[]> {
+    const record = await this.queries.findById(scope, id);
+    if (!record) throw notFoundFor(actor);
+    const periods = await this.queries.listProductPeriods(scope, id);
+    return periods.map((p) => ({
+      ...p,
+      startedAt: p.startedAt.toISOString(),
+      endedAt: p.endedAt ? p.endedAt.toISOString() : null,
+    }));
   }
 
   /** FR-SLT-34: Xem bảng giá các gói cho slot đã chọn. */

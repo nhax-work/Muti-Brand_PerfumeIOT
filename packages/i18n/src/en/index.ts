@@ -2471,6 +2471,15 @@ export const en: SameKeysAs<typeof vi> = {
     outageNoRentals: 'No invoice qualifies for extra days',
     outageDeductedFee:
       '{brand} was already charged {amount} in grace fees for these days. Locked payouts do not change; refund it outside the system.',
+    productPeriodsTitle: 'Product history',
+    productPeriodsLead:
+      'Each row is a period in which the slot sold one product. Changing the product or the slot starts a new row.',
+    productPeriodsEmpty: 'No product assigned yet',
+    productPeriodFrom: 'From',
+    productPeriodTo: 'To',
+    productPeriodSelling: 'Selling',
+    productPeriodSprays: 'Sprays',
+    productPeriodRevenue: 'Revenue',
     rentalExtensions: 'Days added for machine outages',
     rentalExtensionLine:
       '+{days} day(s) for the outage from {from} to {to}. New end date: {endsAt}',

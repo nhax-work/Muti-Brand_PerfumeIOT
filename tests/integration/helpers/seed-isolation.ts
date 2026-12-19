@@ -634,6 +634,13 @@ export async function cleanupIsolationFixture(
     [`DELETE FROM fragrance_products WHERE brand_id = ANY($1::uuid[])`, [brands]],
     [`DELETE FROM machine_status_histories WHERE machine_id = $1`, [fx.machineId]],
     [`DELETE FROM device_credentials WHERE machine_id = $1`, [fx.machineId]],
+    // Lịch sử sản phẩm (ADR-0062) giữ slot cũ của hóa đơn đã chuyển slot, và còn sót khi test xóa hóa
+    // đơn với session_replication_role = replica (tắt cả CASCADE).
+    [
+      `DELETE FROM slot_product_periods
+        WHERE slot_id IN (SELECT id FROM machine_slots WHERE machine_id = $1)`,
+      [fx.machineId],
+    ],
     [`DELETE FROM machine_slots WHERE machine_id = $1`, [fx.machineId]],
     [`DELETE FROM machines WHERE id = $1`, [fx.machineId]],
     [`DELETE FROM locations WHERE id = $1`, [fx.locationId]],

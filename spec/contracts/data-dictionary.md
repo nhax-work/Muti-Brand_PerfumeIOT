@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **62 bảng**, **43 kiểu enum**.
+Tổng: **63 bảng**, **43 kiểu enum**.
 
 ---
 
@@ -2392,4 +2392,34 @@ Lựa chọn của thương hiệu khi nền tảng gỡ máy giữa kỳ thuê 
 - `idx_rental_relocations_rental` — `USING btree (slot_rental_id, decided_at)`
 - `rental_relocations_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_rental_relocation_active` (UNIQUE) — `USING btree (slot_rental_id) WHERE ((status = 'PENDING'::rental_relocation_status) OR ((status = 'RELOCATED'::rental_relocation_status) AND (resumed_at IS NULL) AND (superseded_at IS NULL)))`
+
+### `slot_product_periods`
+
+Lịch sử sản phẩm theo slot (ADR-0062 mục 5, FR-SLT-63): mỗi dòng là một giai đoạn hóa đơn bán một sản phẩm trên một slot. Chỉ trigger trg_slot_rentals_product_period ghi; người gán nằm trong nhật ký slt.slot_rental.product_assigned.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `slot_rental_id` | `uuid` | — |  |  |
+| `slot_id` | `uuid` | — |  |  |
+| `fragrance_product_id` | `uuid` | — |  |  |
+| `started_at` | `timestamp with time zone` | — |  | Lúc bắt đầu bán: gán sản phẩm, kích hoạt hóa đơn gia hạn, hoặc chuyển sang slot mới. |
+| `ended_at` | `timestamp with time zone` | có |  | NULL khi đang bán. Đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn RENEWED, CLOSED, TERMINATED. |
+
+**Ràng buộc kiểm tra**
+
+- `chk_slot_product_period_range` — `CHECK (((ended_at IS NULL) OR (ended_at > started_at)))`
+
+**Khóa ngoại**
+
+- `slot_product_periods_fragrance_product_id_fkey` — `FOREIGN KEY (fragrance_product_id) REFERENCES fragrance_products(id) ON DELETE CASCADE`
+- `slot_product_periods_slot_id_fkey` — `FOREIGN KEY (slot_id) REFERENCES machine_slots(id)`
+- `slot_product_periods_slot_rental_id_fkey` — `FOREIGN KEY (slot_rental_id) REFERENCES slot_rentals(id) ON DELETE CASCADE`
+
+**Index**
+
+- `idx_slot_product_periods_rental` — `USING btree (slot_rental_id, started_at)`
+- `idx_slot_product_periods_slot` — `USING btree (slot_id, started_at)`
+- `slot_product_periods_pkey` (UNIQUE) — `USING btree (id)`
+- `uq_slot_product_period_open` (UNIQUE) — `USING btree (slot_rental_id) WHERE (ended_at IS NULL)`
 

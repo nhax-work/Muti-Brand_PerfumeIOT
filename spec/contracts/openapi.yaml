@@ -1468,6 +1468,37 @@ components:
         PRODUCT_NOT_OWNED (FR-SLT-07, FR-SLT-27, FR-SLT-28).
       properties:
         fragranceProductId: { type: string, format: uuid }
+    SlotProductPeriod:
+      type: object
+      required:
+        [id, slotId, machineId, machineDisplayName, slotNumber, fragranceProductId, productName,
+         startedAt, endedAt, dispenseCount, revenue, currency]
+      description: >-
+        Một giai đoạn hóa đơn bán một sản phẩm trên một slot (FR-SLT-63, ADR-0062 mục 5). Giai đoạn
+        đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn kết thúc. Số lượt xịt và doanh thu tính từ đơn
+        của đúng hóa đơn, slot và sản phẩm đó, tạo trong giai đoạn. Brand Admin chỉ thấy đơn có doanh
+        thu thuộc thương hiệu (FR-REV-06).
+      properties:
+        id: { type: string, format: uuid }
+        slotId: { type: string, format: uuid }
+        machineId: { type: string, format: uuid }
+        machineDisplayName: { type: string }
+        slotNumber: { type: integer }
+        fragranceProductId: { type: string, format: uuid }
+        productName: { type: string }
+        startedAt: { type: string, format: date-time }
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+          description: null khi đang bán.
+        dispenseCount:
+          type: integer
+          minimum: 0
+          description: Số đơn DISPENSED.
+        revenue:
+          $ref: '#/components/schemas/Money'
+          description: Tổng tiền đơn DISPENSED và FORFEITED, như kỳ chi trả (ADR-0013).
+        currency: { $ref: '#/components/schemas/Currency' }
     SlotRentalRenew:
       type: object
       required: [rentalPackageId, storagePlanId]
@@ -6248,6 +6279,27 @@ paths:
               schema: { $ref: '#/components/schemas/SlotRental' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /slot-rentals/{id}/product-periods:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [SLT]
+      summary: Lịch sử sản phẩm của hóa đơn
+      operationId: listSlotProductPeriods
+      description: >-
+        FR-SLT-63 (ADR-0062 mục 5): các giai đoạn hóa đơn bán từng sản phẩm, cũ nhất trước, kèm số lượt
+        xịt và doanh thu của mỗi giai đoạn. Ngoài phạm vi thương hiệu trả FORBIDDEN_SCOPE (FR-AUTH-08).
+      responses:
+        '200':
+          description: Các giai đoạn, cũ nhất trước
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SlotProductPeriod' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /slot-rentals/{id}/renew:
     parameters:

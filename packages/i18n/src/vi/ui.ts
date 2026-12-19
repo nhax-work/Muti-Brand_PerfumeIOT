@@ -1502,6 +1502,15 @@ export const ui = {
   outageNoRentals: 'Không có hóa đơn nào đủ điều kiện bù ngày',
   outageDeductedFee:
     '{brand} đã bị trừ {amount} phí ân hạn cho những ngày này. Kỳ đã chốt không sửa lại; hãy hoàn khoản này ngoài hệ thống.',
+  productPeriodsTitle: 'Lịch sử sản phẩm',
+  productPeriodsLead:
+    'Mỗi dòng là một khoảng thời gian slot bán một sản phẩm. Đổi sản phẩm hoặc đổi slot thì mở dòng mới.',
+  productPeriodsEmpty: 'Chưa gán sản phẩm nào',
+  productPeriodFrom: 'Từ',
+  productPeriodTo: 'Đến',
+  productPeriodSelling: 'Đang bán',
+  productPeriodSprays: 'Lượt xịt',
+  productPeriodRevenue: 'Doanh thu',
   rentalExtensions: 'Ngày được bù do máy ngừng bán',
   rentalExtensionLine: 'Thêm {days} ngày cho lần ngừng từ {from} tới {to}. Hạn mới: {endsAt}',
   storageCompensations: 'Bồi thường hàng hóa',

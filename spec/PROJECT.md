@@ -160,7 +160,7 @@ Mô hình cho thuê, theo các quyết định nghiệp vụ nền tảng:
   | USR | `users`, `user_roles` (`roles`, `permissions`, `role_permissions` chỉ nạp bằng migration) |
   | PRD | `fragrance_products` |
   | MCH | `locations`, `machines`, `machine_slots`, `machine_status_histories`, `device_credentials` |
-  | SLT | `rental_packages`, `storage_plans`, `rental_checkouts`, `slot_rentals`, `agreement_versions`, `agreement_acceptances`, `storage_compensations`, `rental_grace_fees`, `machine_outages`, `rental_extensions`, `rental_relocations` (`slot_rental_requests` DEPRECATED) |
+  | SLT | `rental_packages`, `storage_plans`, `rental_checkouts`, `slot_rentals`, `agreement_versions`, `agreement_acceptances`, `storage_compensations`, `rental_grace_fees`, `machine_outages`, `rental_extensions`, `rental_relocations`, `slot_product_periods` (chỉ trigger ghi, ADR-0062) (`slot_rental_requests` DEPRECATED) |
   | EXP | `bottle_returns`, `bottle_return_damage_reports` |
   | INV | `brand_shipment_declarations`, `inventory_batches`, `bottles`, `decant_sessions`, `refill_sessions`, `inventory_adjustments` |
   | RFQ | `refill_requests` |

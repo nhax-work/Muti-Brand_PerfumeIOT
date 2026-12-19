@@ -134,6 +134,7 @@ let mockAnnexData: any = null;
 let mockAnnexError: any = null;
 let mockInvoiceData: any = null;
 let mockRentalData: any = null;
+let mockProductPeriods: unknown[] = [];
 let mockAvailableSlots: any = [];
 let mockCheckoutRefetchInterval: any = null;
 
@@ -274,6 +275,7 @@ vi.mock('./api', async () => {
       error: null,
       refetch: vi.fn(),
     }),
+    useSlotProductPeriods: () => ({ data: mockProductPeriods, isLoading: false }),
     useSlotRental: () => ({
       data: mockRentalData,
       isLoading: false,
@@ -1851,5 +1853,79 @@ describe('RentalDetailPage — Ân hạn và Gia hạn (Task 1, FR-SLT-12, FR-EX
     );
 
     expect(screen.getByText('Đóng hóa đơn')).toBeDefined();
+  });
+});
+
+describe('RentalDetailPage — Lịch sử sản phẩm (FR-SLT-63, ADR-0062 mục 5)', () => {
+  it('test_FR_SLT_63_detail_shows_each_product_period_with_sales', () => {
+    mockInvoiceData = {
+      rentalId: 'rental-history-1',
+      invoiceNumber: 'HD-20261001-000002',
+      stage: 'ACTIVE',
+      locationName: 'Aeon Mall Tân Phú',
+      machineId: 'mch-1',
+      machineDisplayName: 'Máy 01',
+      slotNumber: 2,
+      rentalPackage: { name: 'Gói 3 tháng' },
+      storagePlan: { name: 'Gói Tiêu Chuẩn', coveragePercent: 60 },
+      durationMonths: 3,
+      rentAmount: '3000000.0000',
+      storageAmount: '300000.0000',
+      graceFeeAmount: '0.0000',
+      graceFeePerDay: null,
+      graceFees: { days: 0, accrued: '0.0000', deducted: '0.0000', outstanding: '0.0000' },
+      extensions: [],
+      totalAmount: '3300000.0000',
+      currency: 'VND',
+      paidAt: '2026-10-01T10:00:00.000Z',
+      startsAt: '2026-10-05T08:00:00.000Z',
+      endsAt: '2027-01-05T08:00:00.000Z',
+    };
+    mockRentalData = { id: 'rental-history-1', status: 'ACTIVE' };
+    const period = {
+      slotId: 'slot-2',
+      machineId: 'mch-1',
+      machineDisplayName: 'Máy 01',
+      slotNumber: 2,
+      currency: 'VND',
+    };
+    mockProductPeriods = [
+      {
+        ...period,
+        id: 'p-1',
+        fragranceProductId: 'prd-a',
+        productName: 'Hương Sen',
+        startedAt: '2026-10-05T08:00:00.000Z',
+        endedAt: '2026-11-20T08:00:00.000Z',
+        dispenseCount: 12,
+        revenue: '420000.0000',
+      },
+      {
+        ...period,
+        id: 'p-2',
+        fragranceProductId: 'prd-b',
+        productName: 'Hương Quế',
+        startedAt: '2026-11-20T08:00:00.000Z',
+        endedAt: null,
+        dispenseCount: 3,
+        revenue: '105000.0000',
+      },
+    ];
+
+    render(
+      <TestWrapper initialEntries={['/rentals/rental-history-1']}>
+        <Routes>
+          <Route path="/rentals/:id" element={<RentalDetailPage />} />
+        </Routes>
+      </TestWrapper>,
+    );
+
+    expect(screen.getByText('Lịch sử sản phẩm')).toBeDefined();
+    expect(screen.getByText('Hương Sen')).toBeDefined();
+    expect(screen.getByText('Hương Quế')).toBeDefined();
+    // Giai đoạn đang mở hiện "Đang bán" thay cho ngày kết thúc.
+    expect(screen.getByText('Đang bán')).toBeDefined();
+    expect(screen.getByText('12')).toBeDefined();
+    mockProductPeriods = [];
   });
 });

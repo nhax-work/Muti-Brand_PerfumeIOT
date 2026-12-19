@@ -56,6 +56,7 @@ import {
   type BottleReturnMethod,
   type RentalInvoiceStage,
 } from './api';
+import { ProductPeriodsCard } from './ProductPeriodsCard';
 import { SlotSetupModal } from './SlotSetupModal';
 
 const { Title, Text, Paragraph } = Typography;
@@ -514,6 +515,8 @@ export default function RentalDetailPage() {
             )}
           </Descriptions>
         </PageCard>
+
+        {isPaid && <ProductPeriodsCard rentalId={invoice.rentalId} />}
 
         <PageCard padded title={t('ui.financialBreakdown')}>
           <Descriptions bordered size="small" column={1}>

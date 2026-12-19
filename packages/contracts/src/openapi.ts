@@ -1372,6 +1372,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/slot-rentals/{id}/product-periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lịch sử sản phẩm của hóa đơn
+         * @description FR-SLT-63 (ADR-0062 mục 5): các giai đoạn hóa đơn bán từng sản phẩm, cũ nhất trước, kèm số lượt xịt và doanh thu của mỗi giai đoạn. Ngoài phạm vi thương hiệu trả FORBIDDEN_SCOPE (FR-AUTH-08).
+         */
+        get: operations["listSlotProductPeriods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/slot-rentals/{id}/renew": {
         parameters: {
             query?: never;
@@ -5872,6 +5894,32 @@ export interface components {
         SlotProductAssign: {
             /** Format: uuid */
             fragranceProductId: string;
+        };
+        /** @description Một giai đoạn hóa đơn bán một sản phẩm trên một slot (FR-SLT-63, ADR-0062 mục 5). Giai đoạn đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn kết thúc. Số lượt xịt và doanh thu tính từ đơn của đúng hóa đơn, slot và sản phẩm đó, tạo trong giai đoạn. Brand Admin chỉ thấy đơn có doanh thu thuộc thương hiệu (FR-REV-06). */
+        SlotProductPeriod: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            slotId: string;
+            /** Format: uuid */
+            machineId: string;
+            machineDisplayName: string;
+            slotNumber: number;
+            /** Format: uuid */
+            fragranceProductId: string;
+            productName: string;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description null khi đang bán.
+             */
+            endedAt: string | null;
+            /** @description Số đơn DISPENSED. */
+            dispenseCount: number;
+            /** @description Tổng tiền đơn DISPENSED và FORFEITED, như kỳ chi trả (ADR-0013). */
+            revenue: components["schemas"]["Money"];
+            currency: components["schemas"]["Currency"];
         };
         /** @description Brand Admin mua gói mới cho chính slot đang thuê (FR-SLT-12, ADR-0006). Giá lượt xịt và sản phẩm giữ nguyên từ hóa đơn cũ; kỳ hạn tính theo gói. */
         SlotRentalRenew: {
@@ -10383,6 +10431,30 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listSlotProductPeriods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Các giai đoạn, cũ nhất trước */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotProductPeriod"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     renewSlotRental: {

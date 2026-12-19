@@ -29,6 +29,7 @@ import {
 import {
   brandNotHeld,
   brandScopedByColumn,
+  brandScopedOrders,
   lockBrandHold,
   type BrandHoldPeriod,
   type BrandScope,
@@ -241,6 +242,22 @@ export interface AgreementAcceptanceRecord {
   readonly acceptedAt: Date;
 }
 
+/** Một giai đoạn hóa đơn bán một sản phẩm trên một slot (FR-SLT-63, ADR-0062 mục 5). */
+export interface SlotProductPeriodRecord {
+  readonly id: string;
+  readonly slotId: string;
+  readonly machineId: string;
+  readonly machineDisplayName: string;
+  readonly slotNumber: number;
+  readonly fragranceProductId: string;
+  readonly productName: string;
+  readonly startedAt: Date;
+  readonly endedAt: Date | null;
+  readonly dispenseCount: number;
+  readonly revenue: string;
+  readonly currency: string;
+}
+
 export interface RentalInvoiceDetailRecord {
   readonly rentalId: string;
   readonly checkoutId: string | null;
@@ -442,6 +459,68 @@ export class SltQueries {
       this.base(scope, executor).where('sr.id', '=', id),
     ).executeTakeFirst();
     return row ? toRecord(row) : null;
+  }
+
+  /**
+   * FR-SLT-63: các giai đoạn bán sản phẩm của một hóa đơn, cũ nhất trước. Số lượt xịt và doanh thu lấy
+   * từ đơn của đúng hóa đơn, slot và sản phẩm, tạo trong giai đoạn; thương hiệu chỉ thấy đơn doanh thu
+   * thuộc mình (FR-REV-06). Người gọi kiểm phạm vi hóa đơn trước.
+   */
+  async listProductPeriods(
+    scope: BrandScope,
+    rentalId: string,
+  ): Promise<SlotProductPeriodRecord[]> {
+    const { rows } = await sql<{
+      id: string;
+      slot_id: string;
+      machine_id: string;
+      machine_display_name: string;
+      slot_number: number;
+      fragrance_product_id: string;
+      product_name: string;
+      started_at: Date;
+      ended_at: Date | null;
+      dispense_count: number;
+      revenue: string;
+      currency: string;
+    }>`
+      select pp.id, pp.slot_id, ms.machine_id, m.display_name as machine_display_name,
+             ms.slot_number, pp.fragrance_product_id, fp.name as product_name,
+             pp.started_at, pp.ended_at, st.dispense_count, st.revenue, sr.currency
+        from slot_product_periods pp
+        join slot_rentals sr on sr.id = pp.slot_rental_id
+        join machine_slots ms on ms.id = pp.slot_id
+        join machines m on m.id = ms.machine_id
+        join fragrance_products fp on fp.id = pp.fragrance_product_id
+       cross join lateral (
+         select (count(*) filter (where o.status = 'DISPENSED'))::int as dispense_count,
+                coalesce(sum(o.amount) filter (where o.status in ('DISPENSED', 'FORFEITED')), 0)::text
+                  as revenue
+           from orders o
+          where o.slot_rental_id = pp.slot_rental_id
+            and o.slot_id = pp.slot_id
+            and o.fragrance_product_id = pp.fragrance_product_id
+            and o.created_at >= pp.started_at
+            and (pp.ended_at is null or o.created_at < pp.ended_at)
+            and ${brandScopedOrders(scope, 'o')}
+       ) st
+       where pp.slot_rental_id = ${rentalId}
+       order by pp.started_at, pp.id`.execute(this.db);
+
+    return rows.map((r) => ({
+      id: r.id,
+      slotId: r.slot_id,
+      machineId: r.machine_id,
+      machineDisplayName: r.machine_display_name,
+      slotNumber: r.slot_number,
+      fragranceProductId: r.fragrance_product_id,
+      productName: r.product_name,
+      startedAt: r.started_at,
+      endedAt: r.ended_at,
+      dispenseCount: r.dispense_count,
+      revenue: r.revenue,
+      currency: r.currency,
+    }));
   }
 
   async findInvoiceDetailById(
