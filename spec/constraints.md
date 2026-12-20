@@ -212,6 +212,12 @@ là `machine_slots.calibrated_dosage_ml` do kỹ thuật hiệu chuẩn theo t�
 |---|---|---|
 | `KIOSK_IDLE_TIMEOUT_SEC` | 60 | NFR-USA-02 |
 | `KIOSK_CATALOG_POLL_SEC` | 5 | FR-IOT-13, FR-INV-30, FR-MNT-06 |
+| `KIOSK_REQUEST_TIMEOUT_SEC` | 30 | FR-ORD-08, FR-IOT-13 |
+| `KIOSK_BUSY_RETRY_SEC` | 30 | FR-ORD-35, NFR-SEC-06 |
 | `KIOSK_MIN_FONT_PX` | 18 | NFR-USA-04 |
 | `ORDER_RATE_LIMIT_PER_MIN` | 10 | NFR-SEC-06 |
 | `KIOSK_SELECT_RESPONSE_MAX_MS` | 500 | NFR-PER-01 |
+
+`KIOSK_REQUEST_TIMEOUT_SEC` và `KIOSK_BUSY_RETRY_SEC` dùng chung cho kiosk web/Flutter,
+tách khỏi heartbeat ESP. Giảm heartbeat để demo không rút ngắn thời gian chờ cổng thanh toán
+hoặc làm kiosk thử tạo đơn quá dày khi máy đang bận.

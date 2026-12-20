@@ -56,3 +56,13 @@ Backend so dữ liệu Wi-Fi đã nhận với mẫu mới hơn, ghi `WIFI_BACKU
 `WIFI_PRIMARY_RESTORED` vào bảng `device_events` đã có. Không ghi lặp theo chu kỳ/RSSI, không suy đổi
 mạng từ dữ liệu gửi bù cũ. Khóa hàng máy trong transaction để các telemetry đồng thời không ghi trùng.
 Đây là sự kiện phía server; không thêm loại sự kiện do firmware publish hay đổi hình dạng contract.
+
+## Sửa kiểm tra CI sau khi giảm heartbeat
+
+Kiosk web và Flutter từng dùng heartbeat làm cả hạn chờ API và khoảng thử lại khi máy bận.
+Tách thành `KIOSK_REQUEST_TIMEOUT_SEC = 30` và `KIOSK_BUSY_RETRY_SEC = 30` để việc giảm heartbeat
+không làm yêu cầu thanh toán hết hạn sớm hoặc tăng tần suất tạo đơn. Test Flutter chờ phản hồi
+thanh toán 8 giây và test web đổi heartbeat giả lập xác nhận hai ngưỡng không phụ thuộc nhau.
+Sinh lại catalog Flutter sau khi cập nhật nhãn nhật ký; contract test kiểm cả hai ngôn ngữ.
+Test danh sách sự kiện kiểm thứ tự thời gian và mức tăng một bản ghi, thay vì mặc định sự kiện
+gửi bù luôn đứng trước sự kiện Wi-Fi mới do backend ghi.

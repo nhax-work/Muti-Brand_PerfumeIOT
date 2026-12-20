@@ -251,6 +251,10 @@ describe('Telemetry (FR-IOT-04)', () => {
 describe('Sự kiện thiết bị (FR-IOT-05)', () => {
   it('test_FR_IOT_05_list_device_events — sự kiện gửi lại sau kết nối lại chỉ lưu một lần; danh sách của đúng máy', async () => {
     const iot = app.get(IotService);
+    const path = `/machines/${fx.machineId}/device-events`;
+    const before = await opsUser('GET', path);
+    expect(before.statusCode, before.body).toBe(200);
+    const totalBefore = before.json<Page<Event>>().meta.total;
     const message = EventMessage.parse({
       schema_version: 1,
       machine_serial: fx.machineSerial,
@@ -262,7 +266,7 @@ describe('Sự kiện thiết bị (FR-IOT-05)', () => {
     expect(await iot.event(message)).toBe(true);
     expect(await iot.event(message)).toBe(true);
 
-    const res = await opsUser('GET', `/machines/${fx.machineId}/device-events`);
+    const res = await opsUser('GET', path);
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json<Page<Event>>();
     const reconnects = body.items.filter((e) => e.deviceEventId === message.device_event_id);
@@ -272,9 +276,11 @@ describe('Sự kiện thiết bị (FR-IOT-05)', () => {
       eventType: 'RECONNECTED',
       payload: { offline_sec: 42 },
     });
-    // Mới nhất trước: sự kiện vừa gửi đứng đầu, ba sự kiện cửa mở của fixture theo sau.
-    expect(body.items[0]!.deviceEventId).toBe(message.device_event_id);
-    expect(body.meta.total).toBe(4);
+    // Sự kiện gửi bù có thể cũ hơn sự kiện Wi-Fi do backend ghi từ telemetry trước đó.
+    // Vẫn phải xếp theo thời điểm xảy ra và chỉ thêm đúng một bản ghi dù gửi hai lần.
+    const times = body.items.map((event) => event.occurredAt);
+    expect(times).toEqual([...times].sort().reverse());
+    expect(body.meta.total).toBe(totalBefore + 1);
     expect(body.items.every((e) => e.machineId === fx.machineId)).toBe(true);
   });
 

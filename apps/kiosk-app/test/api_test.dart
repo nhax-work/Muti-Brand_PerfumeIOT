@@ -85,6 +85,42 @@ void main() {
     expect(KioskConfig.busyRetry, const Duration(seconds: 30));
   });
 
+  testWidgets('test_FR_ORD_08_slow_payment_response_outlives_demo_heartbeat', (
+    tester,
+  ) async {
+    final api = KioskApi(
+      testConfig(),
+      client: MockClient((_) async {
+        await Future<void>.delayed(const Duration(seconds: 8));
+        return http.Response(jsonEncode(createdJson()), 201);
+      }),
+    );
+    Object? error;
+    var completed = false;
+    final pending = api
+        .createOrder(
+          slotId: 'slot-1',
+          kioskSessionId: 'session-1',
+          idempotencyKey: 'slow-payment',
+        )
+        .then<void>(
+          (_) {
+            completed = true;
+          },
+          onError: (Object e) {
+            error = e;
+          },
+        );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    expect(error, isNull);
+    expect(completed, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    await pending;
+    expect(error, isNull);
+    expect(completed, isTrue);
+  });
+
   test(
     'test_FR_ORD_35_machine_busy_error — 409 MACHINE_BUSY đọc thành lỗi máy bận',
     () async {

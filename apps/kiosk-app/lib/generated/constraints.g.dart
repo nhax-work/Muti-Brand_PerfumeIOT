@@ -94,6 +94,8 @@ abstract final class SpecConstraints {
   static const int BRAND_LOGO_MAX_EDGE_PX = 512;
   static const int KIOSK_IDLE_TIMEOUT_SEC = 60;
   static const int KIOSK_CATALOG_POLL_SEC = 5;
+  static const int KIOSK_REQUEST_TIMEOUT_SEC = 30;
+  static const int KIOSK_BUSY_RETRY_SEC = 30;
   static const int KIOSK_MIN_FONT_PX = 18;
   static const int ORDER_RATE_LIMIT_PER_MIN = 10;
   static const int KIOSK_SELECT_RESPONSE_MAX_MS = 500;
