@@ -42,6 +42,26 @@ for (const target of CONSTRAINT_TARGETS) {
   writeFileSync(target, constraintsSource);
 }
 
+// Lịch Wi-Fi chạy tại ESP, không nhận các ngưỡng này qua cấu hình MQTT.
+const WIFI_CONSTRAINT_NAMES = [
+  'WIFI_CONNECT_TIMEOUT_MS',
+  'WIFI_CLOUD_UNREACHABLE_MS',
+  'WIFI_PRIMARY_PROBE_MS',
+] as const;
+writeFileSync(
+  'arduino/ScentStationValveDevice/WifiTiming.generated.h',
+  HEADER('spec/constraints.md') +
+    '#pragma once\n#include <stdint.h>\n\nnamespace WifiTiming {\n' +
+    WIFI_CONSTRAINT_NAMES.map((name) => {
+      const value = constraints.find((c) => c.name === name)?.value;
+      if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+        throw new Error(`Ngưỡng ${name} phải là số nguyên dương trong spec/constraints.md`);
+      }
+      return `  static constexpr uint32_t ${name} = ${value}U;\n`;
+    }).join('') +
+    '}\n',
+);
+
 /**
  * Bản Dart cho ứng dụng kiosk Flutter (ADR-0033). Giữ nguyên tên hằng như đặc tả để tìm được bằng
  * grep ở mọi ứng dụng. `tests/contract/spec-constants.test.ts` kiểm cả bản này.

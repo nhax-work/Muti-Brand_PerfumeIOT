@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "WifiTiming.generated.h"
 
 // Pure scheduling policy. Network operations and credentials stay in the adapter.
 // No waiting, probing or network changes are permitted while a customer/test owns the loads.
@@ -7,9 +8,9 @@ class WifiFailover {
  public:
   enum class Network { Primary, Backup };
   enum class Action { None, ConnectPrimary, ConnectBackup, ScanPrimary };
-  static constexpr uint32_t CONNECT_MS = 30000;
-  static constexpr uint32_t CLOUD_UNREACHABLE_MS = 60000;
-  static constexpr uint32_t PRIMARY_PROBE_MS = 120000;
+  static constexpr uint32_t CONNECT_MS = WifiTiming::WIFI_CONNECT_TIMEOUT_MS;
+  static constexpr uint32_t CLOUD_UNREACHABLE_MS = WifiTiming::WIFI_CLOUD_UNREACHABLE_MS;
+  static constexpr uint32_t PRIMARY_PROBE_MS = WifiTiming::WIFI_PRIMARY_PROBE_MS;
 
   explicit constexpr WifiFailover(bool backupEnabled) : backupEnabled_(backupEnabled) {}
   constexpr Network network() const { return network_; }

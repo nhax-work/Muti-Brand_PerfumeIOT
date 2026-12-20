@@ -29,10 +29,10 @@ export const config = {
   catalogPollMs: SPEC_CONSTRAINTS.KIOSK_CATALOG_POLL_SEC * 1000,
 
   /** Máy bận với khách khác thì tự thử tạo đơn lại sau chừng này (FR-ORD-35). */
-  busyRetryMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
+  busyRetryMs: SPEC_CONSTRAINTS.KIOSK_BUSY_RETRY_SEC * 1000,
 
   /** Một lời hỏi trạng thái đơn quá thời gian này thì coi như mất mạng và hỏi lại. */
-  requestTimeoutMs: SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * 1000,
+  requestTimeoutMs: SPEC_CONSTRAINTS.KIOSK_REQUEST_TIMEOUT_SEC * 1000,
 
   /**
    * FR-ORD-11: trạng thái đơn phải hiện trên kiosk trong ORDER_STATUS_POLL_MAX_SEC. Poll dày gấp ba

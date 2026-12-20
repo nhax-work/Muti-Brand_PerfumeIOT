@@ -33,6 +33,8 @@ const EVENT_LABELS: Record<string, MessageKey> = {
   CONNECTION_UNSTABLE: 'ui.machineEventUnstable',
   CONNECTION_RESTORED: 'ui.machineEventRestored',
   DEVICE_RESTARTED: 'ui.machineEventRestarted',
+  WIFI_BACKUP_CONNECTED: 'ui.machineEventWifiBackup',
+  WIFI_PRIMARY_RESTORED: 'ui.machineEventWifiPrimary',
 };
 
 /**

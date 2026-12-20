@@ -119,7 +119,7 @@ export function useKioskOrderFlow(item: KioskCatalogItem | null, onExit: (to: Ex
   }, [item, paymentOpen, created, createOrder, kioskSessionId, idempotencyKey]);
 
   // Máy đang bận với khách khác (chưa tạo được đơn): tự thử lại sau `busyRetryMs`
-  // (HEARTBEAT_INTERVAL_SEC — thưa hơn hẳn ORDER_RATE_LIMIT_PER_MIN), được thì tự sang mã QR. Không
+  // (KIOSK_BUSY_RETRY_SEC — thưa hơn hẳn ORDER_RATE_LIMIT_PER_MIN), được thì tự sang mã QR. Không
   // thử dồn dập: lỗi 409 lặp ở mọi lần render từng dội máy chủ (FR-ORD-35).
   const machineBusy = paymentOpen && isMachineBusy(createOrder.error);
   const retryCreate = () => {

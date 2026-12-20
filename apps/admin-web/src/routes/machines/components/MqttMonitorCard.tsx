@@ -1,34 +1,13 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  Descriptions,
-  Space,
-  Spin,
-  Switch,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, Button, Card, Descriptions, Space, Spin, Switch, Tag, Typography } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
-import { useMqttMonitor, type Machine, type MachineMqttMonitor } from '../api';
+import { useDeviceEvents, useMqttMonitor, type Machine } from '../api';
 import { MachineWifiStatus } from './MachineWifiStatus';
-import { MqttMessageDetails } from './MqttMessageDetails';
-import { MQTT_KIND_LABELS } from './mqtt-message-labels';
-
-type Trace = MachineMqttMonitor['messages'][number];
-const STATUS = {
-  ACCEPTED: 'ui.mqttAccepted',
-  IGNORED: 'ui.mqttIgnored',
-  REJECTED: 'ui.mqttRejected',
-  SENT: 'ui.mqttSent',
-  FAILED: 'ui.mqttFailed',
-} as const;
+import { MqttIncidentTable } from './MqttIncidentTable';
 
 export function MqttMonitorCard({
   machineId,
@@ -45,6 +24,7 @@ export function MqttMonitorCard({
     return () => clearInterval(timer);
   }, []);
   const query = useMqttMonitor(machineId, live);
+  const eventsQuery = useDeviceEvents(machineId, 1, live);
   const data = query.data;
   const unknown = t('ui.mqttUnknown');
   const driver = data?.latestTelemetry?.fields;
@@ -66,7 +46,10 @@ export function MqttMonitorCard({
             aria-label={t('ui.refresh')}
             icon={<ReloadOutlined />}
             loading={query.isFetching}
-            onClick={() => void query.refetch()}
+            onClick={() => {
+              void query.refetch();
+              void eventsQuery.refetch();
+            }}
           >
             {t('ui.refresh')}
           </Button>
@@ -75,6 +58,9 @@ export function MqttMonitorCard({
     >
       <Typography.Paragraph type="secondary">{t('ui.mqttHint')}</Typography.Paragraph>
       {query.isError && <Alert type="error" showIcon message={errorMessage(query.error, t)} />}
+      {eventsQuery.isError && (
+        <Alert type="error" showIcon message={errorMessage(eventsQuery.error, t)} />
+      )}
       {query.isLoading && <Spin />}
       {data && (
         <>
@@ -172,7 +158,10 @@ export function MqttMonitorCard({
               );
             })}
             <Descriptions.Item label={t('ui.machineWifi')} span={{ xs: 1, sm: 2 }}>
-              <MachineWifiStatus machineId={machineId} status={status} />
+              <MachineWifiStatus
+                machineId={machineId}
+                status={data.heartbeat.state === 'UNKNOWN' ? status : data.heartbeat.state}
+              />
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.mqttHeartbeatAt')}>
               {formatDateTime(data.heartbeat.lastReceivedAt)}
@@ -233,98 +222,16 @@ export function MqttMonitorCard({
               );
             })}
           </Space>
-          <Typography.Paragraph>
-            {t('ui.mqttWindow', { at: formatDateTime(data.windowStartedAt), ...data.counters })}
-          </Typography.Paragraph>
-          <Typography.Paragraph type="secondary">
-            {t('ui.mqttHistoricalFields')} {t('ui.mqttExpandHint')}
-          </Typography.Paragraph>
-          <Table<Trace>
-            rowKey="id"
-            size="small"
-            dataSource={data.messages}
-            pagination={{ pageSize: 10, showSizeChanger: false }}
-            scroll={{ x: 1100 }}
-            locale={{ emptyText: t('ui.mqttEmpty') }}
-            expandable={{
-              expandedRowRender: (message) => <MqttMessageDetails message={message} />,
-              rowExpandable: (message) =>
-                message.status !== 'REJECTED' &&
-                message.status !== 'FAILED' &&
-                Object.keys(message.fields).length > 0,
-            }}
-            columns={[
-              {
-                title: t('ui.mqttMachine'),
-                key: 'machine',
-                width: 90,
-                render: () => <Typography.Text strong>{data.machineSerial}</Typography.Text>,
-              },
-              {
-                title: t('ui.telemetryAt'),
-                dataIndex: 'at',
-                width: 140,
-                render: (at: string) => formatDateTime(at),
-              },
-              {
-                title: t('ui.mqttDirection'),
-                dataIndex: 'direction',
-                width: 140,
-                render: (d: Trace['direction']) => (
-                  <Tag color={d === 'IN' ? 'blue' : 'purple'}>
-                    {t(d === 'IN' ? 'ui.mqttInbound' : 'ui.mqttOutbound')}
-                  </Tag>
-                ),
-              },
-              {
-                title: t('ui.mqttMessageKind'),
-                key: 'kind',
-                width: 180,
-                render: (_: unknown, message: Trace) => (
-                  <Space orientation="vertical" size={4}>
-                    <Typography.Text>{t(MQTT_KIND_LABELS[message.kind])}</Typography.Text>
-                    <Typography.Text
-                      type="secondary"
-                      style={{ fontSize: 12, overflowWrap: 'anywhere' }}
-                    >
-                      {message.topic}
-                    </Typography.Text>
-                  </Space>
-                ),
-              },
-              {
-                title: t('ui.telemetryValue'),
-                dataIndex: 'status',
-                width: 140,
-                render: (s: Trace['status']) => (
-                  <Tag
-                    color={
-                      s === 'FAILED' || s === 'REJECTED'
-                        ? 'red'
-                        : s === 'IGNORED'
-                          ? 'default'
-                          : 'green'
-                    }
-                  >
-                    {t(STATUS[s])}
-                  </Tag>
-                ),
-              },
-              {
-                title: t('ui.mqttFields'),
-                key: 'fields',
-                render: (_: unknown, message: Trace) => (
-                  <MqttMessageDetails message={message} compact />
-                ),
-              },
-            ]}
+          <MqttIncidentTable
+            machineSerial={data.machineSerial}
+            events={eventsQuery.data?.items ?? []}
+            loading={eventsQuery.isLoading}
           />
           <Typography.Paragraph type="secondary">
             {t('ui.mqttSnapshotAt', { at: formatDateTime(data.observedAt) })}
           </Typography.Paragraph>
         </>
       )}
-      <Typography.Text type="secondary">{t('ui.mqttBuffer')}</Typography.Text>
     </Card>
   );
 }

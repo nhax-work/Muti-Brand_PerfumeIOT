@@ -6,6 +6,9 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '@/shared/api';
 import { useReauth } from '@/shared/auth';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
+
+const MACHINE_STATUS_POLL_MS = SPEC_CONSTRAINTS.MACHINE_STATUS_POLL_SEC * 1000;
 
 export type Machine = components['schemas']['Machine'];
 export type MachineUpdate = components['schemas']['MachineUpdate'];
@@ -93,7 +96,7 @@ export function useStopDeviceTest(machineId: string) {
 export function useMqttMonitor(machineId: string, live = true) {
   return useQuery({
     queryKey: ['mqtt-monitor', machineId],
-    refetchInterval: live ? 5000 : false,
+    refetchInterval: live ? MACHINE_STATUS_POLL_MS : false,
     refetchIntervalInBackground: false,
     queryFn: () =>
       unwrap(api.GET('/machines/{id}/mqtt-monitor', { params: { path: { id: machineId } } })),
@@ -196,7 +199,7 @@ export function useMachines(params: MachineFilterParams = {}) {
         meta: { page: number; pageSize: number; total: number };
       };
     },
-    refetchInterval: 10_000,
+    refetchInterval: MACHINE_STATUS_POLL_MS,
   });
 }
 
@@ -247,7 +250,7 @@ export function useMachine(id: string | undefined) {
       return res as Machine;
     },
     enabled: Boolean(id),
-    refetchInterval: 10_000,
+    refetchInterval: MACHINE_STATUS_POLL_MS,
   });
 }
 
@@ -653,7 +656,7 @@ export function useMachineWifi(machineId: string) {
           },
         }),
       ),
-    refetchInterval: 5000,
+    refetchInterval: MACHINE_STATUS_POLL_MS,
   });
 }
 
@@ -675,7 +678,7 @@ export function useSensorReadings(
 }
 
 /** FR-IOT-05: sự kiện thiết bị (khởi động, kết nối lại, lỗi…), mới nhất trước. */
-export function useDeviceEvents(machineId: string | undefined, page: number) {
+export function useDeviceEvents(machineId: string | undefined, page: number, live = true) {
   return useQuery({
     queryKey: ['machine-device-events', machineId, page],
     queryFn: () =>
@@ -685,7 +688,7 @@ export function useDeviceEvents(machineId: string | undefined, page: number) {
         }),
       ),
     enabled: Boolean(machineId),
-    refetchInterval: 5000,
+    refetchInterval: live ? MACHINE_STATUS_POLL_MS : false,
   });
 }
 

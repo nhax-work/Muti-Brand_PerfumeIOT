@@ -1107,7 +1107,7 @@ export const en: SameKeysAs<typeof vi> = {
     slotBottleCheckSealCode: 'Seal code',
     slotBottleCheckDone: 'Slot unlocked',
     mqttHint:
-      'Refreshes every 5 seconds. Publishing to the broker does not prove the ESP received configuration or executed a command.',
+      'Refreshes every 2 seconds. The log shows incidents, connection changes and recovery only.',
     mqttLive: 'Auto refresh',
     mqttBroker: 'Backend ↔ broker',
     mqttDevice: 'ESP heartbeat',
@@ -3414,6 +3414,10 @@ export const en: SameKeysAs<typeof vi> = {
     orderDetailTitle: 'Order details',
     orderOtherInfo: 'Other information',
     orderTotalCount: '{from} to {to} of {total} orders',
+    mqttIncidentsTitle: 'Recent incidents and connection changes',
+    mqttIncidentsEmpty: 'No incidents or connection changes recorded.',
+    machineEventWifiBackup: 'Connected to backup Wi-Fi',
+    machineEventWifiPrimary: 'Reconnected to primary Wi-Fi',
   },
 
   kiosk: {

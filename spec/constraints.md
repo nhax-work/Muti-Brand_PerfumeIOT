@@ -6,10 +6,28 @@
 
 | Hằng | Giá trị | FR |
 |---|---|---|
-| `HEARTBEAT_INTERVAL_SEC` | 30 | FR-IOT-01 |
+| `HEARTBEAT_INTERVAL_SEC` | 5 | FR-IOT-01 |
 | `MACHINE_UNSTABLE_MISSED` | 2 | FR-IOT-02 |
-| `MACHINE_OFFLINE_SEC` | 90 | FR-IOT-03 |
+| `MACHINE_OFFLINE_SEC` | 20 | FR-IOT-03 |
+| `MACHINE_STATUS_POLL_SEC` | 2 | FR-IOT-02, FR-IOT-03 |
+| `WIFI_CONNECT_TIMEOUT_MS` | 5000 | NFR-REL-04 |
+| `WIFI_CLOUD_UNREACHABLE_MS` | 10000 | NFR-REL-04 |
+| `WIFI_PRIMARY_PROBE_MS` | 20000 | NFR-REL-04 |
 | `DEVICE_EVENT_BUFFER_MIN` | 500 | NFR-REL-05 |
+
+Các mốc phục vụ demo (ADR-0064): heartbeat mỗi 5 giây, thiếu 2 nhịp thì `UNSTABLE` (10 giây),
+không nhận heartbeat trong 20 giây thì `OFFLINE`; thời gian tính từ heartbeat cuối máy chủ nhận.
+Tin di chúc MQTT hợp lệ đưa máy về `OFFLINE` ngay khi backend nhận được, không chờ ngưỡng này.
+Web lấy trạng thái máy, MQTT monitor và thông tin Wi-Fi mỗi `MACHINE_STATUS_POLL_SEC` khi tab hiển thị.
+Chu kỳ telemetry vẫn bằng hai lần heartbeat (10 giây); backend gửi các chu kỳ mới qua cấu hình MQTT.
+Keepalive firmware vẫn 15 giây; mốc dự phòng 20 giây không phụ thuộc việc broker có phát di chúc sớm.
+
+Lịch chuyển Wi-Fi cho demo: thử kết nối mỗi mạng tối đa `WIFI_CONNECT_TIMEOUT_MS` (5 giây),
+thử đường còn lại khi Wi-Fi đã kết nối nhưng ứng dụng thấy mất MQTT liên tục
+`WIFI_CLOUD_UNREACHABLE_MS` (10 giây), quét tìm mạng chính khi đang dùng backup mỗi
+`WIFI_PRIMARY_PROBE_MS` (20 giây). Hoãn chuyển/quét khi khách hoặc TEST đang giữ quyền.
+Các mốc này được sinh vào `WifiTiming.generated.h` và cần nạp lại firmware; không nằm trong config MQTT.
+Thời gian thực tế còn cộng nhận diện mất link, quét AP, cấp IP, NTP/TLS và các lần gọi mạng đang chặn.
 
 ## Đơn hàng và lệnh xịt
 
@@ -193,7 +211,17 @@ là `machine_slots.calibrated_dosage_ml` do kỹ thuật hiệu chuẩn theo t�
 | Hằng | Giá trị | FR |
 |---|---|---|
 | `KIOSK_IDLE_TIMEOUT_SEC` | 60 | NFR-USA-02 |
-| `KIOSK_CATALOG_POLL_SEC` | 5 | FR-IOT-13, FR-INV-30, FR-MNT-06 |
+| `KIOSK_CATALOG_POLL_SEC` | 2 | FR-IOT-13, FR-INV-30, FR-MNT-06 |
+| `KIOSK_REQUEST_TIMEOUT_SEC` | 30 | FR-ORD-08, FR-IOT-13 |
+| `KIOSK_BUSY_RETRY_SEC` | 30 | FR-ORD-35, NFR-SEC-06 |
 | `KIOSK_MIN_FONT_PX` | 18 | NFR-USA-04 |
 | `ORDER_RATE_LIMIT_PER_MIN` | 10 | NFR-SEC-06 |
 | `KIOSK_SELECT_RESPONSE_MAX_MS` | 500 | NFR-PER-01 |
+
+`KIOSK_REQUEST_TIMEOUT_SEC` và `KIOSK_BUSY_RETRY_SEC` dùng chung cho kiosk web/Flutter,
+tách khỏi heartbeat ESP. Giảm heartbeat để demo không rút ngắn thời gian chờ cổng thanh toán
+hoặc làm kiosk thử tạo đơn quá dày khi máy đang bận.
+
+Kiosk web và Flutter nhận lại danh mục/trạng thái thiết bị mỗi `KIOSK_CATALOG_POLL_SEC` (2 giây),
+cùng nhịp hiển thị trạng thái trên web quản trị. Các mốc chập chờn/mất kết nối vẫn do backend
+quyết định theo heartbeat 5 giây, ngưỡng 10/20 giây hoặc Last Will; kiosk không tự đổi trạng thái máy.
