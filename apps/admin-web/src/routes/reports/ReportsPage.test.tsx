@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
@@ -62,8 +62,8 @@ vi.mock('./api', async () => ({
     isLoading: false,
     data: mockUser.brandId === null ? [BRAND_A, BRAND_B] : [BRAND_A],
   }),
-  useBrandOverviewSlots: (brandId: string) => {
-    mockOverviewSlots(brandId);
+  useBrandOverviewSlots: (brandId: string, _period: unknown, enabled = true) => {
+    if (enabled) mockOverviewSlots(brandId);
     return {
       isLoading: false,
       data: [
@@ -198,11 +198,23 @@ describe('ReportsPage (FR-RPT-16)', () => {
   it('test_FR_RPT_16_brand_admin_sees_own_brand_opened', () => {
     mockUser = { id: 'ba', brandId: 'b-1', roles: ['BRAND_ADMIN'], permissions: ['report.brand'] };
     renderScreen(<ReportsPage />);
-    expect(screen.getByText('Maison Aurore')).toBeTruthy();
     expect(screen.queryByText('Hương Việt')).toBeNull();
-    // Dòng duy nhất của Brand Admin mở sẵn từng slot.
+    // ADR-0065 mục 6: không có bảng "mỗi thương hiệu một dòng"; số liệu tổng lên đầu trang.
+    expect(screen.queryByText('Thương hiệu')).toBeNull();
+    const metrics = within(document.querySelector<HTMLElement>('.dash-metrics')!);
+    expect(metrics.getByText('420.000 VND')).toBeTruthy();
+    expect(metrics.getByText('12 đơn')).toBeTruthy();
+    expect(metrics.getByText('HD-0001')).toBeTruthy();
+    // Việc cần xử lý thành cảnh báo.
+    expect(screen.getByText(/1 hóa đơn đã hết hạn và đang trong ân hạn/)).toBeTruthy();
+    expect(screen.getByText(/Phí lưu kho còn nợ 40\.000 VND/)).toBeTruthy();
+    expect(screen.getByText(/1 slot sắp hết hàng/)).toBeTruthy();
+    // Bảng từng slot có sẵn, không cần mở dòng thương hiệu.
     expect(mockOverviewSlots).toHaveBeenCalledWith('b-1');
-    expect(screen.getByText('Kiosk Crescent · #3')).toBeTruthy();
+    const slotRow = screen.getByText('Kiosk Crescent · #3').closest('tr')!;
+    expect(within(slotRow).getByText('Aurore No.5')).toBeTruthy();
+    expect(within(slotRow).getByText('4,5 ml · 37 lượt')).toBeTruthy();
+    expect(within(slotRow).getByText('Nợ phí lưu kho 40.000 VND')).toBeTruthy();
   });
 });
 

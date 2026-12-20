@@ -507,6 +507,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `grace_fee_per_day` | `numeric(19,4)` | — | `0` | Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11). |
 | `actuator_run_ms` | `integer` | có |  | ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms. |
 | `admin_enabled` | `boolean` | — | `true` | Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán. |
+| `bottle_check_required_at` | `timestamp with time zone` | có |  | Lúc máy báo bình bị rút khỏi slot đang có chai mà không có phiếu nạp mở (FR-MCH-21, ADR-0062). Khác NULL thì slot không nhận đơn mới. Gỡ khi đóng phiếu nạp của slot, hoặc khi nhân sự nền tảng nhập lại mã tem của chai đang lắp lúc công tắc không báo ABSENT. |
 
 **Ràng buộc kiểm tra**
 
@@ -925,11 +926,14 @@ Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff �
 | `expiry_date` | `date` | có |  | Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048. |
 | `discrepancy_evidence` | `jsonb` | — | `'[]'::jsonb` | Bằng chứng ảnh/video do kho tải khi đối soát (ADR-0055). Lệch số lượng phải có ít nhất một tệp; phiếu cũ giữ mảng rỗng. |
 | `seal_codes` | `jsonb` | — | `'[]'::jsonb` | ADR-0061: mảng mã tem hệ thống sinh cho brand in và dán lên từng chai nền tảng. Không trả cho Inventory Staff (chỉ thấy trên chai vật lý). Khai báo trước ADR-0061 là mảng rỗng. |
+| `declared_bottle_volumes_ml` | `jsonb` | — | `'[]'::jsonb` | ADR-0065: dung tích khai của từng chai, cùng thứ tự với seal_codes. Rỗng khi khai một dung tích chung (declared_bottle_volume_ml). Khác rỗng thì declared_bottle_volume_ml là dung tích lớn nhất trong mảng. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_declared_quantity_positive` — `CHECK ((declared_quantity > 0))`
 - `chk_received_bottle_volume_positive` — `CHECK (((received_bottle_volume_ml IS NULL) OR (received_bottle_volume_ml > (0)::numeric)))`
+- `chk_shipment_bottle_volumes_array` — `CHECK ((jsonb_typeof(declared_bottle_volumes_ml) = 'array'::text))`
+- `chk_shipment_bottle_volumes_match_seals` — `CHECK (((jsonb_array_length(declared_bottle_volumes_ml) = 0) OR (jsonb_array_length(declared_bottle_volumes_ml) = jsonb_array_length(seal_codes))))`
 - `chk_shipment_discrepancy_evidence` — `CHECK (((jsonb_typeof(discrepancy_evidence) = 'array'::text) AND (jsonb_array_length(discrepancy_evidence) <= 3)))`
 - `chk_shipment_seal_codes_array` — `CHECK ((jsonb_typeof(seal_codes) = 'array'::text))`
 
@@ -1097,9 +1101,13 @@ Hàng này CHÍNH LÀ phiếu nạp. status=STARTED/started_at = mở phiếu (F
 | `started_at` | `timestamp with time zone` | — | `now()` |  |
 | `completed_at` | `timestamp with time zone` | có |  |  |
 | `completion_photo_urls` | `jsonb` | — | `'[]'::jsonb` | Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát. |
+| `bottle_presence_at_close` | `character varying(10)` | có |  | Công tắc bình lúc đóng phiếu (FR-INV-43, ADR-0062): PRESENT, hoặc UNKNOWN khi máy không xác nhận được bình. ABSENT không có vì phiếu bị từ chối đóng. NULL với phiếu đóng trước ADR-0062. |
+| `bottle_swap_observed` | `boolean` | có |  | true khi trong lúc phiếu mở máy đã báo ABSENT rồi sau đó báo PRESENT — bằng chứng bình đã được rút ra và cắm lại (FR-INV-43, ADR-0062). |
 
 **Ràng buộc kiểm tra**
 
+- `chk_refill_bottle_evidence_together` — `CHECK (((bottle_presence_at_close IS NULL) = (bottle_swap_observed IS NULL)))`
+- `chk_refill_bottle_presence_at_close` — `CHECK (((bottle_presence_at_close IS NULL) OR ((bottle_presence_at_close)::text = ANY ((ARRAY['PRESENT'::character varying, 'UNKNOWN'::character varying])::text[]))))`
 - `ck_refill_completion_photos` — `CHECK (((jsonb_typeof(completion_photo_urls) = 'array'::text) AND (jsonb_array_length(completion_photo_urls) <= 3)))`
 
 **Khóa ngoại**

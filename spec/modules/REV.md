@@ -67,7 +67,10 @@
   * **AC4 (Chỉ Super Admin):** Given Brand Admin hoặc Operations Staff,  
     When gọi `GET /revenue/split`,  
     Then hệ thống từ chối `FORBIDDEN_SCOPE`.
-* **Test:** `test_FR_REV_04_split_revenue_dashboard`
+  * **AC5 (Theo slot, ADR-0065 mục 5):** Given cùng tập đơn của phần tổng,  
+    When xem chi tiết,  
+    Then `bySlot` có một dòng mỗi slot (nhãn "tên máy · #số slot", nhãn phụ là serial máy và các thương hiệu đã bán trên slot) và cộng các dòng ra phần tổng như `byMachine` (ADR-0064).
+* **Test:** `test_FR_REV_04_split_revenue_dashboard`, `test_FR_REV_04_revenue_detail_by_slot`
 
 ---
 

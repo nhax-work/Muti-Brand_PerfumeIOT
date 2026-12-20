@@ -184,7 +184,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MCH-08 | Hệ thống phải hiển thị trạng thái kết nối của máy ở một trong ba giá trị: ONLINE, UNSTABLE, OFFLINE | BR-004, BR-006 | M |
 | FR-MCH-09 | Hệ thống phải hiển thị chế độ hoạt động của máy ở một trong bốn giá trị: NORMAL, DRAINING (đang dừng bán chờ bảo trì, ADR-0015), MAINTENANCE, DISABLED | BR-004, BR-006 | M |
 | FR-MCH-10 | Hệ thống phải hiển thị phiên bản firmware, phiên bản cấu hình và thời điểm liên lạc gần nhất của mỗi máy | BR-004 | M |
-| FR-MCH-11 | Hệ thống phải cho phép Operations Staff bật hoặc tắt toàn bộ máy từ xa | BR-004 | M |
+| FR-MCH-11 | Hệ thống phải cho phép Operations Staff bật hoặc tắt toàn bộ máy từ xa; tắt máy phải kèm lý do (ADR-0065) | BR-004 | M |
 | FR-MCH-12 | Hệ thống phải cho phép Operations Staff bật hoặc tắt từng slot riêng lẻ từ xa | BR-004 | M |
 | FR-MCH-13 | Hệ thống phải lưu lịch sử thay đổi cấu hình máy và slot | BR-008 | M |
 | FR-MCH-14 | Hệ thống phải lưu lịch sử di chuyển máy giữa các địa điểm | BR-004 | S |
@@ -526,6 +526,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MNT-18 | Hệ thống phải duy trì lịch kiểm tra định kỳ cho mọi máy, kể cả máy chưa gán nhân viên phụ trách, với chu kỳ mặc định `PERIODIC_MAINTENANCE_DEFAULT_DAYS` ngày (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
 | FR-MNT-19 | Hệ thống phải tự tạo phiếu kiểm tra định kỳ và nhắc người phụ trách trước hạn `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày, mỗi mốc một lần và không tạo phiếu trùng (ADR-0036, ADR-0037) | BR-006, BR-010 | M |
 | FR-MNT-20 | Hệ thống phải cho phép tạo phiếu bảo hành ghi nhà cung cấp nhận bảo hành và mã phiếu bảo hành, và theo dõi phiếu ở trạng thái chờ trong lúc nhà cung cấp sửa (ADR-0038) | BR-006 | M |
+| FR-MNT-21 | Hệ thống phải từ chối ghi nhận kiểm tra sau bảo trì đạt khi công tắc bình báo một slot đang có chai không thấy bình (ADR-0065) | BR-006, BR-010 | M |
 
 ## A16. FR-RPT — Dashboard và báo cáo
 
@@ -714,10 +715,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 321 |
+| **M — Must** (phạm vi MVP 13 tuần) | 322 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **346** |
+| **Tổng FR** (không tính mức X) | **347** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -732,7 +733,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 16 |
 | MCH | 19 | ALR | 18 |
-| SLT | 50 | MNT | 20 |
+| SLT | 50 | MNT | 21 |
 | EXP | 28 | RPT | 16 |
 | REV | 7 | AUD | 11 |
 | INV | 34 | | |
@@ -943,3 +944,12 @@ nạp. Thêm FR-MCH-21, FR-ALR-19, FR-INV-43 và viết AC. Thống kê: M +3; M
 `BOTTLE_NOT_DETECTED`; không thêm ngưỡng (dùng lại `MACHINE_OFFLINE_SEC`). Contract: migration
 `1797753600000_adr-0062-khoa-slot-khi-rut-binh.sql` (`machine_slots.bottle_check_required_at`,
 `refill_sessions.bottle_presence_at_close`, `bottle_swap_observed`), endpoint `POST /slots/{id}/bottle-check`.
+
+Cùng ngày áp ADR-0065: vô hiệu hóa máy phải có lý do (sửa câu FR-MCH-11, viết AC); đạt kiểm tra sau bảo trì
+phải thấy đủ bình (thêm FR-MNT-21); kho không xuất chai rỗng ít hơn yêu cầu và bước gửi hàng chờ chai rỗng (AC3,
+AC4 của FR-INV-42); dung tích từng chai (AC7 của FR-INV-22, AC8 của FR-INV-26); doanh thu theo slot (AC5 của
+FR-REV-04); trang báo cáo của Brand Admin và chi tiết thương hiệu (AC7 của FR-RPT-16). Thống kê: M +1; dòng MNT
+trong bảng phân bố sửa thành 21. Không thêm ngưỡng hay mã lỗi (thêm trường hợp cho `REASON_REQUIRED`,
+`BOTTLE_NOT_DETECTED`). Contract: migration `1797840000000_adr-0065-dung-tich-tung-chai.sql`
+(`brand_shipment_declarations.declared_bottle_volumes_ml`), trường mới `declaredBottleVolumesMl`,
+`receivedBottleVolumesMl`, `RevenueSplit.bySlot`.

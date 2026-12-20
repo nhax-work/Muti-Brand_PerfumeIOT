@@ -457,7 +457,7 @@ describe('FR-REV-04 — doanh thu tách hai nguồn', () => {
     expect(byBrand.body).not.toContain('50000');
   });
 
-  it('test_FR_REV_04_split_breakdown_matches_totals — chia theo ngày, thương hiệu, máy, sản phẩm', async () => {
+  it('test_FR_REV_04_split_breakdown_matches_totals — chia theo ngày, thương hiệu, máy, slot, sản phẩm', async () => {
     const url = `/revenue/split?from=2025-01-31T17:00:00Z&to=2025-02-28T17:00:00Z&machineId=${fx.machineId}`;
     const body = (await asUser(app, superToken)('GET', url)).json<{
       forfeitedCount: number;
@@ -470,6 +470,13 @@ describe('FR-REV-04 — doanh thu tách hai nguồn', () => {
         orderCountPlatform: number;
       }[];
       byMachine: { key: string; sublabel: string | null }[];
+      bySlot: {
+        key: string;
+        label: string;
+        sublabel: string | null;
+        brandRevenue: string;
+        platformRevenue: string;
+      }[];
       byProduct: { key: string }[];
     }>();
     expect(body.forfeitedCount).toBe(0);
@@ -499,6 +506,17 @@ describe('FR-REV-04 — doanh thu tách hai nguồn', () => {
     expect(body.byMachine.map((m) => m.key)).toEqual([fx.machineId]);
     expect(body.byMachine[0]!.sublabel).toBeTruthy();
     expect(body.byProduct.length).toBeGreaterThan(0);
+    // ADR-0065 mục 5: chia theo slot cộng lại đúng phần tổng; nhãn có số slot, nhãn phụ có serial.
+    expect(body.bySlot.length).toBeGreaterThan(0);
+    const slotSum = body.bySlot.reduce(
+      (acc, r) => [acc[0]! + Number(r.brandRevenue), acc[1]! + Number(r.platformRevenue)],
+      [0, 0],
+    );
+    expect(slotSum).toEqual([35000, 50000]);
+    for (const row of body.bySlot) {
+      expect(row.label).toMatch(/ · #\d+$/);
+      expect(row.sublabel).toBeTruthy();
+    }
   });
 
   it('test_FR_REV_04_revenue_orders_lists_counted_orders — chỉ Super Admin, lọc theo nguồn', async () => {

@@ -1,4 +1,4 @@
-import { Alert, Empty, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Empty, Space, Statistic, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { type Key, useState } from 'react';
 import { ProductPeriodsTable } from '@/routes/rentals/ProductPeriodsCard';
@@ -8,7 +8,7 @@ import { errorMessage } from '@/shared/api';
 import { type CsvColumn, ExportCsvButton } from '@/shared/csv';
 import { formatDate, formatNumber, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
-import { PageCard } from '@/shared/ui';
+import { PageCard, TwoLine } from '@/shared/ui';
 import {
   type BrandOverviewItem,
   type BrandOverviewSlot,
@@ -31,6 +31,12 @@ function Count({ value, type }: { value: number; type: 'danger' | 'warning' }) {
  * (FR-SLT-63). Mọi con số do máy chủ tính (FE5).
  */
 export function BrandOverviewTab({ isPlatform }: { isPlatform: boolean }) {
+  if (!isPlatform) return <BrandSelfOverview />;
+  return <PlatformBrandOverview />;
+}
+
+function PlatformBrandOverview() {
+  const isPlatform = true;
   const { t } = useI18n();
   const [range, setRange] = useState<Range>();
   const period: ReportPeriod = { from: range?.[0], to: range?.[1] };
@@ -148,7 +154,7 @@ export function BrandOverviewTab({ isPlatform }: { isPlatform: boolean }) {
 }
 
 /** FR-RPT-16 AC5: từng slot của một thương hiệu; mở một slot thấy lịch sử sản phẩm của hóa đơn đó. */
-function BrandSlots({ brandId, period }: { brandId: string; period: ReportPeriod }) {
+export function BrandSlots({ brandId, period }: { brandId: string; period: ReportPeriod }) {
   const { t } = useI18n();
   const slots = useBrandOverviewSlots(brandId, period);
 
@@ -251,5 +257,220 @@ function BrandSlots({ brandId, period }: { brandId: string; period: ReportPeriod
         expandedRowRender: (s) => <ProductPeriodsTable rentalId={s.slotRentalId} />,
       }}
     />
+  );
+}
+
+/**
+ * Tổng quan của chính thương hiệu (ADR-0065 mục 6). Bảng "mỗi thương hiệu một dòng" lồng hai tầng chỉ có nghĩa
+ * với nền tảng; Brand Admin chỉ có một dòng nên số liệu tổng lên đầu trang, việc cần xử lý thành cảnh báo,
+ * còn từng slot là một bảng gọn. Cùng hai endpoint, cùng con số máy chủ tính (FE5).
+ */
+function BrandSelfOverview() {
+  const { t } = useI18n();
+  const [range, setRange] = useState<Range>();
+  const period: ReportPeriod = { from: range?.[0], to: range?.[1] };
+  const overview = useBrandOverview(period);
+  const own = overview.data?.[0];
+  const slots = useBrandOverviewSlots(own?.brandId ?? '', period, own !== undefined);
+  const loading = overview.isLoading;
+
+  const columns: ColumnsType<BrandOverviewSlot> = [
+    {
+      title: t('ui.rentalMachineSlot'),
+      key: 'slot',
+      width: 230,
+      render: (_, s) => (
+        <TwoLine main={`${s.machineDisplayName} · #${s.slotNumber}`} sub={s.locationName} />
+      ),
+    },
+    {
+      title: t('ui.brandSelfSelling'),
+      key: 'product',
+      width: 200,
+      render: (_, s) => {
+        const stage = STAGE_TAGS[s.stage];
+        return (
+          <Space direction="vertical" size={4}>
+            <Text>{s.productName ?? '—'}</Text>
+            <Tag color={stage.color}>{t(stage.labelKey as never)}</Tag>
+          </Space>
+        );
+      },
+    },
+    {
+      title: t('ui.rentalPeriod'),
+      key: 'period',
+      width: 230,
+      render: (_, s) => (
+        <Space direction="vertical" size={0}>
+          <Text>{`${formatDate(s.startsAt)} – ${formatDate(s.endsAt)}`}</Text>
+          <RentalTermLabel rental={s} />
+          <Text type="secondary">{s.invoiceNumber}</Text>
+        </Space>
+      ),
+    },
+    {
+      title: t('ui.brandOverviewRemaining'),
+      key: 'remaining',
+      width: 180,
+      render: (_, s) =>
+        s.remainingMl === null ? (
+          '—'
+        ) : (
+          <Space direction="vertical" size={4}>
+            <Text>
+              {t('ui.brandOverviewRemainingValue', {
+                ml: formatNumber(s.remainingMl, 1),
+                sprays: formatNumber(s.remainingSprays ?? 0),
+              })}
+            </Text>
+            {s.lowStock && <Tag color="orange">{t('ui.lowStock')}</Tag>}
+          </Space>
+        ),
+    },
+    {
+      title: t('ui.brandOverviewOrders'),
+      dataIndex: 'orderCount',
+      key: 'orders',
+      align: 'right',
+      width: 90,
+    },
+    {
+      title: t('ui.brandOverviewRevenue'),
+      key: 'revenue',
+      align: 'right',
+      width: 160,
+      render: (_, s) => (
+        <TwoLine
+          main={<strong className="text-nowrap">{formatVnd(s.revenue)}</strong>}
+          sub={
+            Number(s.outstandingGraceFee) > 0 ? (
+              <Text type="danger">
+                {t('ui.brandSelfGraceFeeShort', { amount: formatVnd(s.outstandingGraceFee) })}
+              </Text>
+            ) : undefined
+          }
+        />
+      ),
+    },
+  ];
+
+  const csvColumns: CsvColumn<BrandOverviewSlot>[] = [
+    { header: t('ui.rentalMachineSlot'), value: (s) => `${s.machineDisplayName} #${s.slotNumber}` },
+    { header: t('ui.brandOverviewLocation'), value: (s) => s.locationName },
+    { header: t('ui.brandSelfSelling'), value: (s) => s.productName },
+    { header: t('ui.invoiceNumber'), value: (s) => s.invoiceNumber },
+    {
+      header: t('ui.rentalPeriod'),
+      value: (s) => `${formatDate(s.startsAt)} - ${formatDate(s.endsAt)}`,
+    },
+    { header: t('ui.brandOverviewRemaining'), value: (s) => s.remainingMl },
+    { header: t('ui.brandOverviewOrders'), value: (s) => s.orderCount },
+    { header: t('ui.brandOverviewRevenue'), value: (s) => Number(s.revenue) },
+    { header: t('ui.brandOverviewGraceFee'), value: (s) => Number(s.outstandingGraceFee) },
+  ];
+
+  const error = overview.error ?? slots.error;
+  return (
+    <>
+      <PageCard lead={t('ui.brandSelfHint')} filters={<RangeFilter onChange={setRange} />}>
+        {error && <Alert type="error" showIcon message={errorMessage(error, t)} />}
+        <div className="dash-metrics">
+          <div>
+            <Statistic
+              title={t('ui.brandOverviewRevenue')}
+              value={formatVnd(own?.revenue ?? 0)}
+              loading={loading}
+            />
+            <Text type="secondary">
+              {t('ui.revenueOrderCount', { count: formatNumber(own?.orderCount ?? 0) })}
+            </Text>
+          </div>
+          <div>
+            <Statistic
+              title={t('ui.brandOverviewRented')}
+              value={own?.rentedSlotCount ?? 0}
+              loading={loading}
+            />
+            <Text type="secondary">
+              {own && own.machines.length > 0
+                ? own.machines.map((m) => m.displayName).join(', ')
+                : '—'}
+            </Text>
+          </div>
+          <div>
+            <Statistic
+              title={t('ui.brandOverviewNextExpiry')}
+              value={own?.nextExpiry ? formatDate(own.nextExpiry.endsAt) : '—'}
+              loading={loading}
+            />
+            <Text type="secondary">
+              {own?.nextExpiry?.invoiceNumber ?? t('ui.brandSelfNoExpiry')}
+            </Text>
+          </div>
+        </div>
+        {own &&
+          (own.overdueRentalCount > 0 ||
+            own.lowStockSlotCount > 0 ||
+            Number(own.outstandingGraceFee) > 0) && (
+            <Space direction="vertical" size={8} style={{ width: '100%', marginTop: 16 }}>
+              {own.overdueRentalCount > 0 && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={t('ui.brandSelfOverdueAlert', { count: own.overdueRentalCount })}
+                />
+              )}
+              {Number(own.outstandingGraceFee) > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={t('ui.brandSelfGraceFeeAlert', {
+                    amount: formatVnd(own.outstandingGraceFee),
+                  })}
+                />
+              )}
+              {own.lowStockSlotCount > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={t('ui.brandSelfLowStockAlert', { count: own.lowStockSlotCount })}
+                />
+              )}
+            </Space>
+          )}
+      </PageCard>
+
+      <PageCard
+        title={t('ui.brandSelfSlotsTitle')}
+        lead={t('ui.brandSelfSlotsLead')}
+        actions={
+          <ExportCsvButton
+            fileName={t('ui.brandSelfSlotsTitle')}
+            columns={csvColumns}
+            rows={slots.data}
+          />
+        }
+      >
+        <Table<BrandOverviewSlot>
+          rowKey="slotRentalId"
+          loading={loading || slots.isLoading}
+          columns={columns}
+          dataSource={slots.data ?? []}
+          pagination={false}
+          tableLayout="fixed"
+          scroll={{ x: 1090 }}
+          locale={{ emptyText: <Empty description={t('ui.brandOverviewSlotsEmpty')} /> }}
+          expandable={{
+            expandedRowRender: (s) => (
+              <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                <Text strong>{t('ui.brandSelfProductHistory')}</Text>
+                <ProductPeriodsTable rentalId={s.slotRentalId} />
+              </Space>
+            ),
+          }}
+        />
+      </PageCard>
+    </>
   );
 }

@@ -129,6 +129,8 @@ export const inv = {
   emptyIssueDiscrepancyNotesRequired:
     'Số chai rỗng thực nhận khác số lượng đã xuất — bắt buộc ghi chú lý do',
   emptyIssueQuantityInvalid: 'Số lượng chai rỗng phải là số nguyên dương',
+  bottleVolumeCountMismatch: 'Có {count} dung tích nhưng {quantity} chai — mỗi chai một dung tích',
+  emptyIssueQuantityBelowRequested: 'Phải xuất ít nhất {min} chai như thương hiệu yêu cầu',
   emptyIssueUnboxingRequired:
     'Vui lòng tải ít nhất một ảnh hoặc video khui hàng trước khi xác nhận đã nhận',
   emptyIssueProfileAddressMissing:

@@ -25,6 +25,21 @@
 
 ---
 
+## FR-MCH-11 — Bật hoặc tắt toàn bộ máy từ xa
+* **Statement:** Hệ thống phải cho phép Operations Staff bật hoặc tắt toàn bộ máy từ xa; tắt máy phải kèm lý do (ADR-0065 mục 1).
+* **Traces:** BR-004 · **Priority:** M
+* **API:** `PUT /machines/{id}/mode`
+* **Acceptance criteria:**
+  * **AC1 (Bắt buộc lý do, ADR-0065):** Given Operations Staff đã xác thực lại,  
+    When gửi `operatingMode = DISABLED` mà thiếu `reason` hoặc `reason` chỉ có khoảng trắng,  
+    Then hệ thống từ chối với HTTP 400 `REASON_REQUIRED` và máy giữ nguyên chế độ.
+  * **AC2 (Web):** Given pop-up "Đổi chế độ hoạt động máy",  
+    When danh sách máy tải lại trong lúc đang nhập,  
+    Then lựa chọn chế độ, ô ép bảo trì và lý do đang nhập được giữ nguyên; chọn lại đúng chế độ đang chạy thì nút xác nhận bị khóa.
+* **Test:** `test_FR_MCH_11_disable_requires_reason`
+
+---
+
 ## FR-MCH-15 — Tập trạng thái khả dụng của slot
 * **Statement:** Hệ thống phải quản lý trạng thái khả dụng của slot theo tập: AVAILABLE, UNAVAILABLE, MAINTENANCE, DISABLED.
 * **Traces:** BR-002, BR-005 · **Priority:** M

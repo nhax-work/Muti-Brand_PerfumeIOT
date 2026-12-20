@@ -42,6 +42,7 @@ import { RequireRole } from '@/app/guards/RequireRole';
 import { useMachines } from '@/routes/machines/api';
 import { DeviceTestDrawer } from '@/routes/machines/components/DeviceTestDrawer';
 import { MachineTestConfirmation } from '@/routes/machines/components/MachineTestConfirmation';
+import { PostTestBottleCheck } from './PostTestBottleCheck';
 import { errorMessage } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { formatDateTime } from '@/shared/format';
@@ -187,6 +188,9 @@ export default function MaintenanceTicketsPage() {
   const [assignTicketId, setAssignTicketId] = useState<string | null>(null);
   const [resolveTicketId, setResolveTicketId] = useState<string | null>(null);
   const [postTestTicketId, setPostTestTicketId] = useState<string | null>(null);
+  const [postTestMachineId, setPostTestMachineId] = useState<string | null>(null);
+  // FR-MNT-21: slot đang có chai mà công tắc không thấy bình thì chưa cho đạt kiểm tra.
+  const [missingBottleSlots, setMissingBottleSlots] = useState<readonly number[]>([]);
   const [warrantyTicketId, setWarrantyTicketId] = useState<string | null>(null);
   const [viewTicketId, setViewTicketId] = useRecordParam();
   const [resolvePhotos, setResolvePhotos] = useState<UploadFile[]>([]);
@@ -198,6 +202,8 @@ export default function MaintenanceTicketsPage() {
   const staff = useAssignableStaff();
   const [resolveForm] = Form.useForm<MaintenanceTicketResolve & { costAmount?: string }>();
   const [postTestForm] = Form.useForm<PostTestSubmit>();
+  const postTestResult = Form.useWatch('result', postTestForm);
+  const passBlocked = postTestResult === 'PASS' && missingBottleSlots.length > 0;
   const [warrantyForm] = Form.useForm<MaintenanceTicketWarranty>();
 
   const tickets = useMemo(() => ticketsRes?.items ?? [], [ticketsRes]);
@@ -352,7 +358,7 @@ export default function MaintenanceTicketsPage() {
   };
 
   const handlePostTest = async () => {
-    if (!postTestTicketId) return;
+    if (!postTestTicketId || passBlocked) return;
     try {
       const values = await postTestForm.validateFields();
       await postTestMutation.mutateAsync({
@@ -370,6 +376,7 @@ export default function MaintenanceTicketsPage() {
         t('ui.ticketEvidencePostTestNote'),
       );
       setPostTestTicketId(null);
+      setPostTestMachineId(null);
       setPostTestPhotos([]);
       postTestForm.resetFields();
     } catch (err) {
@@ -819,13 +826,21 @@ export default function MaintenanceTicketsPage() {
           onOk={handlePostTest}
           onCancel={() => {
             setPostTestTicketId(null);
+            setPostTestMachineId(null);
             setPostTestPhotos([]);
           }}
           confirmLoading={postTestMutation.isPending || uploadEvidenceMutation.isPending}
+          okButtonProps={{ disabled: passBlocked }}
         >
           <div style={{ marginBottom: 16 }}>
             <Alert type="info" showIcon message={t('ui.checklistRequirement')} />
           </div>
+          {postTestMachineId && (
+            <PostTestBottleCheck
+              machineId={postTestMachineId}
+              onMissingChange={setMissingBottleSlots}
+            />
+          )}
           <Form form={postTestForm} layout="vertical">
             <Form.Item
               name="checklist"
@@ -1071,6 +1086,8 @@ export default function MaintenanceTicketsPage() {
           onCancel={() => setChecklistTestFor(null)}
           onContinue={() => {
             setPostTestTicketId(checklistTestFor.id);
+            setPostTestMachineId(checklistTestFor.machineId);
+            setMissingBottleSlots([]);
             postTestForm.resetFields();
             setChecklistTestFor(null);
           }}

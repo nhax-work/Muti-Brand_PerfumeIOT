@@ -94,6 +94,10 @@ export class MachineModeService {
     const reason = input.reason?.trim() || null;
     const force = input.operatingMode === 'MAINTENANCE' && input.force === true;
     if (force && !reason) throw new AppError('REASON_REQUIRED', 'mch.reasonRequired');
+    // ADR-0065 mục 1: vô hiệu hóa ngắt việc bán của mọi thương hiệu trên máy nên phải có lý do như ép bảo trì.
+    if (input.operatingMode === 'DISABLED' && !reason) {
+      throw new AppError('REASON_REQUIRED', 'mch.disableReasonRequired');
+    }
 
     if (force) return this.forceMaintenance(actor, id, reason!);
 

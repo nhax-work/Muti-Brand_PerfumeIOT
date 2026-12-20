@@ -300,3 +300,19 @@
 - AC6: Cho phiếu bảo hành, Khi nhận hàng về, Thì nhân viên mở phiếu tại máy hoặc ghi kết quả xử lý; checklist (FR-MNT-11) và chặn về `NORMAL` (FR-MNT-12) áp như phiếu thường.
 
 **Kiểm tra:** `test_FR_MNT_20_create_warranty_ticket`, `test_FR_MNT_20_warranty_requires_provider`, `test_FR_MNT_20_other_ticket_rejects_warranty_fields`, `test_FR_MNT_20_system_category_rejected`, `test_FR_MNT_20_db_enforces_warranty_fields`, `test_FR_MNT_20_send_to_warranty_waiting_part`, `test_FR_MNT_20_warranty_lifecycle_checklist`, `test_FR_MNT_20_send_rejected_for_non_warranty`, `test_FR_MNT_20_send_rejected_after_result`, `test_FR_MNT_20_send_requires_permission`, `test_FR_MNT_20_send_to_warranty_from_web`
+
+## FR-MNT-21 — Đạt kiểm tra sau bảo trì phải thấy đủ bình
+
+**Tuyên bố:** Hệ thống phải từ chối ghi nhận kiểm tra sau bảo trì đạt khi công tắc bình báo một slot đang có chai không thấy bình (ADR-0065 mục 4).
+
+**Dấu vết:** BR-006, BR-010 · **Ưu tiên:** M · ADR-0065 · **API:** `POST /maintenance-tickets/{id}/post-test`
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho máy có slot hệ thống ghi đang có chai (`machine_slots.active_bottle_id` khác NULL) mà công tắc bình báo `ABSENT` (máy ONLINE, bản tin không cũ hơn `MACHINE_OFFLINE_SEC`), Khi Operations Staff gửi checklist với `result = PASS`, Thì hệ thống từ chối với 409 `BOTTLE_NOT_DETECTED`, nêu các slot thiếu bình; phiếu, chế độ máy và thời điểm `PASS` không đổi.
+- AC2: Cho slot có chai mà trạng thái bình là `UNKNOWN` (máy không ONLINE, bản tin cũ, chưa có bản tin hoặc máy tự báo UNKNOWN), Khi gửi `PASS`, Thì hệ thống không từ chối vì lý do bình, giống FR-INV-43.
+- AC3: Cho slot không có chai theo hệ thống, Khi công tắc báo `ABSENT`, Thì không tính là thiếu bình.
+- AC4: Cho checklist với `result = FAIL`, Khi gửi, Thì hệ thống không xét bình.
+- AC5 (Web): Pop-up checklist hiện trạng thái công tắc của từng slot đang có chai và khóa nút gửi khi chọn Đạt mà còn slot báo `ABSENT`.
+
+**Kiểm tra:** `test_FR_MNT_21_pass_requires_bottles_present`, `test_FR_MNT_21_unknown_presence_does_not_block`, `test_FR_MNT_21_fail_not_blocked`

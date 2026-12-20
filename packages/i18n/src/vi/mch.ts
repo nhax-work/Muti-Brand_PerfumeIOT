@@ -42,6 +42,7 @@ export const mch = {
   drainingDirectSetForbidden:
     'Không đặt thẳng chế độ "đang dừng bán chờ bảo trì" được. Hãy chọn Bảo trì để hệ thống tự chuyển',
   reasonRequired: 'Lý do là bắt buộc khi ép bảo trì khẩn cấp',
+  disableReasonRequired: 'Lý do là bắt buộc khi vô hiệu hóa máy',
   forcedMaintenanceAlertTitle: 'Máy {machine} bị ép bảo trì khẩn cấp',
 } as const;
 

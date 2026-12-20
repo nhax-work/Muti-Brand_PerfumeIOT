@@ -118,7 +118,7 @@ Thêm ngày 2026-10-14 theo ADR-0013.
 | `BOTTLE_NOT_IN_STOCK` | 409 | Chai chọn để lắp không ở `IN_STOCK` (FR-INV-31, ADR-0017) |
 | `BOTTLE_NOT_DECANTED` | 409 | Chai chọn để lắp là chai gốc của thương hiệu, chưa chiết sang chai nền tảng (FR-INV-41, ADR-0038) |
 | `SEAL_CODE_INVALID` | 409 | Mã tem niêm phong nhập lúc lắp không khớp chai được chọn (FR-INV-41, ADR-0038) |
-| `BOTTLE_NOT_DETECTED` | 409 | Công tắc bình của slot báo `ABSENT`: không đóng được phiếu nạp (FR-INV-43), không mở khóa slot bằng mã tem (FR-MCH-21) (ADR-0062) |
+| `BOTTLE_NOT_DETECTED` | 409 | Công tắc bình của slot báo `ABSENT`: không đóng được phiếu nạp (FR-INV-43), không mở khóa slot bằng mã tem (FR-MCH-21) (ADR-0062), không đạt kiểm tra sau bảo trì khi slot đang có chai (FR-MNT-21, ADR-0065) |
 | `DECANT_NOT_CANCELLABLE` | 409 | Hủy phiếu chiết đã hủy, hoặc phiếu có chai nền tảng đã lắp, đã dùng hay đã điều chỉnh (FR-INV-40 AC8, ADR-0041) |
 
 ## Vận hành và thông báo
@@ -127,7 +127,7 @@ Thêm ngày 2026-10-24 theo ADR-0017.
 
 | Mã | HTTP | Khi nào |
 |---|---|---|
-| `REASON_REQUIRED` | 400 | Từ chối giấy tờ chính hãng (FR-INV-34) hoặc ép máy bảo trì (FR-MNT-17) mà thiếu lý do |
+| `REASON_REQUIRED` | 400 | Từ chối giấy tờ chính hãng (FR-INV-34), ép máy bảo trì (FR-MNT-17) hoặc vô hiệu hóa máy (ADR-0065) mà thiếu lý do |
 | `NOTIFICATION_NOT_RETRYABLE` | 409 | Gửi lại thông báo không phải email ở `FAILED` (FR-ALR-16) |
 | `FORCED_MAINTENANCE` | — | Mã thất bại ghi trên đơn, **không qua HTTP**: đơn đã thanh toán chờ lượt khi máy bị ép bảo trì (FR-MNT-17, ADR-0017) |
 

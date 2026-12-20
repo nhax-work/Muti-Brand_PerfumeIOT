@@ -301,11 +301,12 @@ export class RevService {
    */
   async revenueSplit(scope: BrandScope, query: RevenueRangeQuery): Promise<RevenueSplit> {
     const filter = this.revenueFilter(scope, query);
-    const [split, byDay, byBrand, byMachine, byProduct] = await Promise.all([
+    const [split, byDay, byBrand, byMachine, bySlot, byProduct] = await Promise.all([
       this.queries.revenueSplit(filter),
       this.queries.revenueBreakdown(filter, 'day'),
       this.queries.revenueBreakdown(filter, 'brand'),
       this.queries.revenueBreakdown(filter, 'machine'),
+      this.queries.revenueBreakdown(filter, 'slot'),
       this.queries.revenueBreakdown(filter, 'product'),
     ]);
     return {
@@ -316,6 +317,7 @@ export class RevService {
       byDay,
       byBrand,
       byMachine,
+      bySlot,
       byProduct,
     };
   }

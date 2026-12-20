@@ -25,7 +25,7 @@ import {
   useRevenueSplit,
 } from './api';
 
-type DetailView = 'brand' | 'machine' | 'product' | 'day' | 'orders';
+type DetailView = 'brand' | 'machine' | 'slot' | 'product' | 'day' | 'orders';
 type Owner = 'BRAND' | 'PLATFORM';
 
 const ORDERS_PAGE_SIZE = 20;
@@ -34,6 +34,18 @@ const total = (r: { brandRevenue: string; platformRevenue: string }) =>
   Number(r.brandRevenue) + Number(r.platformRevenue);
 const orderCount = (r: { orderCountBrand?: number; orderCountPlatform?: number }) =>
   (r.orderCountBrand ?? 0) + (r.orderCountPlatform ?? 0);
+
+/** Backend gửi label = "<tên máy> · #<số>" và sublabel = "<mã máy> · <thương hiệu>" (ADR-0065). */
+function splitSlotRow(r: RevenueBreakdownRow) {
+  const labelIdx = r.label.lastIndexOf(' · #');
+  const machineName = labelIdx >= 0 ? r.label.slice(0, labelIdx) : r.label;
+  const slotNumber = labelIdx >= 0 ? r.label.slice(labelIdx + 4) : '';
+  const sub = r.sublabel ?? '';
+  const subIdx = sub.indexOf(' · ');
+  const machineSerial = subIdx >= 0 ? sub.slice(0, subIdx) : sub;
+  const brands = subIdx >= 0 ? sub.slice(subIdx + 3) : '';
+  return { machineName, slotNumber, machineSerial, brands };
+}
 
 /** Máy chủ chỉ trả ngày có đơn; biểu đồ điền 0 cho mọi ngày trong khoảng để thấy ngày không bán. */
 function fillDays(
@@ -110,28 +122,67 @@ export default function RevenuePage() {
       ? (data?.byBrand ?? [])
       : view === 'machine'
         ? (data?.byMachine ?? [])
-        : view === 'product'
-          ? (data?.byProduct ?? [])
-          : [...(data?.byDay ?? [])].reverse();
+        : view === 'slot'
+          ? (data?.bySlot ?? [])
+          : view === 'product'
+            ? (data?.byProduct ?? [])
+            : [...(data?.byDay ?? [])].reverse();
 
   const nameTitle =
     view === 'brand'
       ? t('ui.revenueColBrand')
       : view === 'machine'
         ? t('ui.revenueColMachine')
-        : view === 'product'
-          ? t('ui.revenueColProduct')
-          : t('ui.revenueColDay');
+        : view === 'slot'
+          ? t('ui.revenueColSlot')
+          : view === 'product'
+            ? t('ui.revenueColProduct')
+            : t('ui.revenueColDay');
   const rowName = (r: RevenueBreakdownRow) => (view === 'day' ? formatDate(r.key) : r.label);
 
+  const leadColumns: ColumnsType<RevenueBreakdownRow> =
+    view === 'slot'
+      ? [
+          {
+            title: t('ui.revenueColMachine'),
+            key: 'machine',
+            width: 240,
+            render: (_, r) => {
+              const s = splitSlotRow(r);
+              return s.machineSerial ? (
+                <TwoLine main={s.machineName} sub={s.machineSerial} />
+              ) : (
+                <strong>{s.machineName}</strong>
+              );
+            },
+          },
+          {
+            title: t('ui.revenueColSlot'),
+            key: 'slot',
+            width: 180,
+            render: (_, r) => {
+              const s = splitSlotRow(r);
+              const label = s.slotNumber ? t('ui.revenueSlotShort', { n: s.slotNumber }) : r.label;
+              return s.brands ? <TwoLine main={label} sub={s.brands} /> : <strong>{label}</strong>;
+            },
+          },
+        ]
+      : [
+          {
+            title: nameTitle,
+            key: 'name',
+            width: 260,
+            render: (_, r) =>
+              r.sublabel ? (
+                <TwoLine main={rowName(r)} sub={r.sublabel} />
+              ) : (
+                <strong>{rowName(r)}</strong>
+              ),
+          },
+        ];
+
   const breakdownColumns: ColumnsType<RevenueBreakdownRow> = [
-    {
-      title: nameTitle,
-      key: 'name',
-      width: 260,
-      render: (_, r) =>
-        r.sublabel ? <TwoLine main={rowName(r)} sub={r.sublabel} /> : <strong>{rowName(r)}</strong>,
-    },
+    ...leadColumns,
     {
       title: t('ui.revenueColBrandRevenue'),
       key: 'brandRevenue',
@@ -252,15 +303,24 @@ export default function RevenuePage() {
 
   // CSV theo đúng phần chi tiết đang mở; "Từng đơn" xuất trang đang xem.
   const breakdownCsv: CsvColumn<RevenueBreakdownRow>[] = [
-    { header: nameTitle, value: (r) => (view === 'day' ? r.key : r.label) },
-    ...(view === 'machine' || view === 'brand' || view === 'product'
+    ...(view === 'slot'
       ? [
-          {
-            header: view === 'product' ? t('ui.revenueColBrand') : t('ui.machineCode'),
-            value: (r: RevenueBreakdownRow) => r.sublabel ?? '',
-          },
+          { header: t('ui.revenueColMachine'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).machineName },
+          { header: t('ui.machineCode'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).machineSerial },
+          { header: t('ui.revenueColSlot'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).slotNumber },
+          { header: t('ui.revenueColBrand'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).brands },
         ]
-      : []),
+      : [
+          { header: nameTitle, value: (r: RevenueBreakdownRow) => (view === 'day' ? r.key : r.label) },
+          ...(view === 'machine' || view === 'brand' || view === 'product'
+            ? [
+                {
+                  header: view === 'product' ? t('ui.revenueColBrand') : t('ui.machineCode'),
+                  value: (r: RevenueBreakdownRow) => r.sublabel ?? '',
+                },
+              ]
+            : []),
+        ]),
     { header: t('ui.revenueColBrandRevenue'), value: (r) => Number(r.brandRevenue) },
     { header: t('ui.revenueColPlatformRevenue'), value: (r) => Number(r.platformRevenue) },
     { header: t('ui.revenueColTotal'), value: (r) => total(r) },
@@ -285,6 +345,7 @@ export default function RevenuePage() {
   const viewLabel: Record<DetailView, string> = {
     brand: t('ui.revenueViewBrand'),
     machine: t('ui.revenueViewMachine'),
+    slot: t('ui.revenueViewSlot'),
     product: t('ui.revenueViewProduct'),
     day: t('ui.revenueViewDay'),
     orders: t('ui.revenueViewOrders'),
@@ -407,7 +468,7 @@ export default function RevenuePage() {
           label={t('ui.revenueDetailSections')}
           value={view}
           onChange={setView}
-          options={(['brand', 'machine', 'product', 'day', 'orders'] as const).map((v) => ({
+          options={(['brand', 'machine', 'slot', 'product', 'day', 'orders'] as const).map((v) => ({
             value: v,
             label: viewLabel[v],
           }))}
@@ -456,7 +517,13 @@ export default function RevenuePage() {
           </PageCard>
         ) : (
           <PageCard
-            lead={view === 'brand' ? t('ui.revenueViewBrandLead') : undefined}
+            lead={
+              view === 'brand'
+                ? t('ui.revenueViewBrandLead')
+                : view === 'slot'
+                  ? t('ui.revenueViewSlotLead')
+                  : undefined
+            }
             actions={
               <ExportCsvButton
                 fileName={csvName}
@@ -471,7 +538,7 @@ export default function RevenuePage() {
               loading={split.isLoading}
               columns={breakdownColumns}
               dataSource={[...breakdownRows]}
-              scroll={{ x: 1010 }}
+              scroll={{ x: view === 'slot' ? 1170 : 1010 }}
               locale={{ emptyText: <Empty description={t('ui.revenueNoOrders')} /> }}
               pagination={
                 breakdownRows.length > 20 ? { pageSize: 20, showSizeChanger: false } : false

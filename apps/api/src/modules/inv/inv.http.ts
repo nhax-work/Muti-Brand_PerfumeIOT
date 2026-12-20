@@ -76,7 +76,9 @@ const ShipmentQuery = z.object({
 const ShipmentCreateBody = z.object({
   fragranceProductId: z.string().uuid(),
   declaredQuantity: z.number().int().min(1),
-  declaredBottleVolumeMl: z.number().positive(),
+  // ADR-0065 mục 8: một dung tích chung, hoặc dung tích từng chai — service kiểm cần ít nhất một.
+  declaredBottleVolumeMl: z.number().positive().optional(),
+  declaredBottleVolumesMl: z.array(z.number().positive()).max(1000).optional(),
   expectedShipDate: IsoDate.optional(),
   expiryDate: IsoDate,
   emptyBottleIssueId: z.string().uuid().optional(),
@@ -94,6 +96,7 @@ const ShipmentReceiveBody = z.object({
   batchNumber: z.string().trim().min(1).max(100),
   discrepancyNotes: z.string().max(2000).optional(),
   receivedSealCodes: z.array(z.string().trim().min(1).max(32)).default([]),
+  receivedBottleVolumesMl: z.array(z.number().positive().max(1_000_000).nullable()).optional(),
 });
 
 const BatchQuery = z.object({

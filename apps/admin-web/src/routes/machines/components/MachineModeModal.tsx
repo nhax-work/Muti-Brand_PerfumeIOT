@@ -34,6 +34,17 @@ interface ModeCardOption {
   activeBorder: string;
 }
 
+/** Chế độ chọn sẵn khi mở: máy đang DRAINING thì việc còn lại chỉ có thể là Bảo trì. */
+function initialModeOf(
+  mode: MachineOperatingMode,
+  initialForce: boolean,
+  testOnly: boolean,
+): MachineOperatingMode {
+  if (testOnly) return 'TEST';
+  if (initialForce || mode === 'DRAINING') return 'MAINTENANCE';
+  return mode;
+}
+
 export function MachineModeModal({
   machine,
   open,
@@ -43,67 +54,54 @@ export function MachineModeModal({
   onTestRequested,
 }: MachineModeModalProps) {
   const { t } = useI18n();
-  const [form] = Form.useForm<{
-    operatingMode: MachineOperatingMode;
-    reason?: string;
-    force?: boolean;
-  }>();
+  // Form chỉ giữ lý do. Chế độ và ô "ép" là state riêng: trước đây cả ba nằm trong form và một effect
+  // phụ thuộc object `machine` đặt lại form mỗi lần danh sách máy tải lại (vài giây một lần), nên ô "ép"
+  // tự mất tick và lý do tự mất trong lúc người dùng đang nhập.
+  const [form] = Form.useForm<{ reason?: string }>();
   const [submitting, setSubmitting] = useState(false);
   const setMachineMode = useSetMachineMode();
 
   const currentMode = machine?.operatingMode ?? 'NORMAL';
-  const [selectedMode, setSelectedMode] = useState<MachineOperatingMode>(
-    testOnly
-      ? 'TEST'
-      : initialForce
-        ? 'MAINTENANCE'
-        : currentMode === 'DRAINING'
-          ? 'MAINTENANCE'
-          : currentMode,
+  const [selectedMode, setSelectedMode] = useState<MachineOperatingMode>(() =>
+    initialModeOf(currentMode, initialForce, testOnly),
   );
   const [isForce, setIsForce] = useState(initialForce);
 
-  const isForceEffective = selectedMode === 'MAINTENANCE' && isForce;
-
-  const [prevTrackKey, setPrevTrackKey] = useState<string | null>(null);
-  const trackKey =
+  // Chỉ đặt lại khi mở modal, đổi máy hay máy đổi chế độ — không đặt lại khi cùng máy được tải lại.
+  const resetKey =
     open && machine
       ? `${machine.id}-${machine.operatingMode}-${Boolean(initialForce)}-${testOnly}`
       : null;
-
-  if (trackKey !== prevTrackKey) {
-    setPrevTrackKey(trackKey);
-    if (open && machine) {
-      const initMode = testOnly
-        ? 'TEST'
-        : initialForce
-          ? 'MAINTENANCE'
-          : machine.operatingMode === 'DRAINING'
-            ? 'MAINTENANCE'
-            : machine.operatingMode;
-      const startForce = Boolean(initialForce);
-      setSelectedMode(initMode);
-      setIsForce(startForce);
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (machine && resetKey) {
+      setSelectedMode(initialModeOf(machine.operatingMode, initialForce, testOnly));
+      setIsForce(Boolean(initialForce));
     }
   }
-
   useEffect(() => {
-    if (open && machine) {
-      const initMode = testOnly
-        ? 'TEST'
-        : initialForce
-          ? 'MAINTENANCE'
-          : machine.operatingMode === 'DRAINING'
-            ? 'MAINTENANCE'
-            : machine.operatingMode;
-      const startForce = Boolean(initialForce);
-      form.setFieldsValue({
-        operatingMode: initMode,
-        reason: '',
-        force: startForce,
-      });
-    }
-  }, [open, machine, initialForce, form, testOnly]);
+    if (resetKey) form.resetFields();
+  }, [resetKey, form]);
+
+  // Máy đã MAINTENANCE thì "ép" không còn ý nghĩa.
+  const canForce = selectedMode === 'MAINTENANCE' && currentMode !== 'MAINTENANCE';
+  const isForceEffective = canForce && isForce;
+  // Ép bảo trì và vô hiệu hóa đều cắt ngang việc bán của mọi thương hiệu trên máy nên phải ghi lý do.
+  const reasonRequired = isForceEffective || selectedMode === 'DISABLED';
+  // Gửi cùng chế độ hiện tại là không làm gì: máy DRAINING chọn Bảo trì thường cũng vậy (đã đang chờ).
+  const unchanged =
+    selectedMode !== 'TEST' &&
+    !isForceEffective &&
+    (selectedMode === currentMode ||
+      (selectedMode === 'MAINTENANCE' && currentMode === 'DRAINING'));
+  // Máy chủ từ chối đổi chế độ khi máy đang trong phiên thử thiết bị (mch.testExitFirst).
+  const blockedByTest = currentMode === 'TEST' && !testOnly;
+
+  const chooseMode = (mode: MachineOperatingMode) => {
+    setSelectedMode(mode);
+    if (mode !== 'MAINTENANCE') setIsForce(false);
+  };
 
   const allModeOptions: ModeCardOption[] = [
     {
@@ -156,10 +154,12 @@ export function MachineModeModal({
     allModeOptions.find((opt) => opt.value === selectedMode) ?? allModeOptions[0]!;
 
   const handleOk = async () => {
-    if (!machine) return;
+    if (!machine || unchanged || blockedByTest) return;
+    // Thiếu lý do thì ô nhập tự báo lỗi; không đi tiếp vào nhánh báo "thao tác thất bại".
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return;
     try {
-      const values = await form.validateFields();
-      if (values.operatingMode === 'TEST') {
+      if (selectedMode === 'TEST') {
         onClose();
         onTestRequested?.();
         return;
@@ -167,7 +167,7 @@ export function MachineModeModal({
       setSubmitting(true);
       await setMachineMode.mutateAsync({
         id: machine.id,
-        operatingMode: values.operatingMode,
+        operatingMode: selectedMode,
         reason: values.reason?.trim() ? values.reason.trim() : undefined,
         force: isForceEffective ? true : undefined,
       });
@@ -267,7 +267,9 @@ export function MachineModeModal({
                     ? 'gold'
                     : currentMode === 'MAINTENANCE'
                       ? 'warning'
-                      : 'error'
+                      : currentMode === 'TEST'
+                        ? 'purple'
+                        : 'error'
               }
               style={{
                 margin: 0,
@@ -280,7 +282,8 @@ export function MachineModeModal({
               {t('ui.currentModeLabel')}:{' '}
               {currentMode === 'DRAINING'
                 ? `${t('ui.modeDrainingTitle')} ${machine?.drainingOrdersCount !== undefined ? `(${machine.drainingOrdersCount})` : ''}`
-                : modeOptions.find((m) => m.value === currentMode)?.title}
+                : (allModeOptions.find((m) => m.value === currentMode)?.title ??
+                  t('ui.testModeTitle'))}
             </Tag>
           </div>
           <div
@@ -306,31 +309,15 @@ export function MachineModeModal({
         </div>
       </div>
 
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={{
-          operatingMode: testOnly
-            ? 'TEST'
-            : currentMode === 'DRAINING'
-              ? 'MAINTENANCE'
-              : currentMode,
-          reason: '',
-          force: currentMode === 'DRAINING',
-        }}
-        onValuesChange={(changed) => {
-          if (changed.force !== undefined) {
-            setIsForce(Boolean(changed.force));
-          }
-          if (changed.operatingMode !== undefined) {
-            setSelectedMode(changed.operatingMode);
-            if (changed.operatingMode !== 'MAINTENANCE') {
-              setIsForce(false);
-              form.setFieldValue('force', false);
-            }
-          }
-        }}
-      >
+      <Form form={form} layout="vertical" initialValues={{ reason: '' }}>
+        {blockedByTest && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12, borderRadius: 8, padding: '8px 12px', fontSize: 12.5 }}
+            message={t('mch.testExitFirst')}
+          />
+        )}
         {/* THÔNG BÁO NẾU MÁY ĐANG Ở DRAINING */}
         {machine?.operatingMode === 'DRAINING' && (
           <Alert
@@ -342,8 +329,10 @@ export function MachineModeModal({
         )}
 
         {/* DANH SÁCH 3 CHẾ ĐỘ THIẾT KẾ GRID 3 CỘT NGANG RỘNG RÃI */}
-        <Form.Item name="operatingMode" style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 12 }}>
           <div
+            role="radiogroup"
+            aria-label={t('ui.selectNewMode')}
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
@@ -357,12 +346,14 @@ export function MachineModeModal({
               return (
                 <div
                   key={opt.value}
-                  onClick={() => {
-                    setSelectedMode(opt.value);
-                    form.setFieldValue('operatingMode', opt.value);
-                    if (opt.value !== 'MAINTENANCE') {
-                      setIsForce(false);
-                      form.setFieldValue('force', false);
+                  role="radio"
+                  aria-checked={isSelected}
+                  tabIndex={0}
+                  onClick={() => chooseMode(opt.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      chooseMode(opt.value);
                     }
                   }}
                   style={{
@@ -450,10 +441,10 @@ export function MachineModeModal({
               );
             })}
           </div>
-        </Form.Item>
+        </div>
 
         {/* TÙY CHỌN ÉP BẢO TRÌ KHẨN CẤP KHI CHỌN MAINTENANCE (FR-MNT-17) */}
-        {selectedMode === 'MAINTENANCE' && (
+        {canForce && (
           <div
             style={{
               background: isForce ? '#fef2f2' : '#fffbeb',
@@ -464,27 +455,28 @@ export function MachineModeModal({
               transition: 'all 0.2s ease',
             }}
           >
-            <Form.Item
-              name="force"
-              valuePropName="checked"
-              style={{ marginBottom: isForce ? 6 : 0 }}
+            <Checkbox
+              data-testid="force-maintenance-checkbox"
+              checked={isForce}
+              onChange={(e) => setIsForce(e.target.checked)}
+              style={{
+                fontWeight: 700,
+                color: isForce ? '#dc2626' : '#b45309',
+                fontSize: 13,
+                marginBottom: 6,
+              }}
             >
-              <Checkbox
-                data-testid="force-maintenance-checkbox"
-                onChange={(e) => {
-                  setIsForce(e.target.checked);
-                  form.setFieldValue('force', e.target.checked);
-                }}
-                style={{ fontWeight: 700, color: isForce ? '#dc2626' : '#b45309', fontSize: 13 }}
-              >
-                {t('ui.forceMaintenanceCheckbox')}
-              </Checkbox>
-            </Form.Item>
+              {t('ui.forceMaintenanceCheckbox')}
+            </Checkbox>
             <Typography.Text
               type={isForce ? 'danger' : 'secondary'}
               style={{ fontSize: 12, display: 'block', lineHeight: 1.45 }}
             >
-              {isForce ? t('ui.forceMaintenanceWarning') : t('ui.modeMaintDescSoft')}
+              {isForce
+                ? t('ui.forceMaintenanceWarning')
+                : currentMode === 'DRAINING'
+                  ? t('ui.modeDrainingAlreadyHint')
+                  : t('ui.modeMaintDescSoft')}
             </Typography.Text>
           </div>
         )}
@@ -511,11 +503,23 @@ export function MachineModeModal({
         {/* Ô NHẬP LÝ DO THAY ĐỔI */}
         <Form.Item
           name="reason"
-          rules={isForceEffective ? [{ required: true, message: t('ui.forceReasonRequired') }] : []}
+          required={reasonRequired}
+          rules={
+            reasonRequired
+              ? [
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: t(
+                      isForceEffective ? 'ui.forceReasonRequired' : 'ui.disableReasonRequired',
+                    ),
+                  },
+                ]
+              : []
+          }
           label={
             <span style={{ fontWeight: 700, fontSize: 13, color: '#334155' }}>
-              {t('ui.reasonLabel')}{' '}
-              {isForceEffective && <span style={{ color: '#ef4444' }}>*</span>}
+              {t('ui.reasonLabel')}
             </span>
           }
           style={{ marginBottom: 20 }}
@@ -523,7 +527,11 @@ export function MachineModeModal({
           <Input.TextArea
             rows={2}
             placeholder={
-              isForceEffective ? t('ui.forceReasonRequired') : t('ui.reasonPlaceholderFull')
+              isForceEffective
+                ? t('ui.forceReasonRequired')
+                : selectedMode === 'DISABLED'
+                  ? t('ui.disableReasonRequired')
+                  : t('ui.reasonPlaceholderFull')
             }
             maxLength={255}
             showCount
@@ -560,8 +568,9 @@ export function MachineModeModal({
             // Chỉ ép bảo trì mới đỏ: cắt ngang đơn đã trả tiền, không hoàn tác được.
             danger={isForceEffective}
             size="large"
-            onClick={handleOk}
+            onClick={() => void handleOk()}
             loading={submitting}
+            disabled={unchanged || blockedByTest}
             icon={<ArrowRightOutlined />}
             style={{
               borderRadius: 8,

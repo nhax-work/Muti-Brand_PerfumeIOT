@@ -65,6 +65,7 @@ afterEach(() => {
   mockAssign.mockClear();
   mockProducts = [];
   mockShipments = [];
+  mockEmptyIssues = [];
   mockBatches = [];
 });
 
@@ -117,7 +118,7 @@ describe('SlotSetupModal — cấu hình slot (FR-SLT-27, ADR-0023)', () => {
     expect(within(dialog).getByText('Lưu cấu hình').closest('button')!.disabled).toBe(true);
   });
 
-  it('sản phẩm vừa tạo được chọn sẵn; Lưu gán sản phẩm, giữ modal mở và hiện bước gửi hàng', async () => {
+  it('sản phẩm vừa tạo được chọn sẵn; Lưu gán sản phẩm, giữ modal mở và hiện bước tiếp theo', async () => {
     mockProducts = [product('p-1', 'Aurore Matinale'), product('p-new', 'Aurore Soir')];
     const onClose = vi.fn();
     // Gán lần đầu sản phẩm chưa có hàng: không có hậu quả gì cần hỏi lại (ADR-0035).
@@ -127,8 +128,10 @@ describe('SlotSetupModal — cấu hình slot (FR-SLT-27, ADR-0023)', () => {
     await waitFor(() =>
       expect(mockAssign).toHaveBeenCalledWith({ rentalId: 'r-1', fragranceProductId: 'p-new' }),
     );
-    // Không đóng modal: bước tiếp theo (khai báo gửi hàng) hiện ngay cho sản phẩm vừa lưu.
-    expect(await within(dialog).findByText('Khai báo gửi hàng')).toBeTruthy();
+    // Không đóng modal: bước tiếp theo (xin chai rỗng) hiện ngay cho sản phẩm vừa lưu; gửi hàng còn chờ.
+    expect(
+      await within(dialog).findByText('Làm sau khi đã nhận chai rỗng từ kho nền tảng.'),
+    ).toBeTruthy();
     expect(within(dialog).getByText('Lưu cấu hình').closest('button')!.disabled).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -147,8 +150,21 @@ describe('SlotSetupModal — cấu hình slot (FR-SLT-27, ADR-0023)', () => {
     expect(url.searchParams.get('tab')).toBe('empty-bottles');
   });
 
+  it('chưa nhận chai rỗng: bước Gửi hàng chỉ chờ, chưa có nút khai báo (ADR-0065 mục 2)', async () => {
+    mockProducts = [product('p-1', 'Aurore Matinale')];
+    for (const status of ['REQUESTED', 'ISSUED'] as const) {
+      mockEmptyIssues = [{ id: 'e-1', status }];
+      const dialog = await renderModal({ ...baseRental, fragranceProductId: 'p-1' });
+      const note = within(dialog).getByText('Làm sau khi đã nhận chai rỗng từ kho nền tảng.');
+      expect(note.closest('.ant-steps-item')?.className).toContain('ant-steps-item-wait');
+      expect(within(dialog).queryByText('Khai báo gửi hàng')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('chưa khai báo gửi hàng: bước Gửi hàng có nút khai báo, chọn sẵn sản phẩm và quay lại slot', async () => {
     mockProducts = [product('p-1', 'Aurore Matinale')];
+    mockEmptyIssues = [{ id: 'e-1', status: 'RECEIVED' }];
     const dialog = await renderModal({ ...baseRental, fragranceProductId: 'p-1' });
     fireEvent.click(within(dialog).getByText('Khai báo gửi hàng'));
     const url = navigatedTo();

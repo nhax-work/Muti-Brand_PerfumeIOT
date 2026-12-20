@@ -6789,6 +6789,8 @@ export interface components {
             byBrand?: components["schemas"]["RevenueBreakdownRow"][];
             /** @description Theo máy, nhiều tiền trước. sublabel = số serial. */
             byMachine?: components["schemas"]["RevenueBreakdownRow"][];
+            /** @description Theo slot (ADR-0065 mục 5), nhiều tiền trước. key = id slot, label = "tên máy · #số slot", sublabel = "serial · các thương hiệu có đơn ở slot trong khoảng" (một slot đổi thương hiệu khi hóa đơn mới bắt đầu). */
+            bySlot?: components["schemas"]["RevenueBreakdownRow"][];
             /** @description Theo sản phẩm, nhiều tiền trước. label là tên chụp lúc tạo đơn, sublabel = tên thương hiệu. */
             byProduct?: components["schemas"]["RevenueBreakdownRow"][];
         };
@@ -6837,8 +6839,10 @@ export interface components {
             /** @description Tên sản phẩm khai báo (ADR-0017). */
             productName?: string;
             declaredQuantity: number;
-            /** @description Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4). */
+            /** @description Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4). Khai từng chai thì là chai lớn nhất (ADR-0065 mục 8). */
             declaredBottleVolumeMl?: number;
+            /** @description Dung tích khai của từng chai (ADR-0065 mục 8), cùng thứ tự mã tem. Rỗng khi khai một dung tích chung. Chỉ là danh sách số, không kèm mã tem, nên trả cho cả Inventory Staff. */
+            declaredBottleVolumesMl?: number[];
             /** Format: date */
             expectedShipDate?: string | null;
             /**
@@ -6943,12 +6947,14 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Brand Admin khai báo lô chai nền tảng đã chiết (ADR-0061). Dung tích mỗi chai bắt buộc > 0 và tối đa `PLATFORM_BOTTLE_MAX_ML` (500 ml). Hệ thống tự sinh `declaredQuantity` mã tem để brand in và dán lên chai. Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có. */
+        /** @description Brand Admin khai báo lô chai nền tảng đã chiết (ADR-0061). Dung tích mỗi chai bắt buộc > 0 và tối đa `PLATFORM_BOTTLE_MAX_ML` (500 ml). Hệ thống tự sinh `declaredQuantity` mã tem để brand in và dán lên chai. Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`. expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có. Gửi declaredBottleVolumeMl (một dung tích cho mọi chai) hoặc declaredBottleVolumesMl (từng chai, ADR-0065 mục 8); thiếu cả hai trả VALIDATION_ERROR, có mảng thì bỏ qua dung tích chung. */
         ShipmentDeclarationCreate: {
             /** Format: uuid */
             fragranceProductId: string;
             declaredQuantity: number;
-            declaredBottleVolumeMl: number;
+            declaredBottleVolumeMl?: number;
+            /** @description Dung tích từng chai, đúng declaredQuantity phần tử, mỗi phần tử > 0 và tối đa `PLATFORM_BOTTLE_MAX_ML`; phần tử thứ i ứng với mã tem thứ i (sealCodes truyền vào hoặc tự sinh). */
+            declaredBottleVolumesMl?: number[];
             /** Format: date */
             expectedShipDate?: string;
             /**
@@ -6968,12 +6974,14 @@ export interface components {
         ShipmentReceive: {
             /** @description Tối đa `SHIPMENT_RECEIVE_MAX_BOTTLES`; vượt thì VALIDATION_ERROR (ADR-0025). */
             receivedQuantity: number;
-            /** @description Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua. */
+            /** @description Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0 (trừ khai báo có dung tích từng chai, ADR-0065), thiếu thì VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua. */
             receivedBottleVolumeMl?: number;
             batchNumber: string;
             discrepancyNotes?: string;
             /** @description Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity` phần tử khi khai báo có `sealCodes`. */
             receivedSealCodes?: string[];
+            /** @description Chỉ cho khai báo có dung tích từng chai (ADR-0065 mục 8): dung tích đọc trên nhãn từng chai, cùng thứ tự receivedSealCodes; null hoặc bỏ trống cả mảng = đúng như khai của mã tem đó. Khai báo loại này không dùng receivedBottleVolumeMl; chai nào khác khai là sai lệch, ghi chú bắt buộc. */
+            receivedBottleVolumesMl?: (number | null)[];
         };
         InventoryBatch: {
             /** Format: uuid */

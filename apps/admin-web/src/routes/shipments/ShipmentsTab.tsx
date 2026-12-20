@@ -11,12 +11,14 @@ import type { MessageKey } from '@scentstation/i18n';
 import {
   Alert,
   Button,
+  Col,
   DatePicker,
   Descriptions,
   Form,
   Input,
   InputNumber,
   Modal,
+  Row,
   Select,
   Space,
   Table,
@@ -27,10 +29,10 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { errorMessage } from '@/shared/api';
-import { formatDate } from '@/shared/format';
+import { formatDate, formatNumber } from '@/shared/format';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
 import { type RowAction, RowActions } from '@/shared/table';
@@ -49,6 +51,8 @@ import {
   useRejectShipment,
   useShipmentDeclarations,
 } from './api';
+import { resizeVolumes } from './bottle-volumes';
+import { BottleVolumesField } from './BottleVolumesField';
 import { hasAllPhotoKinds, usePhotoKindText } from './shipment-photos';
 import { PhotoPicker, ShipmentPhotoGallery, ShipmentPhotosModal } from './ShipmentPhotos';
 import { ShipmentEvidenceEditor } from './ShipmentEvidence';
@@ -89,7 +93,8 @@ interface DeclareValues {
   emptyBottleIssueId?: string;
   fragranceProductId: string;
   declaredQuantity: number;
-  declaredBottleVolumeMl: number;
+  /** Dung tích từng chai, cùng thứ tự mã tem (ADR-0065 mục 8). */
+  bottleVolumes: (number | null)[];
   expectedShipDate?: PickedDate;
   /** Hạn in trên chai, thương hiệu khai (ADR-0048). */
   expiryDate: PickedDate;
@@ -106,12 +111,28 @@ interface ReceiveValues {
   receivedSealCodesText?: string;
 }
 
-function parseSealLines(text: string | undefined): string[] {
+/**
+ * Mỗi dòng một mã tem, có thể kèm dung tích đọc trên nhãn sau khoảng trắng ("AB3K7-9XQ2M 470"). Dung tích chỉ
+ * có nghĩa với khai báo từng chai (ADR-0065 mục 8); bỏ trống = đúng như khai.
+ */
+function parseSealEntries(text: string | undefined): { code: string; volume: number | null }[] {
   if (!text) return [];
   return text
     .split(/[\r\n,;]+/)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((line) => {
+      const [code, volume] = line.split(/\s+/);
+      const n = volume === undefined ? NaN : Number(volume);
+      return { code: code!, volume: Number.isFinite(n) && n > 0 ? n : null };
+    });
+}
+
+/** "250–500 ml" hoặc "500 ml" khi mọi chai bằng nhau. */
+function volumeRange(volumes: readonly number[]): string {
+  const min = Math.min(...volumes);
+  const max = Math.max(...volumes);
+  return min === max ? formatNumber(min, 2) : `${formatNumber(min, 2)}–${formatNumber(max, 2)}`;
 }
 
 const PHOTO_FIELDS: readonly { kind: ShipmentPhotoKind; name: 'beforePacking' | 'packed' }[] = [
@@ -136,8 +157,9 @@ export function ShipmentsTab({
   const shipments = useShipmentDeclarations();
   const emptyIssues = useEmptyBottleIssues();
   const products = useBrandProducts(canDeclare);
-  const sealableIssues = (emptyIssues.data?.items ?? []).filter(
-    (i) => (i.sealCodes?.length ?? 0) > 0,
+  const sealableIssues = useMemo(
+    () => (emptyIssues.data?.items ?? []).filter((i) => (i.sealCodes?.length ?? 0) > 0),
+    [emptyIssues.data?.items],
   );
   const create = useCreateShipmentDeclaration();
   const receive = useReceiveShipment();
@@ -154,35 +176,54 @@ export function ShipmentsTab({
     () => summarizeInStockBottles(declareStock.data?.items),
     [declareStock.data?.items],
   );
-  const applyEmptyIssueToForm = (issueId: string | undefined) => {
-    const found = sealableIssues.find((i) => i.id === issueId);
-    if (!found?.sealCodes?.length) return;
-    declareForm.setFieldValue('declaredQuantity', found.sealCodes.length);
-    if (typeof found.plannedVolumeMl === 'number' && found.plannedVolumeMl > 0) {
-      const perBottle = Math.min(
-        SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
-        Math.round((found.plannedVolumeMl / found.sealCodes.length) * 100) / 100,
+  const applyEmptyIssueToForm = useCallback(
+    (issueId: string | undefined) => {
+      const found = sealableIssues.find((i) => i.id === issueId);
+      if (!found?.sealCodes?.length) return;
+      const count = found.sealCodes.length;
+      declareForm.setFieldValue('declaredQuantity', count);
+      // Gợi ý chia đều ml dự kiến của phiếu chai rỗng; thương hiệu sửa từng chai nếu khác.
+      const perBottle =
+        typeof found.plannedVolumeMl === 'number' && found.plannedVolumeMl > 0
+          ? Math.min(
+              SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
+              Math.round((found.plannedVolumeMl / count) * 100) / 100,
+            )
+          : null;
+      declareForm.setFieldValue(
+        'bottleVolumes',
+        Array.from({ length: count }, () => perBottle),
       );
-      declareForm.setFieldValue('declaredBottleVolumeMl', perBottle);
-    }
-  };
+    },
+    [sealableIssues, declareForm],
+  );
   useEffect(() => {
     if (!declareOpen || !selectedProductId || selectedIssueId || sealableIssues.length === 0)
       return;
     const firstId = sealableIssues[0]!.id;
     declareForm.setFieldValue('emptyBottleIssueId', firstId);
-    const found = sealableIssues[0]!;
-    if (found.sealCodes?.length) {
-      declareForm.setFieldValue('declaredQuantity', found.sealCodes.length);
-      if (typeof found.plannedVolumeMl === 'number' && found.plannedVolumeMl > 0) {
-        const perBottle = Math.min(
-          SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
-          Math.round((found.plannedVolumeMl / found.sealCodes.length) * 100) / 100,
-        );
-        declareForm.setFieldValue('declaredBottleVolumeMl', perBottle);
-      }
+    applyEmptyIssueToForm(firstId);
+  }, [
+    declareOpen,
+    selectedProductId,
+    selectedIssueId,
+    sealableIssues,
+    declareForm,
+    applyEmptyIssueToForm,
+  ]);
+  // Số chai đổi thì danh sách dung tích đổi theo: thêm ô trống hoặc bỏ ô cuối.
+  const declaredQuantityInput = Form.useWatch('declaredQuantity', declareForm);
+  useEffect(() => {
+    if (!declareOpen) return;
+    const count = typeof declaredQuantityInput === 'number' ? declaredQuantityInput : 0;
+    const current = declareForm.getFieldValue('bottleVolumes') as (number | null)[] | undefined;
+    if ((current?.length ?? 0) !== count) {
+      declareForm.setFieldValue('bottleVolumes', resizeVolumes(current, count));
     }
-  }, [declareOpen, selectedProductId, selectedIssueId, sealableIssues, declareForm]);
+  }, [declareOpen, declaredQuantityInput, declareForm]);
+  const chosenIssueSeals = (
+    sealableIssues.find((i) => i.id === selectedIssueId)?.sealCodes ?? []
+  ).slice(0, typeof declaredQuantityInput === 'number' ? declaredQuantityInput : 0);
   const [photosOf, setPhotosOf] = useState<string | null>(null);
   const [receiving, setReceiving] = useState<ShipmentDeclaration | null>(null);
   const [receiveForm] = Form.useForm<ReceiveValues>();
@@ -204,13 +245,19 @@ export function ShipmentsTab({
     receivedQuantity !== receiving.declaredQuantity;
   // Lệch số chai hoặc lệch dung tích đều phải ghi chú (FR-INV-25, ADR-0038 mục 4.2). Đọc giá trị lúc
   // kiểm tra, không đọc từ lần render trước.
-  const receiveDiffers = (quantity: unknown, volume: unknown) =>
+  // ADR-0065 mục 8: khai từng chai thì kho chỉ ghi dung tích sau mã tem của chai nào nhãn khác khai.
+  const receivingPerBottle = (receiving?.declaredBottleVolumesMl?.length ?? 0) > 0;
+  const receiveDiffers = (quantity: unknown, volume: unknown, sealText: unknown) =>
     receiving !== null &&
     (quantity !== receiving.declaredQuantity ||
-      (typeof quantity === 'number' &&
-        quantity > 0 &&
-        typeof volume === 'number' &&
-        volume !== receiving.declaredBottleVolumeMl));
+      (receivingPerBottle
+        ? parseSealEntries(typeof sealText === 'string' ? sealText : '').some(
+            (e) => e.volume !== null,
+          )
+        : typeof quantity === 'number' &&
+          quantity > 0 &&
+          typeof volume === 'number' &&
+          volume !== receiving.declaredBottleVolumeMl));
   const receiveBatchNumber = Form.useWatch('batchNumber', receiveForm);
 
   const submitDeclare = async (values: DeclareValues) => {
@@ -222,7 +269,8 @@ export function ShipmentsTab({
       declared = await create.mutateAsync({
         fragranceProductId: values.fragranceProductId,
         declaredQuantity: values.declaredQuantity,
-        declaredBottleVolumeMl: values.declaredBottleVolumeMl,
+        // ADR-0065 mục 8: luôn gửi dung tích từng chai, cùng thứ tự mã tem.
+        declaredBottleVolumesMl: values.bottleVolumes.map(Number),
         ...(chosenIssue?.sealCodes?.length
           ? {
               emptyBottleIssueId: chosenIssue.id,
@@ -293,13 +341,20 @@ export function ShipmentsTab({
       message.error(t('inv.shipmentEvidenceRequired'));
       return;
     }
-    const sealCodes = parseSealLines(values.receivedSealCodesText);
+    const sealEntries = parseSealEntries(values.receivedSealCodesText);
+    const sealCodes = sealEntries.map((e) => e.code);
+    const labelVolumes = sealEntries.map((e) => e.volume);
     try {
       const result = await receive.mutateAsync({
         id: receiving.id,
         receivedQuantity: values.receivedQuantity,
-        ...(values.receivedQuantity > 0 && values.receivedBottleVolumeMl !== undefined
+        ...(!receivingPerBottle &&
+        values.receivedQuantity > 0 &&
+        values.receivedBottleVolumeMl !== undefined
           ? { receivedBottleVolumeMl: values.receivedBottleVolumeMl }
+          : {}),
+        ...(receivingPerBottle && labelVolumes.some((v) => v !== null)
+          ? { receivedBottleVolumesMl: labelVolumes }
           : {}),
         batchNumber: values.batchNumber,
         ...(values.discrepancyNotes ? { discrepancyNotes: values.discrepancyNotes } : {}),
@@ -370,9 +425,22 @@ export function ShipmentsTab({
       key: 'declaredBottleVolumeMl',
       width: 145,
       align: 'right',
-      // Khai → thực nhận khi kho ghi dung tích khác (ADR-0038 mục 4.2).
+      // Khai → thực nhận khi kho ghi dung tích khác (ADR-0038 mục 4.2). Khai từng chai thì hiện khoảng
+      // dung tích và tổng; chai nào lệch xem ở ghi chú sai lệch (ADR-0065 mục 8).
       render: (declared: number, record: ShipmentDeclaration) =>
-        record.receivedBottleVolumeMl != null && record.receivedBottleVolumeMl !== declared ? (
+        record.declaredBottleVolumesMl?.length ? (
+          <Space direction="vertical" size={0}>
+            <Typography.Text>{volumeRange(record.declaredBottleVolumesMl)}</Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('ui.bottleVolumesSum', {
+                total: formatNumber(
+                  record.declaredBottleVolumesMl.reduce((a, b) => a + b, 0),
+                  2,
+                ),
+              })}
+            </Typography.Text>
+          </Space>
+        ) : record.receivedBottleVolumeMl != null && record.receivedBottleVolumeMl !== declared ? (
           <Typography.Text type="danger">
             {declared} → {record.receivedBottleVolumeMl}
           </Typography.Text>
@@ -501,6 +569,7 @@ export function ShipmentsTab({
           layout="vertical"
           initialValues={{
             fragranceProductId: initialDeclare?.productId,
+            bottleVolumes: [],
             beforePacking: [],
             packed: [],
           }}
@@ -557,31 +626,30 @@ export function ShipmentsTab({
             />
           </Form.Item>
           <Form.Item
-            name="declaredBottleVolumeMl"
-            label={t('ui.bottleVolume')}
+            name="bottleVolumes"
+            label={t('ui.bottleVolumesLabel')}
             extra={t('ui.bottleVolumePlatformHint', {
               max: SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
             })}
             rules={[
-              { required: true, message: t('validation.required') },
-              () => ({
-                validator(_, volume: number | null | undefined) {
-                  if (volume == null) return Promise.resolve();
-                  if (volume <= 0 || volume > SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML) {
-                    return Promise.reject(
-                      new Error(
-                        t('inv.decantBottleVolumeInvalid', {
-                          max: SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
-                        }),
-                      ),
-                    );
+              {
+                validator(_, volumes: (number | null)[] | undefined) {
+                  const max = SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML;
+                  if (!volumes?.length || volumes.some((v) => v === null)) {
+                    return Promise.reject(new Error(t('ui.bottleVolumesMissing')));
+                  }
+                  if (volumes.some((v) => v! <= 0 || v! > max)) {
+                    return Promise.reject(new Error(t('inv.decantBottleVolumeInvalid', { max })));
                   }
                   return Promise.resolve();
                 },
-              }),
+              },
             ]}
           >
-            <InputNumber min={0.1} style={{ width: '100%' }} />
+            <BottleVolumesField
+              labels={chosenIssueSeals}
+              max={SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML}
+            />
           </Form.Item>
           <Form.Item
             name="expectedShipDate"
@@ -693,137 +761,178 @@ export function ShipmentsTab({
         confirmLoading={receive.isPending || evidenceBusy}
         okButtonProps={{ disabled: evidenceBusy }}
         onCancel={() => setReceiving(null)}
-        width={640}
+        width={1000}
+        centered
         destroyOnHidden
       >
-        {receiving && (
-          <Descriptions size="small" column={1} style={{ marginBottom: 16 }}>
-            <Descriptions.Item label={t('ui.invProduct')}>
-              {receiving.productName}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.declaredQuantity')}>
-              {receiving.declaredQuantity}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.bottleVolume')}>
-              {receiving.declaredBottleVolumeMl}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.bottleExpiresAt')}>
-              {receiving.expiryDate ? formatDate(receiving.expiryDate) : t('ui.expiryNotDeclared')}
-            </Descriptions.Item>
-          </Descriptions>
-        )}
-        {receiving && (
-          <Space orientation="vertical" size="middle" style={{ width: '100%', marginBottom: 16 }}>
-            {receivingStockSummary.count > 0 && (
-              <Alert
-                type="warning"
-                showIcon
-                title={t('ui.shipmentExistingStockWarningTitle')}
-                description={t('ui.shipmentExistingStockWarningDesc', receivingStockSummary)}
-              />
+        <Row gutter={[24, 16]} style={{ marginInline: 0 }}>
+          <Col xs={24} md={10}>
+            {receiving && (
+              <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+                <Descriptions size="small" column={1} bordered>
+                  <Descriptions.Item label={t('ui.invProduct')}>
+                    <strong>{receiving.productName}</strong>
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.declaredQuantity')}>
+                    {receiving.declaredQuantity}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.bottleVolume')}>
+                    {receivingPerBottle ? (
+                      <Space orientation="vertical" size={2} style={{ width: '100%' }}>
+                        <Typography.Text strong>
+                          {t('ui.revenueColTotal')}:{' '}
+                          {formatNumber(
+                            receiving.declaredBottleVolumesMl!.reduce((a, b) => a + b, 0),
+                            2,
+                          )}{' '}
+                          ml
+                        </Typography.Text>
+                        {receiving.declaredBottleVolumesMl!.map((v, i) => (
+                          <Typography.Text key={i} type="secondary" style={{ fontSize: 12 }}>
+                            {t('ui.bottleVolumesItem', { n: i + 1 })}: {formatNumber(v, 2)} ml
+                          </Typography.Text>
+                        ))}
+                      </Space>
+                    ) : (
+                      receiving.declaredBottleVolumeMl
+                    )}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('ui.bottleExpiresAt')}>
+                    {receiving.expiryDate
+                      ? formatDate(receiving.expiryDate)
+                      : t('ui.expiryNotDeclared')}
+                  </Descriptions.Item>
+                </Descriptions>
+                {receivingStockSummary.count > 0 && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    title={t('ui.shipmentExistingStockWarningTitle')}
+                    description={t('ui.shipmentExistingStockWarningDesc', receivingStockSummary)}
+                  />
+                )}
+                {!hasAllPhotoKinds(receiving) && (
+                  <Alert type="warning" showIcon title={t('ui.shipmentPhotosMissingWarning')} />
+                )}
+                {receiving.expiryDate ? (
+                  <Alert type="info" showIcon title={t('ui.expiryReceiveHint')} />
+                ) : (
+                  <Alert type="warning" showIcon title={t('ui.expiryReceiveMissing')} />
+                )}
+                <ShipmentPhotoGallery photos={receiving.photos ?? []} />
+              </Space>
             )}
-            {!hasAllPhotoKinds(receiving) && (
-              <Alert type="warning" showIcon title={t('ui.shipmentPhotosMissingWarning')} />
-            )}
-            {receiving.expiryDate ? (
-              <Alert type="info" showIcon title={t('ui.expiryReceiveHint')} />
-            ) : (
-              <Alert type="warning" showIcon title={t('ui.expiryReceiveMissing')} />
-            )}
-            <ShipmentPhotoGallery photos={receiving.photos ?? []} />
-          </Space>
-        )}
-        <Form form={receiveForm} layout="vertical">
-          <Form.Item
-            name="receivedQuantity"
-            label={t('ui.receivedQuantity')}
-            rules={[{ required: true, message: t('validation.required') }]}
-          >
-            <InputNumber
-              min={0}
-              max={SPEC_CONSTRAINTS.SHIPMENT_RECEIVE_MAX_BOTTLES}
-              precision={0}
-              style={{ width: '100%' }}
-            />
-          </Form.Item>
-          {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
-            <Form.Item
-              name="receivedBottleVolumeMl"
-              label={t('ui.receivedBottleVolume')}
-              extra={t('ui.receivedBottleVolumeHelp')}
-              rules={[{ required: true, message: t('inv.receivedVolumeRequired') }]}
-            >
-              <InputNumber min={0.1} style={{ width: '100%' }} />
-            </Form.Item>
-          )}
-          {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
-            <Form.Item
-              name="receivedSealCodesText"
-              label={t('ui.receivedSealCodes')}
-              extra={t('ui.receivedSealCodesHelp', { count: receivedQuantity })}
-            >
-              <Input.TextArea
-                rows={4}
-                placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N"
-              />
-            </Form.Item>
-          )}
-          <Form.Item
-            name="batchNumber"
-            label={t('ui.batchNumberLabel')}
-            rules={[{ required: true, whitespace: true, message: t('validation.required') }]}
-          >
-            <Input maxLength={100} />
-          </Form.Item>
+          </Col>
+          <Col xs={24} md={14}>
+            <Form form={receiveForm} layout="vertical">
+              <Row gutter={12}>
+                <Col xs={24} sm={12}>
+                  <Form.Item
+                    name="receivedQuantity"
+                    label={t('ui.receivedQuantity')}
+                    rules={[{ required: true, message: t('validation.required') }]}
+                  >
+                    <InputNumber
+                      min={0}
+                      max={SPEC_CONSTRAINTS.SHIPMENT_RECEIVE_MAX_BOTTLES}
+                      precision={0}
+                      style={{ width: '100%' }}
+                    />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item
+                    name="batchNumber"
+                    label={t('ui.batchNumberLabel')}
+                    rules={[
+                      { required: true, whitespace: true, message: t('validation.required') },
+                    ]}
+                  >
+                    <Input maxLength={100} />
+                  </Form.Item>
+                </Col>
+              </Row>
+              {typeof receivedQuantity === 'number' &&
+                receivedQuantity > 0 &&
+                !receivingPerBottle && (
+                  <Form.Item
+                    name="receivedBottleVolumeMl"
+                    label={t('ui.receivedBottleVolume')}
+                    extra={t('ui.receivedBottleVolumeHelp')}
+                    rules={[{ required: true, message: t('inv.receivedVolumeRequired') }]}
+                  >
+                    <InputNumber min={0.1} style={{ width: '100%' }} />
+                  </Form.Item>
+                )}
+              {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
+                <Form.Item
+                  name="receivedSealCodesText"
+                  label={t('ui.receivedSealCodes')}
+                  extra={
+                    receivingPerBottle
+                      ? t('ui.receivedSealCodesPerBottleHelp', { count: receivedQuantity })
+                      : t('ui.receivedSealCodesHelp', { count: receivedQuantity })
+                  }
+                >
+                  <Input.TextArea rows={4} placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N" />
+                </Form.Item>
+              )}
 
-          <Form.Item
-            name="discrepancyNotes"
-            label={t('ui.discrepancyNotes')}
-            extra={t('ui.discrepancyNotesHelp')}
-            dependencies={['receivedQuantity', 'receivedBottleVolumeMl']}
-            rules={[
-              ({ getFieldValue }) => ({
-                validator(_, notes: string | undefined) {
-                  const differs = receiveDiffers(
-                    getFieldValue('receivedQuantity'),
-                    getFieldValue('receivedBottleVolumeMl'),
-                  );
-                  return differs && !notes?.trim()
-                    ? Promise.reject(new Error(t('inv.discrepancyNotesRequired')))
-                    : Promise.resolve();
-                },
-              }),
-            ]}
-          >
-            <Input.TextArea rows={3} />
-          </Form.Item>
-          {quantityMismatch && receiving && (
-            <Form.Item
-              label={t('ui.shipmentEvidenceTitle')}
-              required
-              extra={t('ui.shipmentEvidenceHelp')}
-            >
-              <ShipmentEvidenceEditor
-                declaration={receiving}
-                onChange={(updated) =>
-                  setReceiving((current) => (current?.id === updated.id ? updated : current))
-                }
-                onBusyChange={setEvidenceBusy}
+              <Form.Item
+                name="discrepancyNotes"
+                label={t('ui.discrepancyNotes')}
+                extra={t('ui.discrepancyNotesHelp')}
+                dependencies={[
+                  'receivedQuantity',
+                  'receivedBottleVolumeMl',
+                  'receivedSealCodesText',
+                ]}
+                rules={[
+                  ({ getFieldValue }) => ({
+                    validator(_, notes: string | undefined) {
+                      const differs = receiveDiffers(
+                        getFieldValue('receivedQuantity'),
+                        getFieldValue('receivedBottleVolumeMl'),
+                        getFieldValue('receivedSealCodesText'),
+                      );
+                      return differs && !notes?.trim()
+                        ? Promise.reject(new Error(t('inv.discrepancyNotesRequired')))
+                        : Promise.resolve();
+                    },
+                  }),
+                ]}
+              >
+                <Input.TextArea rows={3} />
+              </Form.Item>
+              {quantityMismatch && receiving && (
+                <Form.Item
+                  label={t('ui.shipmentEvidenceTitle')}
+                  required
+                  extra={t('ui.shipmentEvidenceHelp')}
+                >
+                  <ShipmentEvidenceEditor
+                    declaration={receiving}
+                    onChange={(updated) =>
+                      setReceiving((current) => (current?.id === updated.id ? updated : current))
+                    }
+                    onBusyChange={setEvidenceBusy}
+                  />
+                </Form.Item>
+              )}
+            </Form>
+            {/* ADR-0025: tiếp nhận tạo luôn từng chai — báo trước mã để kho dán nhãn lên chai thật. */}
+            {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
+              <Alert
+                type="info"
+                showIcon
+                title={t('ui.receiveCreatesBottles', { count: receivedQuantity })}
+                description={t('ui.receiveBottleCodeHint', {
+                  batchNumber: receiveBatchNumber?.trim() || t('ui.batchNumberLabel'),
+                })}
               />
-            </Form.Item>
-          )}
-        </Form>
-        {/* ADR-0025: tiếp nhận tạo luôn từng chai — báo trước mã để kho dán nhãn lên chai thật. */}
-        {typeof receivedQuantity === 'number' && receivedQuantity > 0 && (
-          <Alert
-            type="info"
-            showIcon
-            title={t('ui.receiveCreatesBottles', { count: receivedQuantity })}
-            description={t('ui.receiveBottleCodeHint', {
-              batchNumber: receiveBatchNumber?.trim() || t('ui.batchNumberLabel'),
-            })}
-          />
-        )}
+            )}
+          </Col>
+        </Row>
       </Modal>
     </>
   );

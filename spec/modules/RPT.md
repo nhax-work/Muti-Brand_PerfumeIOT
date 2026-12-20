@@ -98,6 +98,7 @@
   * **AC6 (Phạm vi):** Given Brand Admin,  
     When xem tổng quan,  
     Then chỉ có dòng của thương hiệu mình (FR-RPT-10); xem chi tiết thương hiệu khác trả HTTP 403 `FORBIDDEN_SCOPE`. Tài khoản nền tảng hỏi thương hiệu không tồn tại nhận HTTP 404 `NOT_FOUND`.
+  * **AC7 (Giao diện, ADR-0065 mục 6, 7):** Brand Admin thấy trang riêng của thương hiệu mình: doanh thu và số đơn, slot đang thuê ở máy nào, hóa đơn hết hạn gần nhất, cảnh báo chỉ khi có việc, rồi bảng từng slot (AC5). Trang Thương hiệu của Super Admin hiện số slot đang thuê, máy, doanh thu, việc cần chú ý và mở một dòng thấy bảng từng slot của thương hiệu đó.
 * **Test:** `test_FR_RPT_16_*` (`tests/integration/test_rpt_brand_overview.test.ts`, `apps/admin-web/src/routes/reports/ReportsPage.test.tsx`)
 
 ---

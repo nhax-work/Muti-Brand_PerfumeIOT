@@ -55,6 +55,11 @@ import { PhotoPicker } from './ShipmentPhotos';
 import { BottleSealSheet, BoxSealSheet } from './SealPrint';
 import { usePrintRoot } from './usePrintRoot';
 
+/** Ít nhất bằng số chai yêu cầu, và số gợi ý theo ml dự kiến nếu lớn hơn (ADR-0065 mục 3). */
+function minIssueQuantity(issue: EmptyBottleIssue): number {
+  return Math.max(issue.requestedQuantity, issue.suggestedQuantity ?? 0);
+}
+
 export function EmptyBottleIssuesTab({
   canRequest,
   canIssue,
@@ -357,7 +362,7 @@ export function EmptyBottleIssuesTab({
                 setBoxSealPrinted(false);
                 setBoxSealConfirmed(false);
                 issueForm.setFieldsValue({
-                  issuedQuantity: prepared.suggestedQuantity ?? prepared.requestedQuantity,
+                  issuedQuantity: minIssueQuantity(prepared),
                   notes: prepared.notes ?? undefined,
                   photos: [],
                 });
@@ -635,9 +640,33 @@ export function EmptyBottleIssuesTab({
           <Form.Item
             name="issuedQuantity"
             label={t('ui.issuedQuantity')}
-            rules={[{ required: true, message: t('validation.required') }]}
+            extra={
+              issuing
+                ? t('ui.issuedQuantityMinHint', { min: minIssueQuantity(issuing) })
+                : undefined
+            }
+            rules={[
+              { required: true, message: t('validation.required') },
+              {
+                // ADR-0065 mục 3: không xuất ít hơn số chai thương hiệu yêu cầu; máy chủ kiểm lại.
+                validator: (_, value: number | null | undefined) =>
+                  issuing && typeof value === 'number' && value < minIssueQuantity(issuing)
+                    ? Promise.reject(
+                        new Error(
+                          t('inv.emptyIssueQuantityBelowRequested', {
+                            min: minIssueQuantity(issuing),
+                          }),
+                        ),
+                      )
+                    : Promise.resolve(),
+              },
+            ]}
           >
-            <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+            <InputNumber
+              min={issuing ? minIssueQuantity(issuing) : 1}
+              precision={0}
+              style={{ width: '100%' }}
+            />
           </Form.Item>
           <Form.Item
             name="photos"

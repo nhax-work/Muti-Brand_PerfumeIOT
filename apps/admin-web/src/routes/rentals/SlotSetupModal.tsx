@@ -327,33 +327,41 @@ export function SlotSetupModal({
       : null;
     const ship: StepView = !productId
       ? { title: t('ui.slotSetupStepShip'), status: 'wait' }
-      : received
+      : !emptyReceived
         ? {
+            // Brand chiết vào chai rỗng của nền tảng và dán tem đi kèm (ADR-0061): chưa nhận chai thì
+            // chưa có gì để gửi, nên bước này chỉ mở khi bước chai rỗng đã xong.
             title: t('ui.slotSetupStepShip'),
-            status: 'finish',
-            content: <StepNote text={t('ui.slotSetupShipReceived')} />,
+            status: 'wait',
+            content: <StepNote text={t('ui.slotSetupShipWaitingEmpty')} />,
           }
-        : declared
+        : received
           ? {
-              // Phần của thương hiệu ở bước này (khai báo, gửi hàng) đã xong; còn lại là kho nhận.
               title: t('ui.slotSetupStepShip'),
               status: 'finish',
-              content: <StepNote text={t('ui.slotSetupShipDeclared')} />,
+              content: <StepNote text={t('ui.slotSetupShipReceived')} />,
             }
-          : {
-              title: t('ui.slotSetupStepShip'),
-              status: 'process',
-              content: (
-                <StepNote
-                  text={t('ui.slotSetupShipNone')}
-                  action={
-                    <Button size="small" onClick={() => void navigate(declareLink!)}>
-                      {t('ui.slotSetupDeclareShipment')}
-                    </Button>
-                  }
-                />
-              ),
-            };
+          : declared
+            ? {
+                // Phần của thương hiệu ở bước này (khai báo, gửi hàng) đã xong; còn lại là kho nhận.
+                title: t('ui.slotSetupStepShip'),
+                status: 'finish',
+                content: <StepNote text={t('ui.slotSetupShipDeclared')} />,
+              }
+            : {
+                title: t('ui.slotSetupStepShip'),
+                status: 'process',
+                content: (
+                  <StepNote
+                    text={t('ui.slotSetupShipNone')}
+                    action={
+                      <Button size="small" onClick={() => void navigate(declareLink!)}>
+                        {t('ui.slotSetupDeclareShipment')}
+                      </Button>
+                    }
+                  />
+                ),
+              };
 
     const docs: StepView = approved
       ? {

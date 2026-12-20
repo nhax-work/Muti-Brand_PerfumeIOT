@@ -6,6 +6,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
+import { currentBottlePresence } from '../../shared/device/bottle-presence.js';
 import type {
   AlertSeverity,
   TicketPriority,
@@ -166,6 +167,30 @@ export class MntQueries {
 
   async transaction<T>(callback: (tx: Transaction<DB>) => Promise<T>): Promise<T> {
     return this.db.transaction().execute(callback);
+  }
+
+  /**
+   * FR-MNT-21 (ADR-0065 mục 4): số các slot hệ thống ghi đang có chai lắp (như lúc đóng phiếu nạp) mà
+   * công tắc bình báo không có bình. Cùng quy tắc tin số đo với FR-INV-43; UNKNOWN không tính là thiếu.
+   */
+  async slotsMissingBottle(
+    machineId: string,
+    window: { readonly now: Date; readonly maxAgeMs: number },
+    tx: Executor,
+  ): Promise<number[]> {
+    const slots = await tx
+      .selectFrom('machine_slots')
+      .select(['id', 'slot_number'])
+      .where('machine_id', '=', machineId)
+      .where('active_bottle_id', 'is not', null)
+      .orderBy('slot_number')
+      .execute();
+    const missing: number[] = [];
+    for (const slot of slots) {
+      const presence = await currentBottlePresence(tx, slot.id, window.now, window.maxAgeMs);
+      if (presence === 'ABSENT') missing.push(slot.slot_number);
+    }
+    return missing;
   }
 
   // -----------------------------------------------------------------------------------

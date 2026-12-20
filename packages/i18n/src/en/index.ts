@@ -157,6 +157,7 @@ export const en: SameKeysAs<typeof vi> = {
     drainingDirectSetForbidden:
       'The "stopping before maintenance" mode cannot be set directly. Choose Maintenance and the system will switch safely',
     reasonRequired: 'A reason is required when forcing emergency maintenance',
+    disableReasonRequired: 'A reason is required when disabling a machine',
     forcedMaintenanceAlertTitle: 'Machine {machine} was forced into emergency maintenance',
   },
 
@@ -1436,6 +1437,9 @@ export const en: SameKeysAs<typeof vi> = {
     forceMaintenanceWarning:
       'WARNING: the machine stops immediately. Paid orders waiting their turn fail and are flagged for manual refund review; orders awaiting payment are cancelled; a spray already in progress is finished by the machine.',
     forceReasonRequired: 'A reason is required when forcing emergency maintenance',
+    disableReasonRequired: 'A reason is required when disabling the machine',
+    modeDrainingAlreadyHint:
+      'The machine has stopped selling and is finishing open orders; it will switch to Maintenance on its own. Act only if you want to force maintenance now.',
     btnForceMaintenance: 'Force Maintenance Now',
     drainingOrdersCountBadge: '{count} remaining orders',
     drainingStatusBanner:
@@ -1515,6 +1519,8 @@ export const en: SameKeysAs<typeof vi> = {
     rentalsList: 'Rental Invoices List',
     rentalsListSubtitle: 'Slot rental invoices, their stage and the fees paid.',
     rentNewSlot: 'Rent New Slot',
+    brandNeedsSlotDesc:
+      'Your brand has not rented any slot yet. Rent a slot before declaring shipments, creating refill requests, or managing inventory.',
     invoiceNumber: 'Invoice Number',
     rentalMachineSlot: 'Machine · Slot',
     rentalTermLeft: 'Remaining',
@@ -1717,6 +1723,16 @@ export const en: SameKeysAs<typeof vi> = {
     brandContact: 'Contact',
     brandPhone: 'Phone',
     brandAddress: 'Address',
+    brandRentedSlots: 'Rented slots',
+    brandNoRentedSlots: 'No rented slot',
+    brandRentedSummary: '{slots} slots · {machines} machines',
+    brandAllTimeRevenue: 'Spray revenue',
+    brandAttention: 'Needs attention',
+    brandOverdueTag: '{count} overdue invoices',
+    brandGraceFeeTag: 'Owes {amount}',
+    brandLowStockTag: '{count} slots running low',
+    brandNextExpiryShort: 'Next expiry {date}',
+    brandSlotsTitle: 'Slots rented or with orders',
     brandLogoUrl: 'Logo (URL)',
     brandLegal: 'Legal entity',
     brandLegalVerified: 'Verified',
@@ -2187,12 +2203,31 @@ export const en: SameKeysAs<typeof vi> = {
     issueEmptyBottles: 'Issue empty bottles',
     confirmEmptyReceipt: 'Confirm receipt',
     issuedQuantity: 'Issued qty',
+    issuedQuantityMinHint: 'No fewer than the {min} bottles the brand requested.',
+    postTestBottleSwitches: 'Bottle switches of slots holding a bottle',
+    postTestBottleSwitchesHint:
+      'Slots the machine cannot confirm do not block the pass; check them by eye before submitting.',
     receivedSealCodes: 'Seal codes on physical bottles',
     receivedSealCodesHelp:
       'Enter one seal code per line read from physical bottles ({count} required).',
     printSealLabels: 'Print seal labels',
     sealCodesColumn: 'Seal codes',
     bottleVolumePlatformHint: 'Platform bottle volume decanted by brand (max {max} ml).',
+    bottleVolumesLabel: 'Volume of each bottle (ml)',
+    bottleVolumesNeedQuantity: 'Enter the bottle count first, then the volume of each bottle.',
+    bottleVolumesFillAll: 'Same volume',
+    bottleVolumesApplyAll: 'Apply to all bottles',
+    bottleVolumesPaste: 'Paste a list',
+    bottleVolumesPastePlaceholder: 'One volume per bottle in order, e.g. 500 500 470 250',
+    bottleVolumesPasteApply: 'Fill from list',
+    bottleVolumesItem: 'Bottle {n}',
+    bottleVolumesItemWithSeal: 'Bottle {n} · {seal}',
+    bottleVolumesTotal: '{filled}/{count} bottles declared · total {total} ml',
+    bottleVolumesMissing: 'Enter the volume of every bottle',
+    bottleVolumesSum: 'total {total} ml',
+    bottleVolumesReceiveSummary: '{list} (total {total} ml)',
+    receivedSealCodesPerBottleHelp:
+      'One seal code per line read from the bottles ({count} required). If a label shows a different volume, add it after the code, e.g. AB3K7-9XQ2M 470.',
     emptyIssueNotes: 'Notes',
     emptyIssueCreateDirect: 'Issue empty bottles to brand',
     useBrandProfileAddress: 'Use brand profile address',
@@ -2427,6 +2462,9 @@ export const en: SameKeysAs<typeof vi> = {
     revenueDetailSections: 'Revenue detail',
     revenueViewBrand: 'By brand',
     revenueViewMachine: 'By machine',
+    revenueViewSlot: 'By slot',
+    revenueViewSlotLead:
+      'One row per slot. A slot can pass to another brand within the range when a new invoice starts; the second line lists every brand.',
     revenueViewProduct: 'By product',
     revenueViewDay: 'By day',
     revenueViewOrders: 'Each order',
@@ -2435,6 +2473,7 @@ export const en: SameKeysAs<typeof vi> = {
     revenueViewOrdersLead: 'Every counted order in the filtered range, newest first.',
     revenueColBrand: 'Brand',
     revenueColMachine: 'Machine',
+    revenueColSlot: 'Slot',
     revenueColProduct: 'Product',
     revenueColDay: 'Day',
     revenueColBrandRevenue: 'To brand',
@@ -2585,6 +2624,7 @@ export const en: SameKeysAs<typeof vi> = {
     productPeriodFrom: 'From',
     productPeriodTo: 'To',
     productPeriodSelling: 'Selling',
+    productPeriodEnded: 'Ended',
     productPeriodSprays: 'Sprays',
     productPeriodRevenue: 'Revenue',
     rentalExtensions: 'Days added for machine outages',
@@ -2686,6 +2726,22 @@ export const en: SameKeysAs<typeof vi> = {
     brandOverviewPaidAt: 'Paid on',
     brandOverviewRemaining: 'Stock left',
     brandOverviewRemainingValue: '{ml} ml · {sprays} sprays',
+    brandOverviewLocation: 'Location',
+    brandSelfHint:
+      'Orders and revenue count orders customers paid for in the chosen range (empty means all time), on the slots you rent. Orders after liquidation are excluded.',
+    brandSelfNoExpiry: 'No running invoice',
+    brandSelfOverdueAlert:
+      '{count} invoices have expired and are in a grace period with storage fees. Renew on My slots so the goods are not liquidated.',
+    brandSelfGraceFeeAlert:
+      'Outstanding storage fee {amount}: deducted from the revenue payout or collected on renewal.',
+    brandSelfLowStockAlert:
+      '{count} slots are running low. Send a refill request so the warehouse can refill in time.',
+    brandSelfSlotsTitle: 'Slots',
+    brandSelfSlotsLead:
+      'Open a slot to see the products sold in it, with sprays and revenue per product.',
+    brandSelfSelling: 'Selling',
+    brandSelfGraceFeeShort: 'Owes storage fee {amount}',
+    brandSelfProductHistory: 'Products sold in this slot',
     rentalSales: 'Package sales',
     rentalSalesHint:
       'Rental and storage package revenue from invoices paid in the period (by payment time). Unpaid and cancelled invoices are excluded. Grace fees only include amounts deducted from payouts locked in the period.',
@@ -3108,6 +3164,8 @@ export const en: SameKeysAs<typeof vi> = {
     slotSetupStepShip: 'Ship goods to the warehouse',
     slotSetupShipNone:
       'Declare the shipment to the platform warehouse, with photos of the batch and the package.',
+    slotSetupShipWaitingEmpty:
+      'Do this after the empty bottles from the platform warehouse arrive.',
     slotSetupShipDeclared: 'Declared, waiting for the warehouse to receive it.',
     slotSetupShipReceived: 'The warehouse has received the goods.',
     slotSetupDeclareShipment: 'Declare shipment',
@@ -3756,6 +3814,9 @@ export const en: SameKeysAs<typeof vi> = {
     emptyIssueDiscrepancyNotesRequired:
       'Received empty bottle count differs from issued quantity — discrepancy notes are required',
     emptyIssueQuantityInvalid: 'Empty bottle quantity must be a positive integer',
+    bottleVolumeCountMismatch:
+      '{count} volumes for {quantity} bottles — give one volume per bottle',
+    emptyIssueQuantityBelowRequested: 'Issue at least {min} bottles, as the brand requested',
     emptyIssueUnboxingRequired:
       'Please upload at least one unboxing photo or video before confirming receipt',
     emptyIssueProfileAddressMissing:
@@ -3933,6 +3994,8 @@ export const en: SameKeysAs<typeof vi> = {
     cannotStartResolved:
       'The result has already been recorded. Complete the checklist instead of starting the ticket again',
     resultRequiredBeforePass: 'Record the result before completing the checklist',
+    bottlesMissingAtPass:
+      'The bottle switch does not see a bottle in slot {slots}. Put every bottle back as at refill before passing the test.',
     evidenceFileRequired: 'Please select an evidence image file',
     evidenceFileTooLarge: 'Evidence image file exceeds maximum allowed size',
     evidenceUnsupported: 'Unsupported evidence image format (JPEG, PNG, WebP only)',
