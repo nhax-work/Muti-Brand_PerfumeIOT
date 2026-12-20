@@ -1,7 +1,7 @@
 # FR-IOT — Giao tiếp và giám sát thiết bị
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A13 · 15 FR
-> Trạng thái AC: **một phần** — FR-IOT-04, 05, 06 (2026-10-26, lộ trình tuần 8), FR-IOT-03 (2026-12-18, ADR-0062); các FR khác chưa viết
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A13 · 16 FR
+> Trạng thái AC: **một phần** — FR-IOT-04, 05, 06 (2026-10-26, lộ trình tuần 8), FR-IOT-03 (2026-12-18, ADR-0062), FR-IOT-16 (2026-12-19, ADR-0062 mục 3); các FR khác chưa viết
 > Phụ trách: TV1
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
 
@@ -86,3 +86,20 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
 ---
 
 <!-- Các FR còn lại (FR-IOT-01 ÷ 03, 07 ÷ 15): chép từ docs/ mục A13, bổ sung AC theo mẫu ở trên. -->
+
+---
+
+## FR-IOT-16 — Đối chiếu bình theo slot
+* **Statement:** Hệ thống phải cho tài khoản nền tảng đối chiếu theo từng slot chai hệ thống ghi với trạng thái bình máy báo, kèm số lượt và số ml đã xịt của chai đang lắp, tách lượt khách và lượt thử (ADR-0062 mục 3).
+* **Traces:** BR-005, BR-008 · **Priority:** M · ADR-0062, ADR-0060
+* **API:** `GET /machines/{id}/slot-reconciliation` (quyền `machine.view`)
+* **Acceptance criteria:**
+  * **AC1 (Mỗi slot một dòng):** Given máy `M`,  
+    When tài khoản nền tảng xem đối chiếu,  
+    Then mỗi slot của `M` có đúng một dòng theo số slot, gồm chai hệ thống ghi (mã chai, sản phẩm, lúc lắp) hoặc "không có chai", trạng thái máy báo và thời điểm đo của bản tin gần nhất.
+  * **AC2 (Tin được bản tin nào):** Trạng thái máy báo lấy từ số đo `BOTTLE_PRESENCE` mới nhất của slot. Nếu máy không `ONLINE`, bản tin nhận cách đây quá `MACHINE_OFFLINE_SEC`, chưa có bản tin, hoặc máy tự báo `UNKNOWN` thì trạng thái là `UNKNOWN`; thời điểm đo vẫn hiện nếu có. Cùng quy tắc với cấu hình kiosk (ADR-0060).
+  * **AC3 (Kết quả):** `MATCH` khi hệ thống có chai và máy báo `PRESENT`, hoặc không có chai và máy báo `ABSENT`; `UNKNOWN` khi máy báo `UNKNOWN`; còn lại `MISMATCH`.
+  * **AC4 (Lượt và ml):** Số lượt đếm các lệnh xịt có kết quả thành công trên slot, chạy từ lúc lắp chai đang lắp; lượt khách (`CUSTOMER`) và lượt thử của nhân viên (`DIAGNOSTIC`) tách hai số. Số ml = số lượt × liều hiệu chuẩn hiện tại, là ước tính vì máy không cân chai (ADR-0019). Lượng còn lại là lượng ước tính của chai đang lắp.
+  * **AC5 (Phạm vi):** Given Brand Admin, Then hệ thống từ chối 403: bảng có mọi slot của máy (BR-012). Máy không tồn tại trả 404.
+  * **AC6 (Giới hạn):** Công tắc chỉ biết có bình, không biết đúng bình. Đúng bình vẫn dựa vào mã tem và ảnh của phiếu nạp. Bảng chỉ hiển thị, không khóa slot (khóa slot là FR-MCH-21).
+* **Test:** `test_FR_IOT_16_*` (`tests/integration/test_iot_slot_reconciliation.test.ts`, `tests/unit/slot-reconciliation.test.ts`, `apps/admin-web/src/routes/machines/SlotReconciliationCard.test.tsx`)

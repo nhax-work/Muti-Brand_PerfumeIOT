@@ -9,6 +9,10 @@ import type { Kysely } from 'kysely';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AuditEntry } from '../../apps/api/src/shared/audit/index.js';
 import type { AppConfig } from '../../apps/api/src/shared/config/index.js';
+import {
+  SPEC_CONSTRAINTS,
+  type ConstraintName,
+} from '../../apps/api/src/shared/config/constraints.generated.js';
 import type { DB } from '../../apps/api/src/shared/db/index.js';
 import type { BottleStatus, SlotStatus } from '../../apps/api/src/shared/db/types.generated.js';
 import { AppError } from '../../apps/api/src/shared/errors/index.js';
@@ -442,6 +446,11 @@ class FakeInvQueries {
   async findRefillSession(id: string): Promise<RefillSessionRecord | null> {
     return this.sessions.get(id) ?? null;
   }
+
+  /** Máy chưa đấu công tắc bình: luôn UNKNOWN (FR-INV-43). */
+  async bottleEvidence(): Promise<{ presence: 'UNKNOWN'; swapObserved: false }> {
+    return { presence: 'UNKNOWN', swapObserved: false };
+  }
 }
 
 class FakeAudit {
@@ -538,7 +547,7 @@ beforeEach(() => {
     {} as CompensationService,
     rfqStub,
     audit as unknown as never,
-    {} as AppConfig,
+    { constraint: (name: ConstraintName) => SPEC_CONSTRAINTS[name] } as unknown as AppConfig,
     { now: () => new Date('2026-10-19T10:00:00Z') },
     {} as never,
   );

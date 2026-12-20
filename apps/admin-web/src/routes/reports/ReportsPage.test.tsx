@@ -19,9 +19,78 @@ vi.mock('@/app/guards/RequireRole', () => ({
   RequireRole: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+vi.mock('@/routes/rentals/api', async () => ({
+  ...(await vi.importActual<typeof import('@/routes/rentals/api')>('@/routes/rentals/api')),
+  useSlotProductPeriods: () => ({ isLoading: false, data: [] }),
+}));
+
+const BRAND_A = {
+  brandId: 'b-1',
+  brandName: 'Maison Aurore',
+  rentedSlotCount: 2,
+  machines: [{ machineId: 'm-1', displayName: 'Kiosk Crescent' }],
+  nextExpiry: {
+    slotRentalId: 'r-1',
+    invoiceNumber: 'HD-0001',
+    endsAt: '2027-01-15T00:00:00Z',
+  },
+  overdueRentalCount: 1,
+  outstandingGraceFee: '40000.0000',
+  lowStockSlotCount: 1,
+  orderCount: 12,
+  revenue: '420000.0000',
+};
+const BRAND_B = {
+  ...BRAND_A,
+  brandId: 'b-2',
+  brandName: 'Hương Việt',
+  rentedSlotCount: 0,
+  machines: [],
+  nextExpiry: null,
+  overdueRentalCount: 0,
+  outstandingGraceFee: '0.0000',
+  lowStockSlotCount: 0,
+  orderCount: 0,
+  revenue: '0.0000',
+};
+const mockOverviewSlots = vi.fn();
+
 const mockSales = vi.fn();
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
+  useBrandOverview: () => ({
+    isLoading: false,
+    data: mockUser.brandId === null ? [BRAND_A, BRAND_B] : [BRAND_A],
+  }),
+  useBrandOverviewSlots: (brandId: string) => {
+    mockOverviewSlots(brandId);
+    return {
+      isLoading: false,
+      data: [
+        {
+          slotRentalId: 'r-1',
+          invoiceNumber: 'HD-0001',
+          stage: 'GRACE',
+          machineId: 'm-1',
+          machineDisplayName: 'Kiosk Crescent',
+          locationName: 'Crescent Mall',
+          slotId: 's-1',
+          slotNumber: 3,
+          fragranceProductId: 'p-1',
+          productName: 'Aurore No.5',
+          startsAt: '2026-10-15T00:00:00Z',
+          endsAt: '2027-01-15T00:00:00Z',
+          paidAt: '2026-10-14T03:00:00Z',
+          remainingMl: 4.5,
+          remainingSprays: 37,
+          lowStock: true,
+          orderCount: 12,
+          revenue: '420000.0000',
+          outstandingGraceFee: '40000.0000',
+        },
+      ],
+    };
+  },
   useProductRanking: () => ({
     isLoading: false,
     data: [
@@ -106,9 +175,41 @@ afterEach(() => {
   mockUser = SUPER_ADMIN;
 });
 
+function openRanking() {
+  fireEvent.click(screen.getByText('Xếp hạng sản phẩm'));
+}
+
+describe('ReportsPage (FR-RPT-16)', () => {
+  it('test_FR_RPT_16_platform_overview_lists_brands_and_opens_slots', () => {
+    renderScreen(<ReportsPage />);
+    expect(screen.getByText('Maison Aurore')).toBeTruthy();
+    expect(screen.getByText('Hương Việt')).toBeTruthy();
+    expect(screen.getByText('HD-0001')).toBeTruthy();
+    expect(screen.getAllByText(/420\.000/).length).toBeGreaterThan(0);
+    // Tài khoản nền tảng: dòng thương hiệu đóng sẵn, chưa gọi danh sách slot.
+    expect(mockOverviewSlots).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row|mở rộng/i })[0]!);
+    expect(mockOverviewSlots).toHaveBeenCalledWith('b-1');
+    expect(screen.getByText('Kiosk Crescent · #3')).toBeTruthy();
+    expect(screen.getByText('4,5 ml · 37 lượt')).toBeTruthy();
+  });
+
+  it('test_FR_RPT_16_brand_admin_sees_own_brand_opened', () => {
+    mockUser = { id: 'ba', brandId: 'b-1', roles: ['BRAND_ADMIN'], permissions: ['report.brand'] };
+    renderScreen(<ReportsPage />);
+    expect(screen.getByText('Maison Aurore')).toBeTruthy();
+    expect(screen.queryByText('Hương Việt')).toBeNull();
+    // Dòng duy nhất của Brand Admin mở sẵn từng slot.
+    expect(mockOverviewSlots).toHaveBeenCalledWith('b-1');
+    expect(screen.getByText('Kiosk Crescent · #3')).toBeTruthy();
+  });
+});
+
 describe('ReportsPage (FR-RPT-06, FR-SLT-47)', () => {
   it('xếp hạng theo thứ tự máy chủ trả, kèm tỷ lệ chọn', () => {
     renderScreen(<ReportsPage />);
+    openRanking();
     const rows = screen.getAllByRole('row');
     expect(rows[1]!.textContent).toContain('Aurore No.5');
     expect(rows[1]!.textContent).toContain('25%');
@@ -129,7 +230,8 @@ describe('ReportsPage (FR-RPT-06, FR-SLT-47)', () => {
   it('Brand Admin: không có tab doanh thu bán gói', () => {
     mockUser = { id: 'ba', brandId: 'b-1', roles: ['BRAND_ADMIN'], permissions: ['report.brand'] };
     renderScreen(<ReportsPage />);
-    expect(screen.getByText('Aurore No.5')).toBeTruthy();
+    openRanking();
+    expect(screen.getByText('Hương Sen')).toBeTruthy();
     expect(screen.queryByText('Doanh thu bán gói')).toBeNull();
   });
 });
@@ -158,6 +260,7 @@ describe('ReportsPage (FR-RPT-13, FR-RPT-14)', () => {
     });
     Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() });
     renderScreen(<ReportsPage />);
+    openRanking();
     fireEvent.click(screen.getAllByText('Xuất CSV')[0]!.closest('button')!);
     expect(createUrl).toHaveBeenCalledTimes(1);
     // Blob của jsdom: đọc byte bằng FileReader; giải mã giữ BOM để kiểm.

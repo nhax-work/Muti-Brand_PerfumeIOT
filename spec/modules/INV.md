@@ -1,6 +1,6 @@
 # FR-INV — Tồn kho và nạp nước hoa
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A9 · 41 mục = 39 FR hiệu lực + 2 FR bãi bỏ (mức X); FR-INV-36, 37 thêm ngày 2026-11-12 theo ADR-0026, ADR-0028; FR-INV-38, 39 thêm ngày 2026-11-17 theo ADR-0032; FR-INV-40, 41 thêm ngày 2026-12-07 theo ADR-0038 mục 5  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A9 · 41 mục = 39 FR hiệu lực + 2 FR bãi bỏ (mức X); FR-INV-36, 37 thêm ngày 2026-11-12 theo ADR-0026, ADR-0028; FR-INV-38, 39 thêm ngày 2026-11-17 theo ADR-0032; FR-INV-40, 41 thêm ngày 2026-12-07 theo ADR-0038 mục 5; FR-INV-43 thêm ngày 2026-12-20 theo ADR-0062 mục 2  
 > Trạng thái AC: **hoàn thành** (FR-INV-04, 30, 31 soát lại và FR-INV-32÷35 thêm ngày 2026-10-17 theo ADR-0013, ADR-0014, ADR-0015; FR-INV-05, 13, 15 sửa và FR-INV-18, 19 bãi bỏ ngày 2026-10-28 theo ADR-0019 — máy không có load cell)  
 > Phụ trách: Hoàng (TV4) / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
@@ -617,3 +617,18 @@
 - AC2 (Xác nhận nhận & lệch số lượng): Brand Admin xác nhận nhận đủ chuyển `RECEIVED`; nhận khác số đã xuất chuyển `DISCREPANCY` và bắt buộc `discrepancyNotes`.
 
 **Kiểm tra:** `test_FR_INV_42_empty_bottle_issue_flow`
+
+## FR-INV-43 — Đóng phiếu nạp phải thấy bình
+
+**Tuyên bố:** Hệ thống phải từ chối đóng phiếu nạp khi công tắc bình của slot báo không có bình, và lưu trên phiếu trạng thái công tắc lúc đóng cùng việc có thấy bình được rút ra rồi cắm lại trong lúc phiếu mở; công tắc chưa xác định thì vẫn cho đóng và ghi rõ máy không xác nhận được bình (ADR-0062 mục 2).
+
+**Dấu vết:** BR-005, BR-008 · **Ưu tiên:** M · ADR-0062 · **API:** `POST /refill-sessions/{id}/close`; bằng chứng ở `RefillSession.bottlePresenceAtClose`, `bottleSwapObserved`
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Không thấy bình): Cho công tắc của slot báo `ABSENT` (bản tin gần nhất của máy `ONLINE`, không cũ quá `MACHINE_OFFLINE_SEC`), Khi đóng phiếu, Thì hệ thống từ chối với 409 `BOTTLE_NOT_DETECTED`, phiếu vẫn `STARTED`, không lắp chai. Kiểm sau mã tem (FR-INV-41).
+- AC2 (Thấy bình): Cho công tắc báo `PRESENT`, Khi đóng phiếu, Thì phiếu lưu `bottle_presence_at_close = PRESENT`, và `bottle_swap_observed = true` nếu trong lúc phiếu mở máy đã báo `ABSENT` rồi sau đó báo `PRESENT`, ngược lại `false`.
+- AC3 (Chưa xác định): Cho công tắc báo `UNKNOWN`, bản tin cũ, máy không `ONLINE` hoặc chưa có bản tin, Khi đóng phiếu với mã tem và ảnh như FR-INV-41, Thì phiếu đóng được, lưu `bottle_presence_at_close = UNKNOWN`, web hiện "máy không xác nhận được bình".
+- AC4: Đóng phiếu gỡ khóa slot của FR-MCH-21. Phiếu đóng trước ADR-0062 để trống hai cột bằng chứng.
+
+**Kiểm tra:** `test_FR_INV_43_*` (`tests/integration/test_adr0062_bottle_removal.test.ts`, `tests/unit/bottle-presence.test.ts`)

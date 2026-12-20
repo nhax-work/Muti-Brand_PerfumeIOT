@@ -1,9 +1,9 @@
 # FR-SLT — Hóa đơn thuê slot
 
 > Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A6 · 56 mục = 49 FR hiệu lực + 7 FR bãi bỏ (mức X)  
-> Trạng thái AC: **hoàn thành** (bổ sung FR-SLT-48 ÷ 56 theo ADR-0013, ADR-0014)  
+> Trạng thái AC: **hoàn thành** (bổ sung FR-SLT-48 ÷ 56 theo ADR-0013, ADR-0014; FR-SLT-63 thêm ngày 2026-12-19 theo ADR-0062)  
 > Phụ trách: TV3 / Tài  
-> Cập nhật: 2026-10-17
+> Cập nhật: 2026-12-19
 
 "Hóa đơn thuê slot" là thuật ngữ tiếng Việt của thực thể `SlotRental`; định danh kỹ thuật không đổi.
 "Phiên thanh toán" (`RentalCheckout`, ADR-0008) gom các hóa đơn tạo trong cùng một lần chọn để trả
@@ -1237,3 +1237,31 @@ Inventory Staff lắp chai đầu tiên vào slot đó (FR-SLT-24).
 * **Test:** `test_FR_SLT_62_*` trong `tests/integration/test_slt_interest_level.test.ts`, `tests/unit/interest-level.test.ts`, `SlotMap.test.tsx` và `Rentals.test.tsx` của admin-web
 
 > **Còn phải làm khi chạy với dữ liệu thật:** chỉ tính đơn phát sinh sau khi thương hiệu đồng ý hợp đồng v2.0, hoặc phiên bản mới hơn vẫn giữ điều khoản này. Bản hiện tại tính mọi đơn, chỉ dùng với dữ liệu demo.
+
+## FR-SLT-63 — Lịch sử sản phẩm theo slot
+* **Statement:** Hệ thống phải ghi lại từng giai đoạn mỗi hóa đơn bán một sản phẩm trên một slot, gồm sản phẩm, slot, thời điểm bắt đầu và kết thúc, khép giai đoạn khi đổi sản phẩm, đổi slot hoặc hóa đơn kết thúc, và hiển thị từng giai đoạn kèm số lượt xịt và doanh thu của đúng sản phẩm đó (ADR-0062).
+* **Traces:** BR-008, BR-009, ADR-0062 · **Priority:** M
+* **API:** `GET /slot-rentals/{id}/product-periods` (`listSlotProductPeriods`)
+* **Acceptance criteria:**
+  * **AC1 (Mở giai đoạn):** Given hóa đơn đã thanh toán của lần thuê đầu, hoặc hóa đơn ở `ACTIVE`, `EXPIRING`, `GRACE`, `LIQUIDATED`,
+    When hóa đơn có sản phẩm,
+    Then có đúng một dòng `slot_product_periods` đang mở cho hóa đơn đó, ghi sản phẩm, slot và lúc bắt đầu; `uq_slot_product_period_open` chặn dòng mở thứ hai.
+  * **AC2 (Đổi sản phẩm):** Given giai đoạn đang mở,
+    When Brand Admin gán sản phẩm khác (FR-SLT-28),
+    Then trong cùng transaction giai đoạn cũ đóng và giai đoạn mới mở đúng thời điểm đó. Gán lại đúng sản phẩm đang bán thì không đổi gì.
+  * **AC3 (Đổi slot):** Given giai đoạn đang mở,
+    When hóa đơn chuyển sang slot khác (đổi slot FR-SLT-55, chuyển slot khi gỡ máy FR-SLT-60),
+    Then giai đoạn ở slot cũ đóng và giai đoạn mới mở ở slot mới với cùng sản phẩm.
+  * **AC4 (Kết thúc và gia hạn):** Given giai đoạn đang mở,
+    When hóa đơn chuyển `RENEWED`, `CLOSED` hoặc `TERMINATED`,
+    Then giai đoạn đóng. Hóa đơn gia hạn còn `DRAFT` chưa có giai đoạn; nó mở giai đoạn khi chuyển `ACTIVE`, cùng transaction hóa đơn cũ chuyển `RENEWED`.
+  * **AC5 (Số liệu):** Given một giai đoạn,
+    When xem lịch sử,
+    Then số lượt xịt là số đơn `DISPENSED`, doanh thu là tổng tiền đơn `DISPENSED` và `FORFEITED`, chỉ tính đơn của đúng hóa đơn, slot và sản phẩm, tạo trong giai đoạn; các giai đoạn xếp cũ nhất trước.
+  * **AC6 (Phạm vi):** Given Brand Admin,
+    When xem lịch sử,
+    Then chỉ xem được hóa đơn của thương hiệu mình (khác thì `FORBIDDEN_SCOPE`), và chỉ tính đơn có doanh thu thuộc thương hiệu, nên đơn sau thanh lý không vào số liệu (FR-REV-06). Platform Super Admin thấy mọi đơn.
+  * **AC7 (Dữ liệu cũ):** Given hóa đơn có trước migration,
+    When chạy migration,
+    Then các giai đoạn được dựng lại từ nhật ký `slt.slot_rental.product_assigned`; sản phẩm có trước lần ghi nhật ký đầu tiên tính từ `starts_at`.
+* **Test:** `test_FR_SLT_63_*` trong `tests/integration/test_slt_product_periods.test.ts` và `Rentals.test.tsx` của admin-web

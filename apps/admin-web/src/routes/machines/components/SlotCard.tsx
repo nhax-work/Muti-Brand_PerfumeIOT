@@ -11,7 +11,8 @@ import {
   type MachineSlot,
   type SlotRental,
 } from '../api';
-import { formatMl, formatNumber, formatVnd } from '@/shared/format';
+import { RentalTermLabel } from '@/routes/rentals/RentalTermLabel';
+import { formatDate, formatMl, formatNumber, formatVnd } from '@/shared/format';
 import { SLOT_RENTAL_STATUS_COLOR, SLOT_STATUS_COLOR } from '@/shared/status-colors';
 import { RowActions } from '@/shared/table';
 import { BottleGauge, StatusLabel, TwoLine } from '@/shared/ui';
@@ -185,6 +186,29 @@ export function SlotCard({
               )}
             </dd>
           </div>
+          {/* Hợp đồng của slot (ADR-0062 mục 7): số hóa đơn, ngày bắt đầu, ngày kết thúc, còn lại. */}
+          {rental && (
+            <>
+              <div className="slot-bay-row">
+                <dt>{t('ui.invoiceNumber')}</dt>
+                <dd>{rental.invoiceNumber ?? '—'}</dd>
+              </div>
+              <div className="slot-bay-row">
+                <dt>{t('ui.validUntil')}</dt>
+                <dd>
+                  {rental.stage === 'AWAITING_STOCK' || rental.stage === 'AWAITING_PAYMENT'
+                    ? '—'
+                    : `${formatDate(rental.startsAt)} – ${formatDate(rental.endsAt)}`}
+                </dd>
+              </div>
+              <div className="slot-bay-row">
+                <dt>{t('ui.rentalTermLeft')}</dt>
+                <dd>
+                  <RentalTermLabel rental={rental} />
+                </dd>
+              </div>
+            </>
+          )}
           {product?.sku && (
             <div className="slot-bay-row">
               <dt>{t('ui.productSku')}</dt>

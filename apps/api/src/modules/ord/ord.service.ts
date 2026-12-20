@@ -1065,7 +1065,9 @@ export function isSellable(offer: SlotOfferRecord): boolean {
     offer.productDeletedAt === null &&
     offer.brandStatus === 'ACTIVE' &&
     // Chưa hiệu chuẩn thì lệnh xịt không có liều để gửi (FR-MCH-06, mqtt.md §5 `dosage_ml`).
-    offer.calibratedDosageMl !== null
+    offer.calibratedDosageMl !== null &&
+    // Bình bị rút, chưa ai đối chiếu mã tem (FR-MCH-21, ADR-0062 mục 1).
+    (offer.bottleCheckRequiredAt ?? null) === null
   );
 }
 

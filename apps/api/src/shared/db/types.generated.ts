@@ -928,6 +928,10 @@ export interface MachineSlots {
    * Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán.
    */
   admin_enabled: Generated<boolean>;
+  /**
+   * Lúc máy báo bình bị rút khỏi slot đang có chai mà không có phiếu nạp mở (FR-MCH-21, ADR-0062). Khác NULL thì slot không nhận đơn mới. Gỡ khi đóng phiếu nạp của slot, hoặc khi nhân sự nền tảng nhập lại mã tem của chai đang lắp lúc công tắc không báo ABSENT.
+   */
+  bottle_check_required_at: Timestamp | null;
   calibrated_dosage_ml: Numeric | null;
   created_at: Generated<Timestamp>;
   estimated_remaining_ml: Generated<Numeric>;
@@ -1197,6 +1201,14 @@ export interface RefillRequests {
 }
 
 export interface RefillSessions {
+  /**
+   * Công tắc bình lúc đóng phiếu (FR-INV-43, ADR-0062): PRESENT, hoặc UNKNOWN khi máy không xác nhận được bình. ABSENT không có vì phiếu bị từ chối đóng. NULL với phiếu đóng trước ADR-0062.
+   */
+  bottle_presence_at_close: string | null;
+  /**
+   * true khi trong lúc phiếu mở máy đã báo ABSENT rồi sau đó báo PRESENT — bằng chứng bình đã được rút ra và cắm lại (FR-INV-43, ADR-0062).
+   */
+  bottle_swap_observed: boolean | null;
   brand_id: string;
   /**
    * Cổng chặn của FR-INV-14: phải true trước khi đóng phiếu.
@@ -1479,6 +1491,21 @@ export interface ShipmentDeclarationPhotos {
   url: string;
 }
 
+export interface SlotProductPeriods {
+  /**
+   * NULL khi đang bán. Đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn RENEWED, CLOSED, TERMINATED.
+   */
+  ended_at: Timestamp | null;
+  fragrance_product_id: string;
+  id: Generated<string>;
+  slot_id: string;
+  slot_rental_id: string;
+  /**
+   * Lúc bắt đầu bán: gán sản phẩm, kích hoạt hóa đơn gia hạn, hoặc chuyển sang slot mới.
+   */
+  started_at: Timestamp;
+}
+
 export interface SlotRentalRequests {
   brand_id: string;
   created_at: Generated<Timestamp>;
@@ -1732,6 +1759,7 @@ export interface DB {
   roles: Roles;
   sensor_readings: SensorReadings;
   shipment_declaration_photos: ShipmentDeclarationPhotos;
+  slot_product_periods: SlotProductPeriods;
   slot_rental_requests: SlotRentalRequests;
   slot_rentals: SlotRentals;
   storage_compensations: StorageCompensations;

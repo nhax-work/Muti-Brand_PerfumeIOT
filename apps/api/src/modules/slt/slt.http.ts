@@ -145,6 +145,16 @@ export class SltController {
     return this.service.getInvoice(actor, scope, id);
   }
 
+  @Get(':id/product-periods')
+  listProductPeriods(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    return this.service.listProductPeriods(actor, scope, id);
+  }
+
   @Put(':id/product')
   assignProduct(
     @CurrentUser() actor: AuthenticatedUser,

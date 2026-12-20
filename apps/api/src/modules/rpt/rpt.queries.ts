@@ -16,9 +16,11 @@ import type {
   AlertSeverity,
   MachineConnectionStatus,
   MachineOperatingMode,
+  SlotRentalStatus,
   SlotStatus,
 } from '../../shared/db/types.generated.js';
 import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
+import { renewalPaidFee } from '../../shared/rentals/grace-fee-sql.js';
 
 export interface BrandSlotReportRow {
   readonly slotRentalId: string;
@@ -35,6 +37,73 @@ export interface ReportPeriod {
   readonly from?: Date | undefined;
   /** Không bao gồm. */
   readonly to?: Date | undefined;
+}
+
+/**
+ * Hóa đơn `r` đã trả tiền và còn giữ slot: chờ lắp chai, ACTIVE, EXPIRING, GRACE (FR-RPT-16). Hóa đơn
+ * LIQUIDATED không tính: hàng trên slot đã thuộc nền tảng.
+ */
+const HELD_RENTAL = sql<boolean>`(r.status = any(${sql.val([...HOLDING_RENTAL_STATUSES])}::slot_rental_status[])
+  or (r.status = 'DRAFT' and r.paid_at is not null))`;
+
+/** Hóa đơn `r` đang đứng bán trên slot, nên tồn kho của slot là của nó. */
+const SELLING_RENTAL = sql<boolean>`(r.status = any(${sql.val([...HOLDING_RENTAL_STATUSES])}::slot_rental_status[]))`;
+
+/** Slot `s` sắp hết hoặc đã hết: cùng điều kiện với báo cáo tồn kho của INV (FR-RPT-07). */
+const SLOT_LOW_STOCK = sql<boolean>`(coalesce((select ab.status in ('LOW', 'EMPTY') from bottles ab
+    where ab.id = s.active_bottle_id), false)
+  or (s.low_stock_threshold_ml is not null and s.estimated_remaining_ml <= s.low_stock_threshold_ml))`;
+
+/**
+ * Phần còn nợ của khoản phí lưu kho `f` chưa miễn: trừ phần đã trừ vào kỳ chi trả và phần đã thu qua hóa
+ * đơn gia hạn. Cùng công thức với `graceFeeSummary` của SLT (FR-EXP-12).
+ */
+const OUTSTANDING_GRACE_FEE = sql<string>`(f.amount
+  - (select coalesce(sum(pg.amount), 0) from brand_payout_grace_fees pg where pg.rental_grace_fee_id = f.id)
+  - ${renewalPaidFee})`;
+
+/** Đơn `o` có doanh thu thuộc thương hiệu, trả tiền trong kỳ (FR-REV-06). */
+function countedOrder(scope: BrandScope, period: ReportPeriod) {
+  return sql<boolean>`o.status = any(${sql.val(REVENUE_ORDER_STATUSES)}::order_status[])
+    and o.revenue_owner = 'BRAND'
+    and ${brandScopedOrders(scope, 'o')}
+    and (${period.from ?? null}::timestamptz is null or o.paid_at >= ${period.from ?? null})
+    and (${period.to ?? null}::timestamptz is null or o.paid_at < ${period.to ?? null})`;
+}
+
+export interface BrandOverviewRow {
+  readonly brandId: string;
+  readonly brandName: string;
+  readonly rentedSlotCount: number;
+  readonly machines: readonly { machineId: string; displayName: string }[];
+  readonly nextExpiry: { slotRentalId: string; invoiceNumber: string; endsAt: Date } | null;
+  readonly overdueRentalCount: number;
+  readonly outstandingGraceFee: string;
+  readonly lowStockSlotCount: number;
+  readonly orderCount: number;
+  readonly revenue: string;
+}
+
+export interface BrandOverviewSlotRow {
+  readonly slotRentalId: string;
+  readonly invoiceNumber: string;
+  readonly status: SlotRentalStatus;
+  readonly paidAt: Date | null;
+  readonly machineId: string;
+  readonly machineDisplayName: string;
+  readonly locationName: string;
+  readonly slotId: string;
+  readonly slotNumber: number;
+  readonly fragranceProductId: string | null;
+  readonly productName: string | null;
+  readonly startsAt: Date;
+  readonly endsAt: Date;
+  readonly remainingMl: number | null;
+  readonly remainingSprays: number | null;
+  readonly lowStock: boolean;
+  readonly orderCount: number;
+  readonly revenue: string;
+  readonly outstandingGraceFee: string;
 }
 
 /** Nhóm của báo cáo doanh thu bán gói (openapi `RentalSalesReport.groupBy`). */
@@ -277,6 +346,188 @@ export class RptQueries {
       productName: r.product_name ?? null,
       orderCount: Number(r.order_count),
       revenue: r.revenue,
+    }));
+  }
+
+  /**
+   * FR-RPT-16 (ADR-0062 mục 6): mỗi thương hiệu trong phạm vi một dòng. Thương hiệu chưa thuê slot nào vẫn
+   * có dòng, các số đều bằng 0, để nền tảng thấy ai chưa bán.
+   */
+  async brandOverview(scope: BrandScope, period: ReportPeriod): Promise<BrandOverviewRow[]> {
+    const { rows } = await sql<{
+      brand_id: string;
+      brand_name: string;
+      rented_slot_count: string;
+      machines: { machineId: string; displayName: string }[];
+      next_rental_id: string | null;
+      next_invoice_number: string | null;
+      next_ends_at: Date | null;
+      overdue_rental_count: string;
+      outstanding_grace_fee: string;
+      low_stock_slot_count: string;
+      order_count: string;
+      revenue: string;
+    }>`
+      WITH held AS (
+        SELECT r.id, r.brand_id, r.status, r.invoice_number, r.ends_at,
+               m.id AS machine_id, m.display_name, ${SLOT_LOW_STOCK} AS low_stock
+          FROM slot_rentals r
+          JOIN machine_slots s ON s.id = r.slot_id
+          JOIN machines m ON m.id = s.machine_id
+         WHERE ${HELD_RENTAL}
+      )
+      SELECT b.id AS brand_id,
+             b.name AS brand_name,
+             (SELECT count(*) FROM held h WHERE h.brand_id = b.id) AS rented_slot_count,
+             (SELECT coalesce(json_agg(json_build_object('machineId', x.machine_id,
+                                                         'displayName', x.display_name)
+                                       ORDER BY x.display_name, x.machine_id), '[]'::json)
+                FROM (SELECT DISTINCT h.machine_id, h.display_name FROM held h
+                       WHERE h.brand_id = b.id) x) AS machines,
+             nx.id AS next_rental_id,
+             nx.invoice_number AS next_invoice_number,
+             nx.ends_at AS next_ends_at,
+             (SELECT count(*) FROM held h
+               WHERE h.brand_id = b.id AND h.status = 'GRACE') AS overdue_rental_count,
+             (SELECT coalesce(sum(${OUTSTANDING_GRACE_FEE}), 0)::numeric(19, 4)
+                FROM rental_grace_fees f
+               WHERE f.brand_id = b.id AND f.waived_at IS NULL) AS outstanding_grace_fee,
+             (SELECT count(*) FROM held h
+               WHERE h.brand_id = b.id AND h.low_stock) AS low_stock_slot_count,
+             coalesce(sales.order_count, 0) AS order_count,
+             coalesce(sales.revenue, 0)::numeric(19, 4) AS revenue
+        FROM brands b
+        LEFT JOIN LATERAL (
+          SELECT h.id, h.invoice_number, h.ends_at FROM held h
+           WHERE h.brand_id = b.id AND h.status IN ('ACTIVE', 'EXPIRING')
+           ORDER BY h.ends_at, h.id
+           LIMIT 1
+        ) nx ON true
+        LEFT JOIN LATERAL (
+          SELECT count(*) AS order_count, sum(o.amount) AS revenue
+            FROM orders o
+           WHERE o.brand_id = b.id AND ${countedOrder(scope, period)}
+        ) sales ON true
+       WHERE ${brandScopedByColumn(scope, 'b.id')}
+       ORDER BY b.name, b.id`.execute(this.db);
+
+    return rows.map((r) => ({
+      brandId: r.brand_id,
+      brandName: r.brand_name,
+      rentedSlotCount: Number(r.rented_slot_count),
+      machines: r.machines,
+      nextExpiry:
+        r.next_rental_id && r.next_ends_at
+          ? {
+              slotRentalId: r.next_rental_id,
+              invoiceNumber: r.next_invoice_number ?? '',
+              endsAt: r.next_ends_at,
+            }
+          : null,
+      overdueRentalCount: Number(r.overdue_rental_count),
+      outstandingGraceFee: r.outstanding_grace_fee,
+      lowStockSlotCount: Number(r.low_stock_slot_count),
+      orderCount: Number(r.order_count),
+      revenue: r.revenue,
+    }));
+  }
+
+  async brandExists(brandId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('brands')
+      .select('id')
+      .where('id', '=', brandId)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /**
+   * FR-RPT-16 AC5: hóa đơn thương hiệu đang giữ slot, cộng hóa đơn đã thôi giữ nhưng có đơn trong kỳ. Tồn
+   * kho chỉ hiện khi hóa đơn còn đứng bán trên slot (ACTIVE, EXPIRING, GRACE): sau đó chai trên slot không
+   * còn là của hóa đơn này.
+   */
+  async brandOverviewSlots(
+    scope: BrandScope,
+    brandId: string,
+    period: ReportPeriod,
+  ): Promise<BrandOverviewSlotRow[]> {
+    const { rows } = await sql<{
+      slot_rental_id: string;
+      invoice_number: string | null;
+      status: SlotRentalStatus;
+      machine_id: string;
+      machine_display_name: string;
+      location_name: string;
+      slot_id: string;
+      slot_number: number;
+      fragrance_product_id: string | null;
+      product_name: string | null;
+      starts_at: Date;
+      ends_at: Date;
+      paid_at: Date | null;
+      remaining_ml: string | null;
+      remaining_sprays: number | null;
+      low_stock: boolean;
+      order_count: string;
+      revenue: string;
+      outstanding_grace_fee: string;
+    }>`
+      SELECT r.id AS slot_rental_id,
+             r.invoice_number,
+             r.status,
+             m.id AS machine_id,
+             m.display_name AS machine_display_name,
+             l.name AS location_name,
+             s.id AS slot_id,
+             s.slot_number,
+             r.fragrance_product_id,
+             p.name AS product_name,
+             r.starts_at,
+             r.ends_at,
+             r.paid_at,
+             CASE WHEN ${SELLING_RENTAL} THEN s.estimated_remaining_ml END AS remaining_ml,
+             CASE WHEN ${SELLING_RENTAL} THEN s.estimated_remaining_sprays END AS remaining_sprays,
+             (${SELLING_RENTAL} AND ${SLOT_LOW_STOCK}) AS low_stock,
+             coalesce(sales.order_count, 0) AS order_count,
+             coalesce(sales.revenue, 0)::numeric(19, 4) AS revenue,
+             (SELECT coalesce(sum(${OUTSTANDING_GRACE_FEE}), 0)::numeric(19, 4)
+                FROM rental_grace_fees f
+               WHERE f.slot_rental_id = r.id AND f.waived_at IS NULL) AS outstanding_grace_fee
+        FROM slot_rentals r
+        JOIN machine_slots s ON s.id = r.slot_id
+        JOIN machines m ON m.id = s.machine_id
+        JOIN locations l ON l.id = m.location_id
+        LEFT JOIN fragrance_products p ON p.id = r.fragrance_product_id
+        LEFT JOIN LATERAL (
+          SELECT count(*) AS order_count, sum(o.amount) AS revenue
+            FROM orders o
+           WHERE o.slot_rental_id = r.id AND ${countedOrder(scope, period)}
+        ) sales ON true
+       WHERE r.brand_id = ${brandId}
+         AND ${brandScopedByColumn(scope, 'r.brand_id')}
+         AND (${HELD_RENTAL} OR coalesce(sales.order_count, 0) > 0)
+       ORDER BY m.display_name, m.id, s.slot_number, r.starts_at`.execute(this.db);
+
+    return rows.map((r) => ({
+      slotRentalId: r.slot_rental_id,
+      invoiceNumber: r.invoice_number ?? '',
+      status: r.status,
+      paidAt: r.paid_at,
+      machineId: r.machine_id,
+      machineDisplayName: r.machine_display_name,
+      locationName: r.location_name,
+      slotId: r.slot_id,
+      slotNumber: r.slot_number,
+      fragranceProductId: r.fragrance_product_id,
+      productName: r.product_name,
+      startsAt: r.starts_at,
+      endsAt: r.ends_at,
+      remainingMl: r.remaining_ml === null ? null : Number(r.remaining_ml),
+      remainingSprays: r.remaining_sprays,
+      lowStock: r.low_stock,
+      orderCount: Number(r.order_count),
+      revenue: r.revenue,
+      outstandingGraceFee: r.outstanding_grace_fee,
     }));
   }
 

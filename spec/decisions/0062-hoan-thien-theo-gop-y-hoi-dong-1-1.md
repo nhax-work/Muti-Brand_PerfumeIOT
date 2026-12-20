@@ -1,14 +1,36 @@
 # ADR-0062 — Hoàn thiện logic theo góp ý của hội đồng 1.1
 
-**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 4 và 8 đã triển khai, các mục khác chưa · **Người quyết:** TV1
+**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; cả 8 mục đã triển khai · **Người quyết:** TV1
 
 ADR này chỉ chốt quyết định. Contract, migration, code và kiểm thử của các mục 1 ÷ 6 làm ở đợt sau.
 
+- **Mục 1, 2** (2026-12-20): migration `1797753600000_adr-0062-khoa-slot-khi-rut-binh.sql`
+  (`machine_slots.bottle_check_required_at`; `refill_sessions.bottle_presence_at_close`, `bottle_swap_observed`),
+  mã lỗi `BOTTLE_NOT_DETECTED`, endpoint `POST /slots/{id}/bottle-check`, FR-MCH-21, FR-ALR-19, FR-INV-43. "Máy
+  báo" dùng cùng quy tắc tươi với mục 3; mốc khóa lấy đồng hồ máy chủ lúc nhận bản tin. Thẻ "Đối chiếu bình"
+  hiện slot đang khóa và nút nhập lại mã tem; danh sách phiếu nạp hiện bằng chứng công tắc. Chỉ có tác dụng
+  khi máy bật `PCF_BOTTLE_PRESENCE_ENABLED=1`.
+- **Mục 3** (2026-12-19): không có migration. Endpoint `GET /machines/{id}/slot-reconciliation`, FR-IOT-16,
+  thẻ "Đối chiếu bình" ở mục Slot của trang chi tiết máy. Trạng thái máy báo dùng cùng quy tắc với cấu hình kiosk
+  (máy `ONLINE`, bản tin không quá `MACHINE_OFFLINE_SEC`). Số ml đã xịt là số lượt × liều hiệu chuẩn hiện tại vì
+  hệ thống không lưu liều của từng lượt.
 - **Mục 4** (2026-12-18): migration `1797580800000_adr-0062-xac-nhan-san-sang.sql`, endpoint
   `POST /kiosk/orders/{id}/ready`, trường `readyDeadline` trong `OrderStatusView`, FR-ORD-43, màn sẵn sàng
   trên kiosk web và kiosk app.
+- **Mục 7** (2026-12-19): không đổi API. Danh sách hóa đơn thêm cột máy · slot, cột thời hạn hiện ngày bắt
+  đầu, ngày kết thúc và "còn N ngày" / "quá hạn N ngày"; thẻ slot ở trang chi tiết máy hiện số hóa đơn, thời
+  hạn và số ngày còn lại của hóa đơn đang giữ slot.
 - **Mục 8** (2026-12-18): topic `scentstation/{serial}/status` (mqtt.md §2.1), trường `connection_id` trong
   heartbeat, quyền ACL mới, firmware `scentstation-fp2-service-test-9`, câu FR-IOT-03 và AC.
+- **Mục 5** (2026-12-19): migration `1797667200000_adr-0062-lich-su-san-pham-slot.sql` (bảng
+  `slot_product_periods`, trigger `trg_slot_rentals_product_period`, nạp lại dữ liệu cũ), endpoint
+  `GET /slot-rentals/{id}/product-periods`, FR-SLT-63, thẻ "Lịch sử sản phẩm" ở trang chi tiết hóa đơn.
+  Hóa đơn DRAFT đã trả tiền của lần thuê đầu tính từ lúc gán sản phẩm; hóa đơn LIQUIDATED vẫn mở giai
+  đoạn vì slot còn bán sản phẩm đó.
+- **Mục 6** (2026-12-19): không có migration. Endpoint `GET /reports/brand-overview` và
+  `GET /reports/brand-overview/{brandId}/slots`, FR-RPT-16, tab "Tổng quan thương hiệu" ở trang Báo cáo cho
+  cả nền tảng và Brand Admin. Mở một thương hiệu thấy từng slot, mở một slot thấy lịch sử sản phẩm của mục 5.
+  Phí lưu kho còn nợ tính cùng công thức với FR-EXP-12.
 
 Gộp mọi thay đổi contract cần cho góp ý ngày 13/12/2026 vào một ADR, như ADR-0037 và ADR-0038. ADR này
 thay câu "chỉ hiển thị" của ADR-0060 (năm công tắc bình) và bổ sung ADR-0007 (khách bấm nút), ADR-0017

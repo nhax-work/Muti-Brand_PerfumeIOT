@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/index.js';
 import { DspModule } from '../dsp/index.js';
 import { OrdModule } from '../ord/index.js';
+import { BottleCheckService } from './bottle-check.service.js';
 import { MachineModeService } from './machine-mode.service.js';
 import {
   AvailableSlotsController,
@@ -25,7 +26,7 @@ import { SalesStopsService } from './sales-stops.service.js';
     SlotsController,
     MachineSalesStopsController,
   ],
-  providers: [MchQueries, MchService, MachineModeService, SalesStopsService],
-  exports: [MchService, MchQueries, MachineModeService],
+  providers: [MchQueries, MchService, MachineModeService, SalesStopsService, BottleCheckService],
+  exports: [MchService, MchQueries, MachineModeService, BottleCheckService],
 })
 export class MchModule {}

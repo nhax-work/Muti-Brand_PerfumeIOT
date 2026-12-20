@@ -16,7 +16,7 @@ import type {
 } from '../../shared/db/types.generated.js';
 import type { Transaction } from 'kysely';
 import { AlrService } from '../alr/index.js';
-import { machineHasActiveDispenseWork } from '../mch/index.js';
+import { BottleCheckService, machineHasActiveDispenseWork } from '../mch/index.js';
 import type { DeviceEvent, DeviceStatus, Heartbeat, Telemetry } from './iot.messages.js';
 import { telemetrySlots } from './iot.messages.js';
 import { wifiTransition } from './wifi-transition.js';
@@ -58,6 +58,7 @@ export class IotService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(AlrService) private readonly alr: AlrService,
     @Inject(DoorAccessStore) private readonly doorAccess: DoorAccessStore,
+    @Inject(BottleCheckService) private readonly bottleCheck: BottleCheckService,
   ) {}
 
   async heartbeat(message: Heartbeat): Promise<boolean> {
@@ -260,6 +261,16 @@ export class IotService {
       await tx.insertInto('sensor_readings').values(readings).execute();
       // Telemetry không ghi đè tồn kho: số đo và ước tính bán hàng là hai nguồn khác nhau.
 
+      // FR-MCH-21, FR-ALR-19: bình bị rút khỏi slot đang có chai thì khóa slot (ADR-0062 mục 1).
+      for (const slot of actuatorSlots) {
+        await this.bottleCheck.onBottleReported(tx, {
+          machineId: machine.id,
+          slotId: ids.get(slot.slot_number)!,
+          state: slot.bottle_presence?.state ?? 'UNKNOWN',
+          // Đồng hồ máy chủ: đồng hồ bo có thể chưa đồng bộ, mà mốc này hiện cho người vận hành.
+          at: receivedAt,
+        });
+      }
       // FR-ALR-18: cửa vừa mở ngoài phiếu thì cảnh báo ngay (ADR-0038 mục 3).
       if (message.door_open) await this.alr.checkDoorOpened(tx, machine.id, measuredAt);
       // FR-ALR-05: cơ cấu xịt báo lỗi (mqtt.md §3). Lỗi kéo dài qua nhiều bản tin chỉ là một cảnh báo.
@@ -463,6 +474,7 @@ export class IotService {
         'calibrated_dosage_ml',
         'actuator_run_ms',
         'admin_enabled',
+        'bottle_check_required_at',
       ])
       .where('machine_id', '=', machine.id)
       .orderBy('slot_number')
@@ -494,7 +506,9 @@ export class IotService {
           s.admin_enabled &&
           s.status === 'AVAILABLE' &&
           s.active_bottle_id !== null &&
-          s.calibrated_dosage_ml !== null,
+          s.calibrated_dosage_ml !== null &&
+          // FR-MCH-21: slot bị khóa vì bình bị rút thì máy cũng tắt đèn nút của slot đó.
+          s.bottle_check_required_at === null,
         diagnostic_enabled: diagnosticSlotAllowed(s.status, s.calibrated_dosage_ml),
         calibrated_dosage_ml:
           s.calibrated_dosage_ml === null ? null : Number(s.calibrated_dosage_ml),

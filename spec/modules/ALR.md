@@ -1,6 +1,6 @@
 # FR-ALR — Cảnh báo
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A14 · 18 FR; FR-ALR-17 thêm ngày 2026-11-12 theo ADR-0028; FR-ALR-18 thêm và FR-ALR-05, 13 sửa ngày 2026-12-05 theo ADR-0038  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` Mục A14 · 19 FR; FR-ALR-17 thêm ngày 2026-11-12 theo ADR-0028; FR-ALR-18 thêm và FR-ALR-05, 13 sửa ngày 2026-12-05 theo ADR-0038; FR-ALR-19 thêm ngày 2026-12-20 theo ADR-0062  
 > Trạng thái AC: **hoàn thành** (FR-ALR-04, 15 soát lại và FR-ALR-16 thêm ngày 2026-10-17 theo ADR-0013, ADR-0015)  
 > Phụ trách: Hoàng (TV4) / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
@@ -277,3 +277,18 @@ Loại cảnh báo nghiêm trọng (ADR-0038 mục 1.1), cố định trong code
 > Máy hiện chưa lắp công tắc cửa (`DOOR_SENSOR_PIN = -1`, luôn báo cửa đóng). Kiểm bằng `npm run sim:telemetry -- --door open` cho tới khi lắp cảm biến (ADR-0038, Bối cảnh và mục 9).
 
 **Kiểm tra:** `test_FR_ALR_18_*` (`tests/integration/test_adr_0038_auto_ticket_door.test.ts`)
+
+## FR-ALR-19 — Bình bị rút khỏi slot
+
+**Tuyên bố:** Hệ thống phải sinh cảnh báo mức HIGH, báo nền tảng và thương hiệu của đúng slot, mỗi lần thiết bị báo bình bị rút khỏi slot đang có chai mà không có phiếu nạp mở, trừ khi máy ở chế độ MAINTENANCE hoặc có phiếu bảo trì đang xử lý (ADR-0062 mục 1).
+
+**Dấu vết:** BR-006, BR-010 · **Ưu tiên:** M · ADR-0062
+
+**Tiêu chí xét tuyển**
+
+- AC1: Cho slot vừa bị khóa theo FR-MCH-21 AC1, máy không ở MAINTENANCE và không có phiếu bảo trì `IN_PROGRESS`, Thì hệ thống sinh cảnh báo `BOTTLE_REMOVED` mức `HIGH` gắn máy, slot và thương hiệu của hóa đơn đang bán trên slot; thông báo `ALERT_RAISED` chỉ tới Brand Admin của thương hiệu đó (BR-012).
+- AC2 (Một lần rút một cảnh báo): Cho máy tiếp tục báo `ABSENT` qua nhiều bản tin, Thì chỉ có một cảnh báo; gỡ khóa rồi rút lại là lần mới và có cảnh báo mới.
+- AC3 (Đang sửa máy): Cho máy ở MAINTENANCE hoặc có phiếu bảo trì `IN_PROGRESS`, Khi bình bị rút, Thì slot vẫn khóa nhưng không sinh cảnh báo.
+- AC4: Cảnh báo không tự tạo phiếu bảo trì.
+
+**Kiểm tra:** `test_FR_ALR_19_*` (`tests/integration/test_adr0062_bottle_removal.test.ts`)

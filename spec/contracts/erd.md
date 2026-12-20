@@ -6,14 +6,14 @@
 Nguồn: `seed_document/DB_DIAGRAM_MERMAID.md` · Chuẩn đặt tên: `spec/decisions/0002-chuan-dat-ten-va-kieu-du-lieu-csdl.md`
 Lược đồ thi hành: `spec/contracts/schema.sql` · Mô tả từng cột: `spec/contracts/data-dictionary.md`
 
-55 bảng, chia theo 6 nhóm (35 bảng ban đầu + `rental_packages`, `storage_plans`,
+56 bảng, chia theo 6 nhóm (35 bảng ban đầu + `rental_packages`, `storage_plans`,
 `storage_compensations` theo ADR-0006 + `rental_checkouts` theo ADR-0008 + `refund_claims` theo ADR-0012
 + `email_verifications`, `agreement_versions`, `agreement_acceptances`, `brand_payouts` theo ADR-0013 +
 `bottle_returns` theo ADR-0014 + `shipment_declaration_photos` theo ADR-0024 + `password_reset_tokens`
 theo ADR-0030 + `rental_grace_fees`, `brand_payout_grace_fees`,
 `machine_outages`, `rental_extensions`, `rental_relocations`,
 `bottle_return_damage_reports` theo ADR-0037 + `brand_complaints`, `brand_complaint_messages` theo
-ADR-0039). Vẽ tất cả vào một hình thì không đọc được, nên tài liệu này có một sơ đồ
+ADR-0039 + `slot_product_periods` theo ADR-0062). Vẽ tất cả vào một hình thì không đọc được, nên tài liệu này có một sơ đồ
 tổng quan các quan hệ cốt lõi, rồi 6 sơ đồ chi tiết theo nhóm.
 
 ---
@@ -349,6 +349,14 @@ erDiagram
         timestamptz resumed_at "kỳ thuê chạy tiếp ở slot mới"
         varchar refund_reference
     }
+    SLOT_PRODUCT_PERIODS {
+        uuid id PK
+        uuid slot_rental_id FK
+        uuid slot_id FK
+        uuid fragrance_product_id FK
+        timestamptz started_at
+        timestamptz ended_at "NULL = đang bán"
+    }
     BRAND_PAYOUT_GRACE_FEES {
         uuid payout_id PK
         uuid rental_grace_fee_id PK
@@ -400,6 +408,9 @@ erDiagram
     SLOT_RENTALS ||--o{ RENTAL_EXTENSIONS : "được cộng ngày"
     MACHINES ||--o{ RENTAL_RELOCATIONS : "bị gỡ"
     SLOT_RENTALS ||--o{ RENTAL_RELOCATIONS : "chuyển slot hoặc hoàn tiền"
+    SLOT_RENTALS ||--o{ SLOT_PRODUCT_PERIODS : "bán sản phẩm theo giai đoạn"
+    MACHINE_SLOTS ||--o{ SLOT_PRODUCT_PERIODS : "đã bán"
+    FRAGRANCE_PRODUCTS ||--o{ SLOT_PRODUCT_PERIODS : "được bán trong"
 ```
 
 **Hợp đồng hai lớp** (ADR-0013, FR-SLT-48 ÷ 50): thương hiệu đồng ý `agreement_versions` hiện hành một

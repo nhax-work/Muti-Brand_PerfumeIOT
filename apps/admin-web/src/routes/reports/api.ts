@@ -7,6 +7,8 @@ export type RentalSalesReport = components['schemas']['RentalSalesReport'];
 export type RentalSalesGroupBy = RentalSalesReport['groupBy'];
 export type MachineUptimeReport = components['schemas']['MachineUptimeReport'];
 export type MachineUptimeItem = components['schemas']['MachineUptimeItem'];
+export type BrandOverviewItem = components['schemas']['BrandOverviewItem'];
+export type BrandOverviewSlot = components['schemas']['BrandOverviewSlot'];
 
 export interface ReportPeriod {
   readonly from?: string;
@@ -29,6 +31,27 @@ export function useProductRanking(filter: RankingFilter) {
   return useQuery({
     queryKey: ['product-ranking', filter],
     queryFn: () => unwrap(api.GET('/reports/product-ranking', { params: { query: filter } })),
+  });
+}
+
+/** FR-RPT-16: tài khoản nền tảng nhận mọi thương hiệu, Brand Admin chỉ thương hiệu mình (máy chủ lọc). */
+export function useBrandOverview(period: ReportPeriod) {
+  return useQuery({
+    queryKey: ['brand-overview', period],
+    queryFn: () => unwrap(api.GET('/reports/brand-overview', { params: { query: period } })),
+  });
+}
+
+/** FR-RPT-16 AC5: từng slot của một thương hiệu, chỉ gọi khi mở dòng thương hiệu đó. */
+export function useBrandOverviewSlots(brandId: string, period: ReportPeriod) {
+  return useQuery({
+    queryKey: ['brand-overview', brandId, 'slots', period],
+    queryFn: () =>
+      unwrap(
+        api.GET('/reports/brand-overview/{brandId}/slots', {
+          params: { path: { brandId }, query: period },
+        }),
+      ),
   });
 }
 
