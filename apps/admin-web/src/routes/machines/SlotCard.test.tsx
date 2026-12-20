@@ -131,7 +131,7 @@ describe('SlotCard Component', () => {
     // Kiểm tra số slot
     expect(screen.getByText('Slot 1')).toBeDefined();
     // Kiểm tra tên thương hiệu
-    expect(screen.getByText('Maison Aurore')).toBeDefined();
+    expect(screen.getByText('Thương hiệu: Maison Aurore')).toBeDefined();
     // Mã kỹ thuật của thương hiệu không hiện cho người dùng
     expect(screen.queryByText('MAISON_AURORE')).toBeNull();
     // Kiểm tra dung tích còn lại
@@ -233,7 +233,7 @@ describe('SlotCard Component', () => {
     );
 
     // Kiểm tra tên loại nước hoa và mã SKU được hiển thị
-    expect(screen.getByText('Aurore Matinale')).toBeDefined();
+    expect(screen.getByText('Sản phẩm: Aurore Matinale')).toBeDefined();
     expect(screen.getByText('MA-001')).toBeDefined();
     expect(screen.queryByText(/bottle-001/)).toBeNull();
   });

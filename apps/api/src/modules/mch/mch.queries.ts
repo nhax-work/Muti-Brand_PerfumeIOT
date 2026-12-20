@@ -873,7 +873,12 @@ export class MchQueries {
         eb
           .selectFrom('slot_rentals as r')
           .whereRef('r.slot_id', '=', 's.id')
-          .where('r.status', 'in', OCCUPYING_RENTAL_STATUSES)
+          .where((q) =>
+            q.or([
+              q('r.status', 'in', OCCUPYING_RENTAL_STATUSES),
+              q.and([q('r.status', '=', 'DRAFT'), q('r.paid_at', 'is not', null)]),
+            ]),
+          )
           .select('r.id')
           .limit(1)
           .as('current_rental_id'),
@@ -893,7 +898,12 @@ export class MchQueries {
         eb
           .selectFrom('slot_rentals as r')
           .whereRef('r.slot_id', '=', 's.id')
-          .where('r.status', 'in', OCCUPYING_RENTAL_STATUSES)
+          .where((q) =>
+            q.or([
+              q('r.status', 'in', OCCUPYING_RENTAL_STATUSES),
+              q.and([q('r.status', '=', 'DRAFT'), q('r.paid_at', 'is not', null)]),
+            ]),
+          )
           .select('r.id')
           .limit(1)
           .as('current_rental_id'),

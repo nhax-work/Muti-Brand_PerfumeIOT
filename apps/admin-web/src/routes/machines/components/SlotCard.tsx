@@ -166,11 +166,11 @@ export function SlotCard({
         </div>
 
         <TwoLine
-          main={
+          main={`${t('ui.mySlotsProduct')}: ${
             product?.name ??
             (slot.activeBottleId ? t('ui.activeBottle') : t('ui.noBottleInstalled'))
-          }
-          sub={rental && brand ? brand.name : t('ui.vacantSlotDesc')}
+          }`}
+          sub={`${t('ui.userBrand')}: ${rental && brand ? brand.name : t('ui.vacantSlotDesc')}`}
         />
 
         <dl className="slot-bay-specs">
