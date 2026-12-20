@@ -19,6 +19,8 @@ import { useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
+import { useBrandHasRentedSlot } from '@/shared/brand-rental-gate';
+import { RentSlotRequiredCard } from '@/shared/RentSlotRequiredCard';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
@@ -69,7 +71,9 @@ export default function RefillRequestsPage() {
   const { user } = useAuth();
   const can = (permission: string) => user?.permissions.includes(permission) ?? false;
   const isBrand = user?.brandId != null;
-  const canCreate = isBrand && can('refill.request');
+  const rentalGate = useBrandHasRentedSlot(isBrand);
+  // Chỉ hóa đơn đang thuê mới yêu cầu bổ sung được; lỗi tải thì không chặn nhầm.
+  const canCreate = isBrand && can('refill.request') && (rentalGate.hasSlot || rentalGate.isError);
   const canReview = can('refill.fulfill');
   const canOperate = can('inventory.manage');
 
@@ -224,44 +228,48 @@ export default function RefillRequestsPage() {
     <RequireRole allow={['PLATFORM_SUPER_ADMIN', 'INVENTORY_STAFF', 'BRAND_ADMIN']}>
       <Page>
         <PageHead title={t('ui.refillRequests')} />
-        <PageCard
-          lead={t('ui.refillRequestsSubtitle')}
-          actions={
-            canCreate && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-                {t('ui.refillRequestCreate')}
-              </Button>
-            )
-          }
-          filters={
-            <StatusChips
-              value={status}
-              onChange={(v) => {
-                setStatus(v);
-                setPage(1);
+        {rentalGate.needsSlot ? (
+          <RentSlotRequiredCard />
+        ) : (
+          <PageCard
+            lead={t('ui.refillRequestsSubtitle')}
+            actions={
+              canCreate && (
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+                  {t('ui.refillRequestCreate')}
+                </Button>
+              )
+            }
+            filters={
+              <StatusChips
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                options={STATUSES.map((s) => ({
+                  value: s,
+                  label: codeLabel(t, 'refillRequestStatus', s),
+                }))}
+              />
+            }
+          >
+            <Table
+              rowKey="id"
+              loading={requests.isLoading}
+              columns={columns}
+              dataSource={requests.data?.items ?? []}
+              scroll={{ x: 880 }}
+              locale={{ emptyText: t('ui.noRefillRequests') }}
+              pagination={{
+                current: page,
+                pageSize: 20,
+                total: requests.data?.meta.total ?? 0,
+                onChange: setPage,
               }}
-              options={STATUSES.map((s) => ({
-                value: s,
-                label: codeLabel(t, 'refillRequestStatus', s),
-              }))}
             />
-          }
-        >
-          <Table
-            rowKey="id"
-            loading={requests.isLoading}
-            columns={columns}
-            dataSource={requests.data?.items ?? []}
-            scroll={{ x: 880 }}
-            locale={{ emptyText: t('ui.noRefillRequests') }}
-            pagination={{
-              current: page,
-              pageSize: 20,
-              total: requests.data?.meta.total ?? 0,
-              onChange: setPage,
-            }}
-          />
-        </PageCard>
+          </PageCard>
+        )}
       </Page>
 
       {canCreate && (

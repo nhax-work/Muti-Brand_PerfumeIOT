@@ -40,8 +40,17 @@ export function ProductPeriodsTable({ rentalId }: { rentalId: string }) {
       title: t('ui.productPeriodTo'),
       dataIndex: 'endedAt',
       key: 'to',
-      render: (v: string | null) =>
-        v ? formatDateTime(v) : <Tag color="green">{t('ui.productPeriodSelling')}</Tag>,
+      render: (v: string | null) => (v ? formatDateTime(v) : '—'),
+    },
+    {
+      title: t('ui.pricingStatus'),
+      key: 'status',
+      render: (_, p) =>
+        p.endedAt ? (
+          <Tag>{t('ui.productPeriodEnded')}</Tag>
+        ) : (
+          <Tag color="green">{t('ui.productPeriodSelling')}</Tag>
+        ),
     },
     {
       title: t('ui.productPeriodSprays'),
@@ -66,7 +75,7 @@ export function ProductPeriodsTable({ rentalId }: { rentalId: string }) {
       columns={columns}
       dataSource={data}
       pagination={false}
-      scroll={{ x: 720 }}
+      scroll={{ x: 820 }}
       locale={{ emptyText: <Empty description={t('ui.productPeriodsEmpty')} /> }}
     />
   );

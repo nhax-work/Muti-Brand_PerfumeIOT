@@ -45,6 +45,16 @@ const ACCEPTED = { ...BASE, id: 'q-2', status: 'ACCEPTED', slotNumber: 2 };
 const mockReview = vi.fn().mockResolvedValue({});
 const mockCreate = vi.fn().mockResolvedValue({});
 const mockOpen = vi.fn().mockResolvedValue({});
+let mockNeedsSlot = false;
+vi.mock('@/shared/brand-rental-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/brand-rental-gate')>()),
+  useBrandHasRentedSlot: (enabled: boolean) => ({
+    isLoading: false,
+    isError: false,
+    hasSlot: enabled && !mockNeedsSlot,
+    needsSlot: enabled && mockNeedsSlot,
+  }),
+}));
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
   useRefillRequests: () => ({
@@ -65,6 +75,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mockUser = STAFF;
+  mockNeedsSlot = false;
 });
 
 describe('RefillRequestsPage (FR-RFQ-01 ÷ 10)', () => {
@@ -115,5 +126,18 @@ describe('RefillRequestsPage (FR-RFQ-01 ÷ 10)', () => {
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith({ slotRentalId: 'r-1', reason: 'LOW_STOCK' }),
     );
+  });
+
+  it('Brand Admin chưa thuê slot: hiện lời nhắc thuê slot, không hiện nút tạo yêu cầu', () => {
+    mockUser = {
+      id: 'ba',
+      brandId: 'b-1',
+      roles: ['BRAND_ADMIN'],
+      permissions: ['refill.request'],
+    };
+    mockNeedsSlot = true;
+    renderScreen(<RefillRequestsPage />);
+    expect(screen.getByText('Thuê thêm slot')).toBeTruthy();
+    expect(screen.queryByText('Tạo yêu cầu bổ sung')).toBeNull();
   });
 });

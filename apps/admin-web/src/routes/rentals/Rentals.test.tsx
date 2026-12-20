@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1951,11 +1951,13 @@ describe('RentalDetailPage — Lịch sử sản phẩm (FR-SLT-63, ADR-0062 m�
     );
 
     expect(screen.getByText('Lịch sử sản phẩm')).toBeDefined();
-    expect(screen.getByText('Hương Sen')).toBeDefined();
-    expect(screen.getByText('Hương Quế')).toBeDefined();
-    // Giai đoạn đang mở hiện "Đang bán" thay cho ngày kết thúc.
-    expect(screen.getByText('Đang bán')).toBeDefined();
-    expect(screen.getByText('12')).toBeDefined();
+    const endedRow = screen.getByText('Hương Sen').closest('tr')!;
+    const activeRow = screen.getByText('Hương Quế').closest('tr')!;
+    // Cột "Đến" chỉ hiện ngày hoặc "—", trạng thái tách sang cột riêng.
+    expect(within(endedRow).getByText('Đã kết thúc')).toBeDefined();
+    expect(within(endedRow).getByText('12')).toBeDefined();
+    expect(within(activeRow).getByText('Đang bán')).toBeDefined();
+    expect(within(activeRow).getByText('—')).toBeDefined();
     mockProductPeriods = [];
   });
 });

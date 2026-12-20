@@ -18,6 +18,8 @@ import dayjs from 'dayjs';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useAuth } from '@/shared/auth';
+import { useBrandHasRentedSlot } from '@/shared/brand-rental-gate';
+import { RentSlotRequiredCard } from '@/shared/RentSlotRequiredCard';
 import { codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
@@ -35,6 +37,8 @@ import { ReturnPreparation } from './ReturnPreparation';
 
 export default function BottleReturnsPage() {
   const { user } = useAuth();
+  const isBrand = user?.brandId != null;
+  const rentalGate = useBrandHasRentedSlot(isBrand);
   const canHandover =
     user?.roles.some((role) => role === 'PLATFORM_SUPER_ADMIN' || role === 'INVENTORY_STAFF') ??
     false;
@@ -240,38 +244,42 @@ export default function BottleReturnsPage() {
         }
       />
       {canHandover && <ReturnPreparation />}
-      <PageCard
-        lead={t('ui.bottleReturnsSubtitle')}
-        filters={
-          <StatusChips<'open'>
-            value={openOnly ? 'open' : undefined}
-            onChange={(v) => {
-              setOpenOnly(v === 'open');
-              setPage(1);
+      {rentalGate.needsSlot && !isLoading && (returnsData?.meta.total ?? 0) === 0 ? (
+        <RentSlotRequiredCard />
+      ) : (
+        <PageCard
+          lead={t('ui.bottleReturnsSubtitle')}
+          filters={
+            <StatusChips<'open'>
+              value={openOnly ? 'open' : undefined}
+              onChange={(v) => {
+                setOpenOnly(v === 'open');
+                setPage(1);
+              }}
+              options={[{ value: 'open', label: t('ui.openReturnsOnly') }]}
+            />
+          }
+        >
+          <Table
+            rowKey="id"
+            columns={columns}
+            dataSource={returnsData?.items ?? []}
+            loading={isLoading}
+            pagination={{
+              current: page,
+              pageSize,
+              total: returnsData?.meta.total ?? 0,
+              showSizeChanger: true,
+              onChange: (p, ps) => {
+                setPage(p);
+                setPageSize(ps);
+              },
             }}
-            options={[{ value: 'open', label: t('ui.openReturnsOnly') }]}
+            scroll={{ x: 'max-content' }}
+            locale={{ emptyText: t('ui.bottleReturnsEmpty') }}
           />
-        }
-      >
-        <Table
-          rowKey="id"
-          columns={columns}
-          dataSource={returnsData?.items ?? []}
-          loading={isLoading}
-          pagination={{
-            current: page,
-            pageSize,
-            total: returnsData?.meta.total ?? 0,
-            showSizeChanger: true,
-            onChange: (p, ps) => {
-              setPage(p);
-              setPageSize(ps);
-            },
-          }}
-          scroll={{ x: 'max-content' }}
-          locale={{ emptyText: t('ui.bottleReturnsEmpty') }}
-        />
-      </PageCard>
+        </PageCard>
+      )}
 
       {/* Detail Drawer */}
       <Drawer
