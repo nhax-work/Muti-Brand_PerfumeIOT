@@ -1,8 +1,10 @@
 import { Logger } from '@nestjs/common';
+import type { MachineConnectionStatus } from '@scentstation/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MqttMonitor } from '../../apps/api/src/adapters/mqtt/mqtt.monitor.js';
 import { MqttClientAdapter } from '../../apps/api/src/adapters/mqtt/mqtt.client.js';
 import { buildMqttMonitor } from '../../apps/api/src/modules/iot/iot.monitor.js';
+import { SPEC_CONSTRAINTS } from '../../apps/api/src/shared/config/constraints.generated.js';
 
 const mock = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => void>(),
@@ -204,11 +206,15 @@ describe('Bộ đệm giám sát MQTT', () => {
 });
 
 describe('Xác nhận cấu hình và độ mới tín hiệu ESP', () => {
+  const unstableSec =
+    SPEC_CONSTRAINTS.HEARTBEAT_INTERVAL_SEC * SPEC_CONSTRAINTS.MACHINE_UNSTABLE_MISSED;
+  const offlineSec = SPEC_CONSTRAINTS.MACHINE_OFFLINE_SEC;
   function setup() {
     const fx = fixture();
     const machine = {
       id: 'machine',
       serial_number: 'M001',
+      status: 'ONLINE' as MachineConnectionStatus,
       last_seen_at: new Date('2026-12-11T00:00:00Z') as Date | null,
       firmware_version: 'esp-test',
       configuration_version: 12,
@@ -216,9 +222,51 @@ describe('Xác nhận cấu hình và độ mới tín hiệu ESP', () => {
     };
     fx.monitor.configure();
     const view = (connected = true) =>
-      buildMqttMonitor(machine, fx.monitor.snapshot('M001', connected), 60, 90);
+      buildMqttMonitor(machine, fx.monitor.snapshot('M001', connected), unstableSec, offlineSec);
     return { ...fx, machine, view };
   }
+  it('test_FR_IOT_03_monitor_honors_last_will_until_a_new_heartbeat', () => {
+    const { monitor, machine, view, advance } = setup();
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', heartbeat);
+    expect(view().configuration.state).toBe('SYNCED');
+    advance(1000);
+    // Backend đã chấp nhận di chúc của kết nối đang dùng; heartbeat vẫn còn rất mới.
+    machine.status = 'OFFLINE';
+    monitor.record('scentstation/M001/status', 'IN', 'ACCEPTED', { state: 'OFFLINE' });
+    expect(view().heartbeat).toMatchObject({ state: 'OFFLINE', ageSec: 1 });
+    expect(view().configuration.state).toBe('UNKNOWN');
+    advance(1000);
+    expect(view().heartbeat.state).toBe('OFFLINE');
+    // Chỉ heartbeat được backend ghi nhận mới khôi phục trạng thái và xác nhận cấu hình.
+    machine.status = 'ONLINE';
+    machine.last_seen_at = new Date('2026-12-11T00:00:02Z');
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', heartbeat);
+    expect(view().heartbeat).toMatchObject({ state: 'ONLINE', ageSec: 0 });
+    expect(view().configuration.state).toBe('SYNCED');
+  });
+  it('test_FR_IOT_03_monitor_ignores_stale_will_rejected_by_backend', () => {
+    const { monitor, view } = setup();
+    monitor.record('scentstation/M001/heartbeat', 'IN', 'ACCEPTED', heartbeat);
+    monitor.record('scentstation/M001/status', 'IN', 'IGNORED', { state: 'OFFLINE' });
+    expect(view().heartbeat.state).toBe('ONLINE');
+    expect(view().configuration.state).toBe('SYNCED');
+  });
+  it.each([
+    [unstableSec * 1000 - 1, 'ONLINE'],
+    [unstableSec * 1000, 'UNSTABLE'],
+    [offlineSec * 1000 - 1, 'UNSTABLE'],
+    [offlineSec * 1000, 'OFFLINE'],
+  ] as const)('test_FR_IOT_02_03_monitor_threshold_at_%i_ms_is_%s', (elapsed, state) => {
+    const { view, advance } = setup();
+    advance(elapsed);
+    expect(view().heartbeat.state).toBe(state);
+  });
+  it('test_FR_IOT_02_monitor_does_not_promote_backend_unstable_status', () => {
+    const { machine, view } = setup();
+    machine.status = 'UNSTABLE';
+    expect(view().heartbeat.state).toBe('UNSTABLE');
+    expect(view().configuration.state).toBe('UNKNOWN');
+  });
   it('publish thành công không phải xác nhận ESP nhận; heartbeat sai version còn chờ', () => {
     const { monitor, view } = setup();
     monitor.record('scentstation/M001/config', 'OUT', 'SENT', { configuration_version: 12 });
@@ -242,10 +290,10 @@ describe('Xác nhận cấu hình và độ mới tín hiệu ESP', () => {
       ...heartbeat,
       ts: '2099-01-01T00:00:00Z',
     });
-    advance(60000);
+    advance(unstableSec * 1000);
     expect(view().heartbeat.state).toBe('UNSTABLE');
     expect(view().configuration.state).toBe('UNKNOWN');
-    advance(30000);
+    advance((offlineSec - unstableSec) * 1000);
     expect(view().heartbeat.state).toBe('OFFLINE');
   });
   it('không có heartbeat là UNKNOWN; ESP version cao hơn server được cảnh báo', () => {

@@ -1172,7 +1172,7 @@ export const en: SameKeysAs<typeof vi> = {
     bottleEventSelfConfirmed: 'Self-confirmed',
     bottleEventEvidenceTitle: 'Camera footage for the bottle event',
     mqttHint:
-      'Refreshes every 5 seconds. Publishing to the broker does not prove the ESP received configuration or executed a command.',
+      'Refreshes every 2 seconds. Message details remain available; only the ESP uptime counter is hidden. Incidents and connection changes are listed separately below.',
     mqttLive: 'Auto refresh',
     mqttBroker: 'Backend ↔ broker',
     mqttDevice: 'ESP heartbeat',
@@ -3639,6 +3639,10 @@ export const en: SameKeysAs<typeof vi> = {
     orderDetailTitle: 'Order details',
     orderOtherInfo: 'Other information',
     orderTotalCount: '{from} to {to} of {total} orders',
+    mqttIncidentsTitle: 'Recent incidents and connection changes',
+    mqttIncidentsEmpty: 'No incidents or connection changes recorded.',
+    machineEventWifiBackup: 'Connected to backup Wi-Fi',
+    machineEventWifiPrimary: 'Reconnected to primary Wi-Fi',
   },
 
   kiosk: {

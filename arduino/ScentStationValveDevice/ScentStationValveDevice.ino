@@ -1572,7 +1572,7 @@ void publishHealth() {
   if (millis() - lastHeartbeat >= heartbeatMs) {
     JsonDocument doc;
     commonFields(doc);
-    doc["firmware_version"] = "scentstation-fp2-service-test-9";
+    doc["firmware_version"] = "scentstation-fp2-service-test-10";
     doc["configuration_version"] = configurationVersion;
     doc["operating_mode"] = operatingMode;
     doc["uptime_sec"] = millis() / 1000;
@@ -1617,8 +1617,8 @@ bool serviceWifiFailover() {
     const bool primary = wifiFailover.network() == WifiFailover::Network::Primary;
     wifiFailover.attemptStarted(now);
     WiFi.begin(primary ? WIFI_SSID : WIFI_BACKUP_SSID, primary ? WIFI_PASSWORD : WIFI_BACKUP_PASSWORD);
-    Serial.printf("WiFi connect requested: %s; attempt window=30 s, USB test remains available\n",
-                  primary ? "PRIMARY" : "BACKUP");
+    Serial.printf("WiFi connect requested: %s; attempt window=%lu s, USB test remains available\n",
+                  primary ? "PRIMARY" : "BACKUP", static_cast<unsigned long>(WifiFailover::CONNECT_MS / 1000));
     return false;
   }
   const auto action = wifiFailover.next(now, connected, connected && mqtt.connected(), idle);
@@ -1643,7 +1643,8 @@ bool serviceWifiFailover() {
     mqtt.stop();
     transport.stop();
     if (wifiAttempted && !WiFi.disconnect(false, false)) {
-      Serial.println("WiFi disconnect not accepted; connection attempt deferred 30 s");
+      Serial.printf("WiFi disconnect not accepted; connection attempt deferred %lu s\n",
+                    static_cast<unsigned long>(WifiFailover::CONNECT_MS / 1000));
       return false;
     }
     wifiAttempted = true;

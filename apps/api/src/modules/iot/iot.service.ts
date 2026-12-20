@@ -19,6 +19,7 @@ import { AlrService } from '../alr/index.js';
 import { BottleCheckService, machineHasActiveDispenseWork } from '../mch/index.js';
 import type { DeviceEvent, DeviceStatus, Heartbeat, Telemetry } from './iot.messages.js';
 import { telemetrySlots } from './iot.messages.js';
+import { wifiTransition } from './wifi-transition.js';
 
 export interface DeviceConfiguration {
   readonly machineSerial: string;
@@ -145,6 +146,7 @@ export class IotService {
         .selectFrom('machines')
         .select('id')
         .where('serial_number', '=', message.machine_serial)
+        .forUpdate()
         .executeTakeFirst();
       if (!machine) return false;
       const slots = await tx
@@ -157,6 +159,31 @@ export class IotService {
       if (message.slots.some((s) => !ids.has(s.slot_number))) return false;
       const measuredAt = new Date(message.ts);
       const receivedAt = this.clock.now();
+      if (message.wifi) {
+        const previous = await tx
+          .selectFrom('sensor_readings')
+          .select(['payload', 'measured_at'])
+          .where('machine_id', '=', machine.id)
+          .where('reading_type', '=', 'WIFI_STATUS')
+          .orderBy('measured_at', 'desc')
+          .orderBy('received_at', 'desc')
+          .limit(1)
+          .executeTakeFirst();
+        // Bản tin gửi bù tới muộn không được tạo sự kiện quay lại mạng cũ.
+        if (!previous || measuredAt.getTime() > previous.measured_at.getTime()) {
+          const type = wifiTransition(previous?.payload, message.wifi);
+          if (type) {
+            const last = previous?.payload as Record<string, unknown> | null | undefined;
+            await this.connectionEvent(tx, machine.id, type, receivedAt, {
+              previous_role: last?.role ?? null,
+              previous_ssid: last?.ssid ?? null,
+              role: message.wifi.role,
+              ssid: message.wifi.ssid,
+              evidence: 'WIFI_TELEMETRY',
+            });
+          }
+        }
+      }
       const readings: {
         machine_id: string;
         slot_id: string | null;

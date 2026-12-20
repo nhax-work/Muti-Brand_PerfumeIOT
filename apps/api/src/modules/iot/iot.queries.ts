@@ -43,6 +43,7 @@ export class IotQueries {
       .select([
         'id',
         'serial_number',
+        'status',
         'last_seen_at',
         'firmware_version',
         'configuration_version',

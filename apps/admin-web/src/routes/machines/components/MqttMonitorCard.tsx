@@ -16,8 +16,9 @@ import { errorMessage } from '@/shared/api';
 import { formatDateTime } from '@/shared/format';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import { useI18n } from '@/shared/i18n';
-import { useMqttMonitor, type Machine, type MachineMqttMonitor } from '../api';
+import { useDeviceEvents, useMqttMonitor, type Machine, type MachineMqttMonitor } from '../api';
 import { MachineWifiStatus } from './MachineWifiStatus';
+import { MqttIncidentTable } from './MqttIncidentTable';
 import { MqttMessageDetails } from './MqttMessageDetails';
 import { MQTT_KIND_LABELS } from './mqtt-message-labels';
 
@@ -45,6 +46,7 @@ export function MqttMonitorCard({
     return () => clearInterval(timer);
   }, []);
   const query = useMqttMonitor(machineId, live);
+  const eventsQuery = useDeviceEvents(machineId, 1, live);
   const data = query.data;
   const unknown = t('ui.mqttUnknown');
   const driver = data?.latestTelemetry?.fields;
@@ -66,7 +68,10 @@ export function MqttMonitorCard({
             aria-label={t('ui.refresh')}
             icon={<ReloadOutlined />}
             loading={query.isFetching}
-            onClick={() => void query.refetch()}
+            onClick={() => {
+              void query.refetch();
+              void eventsQuery.refetch();
+            }}
           >
             {t('ui.refresh')}
           </Button>
@@ -75,6 +80,9 @@ export function MqttMonitorCard({
     >
       <Typography.Paragraph type="secondary">{t('ui.mqttHint')}</Typography.Paragraph>
       {query.isError && <Alert type="error" showIcon message={errorMessage(query.error, t)} />}
+      {eventsQuery.isError && (
+        <Alert type="error" showIcon message={errorMessage(eventsQuery.error, t)} />
+      )}
       {query.isLoading && <Spin />}
       {data && (
         <>
@@ -172,7 +180,10 @@ export function MqttMonitorCard({
               );
             })}
             <Descriptions.Item label={t('ui.machineWifi')} span={{ xs: 1, sm: 2 }}>
-              <MachineWifiStatus machineId={machineId} status={status} />
+              <MachineWifiStatus
+                machineId={machineId}
+                status={data.heartbeat.state === 'UNKNOWN' ? status : data.heartbeat.state}
+              />
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.mqttHeartbeatAt')}>
               {formatDateTime(data.heartbeat.lastReceivedAt)}
@@ -182,9 +193,6 @@ export function MqttMonitorCard({
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.firmwareVersion')}>
               {data.heartbeat.firmwareVersion ?? unknown}
-            </Descriptions.Item>
-            <Descriptions.Item label={t('ui.mqttUptime')}>
-              {data.heartbeat.uptimeSec ?? unknown}
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.mqttVersions')}>
               {data.configuration.serverVersion} / {data.configuration.publishedVersion ?? '—'} /{' '}
@@ -242,7 +250,12 @@ export function MqttMonitorCard({
           <Table<Trace>
             rowKey="id"
             size="small"
-            dataSource={data.messages}
+            dataSource={data.messages.filter(
+              (message) =>
+                message.kind !== 'heartbeat' ||
+                message.status !== 'ACCEPTED' ||
+                Object.keys(message.fields).some((field) => field !== 'uptime_sec'),
+            )}
             pagination={{ pageSize: 10, showSizeChanger: false }}
             scroll={{ x: 1100 }}
             locale={{ emptyText: t('ui.mqttEmpty') }}
@@ -319,12 +332,16 @@ export function MqttMonitorCard({
               },
             ]}
           />
+          <MqttIncidentTable
+            machineSerial={data.machineSerial}
+            events={eventsQuery.data?.items ?? []}
+            loading={eventsQuery.isLoading}
+          />
           <Typography.Paragraph type="secondary">
             {t('ui.mqttSnapshotAt', { at: formatDateTime(data.observedAt) })}
           </Typography.Paragraph>
         </>
       )}
-      <Typography.Text type="secondary">{t('ui.mqttBuffer')}</Typography.Text>
     </Card>
   );
 }

@@ -99,13 +99,13 @@ class KioskConfig extends ChangeNotifier {
   /// Không chờ một lời gọi API lâu hơn chừng này; quá thì coi như mất mạng. Tách khỏi [catalogPoll]:
   /// tạo đơn phải đợi cổng thanh toán nên cần lâu hơn một chu kỳ hỏi danh mục.
   static const requestTimeout = Duration(
-    seconds: SpecConstraints.HEARTBEAT_INTERVAL_SEC,
+    seconds: SpecConstraints.KIOSK_REQUEST_TIMEOUT_SEC,
   );
 
   /// Máy bận với khách khác thì tự thử tạo đơn lại sau chừng này (FR-ORD-35) — thưa hơn hẳn
   /// ORDER_RATE_LIMIT_PER_MIN.
   static const busyRetry = Duration(
-    seconds: SpecConstraints.HEARTBEAT_INTERVAL_SEC,
+    seconds: SpecConstraints.KIOSK_BUSY_RETRY_SEC,
   );
 
   /// FR-ORD-11: trạng thái đơn phải hiện trong ORDER_STATUS_POLL_MAX_SEC; poll dày gấp ba.

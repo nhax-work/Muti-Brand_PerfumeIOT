@@ -1,6 +1,6 @@
 # Wi-Fi dự phòng và ưu tiên mạng chính trên ESP32
 
-Firmware hiện tại: `scentstation-fp2-service-test-8`; Wi-Fi dự phòng có từ bản `service-test-7`. Áp dụng cho sketch [ScentStationValveDevice](../arduino/ScentStationValveDevice/ScentStationValveDevice.ino).
+Firmware hiện tại: `scentstation-fp2-service-test-10`; Wi-Fi dự phòng có từ bản `service-test-7`. Bản 10 dùng các mốc demo 5/10/20 giây từ `spec/constraints.md`, sinh vào `WifiTiming.generated.h` bằng `npm run spec:generate`. Cần nạp lại firmware để đổi lịch chuyển mạng. Áp dụng cho sketch [ScentStationValveDevice](../arduino/ScentStationValveDevice/ScentStationValveDevice.ino).
 
 Từ `scentstation-fp2-service-test-8`, web **Quản lý máy → Chi tiết máy → Thông tin máy → Wi-Fi của ESP** còn hiển thị tên mạng thực tế, nhãn Chính/Dự phòng, RSSI và thời điểm ESP gửi. Cần deploy API/web và nạp firmware mới. Khi bo mất liên lạc hoặc mẫu cũ, tên hiển thị là thông tin gần nhất; firmware cũ chưa gửi trường Wi-Fi thì web báo chưa có thông tin. Mật khẩu không gửi lên cloud.
 
@@ -30,16 +30,16 @@ Các tên trên chỉ là ví dụ, không phải thông tin mạng đã cài. �
 | Tình huống | Hành vi |
 |---|---|
 | Khởi động | Luôn thử mạng chính trước |
-| Không vào được mạng chính | Sau cửa sổ 30 giây thử backup |
+| Không vào được mạng chính | Sau cửa sổ 5 giây thử backup |
 | Mất một liên kết Wi-Fi đã thiết lập | Khi máy rảnh thử đường còn lại; backup lỗi thì ưu tiên thử chính |
-| Backup đang online MQTT | Mỗi 120 giây quét nền tìm mạng chính; không chủ động ngắt backup chỉ để quét |
+| Backup đang online MQTT | Mỗi 20 giây quét nền tìm mạng chính; không chủ động ngắt backup chỉ để quét |
 | Tìm thấy mạng chính | Đợi máy rảnh, thử chuyển về chính |
-| Chính vẫn sai mật khẩu/không cấp IP | Sau cửa sổ 30 giây về backup |
-| Vào Wi-Fi nhưng không tới MQTT | Sau 60 giây liên tục không có MQTT, thử đường còn lại |
+| Chính vẫn sai mật khẩu/không cấp IP | Sau cửa sổ 5 giây về backup |
+| Vào Wi-Fi nhưng không tới MQTT | Sau 10 giây liên tục nhận biết MQTT chưa kết nối, thử đường còn lại |
 | Không thấy chính hoặc quét lỗi | Giữ backup, chờ đợt kiểm tra tiếp theo |
 | Cả hai mạng hỏng | Thử luân phiên theo cửa sổ, không lặp kết nối liên tục trong mỗi vòng loop |
 
-Mốc 60 giây tính sau khi ứng dụng thấy MQTT chưa kết nối trên Wi-Fi đang dùng. Trước đó thư viện còn cần nhận ra MQTT đã mất; thời gian khôi phục thực tế còn phụ thuộc nhận diện mất link, cấp IP, NTP/TLS và broker. Không cam kết chuyển tức thì trong đúng 30/60 giây ngoài đời.
+Mốc 10 giây tính sau khi ứng dụng thấy MQTT chưa kết nối trên Wi-Fi đang dùng. Trước đó thư viện còn cần nhận ra MQTT đã mất; thời gian khôi phục thực tế còn phụ thuộc nhận diện mất link, quét AP, cấp IP, NTP/TLS, broker và các lần gọi mạng đang chặn. Keepalive vẫn 15 giây, timeout TCP/TLS không đổi. Các mốc 5/10/20 giây là lịch ứng dụng, không phải thời hạn phục hồi thực tế. Wi-Fi chính vẫn được ưu tiên kể cả khi backup có RSSI mạnh hơn.
 
 Không kết luận “Wi-Fi mất Internet” chỉ vì MQTT lỗi: broker dừng, DNS, NTP/TLS, tài khoản hoặc ACL sai cũng có thể làm ứng dụng không kết nối được. Failover thử đường khác để phục hồi, không che giấu nguyên nhân bằng một nhãn lỗi ISP chắc chắn.
 
@@ -80,7 +80,7 @@ Chuẩn bị hai mạng thật, nguồn và tải đúng thiết kế. Bắt đ�
 
 1. **Cả hai bật:** khởi động; chờ PRIMARY connected=1/MQTT=1, cloud nhận heartbeat.
 2. **Tắt AP chính:** chờ BACKUP connected=1/MQTT=1; cloud kết nối lại, không có bơm tự chạy.
-3. **Bật chính trở lại:** chờ đợt probe (khoảng hai phút khi rảnh), rồi PRIMARY/MQTT=1.
+3. **Bật chính trở lại:** chờ đợt probe (mỗi 20 giây khi rảnh), rồi PRIMARY/MQTT=1.
 4. **Chính phát sóng nhưng sai mật khẩu:** kiểm thử trên môi trường cho phép; phải trở về backup, không kẹt thử chính mãi. Trả lại thông tin đúng sau bài thử.
 5. **AP chính còn nhưng WAN bị ngắt:** xác nhận MQTT rơi, sau ngưỡng cloud chuyển thử backup có Internet độc lập. Không ngắt nguồn bo để thay cho thử WAN.
 6. **Chính xuất hiện nhưng WAN còn hỏng:** probe có thể thấy SSID; lần thử chính không tới MQTT phải về backup sau ngưỡng, rồi chờ đợt sau.
@@ -102,8 +102,25 @@ Nguồn: [WifiFailover](../arduino/ScentStationValveDevice/WifiFailover.h), [ki�
 
 ## 7. Tên mạng ESP trên web
 
-Sau khi deploy API/web và nạp firmware `scentstation-fp2-service-test-8`, vào **Quản lý máy → Chi tiết máy → Thông tin máy → Wi-Fi**. Web hiển thị tên mạng ESP thực sự đã kết nối, nhãn Chính/Dự phòng, RSSI và thời điểm nhận dữ liệu. Tự làm mới mỗi 5 giây; không gửi mật khẩu Wi-Fi lên cloud.
+Sau khi deploy API/web và nạp firmware hỗ trợ telemetry Wi-Fi (`scentstation-fp2-service-test-8` trở lên), vào **Quản lý máy → Chi tiết máy → Thông tin máy → Wi-Fi**. Web hiển thị tên mạng ESP thực sự đã kết nối, nhãn Chính/Dự phòng, RSSI và thời điểm nhận dữ liệu. Tự làm mới mỗi 2 giây; không gửi mật khẩu Wi-Fi lên cloud.
 
 Khi máy offline hoặc dữ liệu cũ quá 120 giây, web ghi rõ đây là thông tin gần nhất. Firmware cũ chưa gửi trường Wi-Fi sẽ hiện chưa có dữ liệu. Có thể xem các mẫu riêng ở mục Telemetry, loại `WIFI_STATUS`.
 
+Nhật ký sự cố hiện chập chờn, mất liên lạc, kết nối trở lại, chuyển sang Wi-Fi dự phòng hoặc trở lại
+mạng chính. Bảng bản tin MQTT vẫn giữ đầy đủ thông số heartbeat/telemetry, cấu hình, lệnh và kết quả,
+có nút mở rộng xem chi tiết; chỉ ẩn bộ đếm thời gian ESP đã chạy (`uptime_sec`). Backend lưu
+đổi đường Wi-Fi theo telemetry mới hơn; dữ liệu lặp, RSSI thay đổi và mẫu cũ gửi bù không tạo sự kiện
+chuyển mạng giả. Bảng hiện các sự kiện cần chú ý trong 20 sự kiện thiết bị gần nhất.
+
 Đã kiểm tra bản bổ sung: 68 bài kiểm thử unit/contract/web/integration liên quan đều đạt; typecheck API/web, lint các file thay đổi và build production admin web đạt. Build toàn sketch với cấu hình mẫu TLS + backup trên ESP32 core 4.0.0 đạt: **1.259.913 byte flash (96%)**, **58.616 byte RAM (17%)**. Chưa deploy cloud hoặc nạp lên bo trong lần kiểm tra này.
+
+## 8. Kiểm chứng bản demo ngày 20/12/2026
+
+- Các mốc 5/10/20 giây và 14 tình huống failover được xác nhận bằng kiểm thử C++ với compiler ESP32;
+  test lịch Wi-Fi cũ và lịch MQTT cũng biên dịch đạt. Giữ ưu tiên primary, hoãn khi bận và xử lý tràn `millis()`.
+- 58 test unit/contract và 29 test web liên quan đạt; lint, typecheck và kiểm tra định dạng đạt.
+- Firmware mẫu `service-test-10` biên dịch toàn sketch trên ESP32 core 4.0.0 đạt: 1.170.793 byte flash
+  (89%), 58.456 byte RAM (17%). Cấu hình mẫu không bật TLS/backup; chính sách backup được kiểm riêng
+  bằng C++ với cả hai trạng thái bật/tắt. Số liệu này không đại diện bản cấu hình thật trên bo.
+- Đã thêm test tích hợp ghi sự kiện Wi-Fi, chống lặp và bỏ mẫu cũ; chưa chạy vì Docker/PostgreSQL chưa bật.
+  Chưa nạp firmware hoặc đo chuyển mạng trên phần cứng thật.

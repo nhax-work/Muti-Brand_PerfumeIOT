@@ -38,6 +38,20 @@ describe('mã đã sinh khớp đặc tả', () => {
     expect(ERROR_CODES).toEqual(fromSpec);
   });
 
+  it('test_NFR_REL_04_firmware_wifi_timing_matches_spec', () => {
+    const header = readFileSync('arduino/ScentStationValveDevice/WifiTiming.generated.h', 'utf8');
+    const fromFirmware = Object.fromEntries(
+      [...header.matchAll(/static constexpr uint32_t ([A-Z_]+) = (\d+)U;/g)].map(
+        ([, name, raw]) => [name, Number(raw)],
+      ),
+    );
+    expect(fromFirmware).toEqual({
+      WIFI_CONNECT_TIMEOUT_MS: SPEC_CONSTRAINTS.WIFI_CONNECT_TIMEOUT_MS,
+      WIFI_CLOUD_UNREACHABLE_MS: SPEC_CONSTRAINTS.WIFI_CLOUD_UNREACHABLE_MS,
+      WIFI_PRIMARY_PROBE_MS: SPEC_CONSTRAINTS.WIFI_PRIMARY_PROBE_MS,
+    });
+  });
+
   it('thời gian xịt mặc định và cutoff firmware khớp cấu hình backend', () => {
     const firmware = readFileSync('arduino/ScentStationValveDevice/PumpTiming.h', 'utf8');
     const duration = firmware.match(/constexpr uint32_t DEFAULT_RUN_MS = (\d+);/);
