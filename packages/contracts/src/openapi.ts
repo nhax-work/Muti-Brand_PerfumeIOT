@@ -2222,6 +2222,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/revenue/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách đơn được tính vào doanh thu tách hai nguồn
+         * @description FR-REV-04: chỉ Platform Super Admin. Cùng tập đơn và cùng khoảng mặc định với /revenue/split (DISPENSED hoặc FORFEITED, theo paid_at), mới trước.
+         */
+        get: operations["listRevenueOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/empty-bottle-issues": {
         parameters: {
             query?: never;
@@ -6761,6 +6781,50 @@ export interface components {
             platformRevenue: components["schemas"]["Money"];
             orderCountBrand?: number;
             orderCountPlatform?: number;
+            /** @description Trong các đơn được tính, số đơn khách đã trả tiền nhưng bỏ lượt (FORFEITED). */
+            forfeitedCount?: number;
+            /** @description Từng ngày (giờ Việt Nam) có đơn được tính, cũ trước. key = label = YYYY-MM-DD. */
+            byDay?: components["schemas"]["RevenueBreakdownRow"][];
+            /** @description Theo thương hiệu sở hữu sản phẩm (orders.brand_id), nhiều tiền trước. Phần PLATFORM của một thương hiệu là doanh thu từ hàng của thương hiệu đó sau thanh lý. sublabel = mã thương hiệu. */
+            byBrand?: components["schemas"]["RevenueBreakdownRow"][];
+            /** @description Theo máy, nhiều tiền trước. sublabel = số serial. */
+            byMachine?: components["schemas"]["RevenueBreakdownRow"][];
+            /** @description Theo sản phẩm, nhiều tiền trước. label là tên chụp lúc tạo đơn, sublabel = tên thương hiệu. */
+            byProduct?: components["schemas"]["RevenueBreakdownRow"][];
+        };
+        /** @description Một dòng chi tiết của doanh thu tách hai nguồn, cùng tập đơn với phần tổng (FR-REV-04). */
+        RevenueBreakdownRow: {
+            key: string;
+            label: string;
+            sublabel?: string | null;
+            brandRevenue: components["schemas"]["Money"];
+            platformRevenue: components["schemas"]["Money"];
+            orderCountBrand: number;
+            orderCountPlatform: number;
+            forfeitedCount: number;
+        };
+        /** @description Một đơn được tính vào doanh thu tách hai nguồn (FR-REV-04). */
+        RevenueOrder: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            paidAt: string;
+            paymentReference: string;
+            /** @enum {string} */
+            status: "DISPENSED" | "FORFEITED";
+            revenueOwner: components["schemas"]["RevenueOwner"];
+            amount: components["schemas"]["Money"];
+            currency: components["schemas"]["Currency"];
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            /** Format: uuid */
+            machineId: string;
+            machineDisplayName: string;
+            machineSerial: string;
+            slotNumber: number;
+            /** @description Tên sản phẩm chụp lúc tạo đơn. */
+            productName: string;
         };
         /** @description Brand Admin khai báo lô hàng gửi đến kho nền tảng; Inventory Staff đối chiếu khi nhận (FR-INV-22 đến FR-INV-28). */
         ShipmentDeclaration: {
@@ -11825,6 +11889,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevenueSplit"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listRevenueOrders: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+                /** @description Mốc đầu khoảng thời gian (bao gồm) */
+                from?: components["parameters"]["from"];
+                /** @description Mốc cuối khoảng thời gian (không bao gồm) */
+                to?: components["parameters"]["to"];
+                machineId?: string;
+                brandId?: string;
+                revenueOwner?: components["schemas"]["RevenueOwner"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đơn được tính */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["RevenueOrder"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
                 };
             };
             403: components["responses"]["Forbidden"];

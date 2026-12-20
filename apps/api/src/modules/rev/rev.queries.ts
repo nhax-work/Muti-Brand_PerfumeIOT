@@ -80,6 +80,101 @@ export interface RevenueSplitRecord {
   readonly platformRevenue: string;
   readonly orderCountBrand: number;
   readonly orderCountPlatform: number;
+  readonly forfeitedCount: number;
+}
+
+export interface RevenueFilter {
+  readonly from: Date;
+  readonly to: Date;
+  readonly machineId?: string | undefined;
+}
+
+/** Cách chia chi tiết doanh thu tách hai nguồn (FR-REV-04). */
+export type RevenueDimension = 'day' | 'brand' | 'machine' | 'product';
+
+export interface RevenueBreakdownRecord extends RevenueSplitRecord {
+  readonly key: string;
+  readonly label: string;
+  readonly sublabel: string | null;
+}
+
+export interface RevenueOrderFilter extends RevenueFilter {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly brandId?: string | undefined;
+  readonly revenueOwner?: 'BRAND' | 'PLATFORM' | undefined;
+}
+
+export interface RevenueOrderRecord {
+  readonly id: string;
+  readonly paidAt: Date;
+  readonly paymentReference: string;
+  readonly status: 'DISPENSED' | 'FORFEITED';
+  readonly revenueOwner: 'BRAND' | 'PLATFORM';
+  readonly amount: string;
+  readonly currency: string;
+  readonly brandId: string;
+  readonly brandName: string;
+  readonly machineId: string;
+  readonly machineDisplayName: string;
+  readonly machineSerial: string;
+  readonly slotNumber: number;
+  readonly productName: string;
+}
+
+/** Khóa, nhãn, nhãn phụ của từng cách chia; nhãn lấy max() vì chỉ nhóm theo khóa. */
+const DIMENSIONS: Record<
+  RevenueDimension,
+  { key: RawBuilder<string>; label: RawBuilder<string>; sublabel: RawBuilder<string | null> }
+> = {
+  day: {
+    key: sql`to_char(o.paid_at at time zone ${PAYOUT_TIME_ZONE}, 'YYYY-MM-DD')`,
+    label: sql`max(to_char(o.paid_at at time zone ${PAYOUT_TIME_ZONE}, 'YYYY-MM-DD'))`,
+    sublabel: sql`null::text`,
+  },
+  brand: { key: sql`o.brand_id::text`, label: sql`max(b.name)`, sublabel: sql`max(b.code)` },
+  machine: {
+    key: sql`o.machine_id::text`,
+    label: sql`max(m.display_name)`,
+    sublabel: sql`max(m.serial_number)`,
+  },
+  product: {
+    key: sql`o.fragrance_product_id::text`,
+    label: sql`max(o.product_name_snapshot)`,
+    sublabel: sql`max(b.name)`,
+  },
+};
+
+/** Tổng tiền và số đơn theo hai nguồn của nhóm đơn hiện tại. */
+const SPLIT_TOTALS = sql`coalesce(sum(o.amount) filter (where o.revenue_owner = 'BRAND'), 0)::numeric(19, 4) as brand_revenue,
+       coalesce(sum(o.amount) filter (where o.revenue_owner = 'PLATFORM'), 0)::numeric(19, 4) as platform_revenue,
+       count(*) filter (where o.revenue_owner = 'BRAND') as count_brand,
+       count(*) filter (where o.revenue_owner = 'PLATFORM') as count_platform,
+       count(*) filter (where o.status = 'FORFEITED') as count_forfeited`;
+
+interface SplitTotalsRow {
+  readonly brand_revenue: string;
+  readonly platform_revenue: string;
+  readonly count_brand: string;
+  readonly count_platform: string;
+  readonly count_forfeited: string;
+}
+
+function toSplitRecord(row: SplitTotalsRow): RevenueSplitRecord {
+  return {
+    brandRevenue: row.brand_revenue,
+    platformRevenue: row.platform_revenue,
+    orderCountBrand: Number(row.count_brand),
+    orderCountPlatform: Number(row.count_platform),
+    forfeitedCount: Number(row.count_forfeited),
+  };
+}
+
+/** Điều kiện chung của mọi số liệu doanh thu tách hai nguồn: đơn được tính, trong khoảng, đúng máy. */
+function revenueWhere(filter: RevenueFilter): RawBuilder<boolean> {
+  return sql<boolean>`${countedOrders('o')}
+     and o.paid_at >= ${filter.from} and o.paid_at < ${filter.to}
+     ${filter.machineId ? sql`and o.machine_id = ${filter.machineId}` : sql``}`;
 }
 
 /**
@@ -475,34 +570,65 @@ export class RevQueries {
   }
 
   /** FR-REV-04: tổng hai nguồn trên cùng tập đơn được tính, khoảng `[from, to)` theo `paid_at`. */
-  async revenueSplit(filter: {
-    readonly from: Date;
-    readonly to: Date;
-    readonly machineId?: string | undefined;
-  }): Promise<RevenueSplitRecord> {
-    let query = this.db
-      .selectFrom('orders as o')
-      .select([
-        sql<string>`coalesce(sum(o.amount) filter (where o.revenue_owner = 'BRAND'), 0)::numeric(19, 4)`.as(
-          'brand_revenue',
-        ),
-        sql<string>`coalesce(sum(o.amount) filter (where o.revenue_owner = 'PLATFORM'), 0)::numeric(19, 4)`.as(
-          'platform_revenue',
-        ),
-        sql<string>`count(*) filter (where o.revenue_owner = 'BRAND')`.as('count_brand'),
-        sql<string>`count(*) filter (where o.revenue_owner = 'PLATFORM')`.as('count_platform'),
-      ])
-      .where(countedOrders('o'))
-      .where('o.paid_at', '>=', filter.from)
-      .where('o.paid_at', '<', filter.to);
-    if (filter.machineId) query = query.where('o.machine_id', '=', filter.machineId);
-    const row = await query.executeTakeFirstOrThrow();
-    return {
-      brandRevenue: row.brand_revenue,
-      platformRevenue: row.platform_revenue,
-      orderCountBrand: Number(row.count_brand),
-      orderCountPlatform: Number(row.count_platform),
-    };
+  async revenueSplit(filter: RevenueFilter): Promise<RevenueSplitRecord> {
+    const { rows } = await sql<SplitTotalsRow>`
+      select ${SPLIT_TOTALS}
+        from orders o
+       where ${revenueWhere(filter)}`.execute(this.db);
+    return toSplitRecord(rows[0]!);
+  }
+
+  /** Cùng tập đơn với `revenueSplit`, chia theo ngày (cũ trước) hoặc theo thương hiệu, máy, sản phẩm (nhiều tiền trước). */
+  async revenueBreakdown(
+    filter: RevenueFilter,
+    dimension: RevenueDimension,
+  ): Promise<RevenueBreakdownRecord[]> {
+    const dim = DIMENSIONS[dimension];
+    const order = dimension === 'day' ? sql`key` : sql`sum(o.amount) desc, count(*) desc, 2`;
+    const { rows } = await sql<
+      SplitTotalsRow & { key: string; label: string; sublabel: string | null }
+    >`
+      select ${dim.key} as key, ${dim.label} as label, ${dim.sublabel} as sublabel, ${SPLIT_TOTALS}
+        from orders o
+        join brands b on b.id = o.brand_id
+        join machines m on m.id = o.machine_id
+       where ${revenueWhere(filter)}
+       group by 1
+       order by ${order}`.execute(this.db);
+    return rows.map((r) => ({
+      key: r.key,
+      label: r.label,
+      sublabel: r.sublabel,
+      ...toSplitRecord(r),
+    }));
+  }
+
+  /** Từng đơn trong tập của `revenueSplit`, mới trước. */
+  async revenueOrders(
+    filter: RevenueOrderFilter,
+  ): Promise<{ items: RevenueOrderRecord[]; total: number }> {
+    const where = sql<boolean>`${revenueWhere(filter)}
+      ${filter.brandId ? sql`and o.brand_id = ${filter.brandId}` : sql``}
+      ${filter.revenueOwner ? sql`and o.revenue_owner = ${filter.revenueOwner}` : sql``}`;
+    const [{ rows: items }, { rows: counted }] = await Promise.all([
+      sql<RevenueOrderRecord>`
+        select o.id, o.paid_at as "paidAt", o.payment_reference as "paymentReference",
+               o.status, o.revenue_owner as "revenueOwner", o.amount, o.currency,
+               o.brand_id as "brandId", b.name as "brandName", o.machine_id as "machineId",
+               m.display_name as "machineDisplayName", m.serial_number as "machineSerial",
+               s.slot_number as "slotNumber", o.product_name_snapshot as "productName"
+          from orders o
+          join brands b on b.id = o.brand_id
+          join machines m on m.id = o.machine_id
+          join machine_slots s on s.id = o.slot_id
+         where ${where}
+         order by o.paid_at desc, o.id
+         limit ${filter.pageSize} offset ${(filter.page - 1) * filter.pageSize}`.execute(this.db),
+      sql<{ total: string }>`select count(*) as total from orders o where ${where}`.execute(
+        this.db,
+      ),
+    ]);
+    return { items, total: Number(counted[0]?.total ?? 0) };
   }
 }
 

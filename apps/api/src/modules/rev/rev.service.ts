@@ -32,12 +32,21 @@ import {
   type ConfirmedPayout,
   type PayoutFilter,
   type PayoutRecord,
+  type RevenueFilter,
+  type RevenueOrderFilter,
   type SettlementLineRecord,
 } from './rev.queries.js';
 
 type BrandPayout = Schema<'BrandPayout'>;
 type Settlement = Schema<'Settlement'>;
 type RevenueSplit = Schema<'RevenueSplit'>;
+type RevenueOrder = Schema<'RevenueOrder'>;
+
+export interface RevenueRangeQuery {
+  readonly from?: Date | undefined;
+  readonly to?: Date | undefined;
+  readonly machineId?: string | undefined;
+}
 
 const DEFAULT_CURRENCY = 'VND';
 /** Việt Nam không có giờ mùa hè — lệch cố định UTC+7. */
@@ -290,28 +299,53 @@ export class RevService {
    * Super Admin có; kiểm phạm vi thêm một lần để tài khoản thương hiệu không bao giờ thấy phần PLATFORM
    * dù được cấp nhầm quyền (FR-REV-06).
    */
-  async revenueSplit(
+  async revenueSplit(scope: BrandScope, query: RevenueRangeQuery): Promise<RevenueSplit> {
+    const filter = this.revenueFilter(scope, query);
+    const [split, byDay, byBrand, byMachine, byProduct] = await Promise.all([
+      this.queries.revenueSplit(filter),
+      this.queries.revenueBreakdown(filter, 'day'),
+      this.queries.revenueBreakdown(filter, 'brand'),
+      this.queries.revenueBreakdown(filter, 'machine'),
+      this.queries.revenueBreakdown(filter, 'product'),
+    ]);
+    return {
+      periodStart: vnDate(filter.from),
+      periodEnd: vnDate(new Date(filter.to.getTime() - 1)),
+      currency: DEFAULT_CURRENCY,
+      ...split,
+      byDay,
+      byBrand,
+      byMachine,
+      byProduct,
+    };
+  }
+
+  /** FR-REV-04: từng đơn của doanh thu tách hai nguồn, cùng tập và cùng khoảng mặc định với `revenueSplit`. */
+  async revenueOrders(
     scope: BrandScope,
-    filter: {
-      readonly from?: Date | undefined;
-      readonly to?: Date | undefined;
-      readonly machineId?: string | undefined;
-    },
-  ): Promise<RevenueSplit> {
+    query: RevenueRangeQuery &
+      Pick<RevenueOrderFilter, 'page' | 'pageSize' | 'brandId' | 'revenueOwner'>,
+  ): Promise<{ items: RevenueOrder[]; total: number }> {
+    const { items, total } = await this.queries.revenueOrders({
+      ...this.revenueFilter(scope, query),
+      page: query.page,
+      pageSize: query.pageSize,
+      brandId: query.brandId,
+      revenueOwner: query.revenueOwner,
+    });
+    return { items: items.map((o) => ({ ...o, paidAt: o.paidAt.toISOString() })), total };
+  }
+
+  /** Chỉ Super Admin; bỏ trống khoảng = từ đầu tháng (giờ Việt Nam) tới hiện tại. */
+  private revenueFilter(scope: BrandScope, query: RevenueRangeQuery): RevenueFilter {
     if (scope.kind !== 'UNRESTRICTED') {
       throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
     }
     const now = this.clock.now();
-    const to = filter.to ?? now;
-    const from = filter.from ?? vnMonthStart(now);
+    const to = query.to ?? now;
+    const from = query.from ?? vnMonthStart(now);
     if (to <= from) throw invalidField('to', 'rev.periodEndBeforeStart');
-    const split = await this.queries.revenueSplit({ from, to, machineId: filter.machineId });
-    return {
-      periodStart: vnDate(from),
-      periodEnd: vnDate(new Date(to.getTime() - 1)),
-      currency: DEFAULT_CURRENCY,
-      ...split,
-    };
+    return { from, to, machineId: query.machineId };
   }
 
   /**

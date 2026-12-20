@@ -2470,6 +2470,67 @@ components:
         platformRevenue: { $ref: '#/components/schemas/Money' }
         orderCountBrand: { type: integer }
         orderCountPlatform: { type: integer }
+        forfeitedCount:
+          type: integer
+          description: Trong các đơn được tính, số đơn khách đã trả tiền nhưng bỏ lượt (FORFEITED).
+        byDay:
+          type: array
+          description: Từng ngày (giờ Việt Nam) có đơn được tính, cũ trước. key = label = YYYY-MM-DD.
+          items: { $ref: '#/components/schemas/RevenueBreakdownRow' }
+        byBrand:
+          type: array
+          description: >-
+            Theo thương hiệu sở hữu sản phẩm (orders.brand_id), nhiều tiền trước. Phần PLATFORM của
+            một thương hiệu là doanh thu từ hàng của thương hiệu đó sau thanh lý. sublabel = mã thương hiệu.
+          items: { $ref: '#/components/schemas/RevenueBreakdownRow' }
+        byMachine:
+          type: array
+          description: Theo máy, nhiều tiền trước. sublabel = số serial.
+          items: { $ref: '#/components/schemas/RevenueBreakdownRow' }
+        byProduct:
+          type: array
+          description: >-
+            Theo sản phẩm, nhiều tiền trước. label là tên chụp lúc tạo đơn, sublabel = tên thương hiệu.
+          items: { $ref: '#/components/schemas/RevenueBreakdownRow' }
+
+    RevenueBreakdownRow:
+      type: object
+      required:
+        [key, label, brandRevenue, platformRevenue, orderCountBrand, orderCountPlatform, forfeitedCount]
+      description: Một dòng chi tiết của doanh thu tách hai nguồn, cùng tập đơn với phần tổng (FR-REV-04).
+      properties:
+        key: { type: string }
+        label: { type: string }
+        sublabel: { type: [string, 'null'] }
+        brandRevenue: { $ref: '#/components/schemas/Money' }
+        platformRevenue: { $ref: '#/components/schemas/Money' }
+        orderCountBrand: { type: integer }
+        orderCountPlatform: { type: integer }
+        forfeitedCount: { type: integer }
+
+    RevenueOrder:
+      type: object
+      required:
+        [id, paidAt, paymentReference, status, revenueOwner, amount, currency, brandId, brandName,
+         machineId, machineDisplayName, machineSerial, slotNumber, productName]
+      description: Một đơn được tính vào doanh thu tách hai nguồn (FR-REV-04).
+      properties:
+        id: { type: string, format: uuid }
+        paidAt: { type: string, format: date-time }
+        paymentReference: { type: string }
+        status:
+          type: string
+          enum: [DISPENSED, FORFEITED]
+        revenueOwner: { $ref: '#/components/schemas/RevenueOwner' }
+        amount: { $ref: '#/components/schemas/Money' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        brandId: { type: string, format: uuid }
+        brandName: { type: string }
+        machineId: { type: string, format: uuid }
+        machineDisplayName: { type: string }
+        machineSerial: { type: string }
+        slotNumber: { type: integer }
+        productName: { type: string, description: Tên sản phẩm chụp lúc tạo đơn. }
 
     # ---------------------------------------------------------------------------------
     # INV, RFQ
@@ -7514,6 +7575,43 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RevenueSplit' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /revenue/orders:
+    get:
+      tags: [REV]
+      summary: Danh sách đơn được tính vào doanh thu tách hai nguồn
+      operationId: listRevenueOrders
+      description: >-
+        FR-REV-04: chỉ Platform Super Admin. Cùng tập đơn và cùng khoảng mặc định với /revenue/split
+        (DISPENSED hoặc FORFEITED, theo paid_at), mới trước.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - name: machineId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: brandId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: revenueOwner
+          in: query
+          schema: { $ref: '#/components/schemas/RevenueOwner' }
+      responses:
+        '200':
+          description: Đơn được tính
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RevenueOrder' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   # -----------------------------------------------------------------------------------
