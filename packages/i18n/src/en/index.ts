@@ -1654,6 +1654,7 @@ export const en: SameKeysAs<typeof vi> = {
       'A slot needs a product assigned before the kiosk sells it. Click "Configure" to finish.',
     mySlotsOrders: 'Orders in period',
     mySlotsRevenue: 'Revenue in period',
+    mySlotsSold: 'Sold in period',
     mySlotsRentalEnds: 'Invoice ends',
     mySlotsConfigure: 'Configure',
     mySlotsTotalSlots: 'Rented slots',

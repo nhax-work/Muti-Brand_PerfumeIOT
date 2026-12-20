@@ -236,16 +236,22 @@ export default function MySlotsPage() {
       ),
     },
     {
+      // Một đơn là một lượt xịt, đếm cùng quy tắc với doanh thu: lượt đã xịt và lượt đã trả tiền nhưng
+      // khách không bấm nút, theo ngày thanh toán trong kỳ.
+      title: t('ui.mySlotsSold'),
+      key: 'sold',
+      width: 120,
+      align: 'right',
+      render: (_, { report: r }) => (
+        <TwoLine main={formatNumber(r?.orderCount ?? 0)} sub={t('ui.mySlotsPerSpray')} />
+      ),
+    },
+    {
       title: t('ui.mySlotsRevenue'),
       key: 'revenue',
       width: 150,
       align: 'right',
-      render: (_, { report: r }) => (
-        <TwoLine
-          main={formatVnd(r?.revenue ?? '0')}
-          sub={t('ui.dashOrdersDetail', { count: r?.orderCount ?? 0 })}
-        />
-      ),
+      render: (_, { report: r }) => formatVnd(r?.revenue ?? '0'),
     },
     {
       title: t('ui.mySlotsRentalEnds'),
@@ -380,7 +386,7 @@ export default function MySlotsPage() {
             columns={columns}
             dataSource={sortedRows}
             pagination={false}
-            scroll={{ x: 1060 }}
+            scroll={{ x: 1180 }}
             locale={{ emptyText: <Empty description={t('ui.mySlotsEmpty')} /> }}
           />
         </PageCard>

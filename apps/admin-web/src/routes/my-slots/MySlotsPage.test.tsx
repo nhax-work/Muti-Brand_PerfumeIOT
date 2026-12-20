@@ -195,7 +195,9 @@ describe('MySlotsPage — Slot của tôi', () => {
     expect(within(sellingRow).getByText('Aurore Matinale')).toBeTruthy();
     expect(within(sellingRow).getByText('Đang bán')).toBeTruthy();
     expect(within(sellingRow).getByText('412')).toBeTruthy();
-    expect(within(sellingRow).getByText('12 đơn')).toBeTruthy();
+    // Cột "Đã bán trong kỳ": một đơn là một lượt xịt.
+    const soldCell = within(sellingRow).getByText('12').closest('.two-line')!;
+    expect(soldCell.textContent).toBe('12lượt xịt');
     expect(within(sellingRow).getByText(/420\.000 VND/)).toBeTruthy();
 
     // Slot chưa đặt giá: chưa nhận đơn (FR-SLT-29) — hiện "Chưa cấu hình", không phải "Tạm ngưng".

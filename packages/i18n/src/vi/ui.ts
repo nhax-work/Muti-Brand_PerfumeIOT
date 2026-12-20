@@ -736,6 +736,7 @@ export const ui = {
     'Slot cần được gán sản phẩm thì kiosk mới bán. Bấm "Cấu hình" để hoàn tất.',
   mySlotsOrders: 'Đơn trong kỳ',
   mySlotsRevenue: 'Doanh thu trong kỳ',
+  mySlotsSold: 'Đã bán trong kỳ',
   mySlotsRentalEnds: 'Hết hạn hóa đơn',
   mySlotsConfigure: 'Cấu hình',
   mySlotsTotalSlots: 'Slot đang thuê',
