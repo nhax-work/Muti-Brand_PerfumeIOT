@@ -2404,6 +2404,7 @@ export const ui = {
   myAgreementPending:
     'Thương hiệu chưa đồng ý bản hợp đồng khung đang áp dụng. Cần đồng ý trước khi thuê slot mới.',
   myAgreementAcceptedAt: 'Đồng ý lúc',
+  downloadAgreement: 'Tải hợp đồng (.docx)',
   myAgreementEmpty: 'Nền tảng chưa công bố hợp đồng khung nào.',
   // Giao diện vòng 6
   timeJustNow: 'Vừa xong',

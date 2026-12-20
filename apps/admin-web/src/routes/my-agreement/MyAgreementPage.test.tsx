@@ -63,6 +63,26 @@ describe('MyAgreementPage', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
+  it('test_FR_SLT_49_brand_downloads_agreement_docx', () => {
+    const createUrl = vi.fn(() => 'blob:agreement');
+    const revokeUrl = vi.fn();
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+    let fileName = '';
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      fileName = this.download;
+    });
+    renderScreen(<MyAgreementPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tải hợp đồng/ }));
+
+    expect(fileName).toBe('Hợp đồng dịch vụ ScentStation (2.0).docx');
+    expect(createUrl).toHaveBeenCalledTimes(1);
+    expect(revokeUrl).toHaveBeenCalledWith('blob:agreement');
+    click.mockRestore();
+  });
+
   it('test_FR_SLT_49_no_published_agreement_shows_empty_state', () => {
     mockQuery = {
       error: new ApiRequestError(404, { code: 'NOT_FOUND', message: 'x' } as never),

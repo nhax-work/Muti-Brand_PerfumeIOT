@@ -3362,6 +3362,7 @@ export const en: SameKeysAs<typeof vi> = {
     myAgreementPending:
       'Your brand has not accepted the framework agreement in effect. Acceptance is required before renting new slots.',
     myAgreementAcceptedAt: 'Accepted at',
+    downloadAgreement: 'Download contract (.docx)',
     myAgreementEmpty: 'The platform has not published a framework agreement yet.',
     // Round 6 interface
     timeJustNow: 'Just now',

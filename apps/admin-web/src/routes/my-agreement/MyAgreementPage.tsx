@@ -1,8 +1,12 @@
+import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Descriptions, Empty, Skeleton, Space } from 'antd';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
 import {
   AgreementDocument,
+  agreementFileName,
+  agreementToDocx,
+  downloadDocx,
   FrameworkAgreementModal,
   useCurrentAgreement,
 } from '@/shared/agreement';
@@ -30,7 +34,41 @@ function MyAgreement() {
 
   return (
     <Page>
-      <PageHead title={t('ui.frameworkAgreementTitle')} />
+      <PageHead
+        title={t('ui.frameworkAgreementTitle')}
+        extra={
+          data ? (
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={() =>
+                downloadDocx(
+                  agreementFileName(data.agreement.title, data.agreement.version),
+                  agreementToDocx(data.agreement.content, [
+                    ...(data.agreement.publishedAt
+                      ? [
+                          {
+                            label: t('ui.agreementPublishedAtLabel'),
+                            value: formatDateTime(data.agreement.publishedAt),
+                          },
+                        ]
+                      : []),
+                    ...(data.acceptance
+                      ? [
+                          {
+                            label: t('ui.myAgreementAcceptedAt'),
+                            value: formatDateTime(data.acceptance.acceptedAt),
+                          },
+                        ]
+                      : []),
+                  ]),
+                )
+              }
+            >
+              {t('ui.downloadAgreement')}
+            </Button>
+          ) : undefined
+        }
+      />
 
       {data ? (
         <>
