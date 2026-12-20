@@ -62,7 +62,6 @@ const FIELDS: readonly (readonly [string, MessageKey, Format?])[] = [
   ['firmware_version', 'ui.firmwareVersion'],
   ['configuration_version', 'ui.mqttConfigVersion'],
   ['operating_mode', 'ui.operatingMode', 'enum'],
-  ['uptime_sec', 'ui.mqttUptime'],
   ['power_status', 'ui.mqttPower', 'enum'],
   ['sensor_present', 'ui.mqttDoorSensors', 'yes'],
   ['inputs_valid', 'ui.mqttDoorInputs', 'yes'],

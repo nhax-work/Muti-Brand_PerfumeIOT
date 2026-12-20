@@ -106,8 +106,9 @@ Sau khi deploy API/web và nạp firmware hỗ trợ telemetry Wi-Fi (`scentstat
 
 Khi máy offline hoặc dữ liệu cũ quá 120 giây, web ghi rõ đây là thông tin gần nhất. Firmware cũ chưa gửi trường Wi-Fi sẽ hiện chưa có dữ liệu. Có thể xem các mẫu riêng ở mục Telemetry, loại `WIFI_STATUS`.
 
-Nhật ký MQTT chỉ hiện sự cố và thay đổi kết nối: chập chờn, mất liên lạc, kết nối trở lại, chuyển
-sang Wi-Fi dự phòng hoặc trở lại mạng chính. Không liệt kê heartbeat/telemetry định kỳ. Backend lưu
+Nhật ký sự cố hiện chập chờn, mất liên lạc, kết nối trở lại, chuyển sang Wi-Fi dự phòng hoặc trở lại
+mạng chính. Bảng bản tin MQTT vẫn giữ đầy đủ thông số heartbeat/telemetry, cấu hình, lệnh và kết quả,
+có nút mở rộng xem chi tiết; chỉ ẩn bộ đếm thời gian ESP đã chạy (`uptime_sec`). Backend lưu
 đổi đường Wi-Fi theo telemetry mới hơn; dữ liệu lặp, RSSI thay đổi và mẫu cũ gửi bù không tạo sự kiện
 chuyển mạng giả. Bảng hiện các sự kiện cần chú ý trong 20 sự kiện thiết bị gần nhất.
 

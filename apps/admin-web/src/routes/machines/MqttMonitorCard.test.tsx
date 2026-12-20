@@ -138,7 +138,7 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     expect(screen.getAllByText('Chưa rõ')).toHaveLength(2);
     expect(screen.queryByText('Đã đóng')).toBeNull();
   });
-  it('test_FR_IOT_05_routine_telemetry_is_not_a_history_row', () => {
+  it('test_FR_IOT_04_telemetry_details_remain_available_without_esp_uptime', () => {
     data.messages = [
       {
         id: 'details',
@@ -151,14 +151,20 @@ describe('Thẻ giám sát MQTT theo máy', () => {
           power_status: 'AC',
           wifi_ssid: 'Demo network',
           wifi_rssi_dbm: -48,
+          uptime_sec: 1277,
           slot_1_actuator_status: 'IDLE',
         },
       },
     ];
     renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Chưa ghi nhận sự cố hoặc thay đổi kết nối.')).toBeTruthy();
-    expect(screen.queryByText('Nguồn điện chính')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Expand row' })).toBeNull();
+    expect(screen.getByText('Nguồn điện chính')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand row' }));
+    expect(screen.getByText('Demo network')).toBeTruthy();
+    expect(screen.getByText('-48 dBm')).toBeTruthy();
+    expect(screen.getByText('Cụm chấp hành 1')).toBeTruthy();
+    expect(screen.queryByText('Thời gian ESP đã chạy (giây)')).toBeNull();
+    expect(screen.queryByText('1.277')).toBeNull();
     expect(screen.queryByText(/"wifi_ssid"/)).toBeNull();
   });
   it('hiện từng bình và không hiển thị trạng thái cũ khi broker mất kết nối', () => {
@@ -218,7 +224,7 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     expect(screen.getByText('Chưa ghi nhận sự cố hoặc thay đổi kết nối.')).toBeTruthy();
     expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();
   });
-  it('publish thành công còn chờ, tổng quan giữ thông số nhưng ẩn bản tin định kỳ', () => {
+  it('publish thành công còn chờ, bảng giữ chiều, topic và phiên bản cấu hình', () => {
     data.broker.state = 'CONNECTED';
     data.heartbeat.state = 'ONLINE';
     data.configuration = {
@@ -249,11 +255,13 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     };
     renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Chờ ESP nhận cấu hình')).toBeTruthy();
-    expect(screen.queryByText('Backend → ESP')).toBeNull();
-    expect(screen.queryByText('scentstation/M001/config')).toBeNull();
+    expect(screen.getByText('Backend → ESP')).toBeTruthy();
+    expect(screen.getByText('scentstation/M001/config')).toBeTruthy();
+    expect(screen.getByText('Cấu hình máy')).toBeTruthy();
+    expect(screen.getByText('Phiên bản cấu hình')).toBeTruthy();
     expect(screen.getAllByText('M001').length).toBeGreaterThan(0);
     expect(screen.queryByText('{"configuration_version":12}')).toBeNull();
-    expect(screen.queryByText('Đã gửi tới broker')).toBeNull();
+    expect(screen.getByText('Đã gửi tới broker')).toBeTruthy();
     expect(screen.getByText(/READ_MISMATCH/)).toBeTruthy();
     expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();
   });
@@ -326,6 +334,33 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     expect(screen.queryByText('Thiết bị khởi động')).toBeNull();
     expect(screen.queryByText('Đổi chế độ hoạt động')).toBeNull();
     expect(screen.queryByText('scentstation/M001/heartbeat')).toBeNull();
+    expect(screen.queryByText('1.277')).toBeNull();
+  });
+  it('test_FR_IOT_01_heartbeat_metadata_is_preserved_while_only_uptime_is_hidden', () => {
+    data.heartbeat.uptimeSec = 1277;
+    data.messages = [
+      {
+        id: 'heartbeat-with-details',
+        at: data.observedAt,
+        direction: 'IN',
+        kind: 'heartbeat',
+        topic: 'scentstation/M001/heartbeat',
+        status: 'ACCEPTED',
+        fields: {
+          firmware_version: 'firmware-full-details',
+          configuration_version: 42,
+          operating_mode: 'NORMAL',
+          uptime_sec: 1277,
+        },
+      },
+    ];
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('scentstation/M001/heartbeat')).toBeTruthy();
+    expect(screen.getByText('firmware-full-details')).toBeTruthy();
+    expect(screen.getByText('42')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand row' }));
+    expect(screen.getAllByText('Vận hành bình thường').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Thời gian ESP đã chạy (giây)')).toBeNull();
     expect(screen.queryByText('1.277')).toBeNull();
   });
   it('hiện lỗi tải và cảnh báo mô phỏng cùng thời điểm dữ liệu cũ', () => {

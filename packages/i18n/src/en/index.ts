@@ -1107,7 +1107,7 @@ export const en: SameKeysAs<typeof vi> = {
     slotBottleCheckSealCode: 'Seal code',
     slotBottleCheckDone: 'Slot unlocked',
     mqttHint:
-      'Refreshes every 2 seconds. The log shows incidents, connection changes and recovery only.',
+      'Refreshes every 2 seconds. Message details remain available; only the ESP uptime counter is hidden. Incidents and connection changes are listed separately below.',
     mqttLive: 'Auto refresh',
     mqttBroker: 'Backend ↔ broker',
     mqttDevice: 'ESP heartbeat',
