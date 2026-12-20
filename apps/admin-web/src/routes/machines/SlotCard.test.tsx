@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/shared/i18n';
 import type { Brand, MachineSlot, SlotRental } from './api';
 import { SlotCard } from './components/SlotCard';
+import { formatDate } from '@/shared/format';
 
 beforeAll(() => {
   global.ResizeObserver = class ResizeObserver {
@@ -87,6 +88,31 @@ describe('SlotCard Component', () => {
     currency: 'VND',
     revenueSharePercent: 10,
   };
+
+  it('thẻ slot hiện số hóa đơn, ngày bắt đầu, ngày kết thúc và số ngày còn lại (ADR-0062 mục 7)', () => {
+    // ADR-0062 mục 7: thẻ slot hiện hợp đồng đang giữ slot — số hóa đơn, ngày bắt đầu, ngày kết thúc,
+    // số ngày còn lại.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-21T23:59:59Z'));
+    render(
+      <TestWrapper>
+        <SlotCard
+          slot={mockSlot}
+          rental={{ ...mockRental, stage: 'EXPIRING', invoiceNumber: 'HD-20260101-000007' }}
+          brand={mockBrand}
+        />
+      </TestWrapper>,
+    );
+
+    expect(screen.getByText('HD-20260101-000007')).toBeDefined();
+    expect(
+      screen.getByText(
+        `${formatDate('2026-01-01T00:00:00Z')} – ${formatDate('2026-12-31T23:59:59Z')}`,
+      ),
+    ).toBeDefined();
+    expect(screen.getByText('Còn 10 ngày')).toBeDefined();
+    vi.useRealTimers();
+  });
 
   it('hiển thị đầy đủ số slot và thông tin thương hiệu đang thuê', () => {
     const onOpenConfig = vi.fn();

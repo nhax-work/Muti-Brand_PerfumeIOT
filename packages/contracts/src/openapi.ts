@@ -1372,6 +1372,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/slot-rentals/{id}/product-periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lịch sử sản phẩm của hóa đơn
+         * @description FR-SLT-63 (ADR-0062 mục 5): các giai đoạn hóa đơn bán từng sản phẩm, cũ nhất trước, kèm số lượt xịt và doanh thu của mỗi giai đoạn. Ngoài phạm vi thương hiệu trả FORBIDDEN_SCOPE (FR-AUTH-08).
+         */
+        get: operations["listSlotProductPeriods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/slot-rentals/{id}/renew": {
         parameters: {
             query?: never;
@@ -4715,6 +4737,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/brand-overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tổng quan theo thương hiệu
+         * @description FR-RPT-16 (ADR-0062 mục 6): mỗi thương hiệu một dòng gồm slot đang thuê, máy, hóa đơn hết hạn gần nhất, hóa đơn quá hạn, phí lưu kho còn nợ, slot sắp hết hàng, số đơn và doanh thu trong kỳ. Tài khoản nền tảng thấy mọi thương hiệu; Brand Admin chỉ thấy thương hiệu mình (FR-RPT-10). Chỉ tính đơn revenueOwner = BRAND (FR-REV-06).
+         */
+        get: operations["getBrandOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/brand-overview/{brandId}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Từng slot của một thương hiệu
+         * @description FR-RPT-16 AC5: các slot thương hiệu đang giữ, kèm hóa đơn đã kết thúc có đơn trong kỳ. Lịch sử sản phẩm của từng hóa đơn lấy ở GET /slot-rentals/{id}/product-periods. Brand Admin xem thương hiệu khác nhận 403 FORBIDDEN_SCOPE; thương hiệu không tồn tại trả 404.
+         */
+        get: operations["getBrandOverviewSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/inventory": {
         parameters: {
             query?: never;
@@ -5872,6 +5936,32 @@ export interface components {
         SlotProductAssign: {
             /** Format: uuid */
             fragranceProductId: string;
+        };
+        /** @description Một giai đoạn hóa đơn bán một sản phẩm trên một slot (FR-SLT-63, ADR-0062 mục 5). Giai đoạn đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn kết thúc. Số lượt xịt và doanh thu tính từ đơn của đúng hóa đơn, slot và sản phẩm đó, tạo trong giai đoạn. Brand Admin chỉ thấy đơn có doanh thu thuộc thương hiệu (FR-REV-06). */
+        SlotProductPeriod: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            slotId: string;
+            /** Format: uuid */
+            machineId: string;
+            machineDisplayName: string;
+            slotNumber: number;
+            /** Format: uuid */
+            fragranceProductId: string;
+            productName: string;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description null khi đang bán.
+             */
+            endedAt: string | null;
+            /** @description Số đơn DISPENSED. */
+            dispenseCount: number;
+            /** @description Tổng tiền đơn DISPENSED và FORFEITED, như kỳ chi trả (ADR-0013). */
+            revenue: components["schemas"]["Money"];
+            currency: components["schemas"]["Currency"];
         };
         /** @description Brand Admin mua gói mới cho chính slot đang thuê (FR-SLT-12, ADR-0006). Giá lượt xịt và sản phẩm giữ nguyên từ hóa đơn cũ; kỳ hạn tính theo gói. */
         SlotRentalRenew: {
@@ -8154,6 +8244,69 @@ export interface components {
             orderCount: number;
             revenue: components["schemas"]["Money"];
         };
+        /** @description Một dòng của tổng quan theo thương hiệu (FR-RPT-16, ADR-0062 mục 6). "Đang thuê" là hóa đơn đã trả tiền và còn giữ slot: chờ lắp chai, ACTIVE, EXPIRING, GRACE. */
+        BrandOverviewItem: {
+            /** Format: uuid */
+            brandId: string;
+            brandName: string;
+            /** @description Số hóa đơn đang thuê. */
+            rentedSlotCount: number;
+            /** @description Máy có slot đang thuê, xếp theo tên. */
+            machines: {
+                /** Format: uuid */
+                machineId: string;
+                displayName: string;
+            }[];
+            /** @description Hóa đơn ACTIVE hoặc EXPIRING hết hạn sớm nhất; null nếu không có. */
+            nextExpiry: {
+                /** Format: uuid */
+                slotRentalId: string;
+                invoiceNumber: string;
+                /** Format: date-time */
+                endsAt: string;
+            } | null;
+            /** @description Số hóa đơn quá hạn đang trong ân hạn (GRACE). */
+            overdueRentalCount: number;
+            /** @description Phí lưu kho còn nợ của mọi hóa đơn: phí chưa miễn, trừ phần đã trừ vào kỳ chi trả và phần đã thu qua hóa đơn gia hạn (FR-EXP-12). */
+            outstandingGraceFee: components["schemas"]["Money"];
+            /** @description Số slot đang thuê có chai sắp hết hoặc hết (cùng điều kiện với FR-RPT-07). */
+            lowStockSlotCount: number;
+            /** @description Số đơn DISPENSED và FORFEITED trả tiền trong kỳ. */
+            orderCount: number;
+            /** @description Tổng tiền các đơn đó. */
+            revenue: components["schemas"]["Money"];
+        };
+        /** @description Một slot trong tổng quan của một thương hiệu (FR-RPT-16 AC5). */
+        BrandOverviewSlot: {
+            /** Format: uuid */
+            slotRentalId: string;
+            invoiceNumber: string;
+            stage: components["schemas"]["RentalInvoiceStage"];
+            /** Format: uuid */
+            machineId: string;
+            machineDisplayName: string;
+            locationName: string;
+            /** Format: uuid */
+            slotId: string;
+            slotNumber: number;
+            /** Format: uuid */
+            fragranceProductId: string | null;
+            productName: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            /** @description Tồn ước tính của slot; null khi hóa đơn không còn đứng bán trên slot. */
+            remainingMl: number | null;
+            remainingSprays: number | null;
+            lowStock: boolean;
+            /** @description Số đơn DISPENSED và FORFEITED của hóa đơn, trả tiền trong kỳ. */
+            orderCount: number;
+            revenue: components["schemas"]["Money"];
+            outstandingGraceFee: components["schemas"]["Money"];
+        };
         InventoryReportItem: {
             /** Format: uuid */
             brandId: string;
@@ -10383,6 +10536,30 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listSlotProductPeriods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Các giai đoạn, cũ nhất trước */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotProductPeriod"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     renewSlotRental: {
@@ -15333,6 +15510,63 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getBrandOverview: {
+        parameters: {
+            query?: {
+                /** @description Mốc đầu khoảng thời gian (bao gồm) */
+                from?: components["parameters"]["from"];
+                /** @description Mốc cuối khoảng thời gian (không bao gồm) */
+                to?: components["parameters"]["to"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tổng quan theo thương hiệu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandOverviewItem"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getBrandOverviewSlots: {
+        parameters: {
+            query?: {
+                /** @description Mốc đầu khoảng thời gian (bao gồm) */
+                from?: components["parameters"]["from"];
+                /** @description Mốc cuối khoảng thời gian (không bao gồm) */
+                to?: components["parameters"]["to"];
+            };
+            header?: never;
+            path: {
+                brandId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách slot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandOverviewSlot"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getInventoryReport: {

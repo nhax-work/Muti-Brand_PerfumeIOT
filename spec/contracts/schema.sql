@@ -76,6 +76,9 @@
 --                  ADR-0062 mục 4 (khách xác nhận sẵn sàng rồi mới tạo lệnh xịt) —
 --                  orders.ready_confirmed_at, chk_order_ready_after_paid; áp bằng
 --                  migrations/1797580800000_*.
+--                  ADR-0062 mục 5 (lịch sử sản phẩm theo slot) — bảng slot_product_periods,
+--                  hàm fn_rental_sells_product, trigger trg_slot_rentals_product_period, §10j; áp
+--                  bằng migrations/1797667200000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -92,6 +95,7 @@
 --   §10e Ảnh chụp đơn hàng bất biến (ADR-0009) · §10f Phiếu khiếu nại hoàn tiền (ADR-0012)
 --   §10g Hợp đồng, kỳ chi trả, phiếu trả hàng (ADR-0013, ADR-0014)
 --   §10h Bằng chứng camera an ninh (ADR-0032) · §10i Khiếu nại của thương hiệu (ADR-0039)
+--   §10j Lịch sử sản phẩm theo slot (ADR-0062)
 --   §11 Audit log append-only (FR-AUD-09, NFR-SEC-08)
 --   §12 Row-Level Security — mẫu, chưa bật
 --   §13 Ràng buộc thuộc tầng domain service, KHÔNG nằm ở CSDL
@@ -3135,6 +3139,105 @@ COMMENT ON TABLE brand_complaint_messages IS
     'là nội dung thương hiệu mô tả khi mở phiếu.';
 COMMENT ON COLUMN brand_complaint_messages.author_side IS
     'Bên gửi, ghi lúc tạo theo phạm vi người gửi: BRAND (tài khoản thuộc thương hiệu) hoặc PLATFORM.';
+
+
+-- =====================================================================================
+-- §10j. LỊCH SỬ SẢN PHẨM THEO SLOT (ADR-0062 mục 5, FR-SLT-63)
+--
+-- Bảng do trigger trên slot_rentals ghi, không module nào ghi tay. Migration còn nạp lại dữ liệu cũ
+-- từ nhật ký slt.slot_rental.product_assigned; phần đó chỉ chạy một lần nên không nằm ở đây.
+-- =====================================================================================
+
+CREATE TABLE slot_product_periods (
+    id                   uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    -- CASCADE từ hóa đơn và sản phẩm chỉ phục vụ dọn dữ liệu test: nghiệp vụ không xóa cứng hai bảng đó
+    -- (sản phẩm ngừng bán chỉ chuyển DISCONTINUED). Từ slot thì không CASCADE: xóa slot đã có lịch sử
+    -- phải bị từ chối (FR-SLT-02, test_FR_SLT_02_no_foreign_key_cascades_from_slot).
+    slot_rental_id       uuid        NOT NULL REFERENCES slot_rentals (id) ON DELETE CASCADE,
+    slot_id              uuid        NOT NULL REFERENCES machine_slots (id),
+    fragrance_product_id uuid        NOT NULL REFERENCES fragrance_products (id) ON DELETE CASCADE,
+    started_at           timestamptz NOT NULL,
+    ended_at             timestamptz,
+
+    CONSTRAINT chk_slot_product_period_range
+        CHECK (ended_at IS NULL OR ended_at > started_at)
+);
+
+-- Mỗi hóa đơn có nhiều nhất một giai đoạn đang mở.
+CREATE UNIQUE INDEX uq_slot_product_period_open
+    ON slot_product_periods (slot_rental_id) WHERE ended_at IS NULL;
+CREATE INDEX idx_slot_product_periods_rental ON slot_product_periods (slot_rental_id, started_at);
+CREATE INDEX idx_slot_product_periods_slot   ON slot_product_periods (slot_id, started_at);
+
+COMMENT ON TABLE slot_product_periods IS
+    'Lịch sử sản phẩm theo slot (ADR-0062 mục 5, FR-SLT-63): mỗi dòng là một giai đoạn hóa đơn bán một '
+    'sản phẩm trên một slot. Chỉ trigger trg_slot_rentals_product_period ghi; người gán nằm trong nhật '
+    'ký slt.slot_rental.product_assigned.';
+COMMENT ON COLUMN slot_product_periods.started_at IS
+    'Lúc bắt đầu bán: gán sản phẩm, kích hoạt hóa đơn gia hạn, hoặc chuyển sang slot mới.';
+COMMENT ON COLUMN slot_product_periods.ended_at IS
+    'NULL khi đang bán. Đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn RENEWED, CLOSED, TERMINATED.';
+
+-- Hóa đơn đang bán sản phẩm: có sản phẩm, và ở trạng thái bán được hoặc DRAFT chờ nạp hàng của lần thuê
+-- đầu. Hóa đơn gia hạn còn DRAFT chưa tính, vì hóa đơn cũ vẫn đang bán trên slot đó. So sánh qua ::text như
+-- các ràng buộc khác trên slot_rentals.
+CREATE FUNCTION fn_rental_sells_product(
+    p_status     slot_rental_status,
+    p_product_id uuid,
+    p_paid_at    timestamptz,
+    p_previous   uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT p_product_id IS NOT NULL
+       AND (p_status::text IN ('ACTIVE', 'EXPIRING', 'GRACE', 'LIQUIDATED')
+            OR (p_status::text = 'DRAFT' AND p_paid_at IS NOT NULL AND p_previous IS NULL));
+$$;
+
+CREATE FUNCTION fn_slot_rentals_product_period()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    was_open boolean := false;
+    is_open  boolean := fn_rental_sells_product(
+        NEW.status, NEW.fragrance_product_id, NEW.paid_at, NEW.previous_rental_id);
+    v_at     timestamptz := now();
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        was_open := fn_rental_sells_product(
+            OLD.status, OLD.fragrance_product_id, OLD.paid_at, OLD.previous_rental_id);
+        IF was_open AND is_open
+           AND OLD.slot_id = NEW.slot_id
+           AND OLD.fragrance_product_id = NEW.fragrance_product_id THEN
+            RETURN NULL;
+        END IF;
+        -- Giai đoạn mở ngay trong transaction này thì không dài chút nào: xóa thay vì đóng.
+        DELETE FROM slot_product_periods
+         WHERE slot_rental_id = NEW.id AND ended_at IS NULL AND started_at >= v_at;
+        UPDATE slot_product_periods
+           SET ended_at = v_at
+         WHERE slot_rental_id = NEW.id AND ended_at IS NULL;
+    ELSIF is_open THEN
+        -- Hóa đơn tạo thẳng ở trạng thái đang bán (dữ liệu mẫu, hóa đơn cũ): bán từ mốc sớm hơn giữa lúc gán
+        -- sản phẩm và starts_at.
+        v_at := least(NEW.product_assigned_at, NEW.starts_at, now());
+    END IF;
+
+    IF is_open THEN
+        INSERT INTO slot_product_periods (slot_rental_id, slot_id, fragrance_product_id, started_at)
+        VALUES (NEW.id, NEW.slot_id, NEW.fragrance_product_id, v_at);
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER trg_slot_rentals_product_period
+    AFTER INSERT OR UPDATE OF status, slot_id, fragrance_product_id, paid_at ON slot_rentals
+    FOR EACH ROW EXECUTE FUNCTION fn_slot_rentals_product_period();
+
 
 
 -- =====================================================================================

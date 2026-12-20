@@ -147,6 +147,12 @@ beforeEach(reset);
 
 afterAll(async () => {
   await reset();
+  // Hóa đơn đã quay về slot cũ nhưng lịch sử sản phẩm vẫn ghi slot ở máy 2, 3 (ADR-0062).
+  await client.query(
+    `DELETE FROM slot_product_periods
+      WHERE slot_id IN (SELECT id FROM machine_slots WHERE machine_id = ANY($1::uuid[]))`,
+    [[machine2, machine3]],
+  );
   await client.query(`DELETE FROM machine_slots WHERE machine_id = ANY($1::uuid[])`, [
     [machine2, machine3],
   ]);

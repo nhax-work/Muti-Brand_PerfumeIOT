@@ -8,6 +8,7 @@ export type SlotRental = components['schemas']['SlotRental'];
 export type RentalCheckout = components['schemas']['RentalCheckout'];
 export type RentalQuote = components['schemas']['RentalQuote'];
 export type RentalInvoice = components['schemas']['RentalInvoice'];
+export type SlotProductPeriod = components['schemas']['SlotProductPeriod'];
 export type RentalPaymentIntent = components['schemas']['RentalPaymentIntent'];
 export type RentalInvoiceStage = components['schemas']['RentalInvoiceStage'];
 export type Product = components['schemas']['Product'];
@@ -168,6 +169,20 @@ export function useRentalInvoice(id: string | undefined) {
     queryFn: () =>
       unwrap(
         api.GET('/slot-rentals/{id}/invoice', {
+          params: { path: { id: id! } },
+        }),
+      ),
+    enabled: Boolean(id),
+  });
+}
+
+/** Lịch sử sản phẩm của hóa đơn, kèm số lượt xịt và doanh thu (FR-SLT-63). */
+export function useSlotProductPeriods(id: string | undefined) {
+  return useQuery({
+    queryKey: ['slot-product-periods', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/slot-rentals/{id}/product-periods', {
           params: { path: { id: id! } },
         }),
       ),

@@ -264,6 +264,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-SLT-60 | Hệ thống phải cho phép Brand Admin chọn chuyển sang slot trống cùng giá thuê ở máy khác, hoặc nhận hoàn tiền, trong `RELOCATION_RESPONSE_DAYS` ngày; quá hạn thì tự chọn hoàn tiền và trả hàng tại kho; kỳ thuê đã bắt đầu chạy tiếp khi lắp chai đầu tiên ở slot mới hoặc sau `RENTAL_MAX_STOCKING_DAYS` ngày (ADR-0037) | BR-009, BR-011, BR-012 | M |
 | FR-SLT-61 | Hệ thống phải cho phép Platform Super Admin ghi nhận đã hoàn tiền thuê kèm mã giao dịch, sau khi xác thực lại và cùng điều kiện với chi trả doanh thu, mỗi hóa đơn một lần (ADR-0037) | BR-008, BR-009 | M |
 | FR-SLT-62 | Hệ thống phải hiển thị cho Brand Admin các địa điểm còn slot trống trên bản đồ và mức quan tâm của từng slot trống theo ba mức LOW, MEDIUM, HIGH, tính từ số đơn từ trước tới nay của slot so với các slot khác, không hiện số đơn, hạng, sản phẩm hay thương hiệu; chưa đủ dữ liệu hoặc hợp đồng khung hiện hành chưa phải v2.0 thì không hiện mức (ADR-0037) | BR-011, BR-012 | M |
+| FR-SLT-63 | Hệ thống phải ghi lại từng giai đoạn mỗi hóa đơn bán một sản phẩm trên một slot, gồm sản phẩm, slot, thời điểm bắt đầu và kết thúc, khép giai đoạn khi đổi sản phẩm, đổi slot hoặc hóa đơn kết thúc, và hiển thị từng giai đoạn kèm số lượt xịt và doanh thu của đúng sản phẩm đó (ADR-0062) | BR-008, BR-009 | M |
 
 ## A7. FR-EXP — Ân hạn, gia hạn và thanh lý hàng tồn
 
@@ -541,6 +542,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-RPT-13 | Hệ thống phải báo cáo thời gian hoạt động, thời gian ngừng và tần suất cảnh báo theo máy (ADR-0038) | BR-006 | S |
 | FR-RPT-14 | Hệ thống phải cho phép người có quyền xuất báo cáo ở định dạng CSV (ADR-0038) | BR-007 | S |
 | FR-RPT-15 | Hệ thống phải chỉ cho phép Platform Super Admin xem báo cáo tổng hợp toàn nền tảng | BR-003, BR-012 | M |
+| FR-RPT-16 | Hệ thống phải hiển thị tổng quan theo từng thương hiệu gồm slot đang thuê, máy, hóa đơn hết hạn gần nhất, hóa đơn quá hạn, phí lưu kho còn nợ, slot sắp hết hàng, số đơn và doanh thu trong kỳ, và cho xem chi tiết từng slot của một thương hiệu (ADR-0062) | BR-003, BR-009 | M |
 
 ## A17. FR-AUD — Nhật ký kiểm toán
 
@@ -708,10 +710,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 315 |
+| **M — Must** (phạm vi MVP 13 tuần) | 317 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **340** |
+| **Tổng FR** (không tính mức X) | **342** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -726,8 +728,8 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | USR | 7 | DSP | 27 |
 | PRD | 6 | IOT | 15 |
 | MCH | 18 | ALR | 17 |
-| SLT | 49 | MNT | 20 |
-| EXP | 28 | RPT | 15 |
+| SLT | 50 | MNT | 20 |
+| EXP | 28 | RPT | 16 |
 | REV | 7 | AUD | 11 |
 | INV | 33 | | |
 
@@ -914,3 +916,16 @@ thêm mã lỗi. Contract áp cùng migration `1797580800000_adr-0062-xac-nhan-s
 Cùng ngày áp ADR-0062 mục 8: máy mất điện hoặc mất Wi-Fi thì broker phát tin di chúc, hệ thống đánh dấu OFFLINE
 sau khoảng 22 giây thay vì 90 giây. Sửa câu FR-IOT-03 và viết AC. Thống kê không đổi. Không thêm ngưỡng hay mã
 lỗi. Contract đổi ở `mqtt.md` (topic `status`), không có migration.
+
+**Ghi chú bổ sung (2026-12-19).** Áp ADR-0062 mục 5: lịch sử sản phẩm theo slot. Bảng `slot_product_periods` do
+trigger trên `slot_rentals` ghi, nạp lại dữ liệu cũ từ nhật ký gán sản phẩm. Thêm FR-SLT-63 và viết AC. Thống kê: M +1;
+dòng SLT trong bảng phân bố sửa thành 50. Không thêm ngưỡng hay mã lỗi. Contract áp cùng migration
+`1797667200000_adr-0062-lich-su-san-pham-slot.sql`.
+
+Cùng ngày áp ADR-0062 mục 6: tổng quan theo thương hiệu cho nền tảng và Brand Admin, bấm vào một thương hiệu
+xem từng slot. Thêm FR-RPT-16 và viết AC. Thống kê: M +1; dòng RPT trong bảng phân bố sửa thành 16. Không thêm
+ngưỡng hay mã lỗi. Contract thêm `GET /reports/brand-overview` và `GET /reports/brand-overview/{brandId}/slots`,
+không có migration.
+
+Cùng ngày áp ADR-0062 mục 7: danh sách hóa đơn và thẻ slot hiện máy, số slot, ngày bắt đầu, ngày kết thúc và
+số ngày còn lại. Chỉ đổi giao diện; không thêm FR, ngưỡng, mã lỗi hay contract.
