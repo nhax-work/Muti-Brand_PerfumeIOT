@@ -1318,6 +1318,7 @@ export const en: SameKeysAs<typeof vi> = {
     machineList: 'Machine List',
     machineDetail: 'Machine Details',
     machineInfo: 'Machine Information',
+    machineCode: 'Machine code',
     serialNumber: 'Serial Number',
     displayName: 'Display Name',
     location: 'Location',

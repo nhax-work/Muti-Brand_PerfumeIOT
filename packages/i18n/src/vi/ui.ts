@@ -342,6 +342,7 @@ export const ui = {
   machineList: 'Danh sách máy',
   machineDetail: 'Chi tiết máy',
   machineInfo: 'Thông tin máy',
+  machineCode: 'Mã máy',
   serialNumber: 'Số sê-ri',
   displayName: 'Tên hiển thị',
   location: 'Địa điểm',

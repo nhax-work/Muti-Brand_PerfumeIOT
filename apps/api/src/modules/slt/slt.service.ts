@@ -542,6 +542,7 @@ export class SltService {
       slotNumber: inv.slotNumber,
       machineId: inv.machineId,
       machineDisplayName: inv.machineDisplayName,
+      machineSerial: inv.machineSerial,
       locationName: inv.locationName,
       rentalPackage: {
         name: inv.packageName ?? '',

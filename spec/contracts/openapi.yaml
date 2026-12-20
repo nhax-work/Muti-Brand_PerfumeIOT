@@ -1964,6 +1964,9 @@ components:
         slotNumber: { type: integer }
         machineId: { type: string, format: uuid }
         machineDisplayName: { type: string }
+        machineSerial:
+          type: string
+          description: Mã máy (số sê-ri) để thương hiệu đối chiếu với máy thật.
         locationName: { type: string }
         rentalPackage:
           type: object

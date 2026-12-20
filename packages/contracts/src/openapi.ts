@@ -6371,6 +6371,8 @@ export interface components {
             /** Format: uuid */
             machineId: string;
             machineDisplayName?: string;
+            /** @description Mã máy (số sê-ri) để thương hiệu đối chiếu với máy thật. */
+            machineSerial?: string;
             locationName: string;
             rentalPackage: {
                 name: string;

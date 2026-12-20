@@ -268,6 +268,7 @@ export interface RentalInvoiceDetailRecord {
   readonly slotNumber: number;
   readonly machineId: string;
   readonly machineDisplayName: string;
+  readonly machineSerial: string;
   readonly locationName: string;
   readonly packageName: string | null;
   readonly durationMonths: number | null;
@@ -545,6 +546,7 @@ export class SltQueries {
         'ms.slot_number',
         'ms.machine_id',
         'm.display_name as machine_display_name',
+        'm.serial_number as machine_serial',
         'l.name as location_name',
         'rp.name as package_name',
         'sr.duration_months',
@@ -585,6 +587,7 @@ export class SltQueries {
       slotNumber: row.slot_number,
       machineId: row.machine_id,
       machineDisplayName: row.machine_display_name,
+      machineSerial: row.machine_serial,
       locationName: row.location_name,
       packageName: row.package_name,
       durationMonths: row.duration_months,
