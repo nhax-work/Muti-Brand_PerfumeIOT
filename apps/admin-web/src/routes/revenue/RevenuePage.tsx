@@ -305,13 +305,28 @@ export default function RevenuePage() {
   const breakdownCsv: CsvColumn<RevenueBreakdownRow>[] = [
     ...(view === 'slot'
       ? [
-          { header: t('ui.revenueColMachine'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).machineName },
-          { header: t('ui.machineCode'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).machineSerial },
-          { header: t('ui.revenueColSlot'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).slotNumber },
-          { header: t('ui.revenueColBrand'), value: (r: RevenueBreakdownRow) => splitSlotRow(r).brands },
+          {
+            header: t('ui.revenueColMachine'),
+            value: (r: RevenueBreakdownRow) => splitSlotRow(r).machineName,
+          },
+          {
+            header: t('ui.machineCode'),
+            value: (r: RevenueBreakdownRow) => splitSlotRow(r).machineSerial,
+          },
+          {
+            header: t('ui.revenueColSlot'),
+            value: (r: RevenueBreakdownRow) => splitSlotRow(r).slotNumber,
+          },
+          {
+            header: t('ui.revenueColBrand'),
+            value: (r: RevenueBreakdownRow) => splitSlotRow(r).brands,
+          },
         ]
       : [
-          { header: nameTitle, value: (r: RevenueBreakdownRow) => (view === 'day' ? r.key : r.label) },
+          {
+            header: nameTitle,
+            value: (r: RevenueBreakdownRow) => (view === 'day' ? r.key : r.label),
+          },
           ...(view === 'machine' || view === 'brand' || view === 'product'
             ? [
                 {

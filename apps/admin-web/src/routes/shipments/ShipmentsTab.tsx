@@ -874,7 +874,10 @@ export function ShipmentsTab({
                       : t('ui.receivedSealCodesHelp', { count: receivedQuantity })
                   }
                 >
-                  <Input.TextArea rows={4} placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N" />
+                  <Input.TextArea
+                    rows={4}
+                    placeholder="AB3K7-9XQ2M&#10;CD4L8-2YR3N"
+                  />
                 </Form.Item>
               )}
 
