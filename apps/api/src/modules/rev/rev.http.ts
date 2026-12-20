@@ -1,6 +1,6 @@
 /**
  * Cửa vào HTTP của REV. Đường dẫn và dữ liệu theo spec/contracts/openapi.yaml (tag SLT cho
- * /brand-payouts, /settlements; tag REV cho /revenue/split).
+ * /brand-payouts, /settlements; tag REV cho /revenue/split, /revenue/orders).
  *
  *   Đọc kỳ chi trả, bảng đối soát, khiếu nại — `report.brand`, phạm vi qua `bp.brand_id`.
  *   Chuyển PAID, trả lời khiếu nại, doanh thu tách hai nguồn — `revenue.manage` (chỉ Super Admin).
@@ -47,6 +47,13 @@ const SplitQuery = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   machineId: z.string().uuid().optional(),
+});
+
+const RevenueOrdersQuery = SplitQuery.extend({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(20),
+  brandId: z.string().uuid().optional(),
+  revenueOwner: z.enum(['BRAND', 'PLATFORM']).optional(),
 });
 
 @Controller('brand-payouts')
@@ -121,5 +128,13 @@ export class RevenueController {
   @RequirePermissions(REVENUE_MANAGE)
   split(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
     return this.service.revenueSplit(scope, parseBody(SplitQuery, rawQuery));
+  }
+
+  @Get('revenue/orders')
+  @RequirePermissions(REVENUE_MANAGE)
+  async revenueOrders(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+    const query = parseBody(RevenueOrdersQuery, rawQuery);
+    const { items, total } = await this.service.revenueOrders(scope, query);
+    return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 }

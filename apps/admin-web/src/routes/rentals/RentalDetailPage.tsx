@@ -475,6 +475,15 @@ export default function RentalDetailPage() {
             <Descriptions.Item label={t('ui.machineInfo')}>
               {invoice.machineDisplayName || invoice.machineId}
             </Descriptions.Item>
+            <Descriptions.Item label={t('ui.machineCode')}>
+              {invoice.machineSerial ? (
+                <Text strong copyable>
+                  {invoice.machineSerial}
+                </Text>
+              ) : (
+                '—'
+              )}
+            </Descriptions.Item>
             <Descriptions.Item label={t('ui.slot')}>#{invoice.slotNumber}</Descriptions.Item>
 
             <Descriptions.Item label={t('ui.rentalPeriod')}>

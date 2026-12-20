@@ -456,4 +456,80 @@ describe('FR-REV-04 — doanh thu tách hai nguồn', () => {
     expect(byBrand.statusCode).toBe(403);
     expect(byBrand.body).not.toContain('50000');
   });
+
+  it('test_FR_REV_04_split_breakdown_matches_totals — chia theo ngày, thương hiệu, máy, sản phẩm', async () => {
+    const url = `/revenue/split?from=2025-01-31T17:00:00Z&to=2025-02-28T17:00:00Z&machineId=${fx.machineId}`;
+    const body = (await asUser(app, superToken)('GET', url)).json<{
+      forfeitedCount: number;
+      byDay: { key: string; brandRevenue: string; platformRevenue: string }[];
+      byBrand: {
+        key: string;
+        brandRevenue: string;
+        platformRevenue: string;
+        orderCountBrand: number;
+        orderCountPlatform: number;
+      }[];
+      byMachine: { key: string; sublabel: string | null }[];
+      byProduct: { key: string }[];
+    }>();
+    expect(body.forfeitedCount).toBe(0);
+    // Đơn FAILED, REFUND_* ngày 4–6/2 không thành dòng.
+    expect(body.byDay).toEqual([
+      expect.objectContaining({
+        key: '2025-02-03',
+        brandRevenue: '35000.0000',
+        platformRevenue: '0.0000',
+      }),
+      expect.objectContaining({
+        key: '2025-02-07',
+        brandRevenue: '0.0000',
+        platformRevenue: '50000.0000',
+      }),
+    ]);
+    // Hàng thanh lý vẫn thuộc thương hiệu A, nhưng tiền nằm ở cột nền tảng.
+    expect(body.byBrand).toEqual([
+      expect.objectContaining({
+        key: fx.brandA,
+        brandRevenue: '35000.0000',
+        platformRevenue: '50000.0000',
+        orderCountBrand: 1,
+        orderCountPlatform: 1,
+      }),
+    ]);
+    expect(body.byMachine.map((m) => m.key)).toEqual([fx.machineId]);
+    expect(body.byMachine[0]!.sublabel).toBeTruthy();
+    expect(body.byProduct.length).toBeGreaterThan(0);
+  });
+
+  it('test_FR_REV_04_revenue_orders_lists_counted_orders — chỉ Super Admin, lọc theo nguồn', async () => {
+    const base = `/revenue/orders?from=2025-01-31T17:00:00Z&to=2025-02-28T17:00:00Z&machineId=${fx.machineId}`;
+    const all = await asUser(app, superToken)('GET', base);
+    expect(all.statusCode).toBe(200);
+    const body = all.json<{
+      items: {
+        status: string;
+        revenueOwner: string;
+        amount: string;
+        slotNumber: number;
+        paidAt: string;
+      }[];
+      meta: { total: number };
+    }>();
+    expect(body.meta.total).toBe(2);
+    // Mới trước: đơn thanh lý 7/2 rồi đơn 3/2.
+    expect(body.items.map((o) => [o.revenueOwner, o.amount, o.slotNumber])).toEqual([
+      ['PLATFORM', '50000.0000', 5],
+      ['BRAND', '35000.0000', 1],
+    ]);
+    expect(body.items.every((o) => o.status === 'DISPENSED')).toBe(true);
+
+    const platformOnly = await asUser(app, superToken)(
+      'GET',
+      `${base}&revenueOwner=PLATFORM&pageSize=1`,
+    );
+    expect(platformOnly.json<{ meta: { total: number } }>().meta.total).toBe(1);
+
+    const asBrand = await asUser(app, brandAToken)('GET', base);
+    expect(asBrand.statusCode).toBe(403);
+  });
 });

@@ -1582,6 +1582,76 @@ body {
   }
 }
 
+/* Tem brand tự chiết (routes/shipments/SealPrint, ADR-0061): xem trước trong modal; bản in là một gốc gắn
+   thẳng vào body, chia sẵn từng trang A4 lề 0 (không còn ngày giờ/URL trình duyệt in kèm). Chỉ gốc đang
+   được in (`is-printing`) hiện ra, mọi phần khác của body ẩn hẳn để không đẩy tem sang trang sau. */
+.seal-strip-preview {
+  display: grid;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 8px;
+  background: #f2f2f2;
+  border-radius: var(--radius-md, 8px);
+}
+
+.box-seal-preview {
+  display: block;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.seal-sheet-root {
+  display: none;
+}
+
+@page seal-sheet {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  body.print-seal-sheet > *:not(.seal-sheet-root.is-printing) {
+    display: none !important;
+  }
+
+  body.print-seal-sheet .seal-sheet-root.is-printing {
+    display: block;
+  }
+
+  .seal-sheet-root,
+  .seal-sheet-root * {
+    visibility: visible;
+  }
+
+  .seal-sheet-page {
+    page: seal-sheet;
+    box-sizing: border-box;
+    width: 210mm;
+    height: 297mm;
+    padding: 10mm;
+    break-after: page;
+    overflow: hidden;
+  }
+
+  .seal-sheet-page:last-child {
+    break-after: auto;
+  }
+
+  .seal-sheet-page--bottles {
+    display: grid;
+    grid-template-columns: repeat(8, 20mm);
+    gap: 8mm 4mm;
+    justify-content: center;
+    align-content: start;
+    padding-top: 15mm;
+  }
+
+  .seal-sheet-page svg {
+    display: block;
+  }
+}
+
 /* Màn thuê slot (routes/rentals/RentMachineCard) — mỗi máy một thẻ, mở ra dãy ô như máy thật */
 .rent-machine {
   background: var(--surface);

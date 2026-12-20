@@ -397,7 +397,9 @@ describe('RentalsPage Component', () => {
       </TestWrapper>,
     );
 
-    expect(screen.getByText('Máy 01 · Slot #1')).toBeDefined();
+    // Tên máy và số slot nằm hai dòng trong cùng một ô.
+    const machine = screen.getByText('Máy 01');
+    expect(machine.closest('.two-line')?.textContent).toBe('Máy 01Slot #1');
     expect(
       screen.getByText(
         `${formatDate('2026-10-01T00:00:00Z')} – ${formatDate('2027-01-01T00:00:00Z')}`,

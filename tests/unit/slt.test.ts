@@ -284,6 +284,7 @@ class FakeSltQueries {
       slotNumber: 1,
       machineId: r.machineId,
       machineDisplayName: 'Máy Test',
+      machineSerial: 'M001',
       locationName: 'Địa Điểm Test',
       packageName: 'Gói 3 tháng',
       durationMonths: r.durationMonths,

@@ -1,15 +1,18 @@
 import { createBrowserRouter } from 'react-router';
 import { RequireAuth } from './guards/RequireAuth';
+import { RouteError } from './RouteError';
 import { AdminLayout } from './layouts/AdminLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 
 /**
  * Mọi route khai báo tập trung ở đây; mỗi màn hình nạp lười (`lazy`) để bundle ban đầu nhỏ.
  * Màn hình giới hạn vai trò tự bọc `<RequireRole allow={[...]}>` trong component trang.
+ * Mỗi nhánh gốc có `errorElement`: nạp chunk lỗi sau một lần deploy thì tự tải lại trang (RouteError).
  */
 export const router = createBrowserRouter([
   {
     element: <AuthLayout />,
+    errorElement: <RouteError />,
     children: [
       {
         path: '/login',
@@ -68,6 +71,7 @@ export const router = createBrowserRouter([
         <AuthLayout />
       </RequireAuth>
     ),
+    errorElement: <RouteError />,
     children: [
       {
         path: '/change-password',
@@ -84,6 +88,7 @@ export const router = createBrowserRouter([
         <AdminLayout />
       </RequireAuth>
     ),
+    errorElement: <RouteError />,
     children: [
       {
         index: true,
@@ -264,6 +269,7 @@ export const router = createBrowserRouter([
 
   {
     path: '*',
+    errorElement: <RouteError />,
     lazy: () => import('@/routes/not-found/NotFoundPage').then((m) => ({ Component: m.default })),
   },
 ]);
