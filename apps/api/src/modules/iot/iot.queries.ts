@@ -168,6 +168,7 @@ export class IotQueries {
       initial_volume_ml: string | null;
       current_estimated_ml: string | null;
       calibrated_dosage_ml: string | null;
+      bottle_check_required_at: Date | null;
       presence_value: string | null;
       presence_measured_at: Date | null;
       presence_received_at: Date | null;
@@ -183,6 +184,7 @@ export class IotQueries {
              b.initial_volume_ml,
              b.current_estimated_ml,
              s.calibrated_dosage_ml,
+             s.bottle_check_required_at,
              rd.numeric_value AS presence_value,
              rd.measured_at AS presence_measured_at,
              rd.received_at AS presence_received_at,
@@ -224,6 +226,7 @@ export class IotQueries {
         initialVolumeMl: r.initial_volume_ml,
         currentEstimatedMl: r.current_estimated_ml,
         calibratedDosageMl: r.calibrated_dosage_ml,
+        bottleCheckRequiredAt: r.bottle_check_required_at,
         presenceValue: r.presence_value,
         presenceMeasuredAt: r.presence_measured_at,
         presenceReceivedAt: r.presence_received_at,

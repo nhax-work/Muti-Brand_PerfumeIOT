@@ -61,6 +61,8 @@ const ALERT_TYPES_NOT_FOR_BRANDS: ReadonlySet<string> = new Set([
 
 /** FR-ALR-18: cửa mở ngoài phiếu nạp và phiếu bảo trì (ADR-0038 mục 3). */
 export const DOOR_OPEN_UNAUTHORIZED = 'DOOR_OPEN_UNAUTHORIZED';
+/** FR-ALR-19: bình bị rút khỏi slot đang có chai, ngoài phiếu nạp (ADR-0062 mục 1). */
+export const BOTTLE_REMOVED = 'BOTTLE_REMOVED';
 
 /** Cảnh báo vừa được tạo mới — dữ liệu gửi cho `AlertRaisedHandler`. */
 export interface RaisedAlert {

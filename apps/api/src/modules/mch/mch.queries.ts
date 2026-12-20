@@ -103,6 +103,8 @@ export interface MachineSlotRecord {
   readonly monthlyRentPrice: string | null;
   /** Phí lưu kho ân hạn mỗi ngày (ADR-0037). */
   readonly graceFeePerDay: string;
+  /** Slot bị khóa vì bình bị rút (FR-MCH-21, ADR-0062); null khi không khóa. */
+  readonly bottleCheckRequiredAt?: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -1230,6 +1232,7 @@ export class MchQueries {
     current_rental_id?: string | null;
     monthly_rent_price: string | null;
     grace_fee_per_day: string;
+    bottle_check_required_at?: Date | null;
     created_at: Date;
     updated_at: Date;
   }): MachineSlotRecord {
@@ -1250,9 +1253,127 @@ export class MchQueries {
       currentRentalId: r.current_rental_id ?? null,
       monthlyRentPrice: r.monthly_rent_price,
       graceFeePerDay: r.grace_fee_per_day,
+      bottleCheckRequiredAt: r.bottle_check_required_at ?? null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };
+  }
+
+  // =========================================================================
+  // KHÓA SLOT KHI RÚT BÌNH (FR-MCH-21, ADR-0062 mục 1)
+  // =========================================================================
+
+  /**
+   * Khóa slot đang có chai khi máy báo không có bình, trừ khi slot đang có phiếu nạp mở. Chỉ một câu
+   * UPDATE có điều kiện nên hai bản tin tới cùng lúc không khóa hai lần.
+   *
+   * @returns slot vừa bị khóa, hoặc `null` nếu không khóa (không có chai, đã khóa, đang nạp)
+   */
+  async lockSlotForMissingBottle(
+    slotId: string,
+    at: Date,
+    executor: Executor,
+  ): Promise<{ machineId: string; slotNumber: number; activeBottleId: string } | null> {
+    const row = await executor
+      .updateTable('machine_slots as s')
+      .set({ bottle_check_required_at: at })
+      .where('s.id', '=', slotId)
+      .where('s.active_bottle_id', 'is not', null)
+      .where('s.bottle_check_required_at', 'is', null)
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('refill_sessions as rs')
+              .select('rs.id')
+              .whereRef('rs.slot_id', '=', 's.id')
+              .where('rs.status', '=', 'STARTED'),
+          ),
+        ),
+      )
+      .returning(['s.machine_id', 's.slot_number', 's.active_bottle_id'])
+      .executeTakeFirst();
+    if (!row?.active_bottle_id) return null;
+    return {
+      machineId: row.machine_id,
+      slotNumber: row.slot_number,
+      activeBottleId: row.active_bottle_id,
+    };
+  }
+
+  /** Máy ở chế độ bảo trì hoặc có phiếu bảo trì đang làm: rút bình là việc của người sửa, không cảnh báo. */
+  async machineUnderRepair(machineId: string, executor: Executor): Promise<boolean> {
+    const row = await executor
+      .selectFrom('machines as m')
+      .select((eb) => [
+        'm.operating_mode',
+        eb
+          .exists(
+            eb
+              .selectFrom('maintenance_tickets as t')
+              .select('t.id')
+              .whereRef('t.machine_id', '=', 'm.id')
+              .where('t.status', '=', 'IN_PROGRESS'),
+          )
+          .as('repairing'),
+      ])
+      .where('m.id', '=', machineId)
+      .executeTakeFirst();
+    return row?.operating_mode === 'MAINTENANCE' || Boolean(row?.repairing);
+  }
+
+  /** Thương hiệu của hóa đơn đang bán trên slot — người nhận cảnh báo của đúng slot đó (BR-012). */
+  async sellingBrandOfSlot(slotId: string, executor: Executor): Promise<string | null> {
+    const row = await executor
+      .selectFrom('slot_rentals')
+      .select('brand_id')
+      .where('slot_id', '=', slotId)
+      .where('status', 'in', ['ACTIVE', 'EXPIRING', 'GRACE'])
+      .executeTakeFirst();
+    return row?.brand_id ?? null;
+  }
+
+  /** Khóa dòng slot kèm mã tem của chai đang lắp, để mở khóa bằng mã tem. */
+  async lockSlotForBottleCheck(
+    slotId: string,
+    executor: Executor,
+  ): Promise<{
+    machineId: string;
+    slotNumber: number;
+    bottleCheckRequiredAt: Date | null;
+    activeBottleId: string | null;
+    sealCode: string | null;
+    brandId: string | null;
+  } | null> {
+    const slot = await executor
+      .selectFrom('machine_slots')
+      .select(['machine_id', 'slot_number', 'bottle_check_required_at', 'active_bottle_id'])
+      .where('id', '=', slotId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!slot) return null;
+    const bottle = slot.active_bottle_id
+      ? await executor
+          .selectFrom('bottles')
+          .select(['seal_code', 'brand_id'])
+          .where('id', '=', slot.active_bottle_id)
+          .executeTakeFirst()
+      : undefined;
+    return {
+      machineId: slot.machine_id,
+      slotNumber: slot.slot_number,
+      bottleCheckRequiredAt: slot.bottle_check_required_at,
+      activeBottleId: slot.active_bottle_id,
+      sealCode: bottle?.seal_code ?? null,
+      brandId: bottle?.brand_id ?? null,
+    };
+  }
+
+  async clearBottleCheck(slotId: string, executor: Executor): Promise<void> {
+    await executor
+      .updateTable('machine_slots')
+      .set({ bottle_check_required_at: null })
+      .where('id', '=', slotId)
+      .execute();
   }
 
   /** FR-MNT-12: máy còn phiếu chưa xong — chưa đóng và chưa đạt PASS, ở bất kỳ trạng thái nào. */

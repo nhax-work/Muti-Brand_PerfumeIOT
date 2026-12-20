@@ -1,6 +1,6 @@
 # FR-MCH — Máy và slot
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A5 · 19 FR; FR-MCH-19 thêm ngày 2026-11-12 theo ADR-0028; FR-MCH-20 thêm ngày 2026-11-17 theo ADR-0032  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A5 · 20 FR; FR-MCH-19 thêm ngày 2026-11-12 theo ADR-0028; FR-MCH-20 thêm ngày 2026-11-17 theo ADR-0032; FR-MCH-21 thêm ngày 2026-12-20 theo ADR-0062  
 > Trạng thái AC: **một phần** — FR-MCH-09 (soát lại), FR-MCH-15÷17, và FR-MCH-18 (thêm mới theo ADR-0015) đã hoàn thành; FR-MCH-01÷08, 10÷14 dạng CRUD/phát biểu  
 > Phụ trách: TV4 / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu  
@@ -132,3 +132,22 @@
 - AC3: Khung giờ đề xuất của phiếu khiếu nại và phiếu nạp trên máy hiện nhãn camera này.
 
 **Kiểm tra:** `test_FR_MCH_20_*` (`tests/integration/test_evd_camera_evidence.test.ts`)
+
+---
+
+## FR-MCH-21 — Khóa slot khi bình bị rút
+
+**Tuyên bố:** Hệ thống phải dừng bán riêng slot đang có chai khi thiết bị báo bình bị rút mà slot không có phiếu nạp đang mở, và chỉ mở bán lại khi đóng phiếu nạp của slot hoặc khi Platform Super Admin/Operations Staff nhập lại đúng mã tem của chai đang lắp lúc thiết bị không báo slot trống (ADR-0062 mục 1).
+
+**Dấu vết:** BR-005, BR-010 · **Ưu tiên:** M · ADR-0062 · **API:** `POST /slots/{id}/bottle-check`; khóa hiện ở `MachineSlot.bottleCheckRequiredAt` và `SlotReconciliation.bottleCheckRequiredAt`
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Khóa): Cho slot có chai đang lắp, chưa khóa, không có `RefillSession` `STARTED`, Khi telemetry báo `bottle_presence.state = ABSENT` cho slot đó, Thì `machine_slots.bottle_check_required_at` nhận lúc máy chủ nhận bản tin và ghi AuditLog `mch.slot.bottle_check_required`. Slot khác của máy không bị ảnh hưởng.
+- AC2 (Không khóa): Cho máy báo `PRESENT` hoặc `UNKNOWN` (kể cả không kèm công tắc), hoặc slot không có chai, hoặc slot có phiếu nạp đang mở, Thì không khóa. `UNKNOWN` cũng không gỡ khóa: máy chưa đấu công tắc chạy như trước ADR-0062.
+- AC3 (Dừng bán): Cho slot đang khóa, Khi kiosk lấy danh mục, Thì slot hiện không khả dụng; Khi tạo đơn, Thì 409 `SLOT_UNAVAILABLE`; cấu hình gửi thiết bị đặt slot `enabled = false`.
+- AC4 (Đơn đã trả tiền): Cho đơn `PAID` chưa có lệnh xịt trên slot vừa bị khóa, Khi tới lượt ghi lệnh, Thì đơn chuyển `FAILED` với `SLOT_UNAVAILABLE`, `needs_manual_review = true`, không tạo lệnh.
+- AC5 (Mở bằng mã tem): Cho người có `machine.operate` (Platform Super Admin, Operations Staff), Khi nhập mã tem của chai đang lắp lúc công tắc không báo `ABSENT` (theo cùng quy tắc tươi của FR-IOT-16), Thì khóa được gỡ và ghi AuditLog `mch.slot.bottle_check_confirmed`. Công tắc báo `ABSENT` trả 409 `BOTTLE_NOT_DETECTED`; mã tem sai trả 409 `SEAL_CODE_INVALID`; slot không có chai trả 409 `SLOT_UNAVAILABLE`; slot không khóa thì trả nguyên slot. Brand Admin nhận 403.
+- AC6 (Mở bằng phiếu nạp): Đóng phiếu nạp của slot (FR-INV-43) gỡ khóa trong cùng transaction.
+
+**Kiểm tra:** `test_FR_MCH_21_*` (`tests/integration/test_adr0062_bottle_removal.test.ts`, `tests/unit/ord.test.ts`, `tests/unit/bottle-presence.test.ts`)

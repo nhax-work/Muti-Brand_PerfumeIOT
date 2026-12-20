@@ -4,6 +4,7 @@
 export { AlrModule } from './alr.module.js';
 export {
   AlrService,
+  BOTTLE_REMOVED,
   DOOR_OPEN_UNAUTHORIZED,
   type AlertRaisedHandler,
   type RaisedAlert,

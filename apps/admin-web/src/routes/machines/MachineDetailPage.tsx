@@ -447,7 +447,7 @@ export default function MachineDetailPage() {
           </PageCard>
         )}
         {section === 'slots' && slots && slots.length > 0 && (
-          <SlotReconciliationCard machineId={machine.id} />
+          <SlotReconciliationCard machineId={machine.id} canOperate={canPushConfig} />
         )}
 
         {section === 'connection' && (

@@ -115,6 +115,8 @@ export const inv = {
   bottleNotDecanted:
     'Đây là chai gốc của thương hiệu — phải chiết sang chai nền tảng có tem trước khi lắp',
   sealCodeInvalid: 'Mã tem không khớp chai đã chọn — không lắp chai này',
+  // FR-INV-43 (ADR-0062 mục 2)
+  bottleNotDetected: 'Máy báo slot không có bình. Cắm bình vào slot rồi đóng phiếu',
   sealCodeDuplicate: 'Danh sách mã tem có mã bị trùng lặp',
   sealCodeTaken: 'Mã tem đã được sử dụng cho một chai khác trong hệ thống',
   sealCodeNotDeclared: 'Mã tem {code} không nằm trong danh sách tem đã cấp cho khai báo này',

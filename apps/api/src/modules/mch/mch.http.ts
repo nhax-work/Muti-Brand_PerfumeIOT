@@ -26,6 +26,7 @@ import {
   RequireReauth,
   type AuthenticatedUser,
 } from '../auth/index.js';
+import { BottleCheckService } from './bottle-check.service.js';
 import { MachineModeService } from './machine-mode.service.js';
 import { MchService } from './mch.service.js';
 import { SalesStopsService } from './sales-stops.service.js';
@@ -311,6 +312,10 @@ const SlotEnabledBody = z.object({
   reason: z.string().optional(),
 });
 
+const SlotBottleCheckBody = z.object({
+  sealCode: z.string().trim().min(1).max(32),
+});
+
 const AvailableSlotQuery = PageQuery.extend({
   machineId: z.string().uuid().optional(),
   locationId: z.string().uuid().optional(),
@@ -337,7 +342,10 @@ export class AvailableSlotsController {
 @Controller('slots')
 @RequirePermissions(MACHINE_MANAGE)
 export class SlotsController {
-  constructor(@Inject(MchService) private readonly mch: MchService) {}
+  constructor(
+    @Inject(MchService) private readonly mch: MchService,
+    @Inject(BottleCheckService) private readonly bottleCheck: BottleCheckService,
+  ) {}
 
   /** Chi tiết một slot */
   @Get(':id')
@@ -370,6 +378,20 @@ export class SlotsController {
     const validatedId = parseBody(IdParam, id);
     const { enabled, reason } = parseBody(SlotEnabledBody, body);
     return this.mch.setSlotEnabled(actor, validatedId, enabled, reason);
+  }
+
+  /** FR-MCH-21 (ADR-0062 mục 1): nhập lại mã tem của chai đang lắp để mở khóa slot bị rút bình. */
+  @Post(':id/bottle-check')
+  @HttpCode(200)
+  @RequirePermissions(MACHINE_OPERATE)
+  confirmBottle(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const validatedId = parseBody(IdParam, id);
+    const { sealCode } = parseBody(SlotBottleCheckBody, body);
+    return this.bottleCheck.confirm(actor, validatedId, sealCode);
   }
 
   /** Xóa mềm slot (chuyển sang DISABLED) */

@@ -136,6 +136,15 @@ export const ui = {
   slotReconciliationSprays: '{count} lượt · {ml} ml',
   slotReconciliationRemaining: 'Còn lại',
   slotReconciliationEmpty: 'Máy chưa có slot nào',
+  // FR-MCH-21 (ADR-0062 mục 1): slot khóa vì bình bị rút
+  slotBottleCheckLocked: 'Đang khóa: bình bị rút',
+  slotBottleCheckSince: 'Từ {time}',
+  slotBottleCheckConfirm: 'Nhập lại mã tem',
+  slotBottleCheckModalTitle: 'Mở khóa slot #{slot}',
+  slotBottleCheckModalHint:
+    'Kiểm tra chai đang lắp rồi nhập mã tem in trên chai. Chỉ mở khóa được khi máy không còn báo slot trống. Đóng phiếu nạp của slot cũng mở khóa.',
+  slotBottleCheckSealCode: 'Mã tem',
+  slotBottleCheckDone: 'Đã mở khóa slot',
   mqttHint:
     'Tự cập nhật mỗi 5 giây. Gửi tới broker chưa có nghĩa ESP đã nhận cấu hình hoặc thực hiện lệnh.',
   mqttLive: 'Tự cập nhật',
@@ -1239,6 +1248,10 @@ export const ui = {
   sealIntactHelp: 'Tem rách hoặc hiện VOID thì không lắp — báo hư hỏng chai.',
   sealIntactRequired: 'Phải xác nhận tem còn nguyên vẹn',
   sameDecanterAndInstaller: 'Cùng người chiết và lắp',
+  // FR-INV-43 (ADR-0062 mục 2): công tắc bình lúc đóng phiếu nạp
+  refillBottlePresentAtClose: 'Máy thấy bình lúc đóng',
+  refillBottleSwapObserved: 'Máy thấy rút và cắm lại bình',
+  refillBottleUnconfirmed: 'Máy không xác nhận được bình',
   expectedShipDate: 'Ngày gửi dự kiến',
   discrepancyNotes: 'Ghi chú chênh lệch',
   authenticityStatusLabel: 'Tình trạng chính hãng',

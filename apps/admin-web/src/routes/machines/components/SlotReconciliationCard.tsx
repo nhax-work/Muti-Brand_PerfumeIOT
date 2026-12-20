@@ -1,10 +1,11 @@
-import { Alert, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Form, Input, Modal, Space, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
 import { formatDateTime, formatNumber } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { PageCard } from '@/shared/ui';
-import { type SlotReconciliation, useSlotReconciliation } from '../api';
+import { type SlotReconciliation, useConfirmSlotBottle, useSlotReconciliation } from '../api';
 
 const { Text } = Typography;
 
@@ -23,10 +24,40 @@ const RESULT = {
 /**
  * Đối chiếu bình theo slot (FR-IOT-16, ADR-0062 mục 3): chai hệ thống ghi đặt cạnh công tắc bình máy báo,
  * kèm số lượt và số ml đã xịt của chai đang lắp. Mọi phán định do máy chủ làm (FE5).
+ *
+ * Slot bị khóa vì bình bị rút (FR-MCH-21, mục 1) hiện nhãn khóa; người có `machine.operate` nhập lại mã
+ * tem để mở khóa. Máy chủ quyết định có mở được không (công tắc, mã tem).
  */
-export function SlotReconciliationCard({ machineId }: { machineId: string }) {
+export function SlotReconciliationCard({
+  machineId,
+  canOperate = false,
+}: {
+  machineId: string;
+  canOperate?: boolean;
+}) {
   const { t } = useI18n();
   const { data = [], isLoading, error } = useSlotReconciliation(machineId);
+  const confirm = useConfirmSlotBottle(machineId);
+  const [target, setTarget] = useState<SlotReconciliation | null>(null);
+  const [form] = Form.useForm<{ sealCode: string }>();
+
+  const close = () => {
+    setTarget(null);
+    form.resetFields();
+  };
+  const submit = ({ sealCode }: { sealCode: string }) => {
+    if (!target) return;
+    confirm.mutate(
+      { slotId: target.slotId, sealCode },
+      {
+        onSuccess: () => {
+          void message.success(t('ui.slotBottleCheckDone'));
+          close();
+        },
+        onError: (e) => void message.error(errorMessage(e, t)),
+      },
+    );
+  };
 
   const sprays = (count: number, ml: number) =>
     t('ui.slotReconciliationSprays', {
@@ -64,7 +95,24 @@ export function SlotReconciliationCard({ machineId }: { machineId: string }) {
     {
       title: t('ui.slotReconciliationResult'),
       key: 'result',
-      render: (_, r) => <Tag color={RESULT[r.result].color}>{t(RESULT[r.result].key)}</Tag>,
+      render: (_, r) => (
+        <Space direction="vertical" size={4}>
+          <Tag color={RESULT[r.result].color}>{t(RESULT[r.result].key)}</Tag>
+          {r.bottleCheckRequiredAt && (
+            <>
+              <Tag color="red">{t('ui.slotBottleCheckLocked')}</Tag>
+              <Text type="secondary">
+                {t('ui.slotBottleCheckSince', { time: formatDateTime(r.bottleCheckRequiredAt) })}
+              </Text>
+              {canOperate && (
+                <Button size="small" onClick={() => setTarget(r)}>
+                  {t('ui.slotBottleCheckConfirm')}
+                </Button>
+              )}
+            </>
+          )}
+        </Space>
+      ),
     },
     {
       title: t('ui.slotReconciliationCustomer'),
@@ -99,6 +147,29 @@ export function SlotReconciliationCard({ machineId }: { machineId: string }) {
         scroll={{ x: 860 }}
         locale={{ emptyText: t('ui.slotReconciliationEmpty') }}
       />
+      <Modal
+        open={target !== null}
+        title={target ? t('ui.slotBottleCheckModalTitle', { slot: target.slotNumber }) : ''}
+        okText={t('ui.slotBottleCheckConfirm')}
+        cancelText={t('ui.cancel')}
+        confirmLoading={confirm.isPending}
+        onOk={() => form.submit()}
+        onCancel={close}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary">
+          {t('ui.slotBottleCheckModalHint')}
+        </Typography.Paragraph>
+        <Form form={form} layout="vertical" onFinish={submit}>
+          <Form.Item
+            name="sealCode"
+            label={t('ui.slotBottleCheckSealCode')}
+            rules={[{ required: true, whitespace: true, message: t('ui.slotBottleCheckSealCode') }]}
+          >
+            <Input autoFocus maxLength={32} autoComplete="off" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </PageCard>
   );
 }

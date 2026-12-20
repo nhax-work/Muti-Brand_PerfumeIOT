@@ -158,6 +158,16 @@ export class DspService {
             }
             return false;
           }
+          if (candidate.bottleCheckRequired) {
+            // FR-MCH-21 (ADR-0062 mục 1): bình bị rút sau khi khách trả tiền — không bật nút cho slot đó,
+            // đơn đi luồng kiểm tra thủ công và hoàn tiền sẵn có.
+            if (await this.orders.failBeforeDispense(tx, candidate.orderId, 'SLOT_UNAVAILABLE')) {
+              this.logger.warn(
+                `Đơn ${candidate.orderId} FAILED: slot ${candidate.slotNumber} máy ${candidate.machineSerial} đang khóa vì bình bị rút`,
+              );
+            }
+            return false;
+          }
           const order = await this.orders.startDispense(tx, candidate.orderId);
           if (!order) return false;
           const now = this.clock.now();

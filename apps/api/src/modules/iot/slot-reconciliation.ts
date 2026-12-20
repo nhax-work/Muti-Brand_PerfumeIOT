@@ -4,6 +4,7 @@
  */
 
 import type { Schema } from '@scentstation/contracts';
+import { presenceOf, type PresenceFreshness } from '../../shared/device/bottle-presence.js';
 
 export type SlotReconciliationDto = Schema<'SlotReconciliation'>;
 export type ReportedPresence = SlotReconciliationDto['reportedPresence'];
@@ -18,6 +19,8 @@ export interface SlotReconciliationRow {
   readonly initialVolumeMl: string | null;
   readonly currentEstimatedMl: string | null;
   readonly calibratedDosageMl: string | null;
+  /** Slot bị khóa vì bình bị rút (FR-MCH-21); không có ở dữ liệu cũ. */
+  readonly bottleCheckRequiredAt?: Date | null;
   /** BOTTLE_PRESENCE gần nhất: 1 có bình, 0 không có, null máy báo UNKNOWN. */
   readonly presenceValue: string | null;
   readonly presenceMeasuredAt: Date | null;
@@ -26,24 +29,14 @@ export interface SlotReconciliationRow {
   readonly testCount: number;
 }
 
-export interface FreshnessRule {
-  /** Máy đang ONLINE. */
-  readonly online: boolean;
-  readonly now: Date;
-  /** MACHINE_OFFLINE_SEC tính bằng mili giây. */
-  readonly maxAgeMs: number;
-}
-
 /** Cùng quy tắc với cấu hình kiosk (ADR-0060): số đo cũ hoặc máy không ONLINE thì không tin được. */
+export type FreshnessRule = PresenceFreshness;
+
 export function reportedPresence(
   row: SlotReconciliationRow,
   rule: FreshnessRule,
 ): ReportedPresence {
-  if (!rule.online || !row.presenceReceivedAt || row.presenceValue === null) return 'UNKNOWN';
-  const age = rule.now.getTime() - row.presenceReceivedAt.getTime();
-  if (age < 0 || age > rule.maxAgeMs) return 'UNKNOWN';
-  const value = Number(row.presenceValue);
-  return value === 1 ? 'PRESENT' : value === 0 ? 'ABSENT' : 'UNKNOWN';
+  return presenceOf({ value: row.presenceValue, receivedAt: row.presenceReceivedAt }, rule);
 }
 
 export function reconciliationResult(
@@ -89,6 +82,7 @@ export function buildSlotReconciliation(
       testDispensedMl: dispensedMl(row.testCount, row.calibratedDosageMl),
       remainingMl:
         systemHasBottle && row.currentEstimatedMl !== null ? Number(row.currentEstimatedMl) : null,
+      bottleCheckRequiredAt: row.bottleCheckRequiredAt?.toISOString() ?? null,
     };
   });
 }

@@ -156,6 +156,12 @@ describe('ORD — danh mục kiosk', () => {
     // Chưa hiệu chuẩn thì lệnh xịt không có liều để gửi (FR-MCH-06).
     expect(isSellable({ ...sellable, calibratedDosageMl: null })).toBe(false);
   });
+
+  it('test_FR_MCH_21_locked_slot_not_sellable', () => {
+    // Bình bị rút, chưa ai đối chiếu mã tem (ADR-0062 mục 1).
+    expect(isSellable({ ...sellable, bottleCheckRequiredAt: new Date() })).toBe(false);
+    expect(isSellable({ ...sellable, bottleCheckRequiredAt: null })).toBe(true);
+  });
 });
 
 class FakeInteractionQueries {

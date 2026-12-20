@@ -1,9 +1,15 @@
 # ADR-0062 — Hoàn thiện logic theo góp ý của hội đồng 1.1
 
-**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; mục 3, 4, 5, 6, 7 và 8 đã triển khai, mục 1, 2 chưa · **Người quyết:** TV1
+**Ngày:** 2026-12-17 · **Trạng thái:** đã duyệt; cả 8 mục đã triển khai · **Người quyết:** TV1
 
 ADR này chỉ chốt quyết định. Contract, migration, code và kiểm thử của các mục 1 ÷ 6 làm ở đợt sau.
 
+- **Mục 1, 2** (2026-12-20): migration `1797753600000_adr-0062-khoa-slot-khi-rut-binh.sql`
+  (`machine_slots.bottle_check_required_at`; `refill_sessions.bottle_presence_at_close`, `bottle_swap_observed`),
+  mã lỗi `BOTTLE_NOT_DETECTED`, endpoint `POST /slots/{id}/bottle-check`, FR-MCH-21, FR-ALR-19, FR-INV-43. "Máy
+  báo" dùng cùng quy tắc tươi với mục 3; mốc khóa lấy đồng hồ máy chủ lúc nhận bản tin. Thẻ "Đối chiếu bình"
+  hiện slot đang khóa và nút nhập lại mã tem; danh sách phiếu nạp hiện bằng chứng công tắc. Chỉ có tác dụng
+  khi máy bật `PCF_BOTTLE_PRESENCE_ENABLED=1`.
 - **Mục 3** (2026-12-19): không có migration. Endpoint `GET /machines/{id}/slot-reconciliation`, FR-IOT-16,
   thẻ "Đối chiếu bình" ở mục Slot của trang chi tiết máy. Trạng thái máy báo dùng cùng quy tắc với cấu hình kiosk
   (máy `ONLINE`, bản tin không quá `MACHINE_OFFLINE_SEC`). Số ml đã xịt là số lượt × liều hiệu chuẩn hiện tại vì

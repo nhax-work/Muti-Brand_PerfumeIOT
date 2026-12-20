@@ -79,6 +79,9 @@
 --                  ADR-0062 mục 5 (lịch sử sản phẩm theo slot) — bảng slot_product_periods,
 --                  hàm fn_rental_sells_product, trigger trg_slot_rentals_product_period, §10j; áp
 --                  bằng migrations/1797667200000_*.
+--                  ADR-0062 mục 1, 2 (khóa slot khi rút bình, bằng chứng bình lúc đóng phiếu nạp) —
+--                  machine_slots.bottle_check_required_at, refill_sessions.bottle_presence_at_close,
+--                  bottle_swap_observed; áp bằng migrations/1797753600000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -539,7 +542,10 @@ CREATE TABLE machine_slots (
     -- ADR-0037 mục 4
     grace_fee_per_day         numeric(19,4) NOT NULL DEFAULT 0,
     CONSTRAINT chk_slot_grace_fee_nonnegative
-        CHECK (grace_fee_per_day >= 0)
+        CHECK (grace_fee_per_day >= 0),
+
+    -- ADR-0062 mục 1
+    bottle_check_required_at  timestamptz
 );
 
 CREATE UNIQUE INDEX uq_slot_machine_number ON machine_slots (machine_id, slot_number);
@@ -555,6 +561,10 @@ COMMENT ON COLUMN machine_slots.monthly_rent_price IS
     'sách slot trống (FR-SLT-19).';
 COMMENT ON COLUMN machine_slots.grace_fee_per_day IS
     'Phí lưu kho mỗi ngày khi hóa đơn ở GRACE, Platform Super Admin đặt (FR-SLT-32, FR-EXP-11).';
+COMMENT ON COLUMN machine_slots.bottle_check_required_at IS
+    'Lúc máy báo bình bị rút khỏi slot đang có chai mà không có phiếu nạp mở (FR-MCH-21, ADR-0062). '
+    'Khác NULL thì slot không nhận đơn mới. Gỡ khi đóng phiếu nạp của slot, hoặc khi nhân sự nền tảng '
+    'nhập lại mã tem của chai đang lắp lúc công tắc không báo ABSENT.';
 
 CREATE TABLE machine_status_histories (
     id                     uuid                      PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1223,7 +1233,15 @@ CREATE TABLE refill_sessions (
     completed_at         timestamptz,
     CONSTRAINT ck_refill_completion_photos CHECK (
       jsonb_typeof(completion_photo_urls) = 'array' AND jsonb_array_length(completion_photo_urls) <= 3
-    )
+    ),
+
+    -- ADR-0062 mục 2
+    bottle_presence_at_close varchar(10),
+    bottle_swap_observed     boolean,
+    CONSTRAINT chk_refill_bottle_presence_at_close
+        CHECK (bottle_presence_at_close IS NULL OR bottle_presence_at_close IN ('PRESENT', 'UNKNOWN')),
+    CONSTRAINT chk_refill_bottle_evidence_together
+        CHECK ((bottle_presence_at_close IS NULL) = (bottle_swap_observed IS NULL))
 );
 
 CREATE INDEX idx_refill_sessions_brand_machine ON refill_sessions (brand_id, machine_id, started_at);
@@ -1243,6 +1261,12 @@ COMMENT ON COLUMN refill_sessions.checklist_completed IS
     'Cổng chặn của FR-INV-14: phải true trước khi đóng phiếu.';
 COMMENT ON COLUMN refill_sessions.completion_photo_urls IS
     'Ảnh nhân viên chụp khi hoàn tất nạp (ADR-0056), tách khỏi camera giám sát.';
+COMMENT ON COLUMN refill_sessions.bottle_presence_at_close IS
+    'Công tắc bình lúc đóng phiếu (FR-INV-43, ADR-0062): PRESENT, hoặc UNKNOWN khi máy không xác nhận '
+    'được bình. ABSENT không có vì phiếu bị từ chối đóng. NULL với phiếu đóng trước ADR-0062.';
+COMMENT ON COLUMN refill_sessions.bottle_swap_observed IS
+    'true khi trong lúc phiếu mở máy đã báo ABSENT rồi sau đó báo PRESENT — bằng chứng bình đã được '
+    'rút ra và cắm lại (FR-INV-43, ADR-0062).';
 
 CREATE TABLE device_test_sessions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

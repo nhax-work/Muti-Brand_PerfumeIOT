@@ -115,6 +115,24 @@ export function useSlotReconciliation(machineId: string) {
   });
 }
 
+/** FR-MCH-21: nhập lại mã tem của chai đang lắp để mở khóa slot bị rút bình (ADR-0062 mục 1). */
+export function useConfirmSlotBottle(machineId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slotId, sealCode }: { slotId: string; sealCode: string }) =>
+      unwrap(
+        api.POST('/slots/{id}/bottle-check', {
+          params: { path: { id: slotId } },
+          body: { sealCode },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['slot-reconciliation', machineId] });
+      void queryClient.invalidateQueries({ queryKey: ['machine-slots'] });
+    },
+  });
+}
+
 export function useDoorAccess(machineId: string) {
   return useQuery({
     queryKey: ['door-access', machineId],

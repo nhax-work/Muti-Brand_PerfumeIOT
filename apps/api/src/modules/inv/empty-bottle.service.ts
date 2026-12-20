@@ -24,7 +24,7 @@ import type { AuthenticatedUser } from '../auth/index.js';
 import { EmptyBottleQueries } from './empty-bottle.queries.js';
 import { InvQueries, type EmptyBottleIssueRecord } from './inv.queries.js';
 import { isInventoryStaff } from './inv.service.js';
-import { formatSealCode, generateSealCode } from './seal-code.js';
+import { formatSealCode, generateSealCode } from '../../shared/format/seal-code.js';
 import { prepareShipmentEvidence } from './shipment-evidence-media.js';
 
 export type EmptyBottleIssue = Schema<'EmptyBottleIssue'>;
