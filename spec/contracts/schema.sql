@@ -82,6 +82,9 @@
 --                  ADR-0062 mục 1, 2 (khóa slot khi rút bình, bằng chứng bình lúc đóng phiếu nạp) —
 --                  machine_slots.bottle_check_required_at, refill_sessions.bottle_presence_at_close,
 --                  bottle_swap_observed; áp bằng migrations/1797753600000_*.
+--                  ADR-0065 mục 8 (dung tích từng chai) —
+--                  brand_shipment_declarations.declared_bottle_volumes_ml; áp bằng
+--                  migrations/1797840000000_*.
 --
 -- Bố cục file:
 --   §1  Extension
@@ -967,6 +970,7 @@ CREATE TABLE brand_shipment_declarations (
     received_bottle_volume_ml numeric(14,4),
     expiry_date               date,
     seal_codes                jsonb                       NOT NULL DEFAULT '[]',
+    declared_bottle_volumes_ml jsonb                      NOT NULL DEFAULT '[]',
 
     CONSTRAINT chk_declared_quantity_positive CHECK (declared_quantity > 0),
     CONSTRAINT chk_shipment_discrepancy_evidence
@@ -975,7 +979,13 @@ CREATE TABLE brand_shipment_declarations (
     CONSTRAINT chk_received_bottle_volume_positive
         CHECK (received_bottle_volume_ml IS NULL OR received_bottle_volume_ml > 0),
     CONSTRAINT chk_shipment_seal_codes_array
-        CHECK (jsonb_typeof(seal_codes) = 'array')
+        CHECK (jsonb_typeof(seal_codes) = 'array'),
+    -- ADR-0065 mục 8.
+    CONSTRAINT chk_shipment_bottle_volumes_array
+        CHECK (jsonb_typeof(declared_bottle_volumes_ml) = 'array'),
+    CONSTRAINT chk_shipment_bottle_volumes_match_seals
+        CHECK (jsonb_array_length(declared_bottle_volumes_ml) = 0
+               OR jsonb_array_length(declared_bottle_volumes_ml) = jsonb_array_length(seal_codes))
 );
 
 CREATE INDEX idx_shipment_decl_brand ON brand_shipment_declarations (brand_id, status, created_at);
@@ -993,6 +1003,9 @@ COMMENT ON COLUMN brand_shipment_declarations.received_bottle_volume_ml IS
 COMMENT ON COLUMN brand_shipment_declarations.declared_bottle_volume_ml IS
     'Ảnh chụp dung tích sản phẩm (fragrance_products.full_bottle_volume_ml) lúc khai báo — dung tích sản '
     'phẩm sửa được sau đó (ADR-0038 mục 4).';
+COMMENT ON COLUMN brand_shipment_declarations.declared_bottle_volumes_ml IS
+    'ADR-0065: dung tích khai của từng chai, cùng thứ tự với seal_codes. Rỗng khi khai một dung tích chung '
+    '(declared_bottle_volume_ml). Khác rỗng thì declared_bottle_volume_ml là dung tích lớn nhất trong mảng.';
 COMMENT ON COLUMN brand_shipment_declarations.expiry_date IS
     'Hạn sử dụng in trên chai, do thương hiệu khai (ADR-0048). Lúc tiếp nhận thành expires_at của lô và '
     'chai: hết ngày này theo giờ Việt Nam. NULL với khai báo tạo trước ADR-0048.';

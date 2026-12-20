@@ -2487,6 +2487,13 @@ components:
           type: array
           description: Theo máy, nhiều tiền trước. sublabel = số serial.
           items: { $ref: '#/components/schemas/RevenueBreakdownRow' }
+        bySlot:
+          type: array
+          description: >-
+            Theo slot (ADR-0065 mục 5), nhiều tiền trước. key = id slot, label = "tên máy · #số slot",
+            sublabel = "serial · các thương hiệu có đơn ở slot trong khoảng" (một slot đổi thương hiệu khi
+            hóa đơn mới bắt đầu).
+          items: { $ref: '#/components/schemas/RevenueBreakdownRow' }
         byProduct:
           type: array
           description: >-
@@ -2549,7 +2556,15 @@ components:
         declaredQuantity: { type: integer, minimum: 1 }
         declaredBottleVolumeMl:
           type: number
-          description: Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4).
+          description: >-
+            Dung tích sản phẩm chụp lại lúc khai báo (ADR-0038 mục 4). Khai từng chai thì là chai lớn nhất
+            (ADR-0065 mục 8).
+        declaredBottleVolumesMl:
+          type: array
+          description: >-
+            Dung tích khai của từng chai (ADR-0065 mục 8), cùng thứ tự mã tem. Rỗng khi khai một dung tích
+            chung. Chỉ là danh sách số, không kèm mã tem, nên trả cho cả Inventory Staff.
+          items: { type: number }
         expectedShipDate: { type: [string, 'null'], format: date }
         expiryDate:
           type: [string, 'null']
@@ -2672,11 +2687,19 @@ components:
         tối đa `PLATFORM_BOTTLE_MAX_ML` (500 ml). Hệ thống tự sinh `declaredQuantity` mã tem để brand in
         và dán lên chai. Tổng dung tích × declaredQuantity phải tối thiểu `SHIPMENT_MIN_TOTAL_VOLUME_ML`.
         expiryDate phải sau ngày hiện tại (giờ Việt Nam) và sau expectedShipDate nếu có.
-      required: [fragranceProductId, declaredQuantity, declaredBottleVolumeMl, expiryDate]
+        Gửi declaredBottleVolumeMl (một dung tích cho mọi chai) hoặc declaredBottleVolumesMl (từng chai,
+        ADR-0065 mục 8); thiếu cả hai trả VALIDATION_ERROR, có mảng thì bỏ qua dung tích chung.
+      required: [fragranceProductId, declaredQuantity, expiryDate]
       properties:
         fragranceProductId: { type: string, format: uuid }
         declaredQuantity: { type: integer, minimum: 1 }
         declaredBottleVolumeMl: { type: number, exclusiveMinimum: 0, maximum: 500 }
+        declaredBottleVolumesMl:
+          type: array
+          description: >-
+            Dung tích từng chai, đúng declaredQuantity phần tử, mỗi phần tử > 0 và tối đa
+            `PLATFORM_BOTTLE_MAX_ML`; phần tử thứ i ứng với mã tem thứ i (sealCodes truyền vào hoặc tự sinh).
+          items: { type: number, exclusiveMinimum: 0, maximum: 500 }
         expectedShipDate: { type: string, format: date }
         expiryDate:
           type: string
@@ -2710,7 +2733,7 @@ components:
           type: number
           exclusiveMinimum: 0
           description: >-
-            Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0, thiếu thì
+            Dung tích ghi trên nhãn chai kho thực nhận. Bắt buộc khi receivedQuantity > 0 (trừ khai báo có dung tích từng chai, ADR-0065), thiếu thì
             VALIDATION_ERROR (`inv.receivedVolumeRequired`). Nhận 0 chai thì bỏ qua.
         batchNumber: { type: string, maxLength: 100 }
         discrepancyNotes: { type: string }
@@ -2720,6 +2743,13 @@ components:
             Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity`
             phần tử khi khai báo có `sealCodes`.
           items: { type: string }
+        receivedBottleVolumesMl:
+          type: array
+          description: >-
+            Chỉ cho khai báo có dung tích từng chai (ADR-0065 mục 8): dung tích đọc trên nhãn từng chai, cùng
+            thứ tự receivedSealCodes; null hoặc bỏ trống cả mảng = đúng như khai của mã tem đó. Khai báo
+            loại này không dùng receivedBottleVolumeMl; chai nào khác khai là sai lệch, ghi chú bắt buộc.
+          items: { type: ['number', 'null'], exclusiveMinimum: 0 }
     InventoryBatch:
       type: object
       required:
@@ -2749,7 +2779,7 @@ components:
         declaredVolumeMl:
           type: [number, 'null']
           description: >-
-            Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3). null với lô nhập
+            Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3), hoặc tổng từng chai khi khai từng chai (ADR-0065). null với lô nhập
             thủ công, không có khai báo gửi hàng.
         receivedVolumeMl:
           type: number
@@ -3502,8 +3532,11 @@ components:
       type: object
       required: [slotId, slotNumber, available, brandName, product, pricePerSpray, currency]
       description: >-
-        Một mục trên màn hình kiosk. Slot không khả dụng (kể cả của thương hiệu khác) hiển thị
-        available=false và KHÔNG kèm brandName/product (FR-RPT-12, BR-012).
+        Một mục trên màn hình kiosk. Slot không bán được hiển thị available=false. Slot đang có hóa đơn
+        thuê gắn sản phẩm chưa xóa (tạm ngừng vì rút chai, bảo trì, chưa hiệu chuẩn...) vẫn kèm
+        brandName/product/pricePerSpray để kiosk làm mờ (ADR-0065 mục 9); slot không có thương hiệu thuê
+        thì brandName/product là null. Kiosk là màn hình công khai (giới hạn của BR-012); sơ đồ máy của
+        Brand Admin vẫn ẩn slot của thương hiệu khác (FR-RPT-12).
       properties:
         slotId: { type: string, format: uuid }
         slotNumber: { type: integer }

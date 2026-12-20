@@ -119,7 +119,14 @@ vi.mock('@/shared/lookups', () => ({
   }),
 }));
 
+let mockReconciliation: {
+  slotId: string;
+  slotNumber: number;
+  systemHasBottle: boolean;
+  reportedPresence: 'PRESENT' | 'ABSENT' | 'UNKNOWN';
+}[] = [];
 vi.mock('@/routes/machines/api', () => ({
+  useSlotReconciliation: () => ({ data: mockReconciliation, isLoading: false }),
   useMachines: () => ({
     data: {
       items: [{ id: 'mch-1', displayName: 'Kiosk Vincom', serialNumber: 'SN-001' }],
@@ -204,6 +211,39 @@ describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
         },
       }),
     );
+  });
+
+  it('test_FR_MNT_21_pass_requires_bottles_present: công tắc chưa thấy bình thì không cho đạt', async () => {
+    mockReconciliation = [
+      { slotId: 's-1', slotNumber: 1, systemHasBottle: true, reportedPresence: 'PRESENT' },
+      { slotId: 's-2', slotNumber: 2, systemHasBottle: true, reportedPresence: 'ABSENT' },
+      { slotId: 's-3', slotNumber: 3, systemHasBottle: false, reportedPresence: 'ABSENT' },
+    ];
+    try {
+      renderScreen(<MaintenanceTicketsPage />);
+      await clickRowAction('MNT-20261026-0002', 'Test máy & checklist');
+      const confirm = await screen.findByRole('dialog');
+      fireEvent.click(within(confirm).getByRole('checkbox'));
+      fireEvent.click(
+        within(confirm).getByRole('button', { name: 'Đã test — Tiếp tục checklist' }),
+      );
+
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/Công tắc bình chưa thấy bình ở slot #2\./)).toBeTruthy();
+      // Slot 3 không có chai theo hệ thống: không nằm trong danh sách kiểm.
+      expect(within(dialog).queryByText(/^#3 ·/)).toBeNull();
+      within(dialog)
+        .getAllByRole('checkbox')
+        .forEach((step) => fireEvent.click(step));
+      fireEvent.click(within(dialog).getAllByRole('radio')[0]!);
+      const submit = within(dialog).getByRole('button', { name: 'OK' }) as HTMLButtonElement;
+      await waitFor(() => expect(submit.disabled).toBe(true));
+      // Chọn Không đạt thì vẫn gửi được.
+      fireEvent.click(within(dialog).getAllByRole('radio')[1]!);
+      await waitFor(() => expect(submit.disabled).toBe(false));
+    } finally {
+      mockReconciliation = [];
+    }
   });
 
   it('test_FR_MNT_05_start_ticket_from_web: hỏi xác nhận rồi mới mở phiếu, chỉ với phiếu chưa xử lý', async () => {

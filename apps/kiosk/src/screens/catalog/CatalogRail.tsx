@@ -198,6 +198,7 @@ export function CatalogRail({
         <ul ref={trackRef} className={styles.track}>
           {loop.map(({ item, copy, clone }) => {
             const name = item.product?.name;
+            const hasProduct = Boolean(item.product);
             const price = formatPrice(item.pricePerSpray, item.currency, locale);
             return (
               <li key={`${item.slotId}-${copy}`} className={styles.slot} aria-hidden={clone}>
@@ -210,7 +211,7 @@ export function CatalogRail({
                 >
                   <div className={styles.media}>
                     <ProductImage
-                      src={item.available ? item.product?.imageUrl : null}
+                      src={hasProduct ? item.product?.imageUrl : null}
                       alt={name ?? t('kiosk.productImageAlt')}
                     />
                     {/* Số trên thẻ = số nút trên máy — nhãn duy nhất được dùng màu đèn nút. */}
@@ -220,8 +221,13 @@ export function CatalogRail({
                     >
                       {item.slotNumber}
                     </span>
+                    {!item.available && hasProduct && (
+                      <span className={`caps ${styles.unavailableBadge}`}>
+                        {t('kiosk.slotUnavailable')}
+                      </span>
+                    )}
                   </div>
-                  {item.available ? (
+                  {hasProduct ? (
                     <>
                       {item.brandName && <p className={`caps ${styles.brand}`}>{item.brandName}</p>}
                       <h2 className={styles.name}>{name}</h2>

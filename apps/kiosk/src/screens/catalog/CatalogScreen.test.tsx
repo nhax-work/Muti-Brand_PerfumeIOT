@@ -180,6 +180,46 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it('test_FR_ORD_01_suspended_rented_slot_keeps_info_and_is_disabled — slot đã thuê tạm ngừng vẫn hiện thông tin nhưng bôi mờ và không bấm được', () => {
+    vi.mocked(useKioskCatalog).mockReturnValue({
+      data: {
+        ...mockCatalogData,
+        items: [
+          {
+            slotId: 'slot-susp',
+            slotNumber: 3,
+            available: false,
+            brandName: 'Maison Aurore',
+            product: {
+              id: 'prd-susp',
+              name: 'Aurore Mist',
+              description: null,
+              imageUrl: 'https://cdn.test/aurore.webp',
+              fragranceNotes: null,
+              allergenCodes: [],
+              otherAllergens: null,
+            },
+            pricePerSpray: '30000.0000',
+            currency: 'VND',
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useKioskCatalog>);
+
+    renderCatalog();
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Aurore Mist' })).toBeTruthy();
+    expect(screen.getByText('Maison Aurore')).toBeTruthy();
+    expect(screen.getByText('Tạm ngừng')).toBeTruthy();
+    const card = screen.getByRole('heading', { level: 2, name: 'Aurore Mist' }).closest('button')!;
+    expect(card.disabled).toBe(true);
+    fireEvent.click(card);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it('test_FR_ORD_01_cards_follow_button_order — thẻ xếp theo số nút trên máy, không bịa dữ liệu', () => {
     vi.mocked(useKioskCatalog).mockReturnValue({
       data: { ...mockCatalogData, items: [...mockCatalogData.items].reverse() },

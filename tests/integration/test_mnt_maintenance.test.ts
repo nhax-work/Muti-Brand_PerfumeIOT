@@ -603,6 +603,75 @@ describe('Về NORMAL cần PASS sau lần vào MAINTENANCE gần nhất (FR-MNT
   });
 });
 
+describe('Đạt kiểm tra sau bảo trì phải thấy đủ bình (FR-MNT-21, ADR-0065 mục 4)', () => {
+  /** Bản tin công tắc bình của slot thứ `index` (0 là slot số 1), cũ `ageSec` giây tính tới lúc máy chủ nhận. */
+  const presence = (index: number, value: 0 | 1, ageSec = 0) =>
+    client.query(
+      `INSERT INTO sensor_readings (machine_id, slot_id, reading_type, numeric_value, measured_at,
+                                    received_at)
+       VALUES ($1, $2, 'BOTTLE_PRESENCE', $3, now() - make_interval(secs => $4),
+               now() - make_interval(secs => $4))`,
+      [fx.machineId, fx.slots[index], value, ageSec],
+    );
+
+  afterEach(async () => {
+    await client.query(
+      `DELETE FROM sensor_readings WHERE machine_id = $1 AND reading_type = 'BOTTLE_PRESENCE'`,
+      [fx.machineId],
+    );
+  });
+
+  it('test_FR_MNT_21_pass_requires_bottles_present — slot có chai mà công tắc báo không có bình thì không đạt', async () => {
+    const id = await createTicket();
+    expect((await resolve(id)).statusCode).toBe(200);
+    // Người sửa rút bình slot số 2 và chưa lắp lại.
+    await presence(1, 0);
+
+    const blocked = await postTest(id);
+    expect(blocked.statusCode, blocked.body).toBe(409);
+    expect(blocked.json()).toMatchObject({ code: 'BOTTLE_NOT_DETECTED' });
+    expect(blocked.json<{ message: string }>().message).toContain('#2');
+    expect((await ops('GET', `/maintenance-tickets/${id}`)).json()).not.toMatchObject({
+      postTestResult: 'PASS',
+    });
+
+    // Lắp lại bình: bản tin mới nhất báo có bình thì đạt được.
+    await presence(1, 1);
+    const passed = await postTest(id);
+    expect(passed.statusCode, passed.body).toBe(200);
+    expect(passed.json()).toMatchObject({ postTestResult: 'PASS' });
+  });
+
+  it('test_FR_MNT_21_unknown_presence_does_not_block — bản tin cũ (máy chưa xác nhận được) không chặn, như FR-INV-43', async () => {
+    const id = await createTicket();
+    expect((await resolve(id)).statusCode).toBe(200);
+    await presence(1, 0, SPEC_CONSTRAINTS.MACHINE_OFFLINE_SEC + 60);
+    const passed = await postTest(id);
+    expect(passed.statusCode, passed.body).toBe(200);
+  });
+
+  it('test_FR_MNT_21_fail_not_blocked — ghi FAIL không cần đủ bình', async () => {
+    const id = await createTicket();
+    expect((await resolve(id)).statusCode).toBe(200);
+    await presence(1, 0);
+    const failed = await postTest(id, 'FAIL');
+    expect(failed.statusCode, failed.body).toBe(200);
+  });
+});
+
+describe('Vô hiệu hóa máy phải có lý do (FR-MCH-11, ADR-0065 mục 1)', () => {
+  it('test_FR_MCH_11_disable_requires_reason — thiếu lý do trả REASON_REQUIRED, máy giữ nguyên chế độ', async () => {
+    for (const reason of [undefined, '   ']) {
+      const res = await setMode({ operatingMode: 'DISABLED', ...(reason ? { reason } : {}) });
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json()).toMatchObject({ code: 'REASON_REQUIRED' });
+    }
+    expect(await machine()).toMatchObject({ operating_mode: 'NORMAL' });
+    const ok = await setMode({ operatingMode: 'DISABLED', reason: 'Địa điểm đóng cửa' });
+    expect(ok.statusCode, ok.body).toBe(200);
+  });
+});
+
 describe('Ảnh bằng chứng bảo trì (FR-MNT-15, ADR-0036)', () => {
   async function upload(id: string, file: Buffer, token = opsToken) {
     const boundary = '----scentstation-test-boundary';

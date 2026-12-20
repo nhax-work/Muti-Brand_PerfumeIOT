@@ -161,9 +161,15 @@ describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh te
     expect(issue2.requestedQuantity).toBe(5);
     expect(issue2.suggestedQuantity).toBe(5);
     const issue2Id = issue2.id;
-    await staff('POST', `/empty-bottle-issues/${issue2Id}/issue`, {
+    // ADR-0065 mục 3: kho không được xuất ít hơn số chai thương hiệu yêu cầu.
+    const tooFew = await staff('POST', `/empty-bottle-issues/${issue2Id}/issue`, {
+      payload: { issuedQuantity: 4 },
+    });
+    expect(tooFew.statusCode).toBe(400);
+    const issued2 = await staff('POST', `/empty-bottle-issues/${issue2Id}/issue`, {
       payload: { issuedQuantity: 5 },
     });
+    expect(issued2.statusCode).toBe(200);
     await app.inject({
       method: 'POST',
       url: `/api/v1/empty-bottle-issues/${issue2Id}/unboxing-evidence`,
@@ -322,6 +328,109 @@ describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh te
     const adminBottles = await superAdmin('GET', `/bottles?batchId=${batchId}`);
     const adminItems = adminBottles.json<{ items: { sealCode: string | null }[] }>().items;
     expect(adminItems[0]!.sealCode).toBeTruthy();
+  });
+
+  it('test_FR_INV_22_per_bottle_volumes — khai dung tích từng chai, kiểm từng chai và số phần tử (ADR-0065)', async () => {
+    const productA = fx.products[0]!;
+    const declare = (extra: Record<string, unknown>) =>
+      brandA('POST', '/shipment-declarations', {
+        payload: { fragranceProductId: productA, expiryDate: EXPIRY_DATE, ...extra },
+      });
+
+    // Thiếu cả dung tích chung lẫn từng chai.
+    expect((await declare({ declaredQuantity: 2 })).statusCode).toBe(400);
+    // Số phần tử khác số chai.
+    expect(
+      (await declare({ declaredQuantity: 3, declaredBottleVolumesMl: [500, 480] })).statusCode,
+    ).toBe(400);
+    // Một chai vượt PLATFORM_BOTTLE_MAX_ML.
+    expect(
+      (await declare({ declaredQuantity: 2, declaredBottleVolumesMl: [500, 501] })).statusCode,
+    ).toBe(400);
+
+    const ok = await declare({ declaredQuantity: 3, declaredBottleVolumesMl: [500, 480, 250] });
+    expect(ok.statusCode, ok.body).toBe(201);
+    const decl = ok.json<{
+      declaredBottleVolumeMl: number;
+      declaredBottleVolumesMl: number[];
+      sealCodes: string[];
+    }>();
+    expect(decl.declaredBottleVolumesMl).toEqual([500, 480, 250]);
+    // Cột dung tích chung giữ chai lớn nhất.
+    expect(decl.declaredBottleVolumeMl).toBe(500);
+    expect(decl.sealCodes).toHaveLength(3);
+
+    // Kho không thấy mã tem nhưng thấy danh sách dung tích.
+    const staffFound = (await staff('GET', '/shipment-declarations?page=1&pageSize=100'))
+      .json<{ items: { declaredBottleVolumesMl: number[]; sealCodes: string[] | null }[] }>()
+      .items.find((i) => i.sealCodes === null && i.declaredBottleVolumesMl.length === 3);
+    expect(staffFound?.declaredBottleVolumesMl).toEqual([500, 480, 250]);
+  });
+
+  it('test_FR_INV_26_per_bottle_volumes_on_receive — mỗi chai mang dung tích của mã tem; nhãn khác khai là sai lệch (ADR-0065)', async () => {
+    const productA = fx.products[0]!;
+    const declare = async () => {
+      const res = await brandA('POST', '/shipment-declarations', {
+        payload: {
+          fragranceProductId: productA,
+          declaredQuantity: 3,
+          declaredBottleVolumesMl: [500, 480, 250],
+          expiryDate: EXPIRY_DATE,
+        },
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json<{ id: string; sealCodes: string[] }>();
+    };
+    const volumesBySeal = async (batchId: string) => {
+      const items = (await superAdmin('GET', `/bottles?batchId=${batchId}`)).json<{
+        items: { sealCode: string; initialVolumeMl: number }[];
+      }>().items;
+      return new Map(items.map((b) => [b.sealCode.replace(/-/g, ''), Number(b.initialVolumeMl)]));
+    };
+    const plain = (code: string) => code.replace(/-/g, '');
+
+    // Nhận đủ, kho đọc tem theo thứ tự khác lúc khai và không ghi dung tích: chai lấy dung tích khai.
+    const d1 = await declare();
+    const reversed = [...d1.sealCodes].reverse();
+    const ok = await staff('POST', `/shipment-declarations/${d1.id}/receive`, {
+      payload: { receivedQuantity: 3, batchNumber: 'LOT-ADR65-OK', receivedSealCodes: reversed },
+    });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json<{ declaration: { status: string } }>().declaration.status).toBe('RECEIVED');
+    const byseal1 = await volumesBySeal(ok.json<{ batch: { id: string } }>().batch.id);
+    expect(d1.sealCodes.map((c) => byseal1.get(plain(c)))).toEqual([500, 480, 250]);
+
+    // Nhãn một chai khác khai: thiếu ghi chú thì từ chối; có ghi chú thì DISCREPANCY, chai mang dung tích nhãn.
+    const d2 = await declare();
+    const labels = [null, 470, null];
+    const noNotes = await staff('POST', `/shipment-declarations/${d2.id}/receive`, {
+      payload: {
+        receivedQuantity: 3,
+        batchNumber: 'LOT-ADR65-DIFF',
+        receivedSealCodes: d2.sealCodes,
+        receivedBottleVolumesMl: labels,
+      },
+    });
+    expect(noNotes.statusCode).toBe(400);
+    const diff = await staff('POST', `/shipment-declarations/${d2.id}/receive`, {
+      payload: {
+        receivedQuantity: 3,
+        batchNumber: 'LOT-ADR65-DIFF',
+        receivedSealCodes: d2.sealCodes,
+        receivedBottleVolumesMl: labels,
+        discrepancyNotes: 'Chai thứ hai nhãn ghi 470 ml',
+      },
+    });
+    expect(diff.statusCode, diff.body).toBe(200);
+    expect(diff.json<{ declaration: { status: string } }>().declaration.status).toBe('DISCREPANCY');
+    const byseal2 = await volumesBySeal(diff.json<{ batch: { id: string } }>().batch.id);
+    expect(d2.sealCodes.map((c) => byseal2.get(plain(c)))).toEqual([500, 470, 250]);
+
+    // Lô do kho nhận: ml khai là tổng các chai, không phải 3 × chai lớn nhất.
+    const batch = (await superAdmin('GET', `/inventory-batches?page=1&pageSize=100`))
+      .json<{ items: { id: string; declaredVolumeMl: number | null }[] }>()
+      .items.find((b) => b.id === diff.json<{ batch: { id: string } }>().batch.id);
+    expect(Number(batch?.declaredVolumeMl)).toBe(1230);
   });
 
   it('test_FR_INV_40_inventory_cannot_create_decant', async () => {

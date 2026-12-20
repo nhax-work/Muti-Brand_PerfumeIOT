@@ -271,6 +271,14 @@ export class EmptyBottleService {
       if (!Number.isInteger(qty) || qty <= 0) {
         throw invalidField('issuedQuantity', 'inv.emptyIssueQuantityInvalid');
       }
+      // ADR-0065 mục 3: xuất thiếu thì brand không đủ chai cho lượng hàng đã báo — kho chỉ được xuất bằng
+      // hoặc nhiều hơn số chai yêu cầu (và số chai gợi ý theo ml dự kiến).
+      const minimum = minimumIssueQuantity(record);
+      if (qty < minimum) {
+        throw invalidField('issuedQuantity', 'inv.emptyIssueQuantityBelowRequested', {
+          min: minimum,
+        });
+      }
       const notes = input.notes !== undefined ? input.notes.trim() || null : record.notes;
       const now = this.clock.now();
       const boxSealCode = record.boxSealCode ?? generateSealCode();
@@ -560,6 +568,16 @@ export class EmptyBottleService {
     });
     return toEmptyBottleIssueDto((await this.queries.findById(id))!, actor);
   }
+}
+
+/** Số chai ít nhất kho được xuất: số brand yêu cầu, hoặc số gợi ý theo ml dự kiến nếu lớn hơn. */
+export function minimumIssueQuantity(
+  r: Pick<EmptyBottleIssueRecord, 'requestedQuantity' | 'plannedVolumeMl'>,
+): number {
+  const plannedMl = r.plannedVolumeMl === null ? null : Number(r.plannedVolumeMl);
+  const suggested =
+    plannedMl === null ? 0 : Math.ceil(plannedMl / SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML);
+  return Math.max(r.requestedQuantity, suggested);
 }
 
 export function toEmptyBottleIssueDto(

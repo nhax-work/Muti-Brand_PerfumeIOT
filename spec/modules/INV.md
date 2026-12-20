@@ -297,7 +297,9 @@
 - AC5 (Hạn sử dụng, ADR-0048): Cho khai báo thiếu hạn sử dụng, hoặc hạn không sau ngày hiện tại theo giờ Việt Nam, hoặc không sau ngày gửi dự kiến, Khi gửi khai báo, Thì hệ thống từ chối với `VALIDATION_ERROR`.
 - AC6 (Hệ thống sinh mã tem cho brand in, ADR-0061): Khi khai báo thành công, hệ thống tự sinh đúng `declaredQuantity` mã tem duy nhất (Crockford base32 10 ký tự), không trùng lặp trong khai báo và với `bottles.seal_code`, trả về cho Brand Admin in và dán lên từng chai.
 
-**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_auto_generates_seal_codes`, `test_FR_INV_22_platform_volume_limit`, `test_FR_INV_22_expiry_declared_by_brand`
+- AC7 (Dung tích từng chai, ADR-0065 mục 8): Cho khai báo gửi `declaredBottleVolumesMl`, Khi mảng dài khác `declaredQuantity`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.bottleVolumeCountMismatch`); phần tử nào `<= 0` hoặc `> PLATFORM_BOTTLE_MAX_ML` cũng bị từ chối như AC4. Khi hợp lệ, mảng lưu cùng thứ tự mã tem và `declaredBottleVolumeMl` là dung tích lớn nhất. Gửi một dung tích chung (`declaredBottleVolumeMl`) vẫn được.
+
+**Kiểm tra:** `test_FR_INV_22_declare_shipment`, `test_FR_INV_22_auto_generates_seal_codes`, `test_FR_INV_22_platform_volume_limit`, `test_FR_INV_22_expiry_declared_by_brand`, `test_FR_INV_22_per_bottle_volumes`
 
 ## FR-INV-23 — Trạng thái khai báo gửi hàng
 
@@ -360,6 +362,7 @@
 
 - AC6 (Chuỗi ml, ADR-0038 mục 4.3 & ADR-0061): Cho một lô, Khi thương hiệu hoặc kho xem lô, Thì hệ thống trả ml khai báo (số chai khai × dung tích khai, rỗng với lô nhập thủ công), ml nhập kho (tổng dung tích ban đầu các chai gốc hoặc chai nền tảng do brand tự chiết `decant_session_id IS NULL`), ml đã chiết và hao hụt (tổng của các phiếu chiết, FR-INV-40) và ml đã xịt ước tính (tổng liều đã trừ khỏi các chai, FR-INV-09).
 - AC7 (Hạn sử dụng, ADR-0048): Cho khai báo có hạn sử dụng `E`, Khi Inventory Staff tiếp nhận, Thì lô và chai có `expires_at` là hết ngày `E` theo giờ Việt Nam; Inventory Staff chỉ xem, hạn do kho gửi lên bị bỏ qua. Khai báo tạo trước ADR-0048 chưa có hạn thì vẫn tiếp nhận được và lô chưa có hạn.
+- AC8 (Dung tích từng chai, ADR-0065 mục 8): Cho khai báo có dung tích từng chai, Khi Inventory Staff tiếp nhận, Thì không cần dung tích chung; mỗi chai lấy `initial_volume_ml` theo dung tích khai của đúng mã tem thực nhận (không theo thứ tự dòng), hoặc theo `receivedBottleVolumesMl` cùng vị trí khi kho ghi dung tích nhãn khác. Có chai lệch thì phiếu thành `DISCREPANCY` và bắt buộc ghi chú (FR-INV-25). Ml khai báo của lô (AC6) là tổng các dung tích khai.
 
 **Kiểm tra:** `test_FR_INV_26_auto_create_batch_on_receive`, `test_FR_INV_26_auto_create_bottles_on_receive`, `test_FR_INV_26_creates_platform_bottles`, `test_FR_INV_26_legacy_declaration`, `test_FR_INV_26_batch_volume_chain`, `test_FR_INV_26_expiry_from_declaration`
 
@@ -615,6 +618,8 @@
 
 - AC1 (Yêu cầu & xuất): Brand Admin tạo yêu cầu `REQUESTED` (`requestedQuantity > 0`), Inventory Staff nhận thông báo và xác nhận xuất (`ISSUED`, `issuedQuantity > 0`).
 - AC2 (Xác nhận nhận & lệch số lượng): Brand Admin xác nhận nhận đủ chuyển `RECEIVED`; nhận khác số đã xuất chuyển `DISCREPANCY` và bắt buộc `discrepancyNotes`.
+- AC3 (Không xuất ít hơn yêu cầu, ADR-0065 mục 3): Cho yêu cầu `REQUESTED`, Khi Inventory Staff xác nhận xuất với `issuedQuantity` nhỏ hơn số lớn hơn giữa `requestedQuantity` và `ceil(plannedVolumeMl / PLATFORM_BOTTLE_MAX_ML)`, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.emptyIssueQuantityBelowRequested`). Xuất nhiều hơn vẫn được.
+- AC4 (Bước gửi hàng, ADR-0065 mục 2): Cho slot chưa có phiếu chai rỗng đã nhận (`RECEIVED` hoặc `DISCREPANCY`), Khi Brand Admin xem các bước để slot bắt đầu bán, Thì bước gửi hàng về kho ở trạng thái chờ và không có nút khai báo.
 
 **Kiểm tra:** `test_FR_INV_42_empty_bottle_issue_flow`
 

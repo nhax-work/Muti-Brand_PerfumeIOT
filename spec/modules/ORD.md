@@ -18,7 +18,10 @@
   * **AC2:** Given slot 3 đang `UNAVAILABLE` (hết nước hoa hoặc bảo trì),  
     When khách xem Kiosk,  
     Then slot 3 không thể được bấm chọn để thanh toán (hiển thị mờ hoặc có nhãn "Tạm hết").
-* **Test:** `test_FR_ORD_01_kiosk_display_available_products`
+  * **AC3 (Slot đang thuê bị tạm ngừng, ADR-0065 mục 9):** Given slot có hóa đơn thuê gắn sản phẩm chưa xóa nhưng không bán được (rút chai, bảo trì, chưa hiệu chuẩn, chưa lắp chai),  
+    When kiosk tải danh mục,  
+    Then mục của slot có `available = false` nhưng vẫn kèm thương hiệu, sản phẩm và giá; kiosk hiện thẻ mờ nhãn "Tạm ngừng", không bấm được, và tạo đơn trên slot đó trả `SLOT_UNAVAILABLE`. Slot không có thương hiệu thuê thì không kèm thương hiệu hay sản phẩm.
+* **Test:** `test_FR_ORD_01_kiosk_display_available_products`, `test_FR_ORD_01_suspended_rented_slot_keeps_info_and_is_disabled`
 
 ---
 

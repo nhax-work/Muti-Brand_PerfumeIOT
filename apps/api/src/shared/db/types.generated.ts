@@ -438,6 +438,10 @@ export interface BrandShipmentDeclarations {
    * Ảnh chụp dung tích sản phẩm (fragrance_products.full_bottle_volume_ml) lúc khai báo — dung tích sản phẩm sửa được sau đó (ADR-0038 mục 4).
    */
   declared_bottle_volume_ml: Numeric;
+  /**
+   * ADR-0065: dung tích khai của từng chai, cùng thứ tự với seal_codes. Rỗng khi khai một dung tích chung (declared_bottle_volume_ml). Khác rỗng thì declared_bottle_volume_ml là dung tích lớn nhất trong mảng.
+   */
+  declared_bottle_volumes_ml: Generated<Json>;
   declared_by: string;
   declared_quantity: number;
   /**

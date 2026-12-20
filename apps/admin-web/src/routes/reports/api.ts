@@ -43,9 +43,10 @@ export function useBrandOverview(period: ReportPeriod) {
 }
 
 /** FR-RPT-16 AC5: từng slot của một thương hiệu, chỉ gọi khi mở dòng thương hiệu đó. */
-export function useBrandOverviewSlots(brandId: string, period: ReportPeriod) {
+export function useBrandOverviewSlots(brandId: string, period: ReportPeriod, enabled = true) {
   return useQuery({
     queryKey: ['brand-overview', brandId, 'slots', period],
+    enabled: enabled && brandId !== '',
     queryFn: () =>
       unwrap(
         api.GET('/reports/brand-overview/{brandId}/slots', {

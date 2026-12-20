@@ -464,6 +464,20 @@ export class MntService {
       }
 
       const now = this.clock.now();
+      // FR-MNT-21 (ADR-0065 mục 4): người sửa được rút bình trong lúc bảo trì, nhưng PASS là mở bán lại —
+      // mọi slot đang có chai phải được công tắc thấy bình như lúc đóng phiếu nạp (FR-INV-43).
+      if (input.result === 'PASS') {
+        const missing = await this.queries.slotsMissingBottle(
+          machineId,
+          { now, maxAgeMs: this.config.constraint('MACHINE_OFFLINE_SEC') * 1000 },
+          tx,
+        );
+        if (missing.length > 0) {
+          throw new AppError('BOTTLE_NOT_DETECTED', 'mnt.bottlesMissingAtPass', {
+            slots: missing.map((n) => `#${n}`).join(', '),
+          });
+        }
+      }
       const tested = await this.queries.submitPostTest(
         id,
         actor.userId,

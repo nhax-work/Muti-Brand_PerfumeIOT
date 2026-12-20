@@ -1,4 +1,3 @@
-import { PlusOutlined } from '@ant-design/icons';
 import type { MessageKey } from '@scentstation/i18n';
 import {
   Alert,
@@ -17,11 +16,13 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
+import { useBrandOverview } from '@/routes/reports/api';
+import { BrandSlots } from '@/routes/reports/BrandOverviewTab';
 import { errorMessage } from '@/shared/api';
-import { formatDateTime } from '@/shared/format';
+import { formatDate, formatDateTime, formatNumber, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions, StatusChips } from '@/shared/table';
-import { Page, PageCard, PageHead } from '@/shared/ui';
+import { Page, PageCard, PageHead, TwoLine } from '@/shared/ui';
 import {
   type Brand,
   type BrandStatus,
@@ -64,30 +65,34 @@ export default function BrandsPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<BrandStatus | undefined>();
   const { data, isLoading } = useBrands({ page, pageSize: 20, status });
+  // ADR-0065 mục 7: số slot đang thuê, máy và doanh thu của từng thương hiệu lấy từ tổng quan FR-RPT-16
+  // (bỏ trống khoảng = từ trước tới nay), ghép theo id. Mở một dòng thấy từng slot.
+  const overview = useBrandOverview({});
+  const overviewOf = new Map((overview.data ?? []).map((o) => [o.brandId, o]));
   const save = useSaveBrand();
   const setBrandStatus = useSetBrandStatus();
   const verifyLegal = useVerifyBrandLegal();
-  const [editing, setEditing] = useState<Brand | 'new' | null>(null);
+  const [editing, setEditing] = useState<Brand | null>(null);
+  const [viewingBrand, setViewingBrand] = useState<Brand | null>(null);
   const [verifyingBrand, setVerifyingBrand] = useState<Brand | null>(null);
   const brandDetail = useBrand(verifyingBrand?.id);
   const payoutAccount = brandDetail.data?.payoutAccount;
   const [form] = Form.useForm<BrandForm>();
 
-  const open = (brand: Brand | 'new') => {
+  const open = (brand: Brand) => {
     setEditing(brand);
     form.resetFields();
-    if (brand !== 'new') {
-      form.setFieldsValue({
-        code: brand.code,
-        name: brand.name,
-        description: brand.description ?? undefined,
-        ...contactOf(brand),
-      });
-    }
+    form.setFieldsValue({
+      code: brand.code,
+      name: brand.name,
+      description: brand.description ?? undefined,
+      ...contactOf(brand),
+    });
   };
 
   const submit = async () => {
     // Form sai: antd đã hiện lỗi cạnh từng ô — không ném tiếp thành lỗi promise không ai bắt.
+    if (!editing) return;
     const v = await form.validateFields().catch(() => null);
     if (!v) return;
     const contactInfo = Object.fromEntries(
@@ -95,7 +100,7 @@ export default function BrandsPage() {
     );
     try {
       await save.mutateAsync({
-        id: editing === 'new' ? undefined : (editing as Brand).id,
+        id: editing.id,
         body: { code: v.code, name: v.name, description: v.description, contactInfo },
       });
       message.success(t('ui.brandSaved'));
@@ -119,7 +124,9 @@ export default function BrandsPage() {
         <Space>
           <Avatar src={b.logoUrl ?? undefined}>{b.name.charAt(0)}</Avatar>
           <Space direction="vertical" size={0}>
-            <Typography.Text strong>{b.name}</Typography.Text>
+            <Typography.Link strong onClick={() => setViewingBrand(b)}>
+              {b.name}
+            </Typography.Link>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {b.code}
             </Typography.Text>
@@ -128,11 +135,79 @@ export default function BrandsPage() {
       ),
     },
     {
-      title: t('ui.brandContact'),
-      key: 'contact',
+      title: t('ui.brandRentedSlots'),
+      key: 'rented',
+      width: 230,
       render: (_, b) => {
-        const c = contactOf(b);
-        return [c.email, c.phone].filter(Boolean).join(' · ') || '—';
+        const o = overviewOf.get(b.id);
+        if (!o || o.rentedSlotCount === 0) {
+          return <Typography.Text type="secondary">{t('ui.brandNoRentedSlots')}</Typography.Text>;
+        }
+        return (
+          <TwoLine
+            main={t('ui.brandRentedSummary', {
+              slots: o.rentedSlotCount,
+              machines: o.machines.length,
+            })}
+            sub={o.machines.map((m) => m.displayName).join(', ')}
+          />
+        );
+      },
+    },
+    {
+      title: t('ui.brandAllTimeRevenue'),
+      key: 'revenue',
+      align: 'right',
+      width: 170,
+      render: (_, b) => {
+        const o = overviewOf.get(b.id);
+        if (!o) return '—';
+        return (
+          <TwoLine
+            main={<span className="text-nowrap">{formatVnd(o.revenue)}</span>}
+            sub={t('ui.revenueOrderCount', { count: formatNumber(o.orderCount) })}
+          />
+        );
+      },
+    },
+    {
+      title: t('ui.brandAttention'),
+      key: 'attention',
+      width: 190,
+      render: (_, b) => {
+        const o = overviewOf.get(b.id);
+        if (!o) return '—';
+        const tags = [
+          o.overdueRentalCount > 0 && (
+            <Tag key="overdue" color="red">
+              {t('ui.brandOverdueTag', { count: o.overdueRentalCount })}
+            </Tag>
+          ),
+          Number(o.outstandingGraceFee) > 0 && (
+            <Tag key="fee" color="orange">
+              {t('ui.brandGraceFeeTag', { amount: formatVnd(o.outstandingGraceFee) })}
+            </Tag>
+          ),
+          o.lowStockSlotCount > 0 && (
+            <Tag key="low" color="gold">
+              {t('ui.brandLowStockTag', { count: o.lowStockSlotCount })}
+            </Tag>
+          ),
+        ].filter(Boolean);
+        if (tags.length > 0)
+          return (
+            <Space size={[4, 4]} wrap>
+              {tags}
+            </Space>
+          );
+        return o.nextExpiry ? (
+          <TwoLine
+            main={t('ui.brandNextExpiryShort', { date: formatDate(o.nextExpiry.endsAt) })}
+            sub={o.nextExpiry.invoiceNumber}
+          />
+        ) : (
+          '—'
+        );
       },
     },
     {
@@ -159,6 +234,11 @@ export default function BrandsPage() {
         <RowActions
           primary={{ key: 'edit', label: t('ui.pricingEdit'), onClick: () => open(b) }}
           actions={[
+            {
+              key: 'detail',
+              label: t('ui.viewDetail'),
+              onClick: () => setViewingBrand(b),
+            },
             {
               key: 'verify',
               label: t('ui.brandVerifyLegal'),
@@ -189,11 +269,6 @@ export default function BrandsPage() {
       <Page>
         <PageHead title={t('ui.brands')} />
         <PageCard
-          actions={
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => open('new')}>
-              {t('ui.brandAdd')}
-            </Button>
-          }
           filters={
             <StatusChips
               value={status}
@@ -213,6 +288,7 @@ export default function BrandsPage() {
             loading={isLoading}
             columns={columns}
             dataSource={data?.items ?? []}
+            scroll={{ x: 1200 }}
             pagination={{
               current: page,
               pageSize: 20,
@@ -222,8 +298,18 @@ export default function BrandsPage() {
           />
         </PageCard>
         <Modal
+          open={viewingBrand !== null}
+          title={viewingBrand ? `${viewingBrand.name} (${viewingBrand.code})` : undefined}
+          width={1100}
+          footer={<Button onClick={() => setViewingBrand(null)}>{t('ui.close')}</Button>}
+          onCancel={() => setViewingBrand(null)}
+          destroyOnHidden
+        >
+          {viewingBrand && <BrandDetails brand={viewingBrand} />}
+        </Modal>
+        <Modal
           open={editing !== null}
-          title={editing === 'new' ? t('ui.brandAdd') : t('ui.brandEdit')}
+          title={t('ui.brandEdit')}
           okText={t('ui.save')}
           cancelText={t('ui.cancel')}
           confirmLoading={save.isPending}
@@ -332,5 +418,30 @@ export default function BrandsPage() {
         </Modal>
       </Page>
     </RequireRole>
+  );
+}
+
+/**
+ * Chi tiết một thương hiệu khi mở dòng (ADR-0065 mục 7): liên hệ, mô tả, và từng slot đang thuê hoặc có đơn
+ * (máy · slot, sản phẩm, hóa đơn, kỳ hạn, hàng còn lại, doanh thu) — cùng bảng với tổng quan FR-RPT-16.
+ */
+function BrandDetails({ brand }: { brand: Brand }) {
+  const { t } = useI18n();
+  const c = contactOf(brand);
+  return (
+    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Descriptions size="small" column={{ xs: 1, md: 3 }}>
+        <Descriptions.Item label="Email">{c.email ?? '—'}</Descriptions.Item>
+        <Descriptions.Item label={t('ui.brandPhone')}>{c.phone ?? '—'}</Descriptions.Item>
+        <Descriptions.Item label={t('ui.brandAddress')}>{c.address ?? '—'}</Descriptions.Item>
+        {brand.description && (
+          <Descriptions.Item label={t('ui.pricingDescription')} span={3}>
+            {brand.description}
+          </Descriptions.Item>
+        )}
+      </Descriptions>
+      <Typography.Text strong>{t('ui.brandSlotsTitle')}</Typography.Text>
+      <BrandSlots brandId={brand.id} period={{}} />
+    </Space>
   );
 }

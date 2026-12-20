@@ -62,6 +62,8 @@ export interface ShipmentRecord {
   readonly createdAt: Date;
   /** Mã tem hệ thống sinh cho brand in dán (ADR-0061). */
   readonly sealCodes: readonly string[];
+  /** Dung tích khai từng chai, cùng thứ tự `sealCodes`; rỗng khi khai một dung tích chung (ADR-0065). */
+  readonly declaredBottleVolumesMl: readonly number[];
   /** Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
   readonly photos: readonly ShipmentPhotoRecord[];
 }
@@ -290,6 +292,7 @@ const SHIPMENT_COLUMNS = [
   'd.received_at',
   'd.created_at',
   'd.seal_codes',
+  'd.declared_bottle_volumes_ml',
 ] as const;
 
 const BATCH_COLUMNS = [
@@ -500,6 +503,7 @@ export class InvQueries {
     status: ShipmentDeclarationStatus;
     discrepancyEvidence: readonly Schema<'ShipmentDiscrepancyEvidence'>[];
     sealCodes: readonly string[];
+    declaredBottleVolumesMl: readonly number[];
   } | null> {
     const row = await tx
       .selectFrom('brand_shipment_declarations as d')
@@ -513,6 +517,7 @@ export class InvQueries {
         'd.status',
         'd.discrepancy_evidence',
         'd.seal_codes',
+        'd.declared_bottle_volumes_ml',
         'p.sku',
       ])
       .select(sql<string | null>`to_char(d.expiry_date, 'YYYY-MM-DD')`.as('expiry_date'))
@@ -533,6 +538,7 @@ export class InvQueries {
           discrepancyEvidence:
             row.discrepancy_evidence as unknown as Schema<'ShipmentDiscrepancyEvidence'>[],
           sealCodes: Array.isArray(row.seal_codes) ? (row.seal_codes as string[]) : [],
+          declaredBottleVolumesMl: volumesOf(row.declared_bottle_volumes_ml),
         }
       : null;
   }
@@ -636,6 +642,7 @@ export class InvQueries {
       readonly expiryDate: string;
       readonly declaredBy: string;
       readonly sealCodes: readonly string[];
+      readonly declaredBottleVolumesMl: readonly number[];
     },
     executor: Executor,
   ): Promise<string> {
@@ -650,6 +657,7 @@ export class InvQueries {
         expiry_date: data.expiryDate,
         declared_by: data.declaredBy,
         seal_codes: JSON.stringify(data.sealCodes),
+        declared_bottle_volumes_ml: JSON.stringify(data.declaredBottleVolumesMl),
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -716,7 +724,11 @@ export class InvQueries {
         .select(BATCH_COLUMNS)
         // ADR-0038 mục 4.3: chuỗi ml thương hiệu xem được — khai, nhập kho, đã xịt.
         .select(
-          sql<string | null>`(SELECT d.declared_quantity * d.declared_bottle_volume_ml
+          // ADR-0065: khai từng chai thì tổng là tổng các chai, không phải số chai × dung tích lớn nhất.
+          sql<string | null>`(SELECT CASE WHEN jsonb_array_length(d.declared_bottle_volumes_ml) > 0
+                                     THEN (SELECT sum(v::numeric)
+                                             FROM jsonb_array_elements_text(d.declared_bottle_volumes_ml) v)
+                                     ELSE d.declared_quantity * d.declared_bottle_volume_ml END
                                 FROM brand_shipment_declarations d
                                WHERE d.id = b.source_declaration_id)`.as('declared_volume_ml'),
         )
@@ -1107,22 +1119,28 @@ export class InvQueries {
       readonly batchId: string;
       readonly identifierPrefix: string;
       readonly width: number;
-      readonly initialVolumeMl: string;
+      /** Dung tích từng chai, cùng thứ tự `sealCodes` (ADR-0065). */
+      readonly initialVolumesMl: readonly string[];
       readonly sealCodes: readonly string[];
     },
     tx: Executor,
   ): Promise<number> {
     if (data.sealCodes.length === 0) return 0;
+    if (data.initialVolumesMl.length !== data.sealCodes.length) {
+      throw new Error('Số dung tích chai phải bằng số mã tem');
+    }
     const result = await sql`
       INSERT INTO bottles (brand_id, batch_id, fragrance_product_id, identifier,
                            initial_volume_ml, current_estimated_ml, expires_at,
                            kind, seal_code)
       SELECT b.brand_id, b.id, b.fragrance_product_id,
              ${data.identifierPrefix} || lpad(s.ord::text, ${data.width}, '0'),
-             ${data.initialVolumeMl}::numeric, ${data.initialVolumeMl}::numeric, b.expires_at,
+             s.volume_ml, s.volume_ml, b.expires_at,
              'PLATFORM'::bottle_kind, s.seal_code
         FROM inventory_batches b
-       CROSS JOIN unnest(${sql.val(data.sealCodes)}::text[]) WITH ORDINALITY AS s(seal_code, ord)
+       CROSS JOIN unnest(${sql.val(data.sealCodes)}::text[],
+                         ${sql.val(data.initialVolumesMl)}::numeric[])
+             WITH ORDINALITY AS s(seal_code, volume_ml, ord)
        WHERE b.id = ${data.batchId}`.execute(tx);
     return Number(result.numAffectedRows ?? 0n);
   }
@@ -1989,6 +2007,11 @@ export class InvQueries {
 // Ánh xạ dòng → bản ghi
 // -------------------------------------------------------------------------------------
 
+/** Cột jsonb mảng số; pg trả số hoặc chuỗi tùy cách ghi. */
+function volumesOf(value: unknown): number[] {
+  return Array.isArray(value) ? value.map((v) => Number(v)) : [];
+}
+
 function toShipment(r: {
   id: string;
   brand_id: string;
@@ -2008,6 +2031,7 @@ function toShipment(r: {
   resulting_batch_id: string | null;
   created_at: Date;
   seal_codes: unknown;
+  declared_bottle_volumes_ml: unknown;
   photos: PhotoJson[];
 }): ShipmentRecord {
   return {
@@ -2029,6 +2053,7 @@ function toShipment(r: {
     resultingBatchId: r.resulting_batch_id,
     createdAt: r.created_at,
     sealCodes: Array.isArray(r.seal_codes) ? (r.seal_codes as string[]) : [],
+    declaredBottleVolumesMl: volumesOf(r.declared_bottle_volumes_ml),
     photos: r.photos.map((p) => ({
       id: p.id,
       kind: p.kind,

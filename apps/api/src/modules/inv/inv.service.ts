@@ -92,8 +92,13 @@ const BOTTLE_SEQ_MIN_WIDTH = 3;
 export interface DeclareShipmentInput {
   readonly fragranceProductId: string;
   readonly declaredQuantity: number;
-  /** Bắt buộc > 0 và <= PLATFORM_BOTTLE_MAX_ML (ADR-0061). */
-  readonly declaredBottleVolumeMl: number;
+  /**
+   * Một dung tích chung cho mọi chai, > 0 và <= PLATFORM_BOTTLE_MAX_ML (ADR-0061). Bỏ qua khi có
+   * `declaredBottleVolumesMl`; thiếu cả hai là lỗi.
+   */
+  readonly declaredBottleVolumeMl?: number | undefined;
+  /** Dung tích từng chai, đúng `declaredQuantity` phần tử, cùng thứ tự mã tem (ADR-0065 mục 8). */
+  readonly declaredBottleVolumesMl?: readonly number[] | undefined;
   readonly expectedShipDate?: string | undefined;
   /** Hạn in trên chai, `YYYY-MM-DD` (ADR-0048). */
   readonly expiryDate: string;
@@ -109,6 +114,11 @@ export interface ReceiveShipmentInput {
   readonly discrepancyNotes?: string | undefined;
   /** Mã tem đọc từ chai vật lý thực nhận (ADR-0061). */
   readonly receivedSealCodes?: readonly string[] | undefined;
+  /**
+   * Dung tích đọc trên nhãn từng chai, cùng thứ tự `receivedSealCodes`; `null` = đúng như khai. Chỉ dùng
+   * cho khai báo có dung tích từng chai (ADR-0065 mục 8).
+   */
+  readonly receivedBottleVolumesMl?: readonly (number | null)[] | undefined;
 }
 
 export interface RegisterBottleInput {
@@ -201,15 +211,35 @@ export class InvService {
       if (product?.brandId !== scope.brandId) {
         throw new AppError('PRODUCT_NOT_OWNED', 'inv.productNotOwned');
       }
-      const bottleVolumeMl = input.declaredBottleVolumeMl;
       const maxBottleMl =
         this.config.constraint?.('PLATFORM_BOTTLE_MAX_ML') ??
         SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML;
-      if (!Number.isFinite(bottleVolumeMl) || bottleVolumeMl <= 0 || bottleVolumeMl > maxBottleMl) {
+      const validVolume = (v: number) => Number.isFinite(v) && v > 0 && v <= maxBottleMl;
+      // ADR-0065 mục 8: khai từng chai thì mỗi chai tự kiểm giới hạn; cột dung tích chung giữ chai lớn nhất.
+      const perBottle = input.declaredBottleVolumesMl ?? [];
+      if (perBottle.length > 0) {
+        if (perBottle.length !== input.declaredQuantity) {
+          throw invalidField('declaredBottleVolumesMl', 'inv.bottleVolumeCountMismatch', {
+            count: perBottle.length,
+            quantity: input.declaredQuantity,
+          });
+        }
+        if (!perBottle.every(validVolume)) {
+          throw invalidField('declaredBottleVolumesMl', 'inv.decantBottleVolumeInvalid', {
+            max: maxBottleMl,
+          });
+        }
+      } else if (input.declaredBottleVolumeMl === undefined) {
+        throw invalidField('declaredBottleVolumeMl', 'inv.decantBottleVolumeInvalid', {
+          max: maxBottleMl,
+        });
+      } else if (!validVolume(input.declaredBottleVolumeMl)) {
         throw invalidField('declaredBottleVolumeMl', 'inv.decantBottleVolumeInvalid', {
           max: maxBottleMl,
         });
       }
+      const bottleVolumeMl =
+        perBottle.length > 0 ? Math.max(...perBottle) : input.declaredBottleVolumeMl!;
       const now = this.clock.now();
       if (input.expectedShipDate !== undefined && input.expectedShipDate < vnDateString(now)) {
         throw invalidField('expectedShipDate', 'inv.expectedShipDatePast');
@@ -268,6 +298,7 @@ export class InvService {
           expiryDate: input.expiryDate,
           declaredBy: actor.userId,
           sealCodes,
+          declaredBottleVolumesMl: [...perBottle],
         },
         tx,
       );
@@ -297,6 +328,7 @@ export class InvService {
             fragranceProductId: input.fragranceProductId,
             declaredQuantity: input.declaredQuantity,
             declaredBottleVolumeMl: bottleVolumeMl,
+            ...(perBottle.length > 0 ? { declaredBottleVolumesMl: [...perBottle] } : {}),
             expiryDate: input.expiryDate,
           },
         },
@@ -323,17 +355,22 @@ export class InvService {
         throw new AppError('SHIPMENT_ALREADY_PROCESSED', 'inv.shipmentAlreadyProcessed');
       }
 
+      // ADR-0065 mục 8: khai báo có dung tích từng chai thì mỗi chai mang dung tích của chính mã tem đó;
+      // kho chỉ ghi chai nào nhãn khác khai báo. Dung tích chung `receivedBottleVolumeMl` không dùng ở đây.
+      const perBottleFlow =
+        shipment.declaredBottleVolumesMl.length > 0 && shipment.sealCodes.length > 0;
       // ADR-0038 mục 4.2: kho ghi dung tích trên nhãn chai thực nhận; lệch khai báo cũng là sai lệch.
-      const receivedVolumeMl =
-        input.receivedQuantity > 0 ? (input.receivedBottleVolumeMl ?? null) : null;
-      if (input.receivedQuantity > 0 && receivedVolumeMl === null) {
+      let receivedVolumeMl =
+        input.receivedQuantity > 0 && !perBottleFlow
+          ? (input.receivedBottleVolumeMl ?? null)
+          : null;
+      if (input.receivedQuantity > 0 && !perBottleFlow && receivedVolumeMl === null) {
         throw invalidField('receivedBottleVolumeMl', 'inv.receivedVolumeRequired');
       }
-      const volumeMismatch =
+      let volumeMismatch =
         receivedVolumeMl !== null && !sameVolume(receivedVolumeMl, shipment.declaredBottleVolumeMl);
-      const discrepancy = input.receivedQuantity !== shipment.declaredQuantity || volumeMismatch;
       const notes = input.discrepancyNotes?.trim() || null;
-      if (discrepancy && !notes) {
+      if (input.receivedQuantity !== shipment.declaredQuantity && !notes) {
         throw invalidField('discrepancyNotes', 'inv.discrepancyNotesRequired');
       }
       if (
@@ -379,6 +416,38 @@ export class InvService {
         });
       }
 
+      // Dung tích từng chai sẽ tạo: theo mã tem khi khai từng chai, ngược lại cùng một dung tích thực nhận.
+      let bottleVolumesMl: number[] = normalizedReceivedSeals.map(() => Number(receivedVolumeMl));
+      if (perBottleFlow) {
+        const declaredOf = new Map(
+          shipment.sealCodes.map((code, i) => [code, shipment.declaredBottleVolumesMl[i]!]),
+        );
+        const labels = input.receivedBottleVolumesMl ?? [];
+        if (labels.length > 0 && labels.length !== normalizedReceivedSeals.length) {
+          throw invalidField('receivedBottleVolumesMl', 'inv.bottleVolumeCountMismatch', {
+            count: labels.length,
+            quantity: normalizedReceivedSeals.length,
+          });
+        }
+        bottleVolumesMl = normalizedReceivedSeals.map((code, i) => {
+          const label = labels[i] ?? null;
+          if (label !== null && !(Number.isFinite(label) && label > 0)) {
+            throw invalidField('receivedBottleVolumesMl', 'inv.receivedVolumeRequired');
+          }
+          return label ?? declaredOf.get(code)!;
+        });
+        volumeMismatch = normalizedReceivedSeals.some(
+          (code, i) => !sameVolume(bottleVolumesMl[i]!, declaredOf.get(code)!),
+        );
+        // Cột dung tích chung giữ chai lớn nhất, như cột dung tích khai.
+        receivedVolumeMl = bottleVolumesMl.length > 0 ? Math.max(...bottleVolumesMl) : null;
+      }
+      const discrepancy = input.receivedQuantity !== shipment.declaredQuantity || volumeMismatch;
+      // Lệch dung tích chỉ biết sau khi đối chiếu mã tem với khai báo.
+      if (discrepancy && !notes) {
+        throw invalidField('discrepancyNotes', 'inv.discrepancyNotesRequired');
+      }
+
       const now = this.clock.now();
       await this.queries.markShipmentReceived(
         shipment.id,
@@ -419,7 +488,7 @@ export class InvService {
                   batchId: createdBatchId,
                   identifierPrefix,
                   width,
-                  initialVolumeMl: String(receivedVolumeMl),
+                  initialVolumesMl: bottleVolumesMl.map(String),
                   sealCodes: normalizedReceivedSeals,
                 },
                 tx,
@@ -1718,6 +1787,8 @@ export function toShipmentDto(r: ShipmentRecord, actor?: AuthenticatedUser): Shi
     productName: r.productName,
     declaredQuantity: r.declaredQuantity,
     declaredBottleVolumeMl: Number(r.declaredBottleVolumeMl),
+    // Chỉ danh sách số, không kèm mã tem, nên kho xem được (ADR-0065 mục 8).
+    declaredBottleVolumesMl: [...r.declaredBottleVolumesMl],
     expectedShipDate: r.expectedShipDate,
     expiryDate: r.expiryDate,
     status: r.status,

@@ -90,7 +90,7 @@ export interface RevenueFilter {
 }
 
 /** Cách chia chi tiết doanh thu tách hai nguồn (FR-REV-04). */
-export type RevenueDimension = 'day' | 'brand' | 'machine' | 'product';
+export type RevenueDimension = 'day' | 'brand' | 'machine' | 'slot' | 'product';
 
 export interface RevenueBreakdownRecord extends RevenueSplitRecord {
   readonly key: string;
@@ -137,6 +137,12 @@ const DIMENSIONS: Record<
     key: sql`o.machine_id::text`,
     label: sql`max(m.display_name)`,
     sublabel: sql`max(m.serial_number)`,
+  },
+  // ADR-0065 mục 5: một slot có thể qua nhiều thương hiệu trong khoảng (hóa đơn mới), nên nhãn phụ liệt kê đủ.
+  slot: {
+    key: sql`o.slot_id::text`,
+    label: sql`max(m.display_name) || ' · #' || max(s.slot_number)`,
+    sublabel: sql`max(m.serial_number) || ' · ' || string_agg(distinct b.name, ', ' order by b.name)`,
   },
   product: {
     key: sql`o.fragrance_product_id::text`,
@@ -592,6 +598,7 @@ export class RevQueries {
         from orders o
         join brands b on b.id = o.brand_id
         join machines m on m.id = o.machine_id
+        join machine_slots s on s.id = o.slot_id
        where ${revenueWhere(filter)}
        group by 1
        order by ${order}`.execute(this.db);

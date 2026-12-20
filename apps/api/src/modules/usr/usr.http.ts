@@ -14,8 +14,8 @@ const USER_MANAGE = 'user.manage';
 
 /** openapi.yaml: UserCreate. */
 const CreateBody = z.object({
-  email: z.string().email(),
-  fullName: z.string().min(1).max(200),
+  email: z.string().trim().toLowerCase().email(),
+  fullName: z.string().trim().min(1).max(200),
   role: z.enum(ROLE_CODES),
   brandId: z.string().uuid().optional(),
 });

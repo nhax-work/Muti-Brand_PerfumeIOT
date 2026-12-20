@@ -186,12 +186,16 @@ describe('ORD — kiosk', () => {
       // AC1: slot bán được kèm tên thương hiệu để khách phân biệt.
       expect(bySlot.get(fx.slots[0] as string)).toMatchObject({ available: true });
       expect(bySlot.get(fx.slots[0] as string)?.brandName).toBeTruthy();
-      // AC2 + BR-012: slot tạm hết không kèm thương hiệu hay sản phẩm.
-      expect(bySlot.get(fx.slots[3] as string)).toMatchObject({
-        available: false,
-        brandName: null,
-        product: null,
-      });
+      // AC2: slot đang thuê nhưng tạm ngừng vẫn kèm thương hiệu và sản phẩm để kiosk làm mờ, không ẩn
+      // trắng (ADR-0065 mục 9) — thông tin này vốn đã hiện công khai trên kiosk lúc slot còn bán.
+      const suspended = bySlot.get(fx.slots[3] as string);
+      expect(suspended).toMatchObject({ available: false });
+      expect(suspended?.brandName).toBeTruthy();
+      expect(suspended?.product).not.toBeNull();
+      // Nhưng không tạo được đơn trên slot đó.
+      const order = await createOrder(3);
+      expect(order.statusCode).toBe(409);
+      expect(order.json()).toMatchObject({ code: 'SLOT_UNAVAILABLE' });
     } finally {
       await client.query(`UPDATE machine_slots SET status = 'AVAILABLE' WHERE id = $1`, [
         fx.slots[3],
@@ -199,7 +203,7 @@ describe('ORD — kiosk', () => {
     }
   });
 
-  it('slot chưa gắn chai bị ẩn thông tin bán và từ chối tạo QR thanh toán', async () => {
+  it('slot chưa gắn chai hiện tạm ngừng và từ chối tạo QR thanh toán', async () => {
     const slotId = fx.slots[4] as string;
     await client.query('UPDATE machine_slots SET active_bottle_id = NULL WHERE id = $1', [slotId]);
     try {
@@ -211,7 +215,7 @@ describe('ORD — kiosk', () => {
       const item = catalog
         .json<{ items: Array<{ slotId: string }> }>()
         .items.find((entry) => entry.slotId === slotId);
-      expect(item).toMatchObject({ available: false, brandName: null, product: null });
+      expect(item).toMatchObject({ available: false });
 
       const response = await createOrder(4);
       expect(response.statusCode).toBe(409);

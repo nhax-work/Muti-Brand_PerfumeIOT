@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { RequireRole } from '@/app/guards/RequireRole';
 import { useAuth } from '@/shared/auth';
+import { useBrandHasRentedSlot } from '@/shared/brand-rental-gate';
+import { RentSlotRequiredCard } from '@/shared/RentSlotRequiredCard';
 import { useI18n } from '@/shared/i18n';
 import { PRODUCT_PARAM, RETURN_TO_PARAM, safeReturnTo } from '@/shared/return-to';
 import { Page, PageHead, PageSwitch } from '@/shared/ui';
@@ -47,6 +49,7 @@ export default function ShipmentsPage() {
   const { user } = useAuth();
   const can = (permission: string) => user?.permissions.includes(permission) ?? false;
   const isBrand = user?.brandId != null;
+  const rentalGate = useBrandHasRentedSlot(isBrand);
 
   // Tới từ modal cấu hình slot: `?declare=1&product=…&returnTo=…` mở sẵn pop-up khai báo,
   // `?tab=batches` mở thẳng tab lô hàng để nộp giấy tờ. Đọc một lần rồi xóa khỏi URL. Thủ Kho vào thẳng
@@ -87,68 +90,74 @@ export default function ShipmentsPage() {
     >
       <Page>
         <PageHead title={t('ui.shipments')} />
-        <PageSwitch<ShipmentTab>
-          label={t('ui.shipments')}
-          value={tab}
-          onChange={selectTab}
-          options={tabs.map((key) => ({
-            value: key,
-            label:
-              key === 'refill' && workCount > 0 ? (
-                <span className="switch-label">
-                  {t(TAB_LABELS[key])}
-                  <Badge count={workCount} size="small" color="var(--text-2)" />
-                </span>
-              ) : (
-                t(TAB_LABELS[key])
-              ),
-          }))}
-        />
-        {tab === 'empty-bottles' && (
-          <EmptyBottleIssuesTab
-            canRequest={isBrand && can('inventory.declare')}
-            canIssue={!isBrand && can('inventory.manage')}
-          />
+        {rentalGate.needsSlot ? (
+          <RentSlotRequiredCard />
+        ) : (
+          <>
+            <PageSwitch<ShipmentTab>
+              label={t('ui.shipments')}
+              value={tab}
+              onChange={selectTab}
+              options={tabs.map((key) => ({
+                value: key,
+                label:
+                  key === 'refill' && workCount > 0 ? (
+                    <span className="switch-label">
+                      {t(TAB_LABELS[key])}
+                      <Badge count={workCount} size="small" color="var(--text-2)" />
+                    </span>
+                  ) : (
+                    t(TAB_LABELS[key])
+                  ),
+              }))}
+            />
+            {tab === 'empty-bottles' && (
+              <EmptyBottleIssuesTab
+                canRequest={isBrand && can('inventory.declare')}
+                canIssue={!isBrand && can('inventory.manage')}
+              />
+            )}
+            {tab === 'shipments' && (
+              <ShipmentsTab
+                canDeclare={isBrand && can('inventory.declare')}
+                canReceive={can('inventory.manage')}
+                initialDeclare={declare}
+              />
+            )}
+            {tab === 'batches' && (
+              <BatchesTab
+                canCreate={can('inventory.manage')}
+                canSubmit={isBrand && can('inventory.declare')}
+                canReview={can('inventory.verify')}
+              />
+            )}
+            {tab === 'bottles' && (
+              <BottlesTab
+                canManage={can('inventory.manage')}
+                canAdjust={can('inventory.adjust')}
+                isPlatform={!isBrand}
+              />
+            )}
+            {tab === 'refill' && (
+              <RefillTab
+                canOperate={can('inventory.manage')}
+                canTest={can('machine.test')}
+                canSeeMachines={can('machine.view')}
+                canHandleEvidence={can('machine.operate')}
+                isBrand={isBrand}
+                currentUserId={user?.id ?? null}
+              />
+            )}
+            {tab === 'footage' && (
+              <FootageRequestsTab
+                canOperate={can('machine.operate')}
+                isBrand={isBrand}
+                currentUserId={user?.id ?? null}
+              />
+            )}
+            {tab === 'inventoryReport' && <InventoryReportTab />}
+          </>
         )}
-        {tab === 'shipments' && (
-          <ShipmentsTab
-            canDeclare={isBrand && can('inventory.declare')}
-            canReceive={can('inventory.manage')}
-            initialDeclare={declare}
-          />
-        )}
-        {tab === 'batches' && (
-          <BatchesTab
-            canCreate={can('inventory.manage')}
-            canSubmit={isBrand && can('inventory.declare')}
-            canReview={can('inventory.verify')}
-          />
-        )}
-        {tab === 'bottles' && (
-          <BottlesTab
-            canManage={can('inventory.manage')}
-            canAdjust={can('inventory.adjust')}
-            isPlatform={!isBrand}
-          />
-        )}
-        {tab === 'refill' && (
-          <RefillTab
-            canOperate={can('inventory.manage')}
-            canTest={can('machine.test')}
-            canSeeMachines={can('machine.view')}
-            canHandleEvidence={can('machine.operate')}
-            isBrand={isBrand}
-            currentUserId={user?.id ?? null}
-          />
-        )}
-        {tab === 'footage' && (
-          <FootageRequestsTab
-            canOperate={can('machine.operate')}
-            isBrand={isBrand}
-            currentUserId={user?.id ?? null}
-          />
-        )}
-        {tab === 'inventoryReport' && <InventoryReportTab />}
       </Page>
     </RequireRole>
   );

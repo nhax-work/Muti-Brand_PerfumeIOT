@@ -51,28 +51,30 @@ beforeAll(installDomStubs);
 afterEach(cleanup);
 
 describe('UsersPage (FR-USR-01 ÷ 05)', () => {
-  it('tạo Brand Admin bắt buộc chọn thương hiệu, rồi hiện mật khẩu tạm đúng một lần', async () => {
+  it('chỉ cho tạo nhân viên vận hành / kho (không có Super Admin hay Brand Admin), rồi hiện mật khẩu tạm đúng một lần', async () => {
     renderScreen(<UsersPage />);
     fireEvent.click(screen.getByText('Thêm tài khoản'));
     const dialog = await screen.findByRole('dialog');
     const [fullName, email] = within(dialog).getAllByRole('textbox');
-    fireEvent.change(fullName!, { target: { value: 'Quản trị B' } });
-    fireEvent.change(email!, { target: { value: 'b@x.local' } });
+    fireEvent.change(fullName!, { target: { value: 'Nhân viên kho B' } });
+    fireEvent.change(email!, { target: { value: 'inv-b@x.local' } });
 
-    // Chưa chọn thương hiệu → không gửi.
-    fireEvent.click(within(dialog).getByText('Tạo tài khoản'));
-    expect(await within(dialog).findByText('Bắt buộc nhập')).toBeTruthy();
-    expect(mockCreate).not.toHaveBeenCalled();
+    // Mở dropdown vai trò: chỉ có Nhân viên vận hành và Nhân viên kho.
+    fireEvent.mouseDown(within(dialog).getByRole('combobox'));
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).getByRole('option', { name: 'Nhân viên vận hành' })).toBeTruthy();
+    expect(within(listbox).getByRole('option', { name: 'Nhân viên kho' })).toBeTruthy();
+    expect(within(listbox).queryByRole('option', { name: 'Quản trị nền tảng' })).toBeNull();
+    expect(within(listbox).queryByRole('option', { name: 'Quản trị thương hiệu' })).toBeNull();
 
-    fireEvent.mouseDown(within(dialog).getAllByRole('combobox')[1]!);
-    fireEvent.click(await screen.findByTitle('Maison Aurore'));
+    const dropdown = document.querySelector<HTMLElement>('.ant-select-dropdown')!;
+    fireEvent.click(within(dropdown).getByText('Nhân viên kho'));
     fireEvent.click(within(dialog).getByText('Tạo tài khoản'));
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith({
-        email: 'b@x.local',
-        fullName: 'Quản trị B',
-        role: 'BRAND_ADMIN',
-        brandId: 'b-1',
+        email: 'inv-b@x.local',
+        fullName: 'Nhân viên kho B',
+        role: 'INVENTORY_STAFF',
       }),
     );
     expect(await screen.findByText('Tmp-Secret-123456')).toBeTruthy();

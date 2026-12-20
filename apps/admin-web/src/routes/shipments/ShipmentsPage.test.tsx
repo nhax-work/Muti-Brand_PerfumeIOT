@@ -545,11 +545,17 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
   }
 
   /** Điền phần số liệu của pop-up khai báo (sản phẩm đã chọn sẵn qua `?product=`). */
-  function fillNumbers(dialog: HTMLElement) {
-    const [quantity, volume] = within(dialog).getAllByRole('spinbutton');
-    fireEvent.change(quantity!, { target: { value: '8' } });
-    fireEvent.change(volume!, { target: { value: '75' } });
+  async function fillNumbers(dialog: HTMLElement) {
+    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '8' } });
+    await fillAllVolumes(dialog, '75');
     pickExpiry(dialog);
+  }
+
+  /** ADR-0065 mục 8: nhập nhanh một dung tích cho mọi chai. */
+  async function fillAllVolumes(dialog: HTMLElement, value: string) {
+    const all = await within(dialog).findByLabelText('Cùng một dung tích');
+    fireEvent.change(all, { target: { value } });
+    fireEvent.click(within(dialog).getByText('Áp cho mọi chai'));
   }
 
   function pickExpiry(dialog: HTMLElement) {
@@ -565,7 +571,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Ảnh lô hàng trước khi đóng gói')).toBeTruthy();
     expect(within(dialog).getByText('Ảnh kiện hàng đã đóng gói')).toBeTruthy();
-    fillNumbers(dialog);
+    await fillNumbers(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
   });
@@ -574,7 +580,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
-    fillNumbers(dialog);
+    await fillNumbers(dialog);
     const inputs = dialog.querySelectorAll<HTMLInputElement>('input[type=file]');
     const before = new File(['a'], 'lo-hang.jpg', { type: 'image/jpeg' });
     const packed = new File(['b'], 'kien-hang.png', { type: 'image/png' });
@@ -588,7 +594,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
       expect.objectContaining({
         fragranceProductId: 'prod-1',
         declaredQuantity: 8,
-        declaredBottleVolumeMl: 75,
+        declaredBottleVolumesMl: Array(8).fill(75),
         expiryDate: '2030-06-30',
       }),
     );
@@ -608,14 +614,13 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
-    const [quantity, volume] = within(dialog).getAllByRole('spinbutton');
-    fireEvent.change(quantity!, { target: { value: '1' } });
-    fireEvent.change(volume!, { target: { value: '200' } });
+    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '1' } });
+    await fillAllVolumes(dialog, '200');
     pickExpiry(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ declaredQuantity: 1, declaredBottleVolumeMl: 200 }),
+        expect.objectContaining({ declaredQuantity: 1, declaredBottleVolumesMl: [200] }),
       ),
     );
   });
@@ -624,10 +629,11 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     mockUser = BRAND_ADMIN;
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
-    const [quantity, volume] = within(dialog).getAllByRole<HTMLInputElement>('spinbutton');
-    expect(volume!.readOnly).toBe(false);
-    fireEvent.change(quantity!, { target: { value: '2' } });
-    fireEvent.change(volume!, { target: { value: '600' } });
+    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '2' } });
+    await fillAllVolumes(dialog, '500');
+    const second = within(dialog).getByLabelText<HTMLInputElement>('Chai 2');
+    expect(second.readOnly).toBe(false);
+    fireEvent.change(second, { target: { value: '600' } });
     pickExpiry(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     expect(
@@ -718,7 +724,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Kho vẫn còn hàng của sản phẩm này')).toBeTruthy();
 
-    fillNumbers(dialog);
+    await fillNumbers(dialog);
     const inputs = dialog.querySelectorAll<HTMLInputElement>('input[type=file]');
     fireEvent.change(inputs[0]!, {
       target: { files: [new File(['a'], 'lo-hang.jpg', { type: 'image/jpeg' })] },
@@ -735,6 +741,72 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
 
     fireEvent.click(within(confirmDialog).getByText('Vẫn gửi hàng'));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+  });
+
+  it('test_FR_INV_22_per_bottle_volumes_paste — dán danh sách điền dung tích từng chai theo thứ tự', async () => {
+    mockUser = BRAND_ADMIN;
+    renderAt('/shipments?declare=1&product=prod-1');
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '3' } });
+    await within(dialog).findByLabelText('Chai 3');
+    fireEvent.click(within(dialog).getByText('Dán danh sách'));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Dán danh sách' }), {
+      target: { value: '500, 470\n250' },
+    });
+    fireEvent.click(within(dialog).getByText('Điền theo danh sách'));
+    expect(within(dialog).getByText('Đã khai 3/3 chai · tổng 1.220 ml')).toBeTruthy();
+    pickExpiry(dialog);
+    fireEvent.click(within(dialog).getByText('Khai báo'));
+    await waitFor(() =>
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ declaredQuantity: 3, declaredBottleVolumesMl: [500, 470, 250] }),
+      ),
+    );
+  });
+
+  it('test_FR_INV_26_per_bottle_receive — khai từng chai thì kho ghi dung tích nhãn sau mã tem', async () => {
+    const original = shipments[0]!;
+    shipments[0] = { ...original, declaredQuantity: 2, declaredBottleVolumesMl: [500, 250] };
+    try {
+      renderScreen(<ShipmentsPage />);
+      openTab(/Khai báo gửi hàng/);
+      fireEvent.click(buttonsLabelled('Tiếp nhận & Đối soát')[0]!);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Tổng: 750 ml')).toBeTruthy();
+      expect(within(dialog).getByText('Chai 1: 500 ml')).toBeTruthy();
+      expect(within(dialog).getByText('Chai 2: 250 ml')).toBeTruthy();
+      // Không còn ô dung tích chung: chỉ còn ô số chai.
+      expect(within(dialog).getAllByRole('spinbutton')).toHaveLength(1);
+      fireEvent.change(within(dialog).getByRole('textbox', { name: /Số hiệu lô/ }), {
+        target: { value: 'LOT-1' },
+      });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: /Mã tem/ }), {
+        target: { value: 'AB3K7-9XQ2M\nCD4L8-2YR3N 240' },
+      });
+      fireEvent.click(within(dialog).getByText('Xác nhận tiếp nhận'));
+      expect(
+        await within(dialog).findByText(
+          'Số chai hoặc dung tích chai thực nhận lệch khai báo — bắt buộc ghi chú lý do',
+        ),
+      ).toBeTruthy();
+      fireEvent.change(within(dialog).getByRole('textbox', { name: /Ghi chú chênh lệch/ }), {
+        target: { value: 'Chai 2 nhãn 240 ml' },
+      });
+      fireEvent.click(within(dialog).getByText('Xác nhận tiếp nhận'));
+      await waitFor(() =>
+        expect(mockReceive).toHaveBeenCalledWith(
+          expect.objectContaining({
+            receivedQuantity: 2,
+            receivedSealCodes: ['AB3K7-9XQ2M', 'CD4L8-2YR3N'],
+            receivedBottleVolumesMl: [null, 240],
+          }),
+        ),
+      );
+      expect(mockReceive.mock.calls.at(-1)![0]).not.toHaveProperty('receivedBottleVolumeMl');
+    } finally {
+      shipments[0] = original;
+      mockReceive.mockClear();
+    }
   });
 
   it('test_FR_INV_24_staff_rejects_shipment_with_reason — kho từ chối khai báo kèm lý do bắt buộc', async () => {

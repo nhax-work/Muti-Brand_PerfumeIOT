@@ -14,6 +14,8 @@ export const mnt = {
   ticketClosed: 'Phiếu bảo trì đã hoàn tất hoặc đã đóng',
   cannotStartResolved: 'Phiếu đã ghi kết quả xử lý, hãy hoàn tất checklist thay vì mở lại',
   resultRequiredBeforePass: 'Cần ghi kết quả xử lý trước khi hoàn tất checklist',
+  bottlesMissingAtPass:
+    'Công tắc bình chưa thấy bình ở slot {slots}. Lắp lại đủ bình như lúc nạp rồi mới đạt kiểm tra.',
   evidenceFileRequired: 'Vui lòng chọn tệp ảnh bằng chứng',
   evidenceFileTooLarge: 'Kích thước ảnh bằng chứng vượt quá giới hạn cho phép',
   evidenceUnsupported: 'Định dạng ảnh bằng chứng không được hỗ trợ (chỉ nhận JPEG, PNG, WebP)',

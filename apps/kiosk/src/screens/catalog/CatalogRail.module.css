@@ -159,6 +159,18 @@
   color: var(--text-muted);
 }
 
+.unavailableBadge {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
 .name {
   margin: 0;
   /* Luôn chiếm đúng hai dòng để giá của mọi thẻ cùng một hàng; tên dài không bị cắt "…". */

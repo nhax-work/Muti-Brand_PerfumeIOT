@@ -74,6 +74,26 @@ vi.mock('./api', async () => ({
         row('b-2', 'Nhà Hương Việt', 'NHV', '4000000.0000', '0.0000', 160, 0),
       ],
       byMachine: [row('m-1', 'Máy Landmark 81 #1', 'M001', '10000000.0000', '250000.0000', 400, 5)],
+      bySlot: [
+        row(
+          's-1',
+          'Máy Landmark 81 #1 · #1',
+          'M001 · Maison Aurore',
+          '6000000.0000',
+          '0.0000',
+          240,
+          0,
+        ),
+        row(
+          's-2',
+          'Máy Landmark 81 #1 · #2',
+          'M001 · Maison Aurore, Nhà Hương Việt',
+          '4000000.0000',
+          '250000.0000',
+          160,
+          5,
+        ),
+      ],
       byProduct: [],
     },
   }),
@@ -110,6 +130,21 @@ describe('RevenuePage (FR-REV-04)', () => {
     expect(within(brandRow).getByText('240 đơn')).toBeTruthy();
     expect(within(brandRow).getByText('5 đơn')).toBeTruthy();
     expect(screen.getByText('Nhà Hương Việt').closest('tr')).toBeTruthy();
+  });
+
+  it('test_FR_REV_04_revenue_detail_by_slot — mỗi slot một dòng, tách rõ cột máy và cột slot (ADR-0065)', () => {
+    renderScreen(<RevenuePage />);
+    fireEvent.click(screen.getByText('Theo slot'));
+    expect(screen.getByRole('columnheader', { name: 'Máy' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Slot' })).toBeTruthy();
+    const slotRow = screen.getByText('Slot #2').closest('tr')!;
+    expect(within(slotRow).getByText('Máy Landmark 81 #1')).toBeTruthy();
+    expect(within(slotRow).getByText('M001')).toBeTruthy();
+    expect(within(slotRow).getByText('Maison Aurore, Nhà Hương Việt')).toBeTruthy();
+    expect(within(slotRow).getByText('160 đơn')).toBeTruthy();
+    const slotRow1 = screen.getByText('Slot #1').closest('tr')!;
+    expect(within(slotRow1).getByText('Máy Landmark 81 #1')).toBeTruthy();
+    expect(within(slotRow1).getByText('Maison Aurore')).toBeTruthy();
   });
 
   it('test_FR_REV_04_revenue_detail_orders — tab từng đơn mới tải danh sách đơn', () => {
