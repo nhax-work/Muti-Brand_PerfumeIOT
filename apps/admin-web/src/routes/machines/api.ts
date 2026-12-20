@@ -100,6 +100,21 @@ export function useMqttMonitor(machineId: string, live = true) {
   });
 }
 
+export type SlotReconciliation = components['schemas']['SlotReconciliation'];
+
+/** FR-IOT-16: đối chiếu chai hệ thống ghi với công tắc bình, làm mới theo nhịp telemetry. */
+export function useSlotReconciliation(machineId: string) {
+  return useQuery({
+    queryKey: ['slot-reconciliation', machineId],
+    refetchInterval: 15000,
+    refetchIntervalInBackground: false,
+    queryFn: () =>
+      unwrap(
+        api.GET('/machines/{id}/slot-reconciliation', { params: { path: { id: machineId } } }),
+      ),
+  });
+}
+
 export function useDoorAccess(machineId: string) {
   return useQuery({
     queryKey: ['door-access', machineId],

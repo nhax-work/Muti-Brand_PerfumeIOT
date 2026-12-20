@@ -4175,6 +4175,63 @@ components:
         payload: { type: [object, 'null'], additionalProperties: true }
         occurredAt: { type: string, format: date-time }
         receivedAt: { type: string, format: date-time }
+    SlotReconciliation:
+      type: object
+      required:
+        [slotId, slotNumber, systemHasBottle, bottle, reportedPresence, reportedAt, result,
+         customerDispenseCount, testDispenseCount, customerDispensedMl, testDispensedMl, remainingMl]
+      description: >-
+        Một slot trong bảng đối chiếu (FR-IOT-16). Công tắc chỉ biết có bình, không biết đúng bình: đúng
+        bình vẫn dựa vào mã tem và ảnh của phiếu nạp.
+      properties:
+        slotId: { type: string, format: uuid }
+        slotNumber: { type: integer, minimum: 1 }
+        systemHasBottle:
+          type: boolean
+          description: Hệ thống ghi slot đang có chai lắp (machine_slots.active_bottle_id).
+        bottle:
+          type: ['object', 'null']
+          description: Chai đang lắp theo hệ thống; null khi không có.
+          required: [bottleId, identifier, productName, installedAt, initialVolumeMl]
+          properties:
+            bottleId: { type: string, format: uuid }
+            identifier: { type: string }
+            productName: { type: [string, 'null'] }
+            installedAt: { type: [string, 'null'], format: date-time }
+            initialVolumeMl: { type: number }
+        reportedPresence:
+          type: string
+          enum: [PRESENT, ABSENT, UNKNOWN]
+          description: >-
+            Máy báo qua công tắc bình. UNKNOWN khi máy không ONLINE, bản tin cũ hơn MACHINE_OFFLINE_SEC,
+            chưa có bản tin, hoặc máy tự báo UNKNOWN (chưa bật công tắc, đang chống dội, đọc lỗi).
+        reportedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Thời điểm máy đo của bản tin gần nhất, kể cả khi đã quá cũ.
+        result:
+          type: string
+          enum: [MATCH, MISMATCH, UNKNOWN]
+          description: >-
+            MATCH khi hệ thống có chai và máy báo PRESENT, hoặc không có chai và máy báo ABSENT. UNKNOWN
+            khi máy báo UNKNOWN. Còn lại là MISMATCH.
+        customerDispenseCount:
+          type: integer
+          minimum: 0
+          description: Lượt xịt khách thành công trên slot kể từ lúc lắp chai đang lắp.
+        testDispenseCount:
+          type: integer
+          minimum: 0
+          description: Lượt thử của nhân viên (DIAGNOSTIC) thành công trong cùng khoảng.
+        customerDispensedMl:
+          type: number
+          description: >-
+            Ước tính = số lượt × liều hiệu chuẩn hiện tại của slot. Máy không cân chai (ADR-0019) và
+            không lưu liều của từng lượt.
+        testDispensedMl: { type: number }
+        remainingMl:
+          type: [number, 'null']
+          description: Lượng còn lại ước tính của chai đang lắp; null khi không có chai.
     SensorReading:
       type: object
       required: [id, machineId, readingType, measuredAt]
@@ -10138,6 +10195,29 @@ paths:
                     items: { $ref: '#/components/schemas/SensorReading' }
                   meta: { $ref: '#/components/schemas/PageMeta' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /machines/{id}/slot-reconciliation:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [IOT]
+      summary: Đối chiếu bình theo slot
+      operationId: getSlotReconciliation
+      description: >-
+        FR-IOT-16 (ADR-0062 mục 3): với từng slot, đặt cạnh nhau điều hệ thống ghi (có chai đang lắp hay
+        không) và điều máy báo qua công tắc bình (ADR-0060), kèm số lượt và số ml đã xịt của chai đang
+        lắp. Trạng thái máy báo chỉ tính khi máy ONLINE và bản tin nhận không quá MACHINE_OFFLINE_SEC,
+        cùng quy tắc với cấu hình kiosk; nếu không là UNKNOWN. Chỉ tài khoản có machine.view.
+      responses:
+        '200':
+          description: Mỗi slot một dòng, theo số slot
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SlotReconciliation' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /machines/{id}/config/push:
     parameters:

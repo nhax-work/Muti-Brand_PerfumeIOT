@@ -475,6 +475,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-IOT-13 | Thiết bị phải hiển thị trạng thái tạm ngưng trên kiosk khi không liên lạc được với hệ thống | BR-001, BR-010 | M |
 | FR-IOT-14 | Hệ thống phải lưu lịch sử dữ liệu telemetry để phục vụ báo cáo và phân tích | BR-007 | S |
 | FR-IOT-15 | Hệ thống phải hỗ trợ cập nhật firmware từ xa có xác minh chữ ký | BR-004 | W |
+| FR-IOT-16 | Hệ thống phải cho tài khoản nền tảng đối chiếu theo từng slot chai hệ thống ghi với trạng thái bình máy báo, kèm số lượt và số ml đã xịt của chai đang lắp, tách lượt khách và lượt thử (ADR-0062) | BR-005, BR-008 | M |
 
 ## A14. FR-ALR — Cảnh báo
 
@@ -710,10 +711,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 317 |
+| **M — Must** (phạm vi MVP 13 tuần) | 318 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **342** |
+| **Tổng FR** (không tính mức X) | **343** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -726,7 +727,7 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | AUTH | 12 | RFQ | 12 |
 | BND | 14 | ORD | 43 |
 | USR | 7 | DSP | 27 |
-| PRD | 6 | IOT | 15 |
+| PRD | 6 | IOT | 16 |
 | MCH | 18 | ALR | 17 |
 | SLT | 50 | MNT | 20 |
 | EXP | 28 | RPT | 16 |
@@ -929,3 +930,7 @@ không có migration.
 
 Cùng ngày áp ADR-0062 mục 7: danh sách hóa đơn và thẻ slot hiện máy, số slot, ngày bắt đầu, ngày kết thúc và
 số ngày còn lại. Chỉ đổi giao diện; không thêm FR, ngưỡng, mã lỗi hay contract.
+
+Cùng ngày áp ADR-0062 mục 3: đối chiếu theo slot chai hệ thống ghi với công tắc bình máy báo. Thêm FR-IOT-16
+và viết AC. Thống kê: M +1; dòng IOT trong bảng phân bố sửa thành 16. Không thêm ngưỡng hay mã lỗi (dùng lại
+`MACHINE_OFFLINE_SEC`). Contract thêm `GET /machines/{id}/slot-reconciliation`, không có migration.

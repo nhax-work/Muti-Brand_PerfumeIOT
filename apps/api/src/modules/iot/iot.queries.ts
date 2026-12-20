@@ -8,7 +8,9 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
+import { sql } from 'kysely';
 import { DATABASE, type Database } from '../../shared/db/index.js';
+import type { SlotReconciliationRow } from './slot-reconciliation.js';
 
 type SensorReading = Schema<'SensorReading'>;
 type DeviceEvent = Schema<'DeviceEvent'>;
@@ -138,6 +140,96 @@ export class IotQueries {
         receivedAt: r.received_at.toISOString(),
       })),
       total: Number(count.total),
+    };
+  }
+
+  /**
+   * FR-IOT-16: mỗi slot của máy kèm chai đang lắp, BOTTLE_PRESENCE gần nhất và số lượt xịt thành công từ
+   * lúc lắp chai, tách lượt khách và lượt thử. Lượt tính theo lúc máy chạy (`executed_at`), thiếu thì lúc
+   * nhận kết quả. Trả `null` khi máy không tồn tại.
+   */
+  async slotReconciliation(
+    machineId: string,
+  ): Promise<{ online: boolean; rows: SlotReconciliationRow[] } | null> {
+    const machine = await this.db
+      .selectFrom('machines')
+      .select('status')
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+    if (!machine) return null;
+
+    const { rows } = await sql<{
+      slot_id: string;
+      slot_number: number;
+      bottle_id: string | null;
+      identifier: string | null;
+      product_name: string | null;
+      installed_at: Date | null;
+      initial_volume_ml: string | null;
+      current_estimated_ml: string | null;
+      calibrated_dosage_ml: string | null;
+      presence_value: string | null;
+      presence_measured_at: Date | null;
+      presence_received_at: Date | null;
+      customer_count: string;
+      test_count: string;
+    }>`
+      SELECT s.id AS slot_id,
+             s.slot_number,
+             b.id AS bottle_id,
+             b.identifier,
+             p.name AS product_name,
+             b.installed_at,
+             b.initial_volume_ml,
+             b.current_estimated_ml,
+             s.calibrated_dosage_ml,
+             rd.numeric_value AS presence_value,
+             rd.measured_at AS presence_measured_at,
+             rd.received_at AS presence_received_at,
+             coalesce(cnt.customer_count, 0) AS customer_count,
+             coalesce(cnt.test_count, 0) AS test_count
+        FROM machine_slots s
+        LEFT JOIN bottles b ON b.id = s.active_bottle_id
+        LEFT JOIN fragrance_products p ON p.id = b.fragrance_product_id
+        LEFT JOIN LATERAL (
+          SELECT sr.numeric_value, sr.measured_at, sr.received_at
+            FROM sensor_readings sr
+           WHERE sr.machine_id = s.machine_id
+             AND sr.slot_id = s.id
+             AND sr.reading_type = 'BOTTLE_PRESENCE'
+           ORDER BY sr.received_at DESC, sr.id DESC
+           LIMIT 1
+        ) rd ON true
+        LEFT JOIN LATERAL (
+          SELECT count(*) FILTER (WHERE dc.command_type = 'CUSTOMER') AS customer_count,
+                 count(*) FILTER (WHERE dc.command_type = 'DIAGNOSTIC') AS test_count
+            FROM dispense_commands dc
+            JOIN dispense_results dr ON dr.command_id = dc.id AND dr.success
+           WHERE dc.slot_id = s.id
+             AND b.installed_at IS NOT NULL
+             AND coalesce(dr.executed_at, dr.received_at) >= b.installed_at
+        ) cnt ON true
+       WHERE s.machine_id = ${machineId}
+       ORDER BY s.slot_number`.execute(this.db);
+
+    return {
+      online: machine.status === 'ONLINE',
+      rows: rows.map((r) => ({
+        slotId: r.slot_id,
+        slotNumber: r.slot_number,
+        bottleId: r.bottle_id,
+        bottleIdentifier: r.identifier,
+        productName: r.product_name,
+        installedAt: r.installed_at,
+        initialVolumeMl: r.initial_volume_ml,
+        currentEstimatedMl: r.current_estimated_ml,
+        calibratedDosageMl: r.calibrated_dosage_ml,
+        presenceValue: r.presence_value,
+        presenceMeasuredAt: r.presence_measured_at,
+        presenceReceivedAt: r.presence_received_at,
+        customerCount: Number(r.customer_count),
+        testCount: Number(r.test_count),
+      })),
     };
   }
 }

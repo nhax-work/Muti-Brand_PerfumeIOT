@@ -4230,6 +4230,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/machines/{id}/slot-reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Đối chiếu bình theo slot
+         * @description FR-IOT-16 (ADR-0062 mục 3): với từng slot, đặt cạnh nhau điều hệ thống ghi (có chai đang lắp hay không) và điều máy báo qua công tắc bình (ADR-0060), kèm số lượt và số ml đã xịt của chai đang lắp. Trạng thái máy báo chỉ tính khi máy ONLINE và bản tin nhận không quá MACHINE_OFFLINE_SEC, cùng quy tắc với cấu hình kiosk; nếu không là UNKNOWN. Chỉ tài khoản có machine.view.
+         */
+        get: operations["getSlotReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machines/{id}/config/push": {
         parameters: {
             query?: never;
@@ -8033,6 +8055,48 @@ export interface components {
             occurredAt: string;
             /** Format: date-time */
             receivedAt: string;
+        };
+        /** @description Một slot trong bảng đối chiếu (FR-IOT-16). Công tắc chỉ biết có bình, không biết đúng bình: đúng bình vẫn dựa vào mã tem và ảnh của phiếu nạp. */
+        SlotReconciliation: {
+            /** Format: uuid */
+            slotId: string;
+            slotNumber: number;
+            /** @description Hệ thống ghi slot đang có chai lắp (machine_slots.active_bottle_id). */
+            systemHasBottle: boolean;
+            /** @description Chai đang lắp theo hệ thống; null khi không có. */
+            bottle: {
+                /** Format: uuid */
+                bottleId: string;
+                identifier: string;
+                productName: string | null;
+                /** Format: date-time */
+                installedAt: string | null;
+                initialVolumeMl: number;
+            } | null;
+            /**
+             * @description Máy báo qua công tắc bình. UNKNOWN khi máy không ONLINE, bản tin cũ hơn MACHINE_OFFLINE_SEC, chưa có bản tin, hoặc máy tự báo UNKNOWN (chưa bật công tắc, đang chống dội, đọc lỗi).
+             * @enum {string}
+             */
+            reportedPresence: "PRESENT" | "ABSENT" | "UNKNOWN";
+            /**
+             * Format: date-time
+             * @description Thời điểm máy đo của bản tin gần nhất, kể cả khi đã quá cũ.
+             */
+            reportedAt: string | null;
+            /**
+             * @description MATCH khi hệ thống có chai và máy báo PRESENT, hoặc không có chai và máy báo ABSENT. UNKNOWN khi máy báo UNKNOWN. Còn lại là MISMATCH.
+             * @enum {string}
+             */
+            result: "MATCH" | "MISMATCH" | "UNKNOWN";
+            /** @description Lượt xịt khách thành công trên slot kể từ lúc lắp chai đang lắp. */
+            customerDispenseCount: number;
+            /** @description Lượt thử của nhân viên (DIAGNOSTIC) thành công trong cùng khoảng. */
+            testDispenseCount: number;
+            /** @description Ước tính = số lượt × liều hiệu chuẩn hiện tại của slot. Máy không cân chai (ADR-0019) và không lưu liều của từng lượt. */
+            customerDispensedMl: number;
+            testDispensedMl: number;
+            /** @description Lượng còn lại ước tính của chai đang lắp; null khi không có chai. */
+            remainingMl: number | null;
         };
         SensorReading: {
             /** Format: uuid */
@@ -14792,6 +14856,30 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getSlotReconciliation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mỗi slot một dòng, theo số slot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotReconciliation"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     pushMachineConfig: {
