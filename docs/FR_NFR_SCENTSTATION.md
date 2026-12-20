@@ -459,9 +459,9 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 
 | Mã | Yêu cầu | BR | Ưu tiên |
 |---|---|---|---|
-| FR-IOT-01 | Thiết bị phải gửi bản tin heartbeat tới hệ thống theo chu kỳ 30 giây | BR-004, BR-006 | M |
+| FR-IOT-01 | Thiết bị phải gửi bản tin heartbeat tới hệ thống theo chu kỳ `HEARTBEAT_INTERVAL_SEC` (5 giây, ADR-0064) | BR-004, BR-006 | M |
 | FR-IOT-02 | Hệ thống phải đánh dấu máy là UNSTABLE khi thiếu từ 2 đến 3 bản tin heartbeat liên tiếp | BR-006 | M |
-| FR-IOT-03 | Hệ thống phải đánh dấu máy là OFFLINE khi không nhận được heartbeat trong 90 giây, hoặc ngay khi broker báo kết nối đang dùng của máy bị đứt (tin di chúc MQTT, ADR-0062) | BR-006 | M |
+| FR-IOT-03 | Hệ thống phải đánh dấu máy là OFFLINE khi không nhận được heartbeat trong `MACHINE_OFFLINE_SEC` (20 giây, ADR-0064), hoặc ngay khi broker báo kết nối đang dùng của máy bị đứt (tin di chúc MQTT, ADR-0062) | BR-006 | M |
 | FR-IOT-04 | Thiết bị phải gửi dữ liệu telemetry gồm trạng thái cửa, trạng thái cơ cấu xịt của từng slot và trạng thái nguồn điện; máy không có load cell nên không gửi khối lượng (ADR-0019) | BR-005, BR-006 | M |
 | FR-IOT-05 | Thiết bị phải gửi sự kiện khởi động, tắt máy, kết nối lại, chuyển chế độ bảo trì, lỗi cảm biến và lỗi xịt | BR-006 | M |
 | FR-IOT-06 | Hệ thống phải gửi lệnh xịt, lệnh chẩn đoán, yêu cầu báo cáo trạng thái và cập nhật cấu hình tới thiết bị qua MQTT | BR-004 | M |

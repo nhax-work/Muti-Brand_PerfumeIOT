@@ -161,4 +161,47 @@ describe('Giám sát MQTT theo máy (ADR-0046)', () => {
     expect(JSON.stringify(snapshot)).not.toContain(token);
     expect(JSON.stringify(snapshot)).not.toContain('hidden-value');
   });
+  it('test_FR_IOT_03_last_will_updates_monitor_and_machine_then_heartbeat_restores_both', async () => {
+    await db.query('UPDATE machines SET simulator_enabled = false WHERE id = $1', [fx.machineId]);
+    const heartbeat = (connectionId: string) =>
+      deliver('heartbeat', {
+        schema_version: 1,
+        machine_serial: fx.machineSerial,
+        ts: new Date().toISOString(),
+        firmware_version: 'mqtt-monitor-will-test',
+        configuration_version: 0,
+        operating_mode: 'NORMAL',
+        connection_id: connectionId,
+      });
+    const will = (connectionId: string) =>
+      deliver('status', {
+        schema_version: 1,
+        machine_serial: fx.machineSerial,
+        ts: new Date().toISOString(),
+        state: 'OFFLINE',
+        connection_id: connectionId,
+      });
+    const machineStatus = async () => {
+      const response = await opsUser('GET', `/machines/${fx.machineId}`);
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json().status;
+    };
+    await heartbeat('aaaaaaaaaaaaaaaa');
+    const before = await view();
+    expect(before.heartbeat.state).toBe('ONLINE');
+    await will('aaaaaaaaaaaaaaaa');
+    const offline = await view();
+    expect(offline.heartbeat.state).toBe('OFFLINE');
+    expect(offline.heartbeat.lastReceivedAt).toBe(before.heartbeat.lastReceivedAt);
+    expect(offline.configuration.state).toBe('UNKNOWN');
+    expect(await machineStatus()).toBe('OFFLINE');
+    await app.get(IotMqttGateway).tick();
+    expect((await view()).heartbeat.state).toBe('OFFLINE');
+    await heartbeat('bbbbbbbbbbbbbbbb');
+    expect((await view()).heartbeat.state).toBe('ONLINE');
+    expect(await machineStatus()).toBe('ONLINE');
+    await will('aaaaaaaaaaaaaaaa');
+    expect((await view()).heartbeat.state).toBe('ONLINE');
+    expect(await machineStatus()).toBe('ONLINE');
+  });
 });

@@ -172,7 +172,10 @@ export function MqttMonitorCard({
               );
             })}
             <Descriptions.Item label={t('ui.machineWifi')} span={{ xs: 1, sm: 2 }}>
-              <MachineWifiStatus machineId={machineId} status={status} />
+              <MachineWifiStatus
+                machineId={machineId}
+                status={data.heartbeat.state === 'UNKNOWN' ? status : data.heartbeat.state}
+              />
             </Descriptions.Item>
             <Descriptions.Item label={t('ui.mqttHeartbeatAt')}>
               {formatDateTime(data.heartbeat.lastReceivedAt)}

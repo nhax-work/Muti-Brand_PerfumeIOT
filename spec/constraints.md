@@ -6,10 +6,18 @@
 
 | Hằng | Giá trị | FR |
 |---|---|---|
-| `HEARTBEAT_INTERVAL_SEC` | 30 | FR-IOT-01 |
+| `HEARTBEAT_INTERVAL_SEC` | 5 | FR-IOT-01 |
 | `MACHINE_UNSTABLE_MISSED` | 2 | FR-IOT-02 |
-| `MACHINE_OFFLINE_SEC` | 90 | FR-IOT-03 |
+| `MACHINE_OFFLINE_SEC` | 20 | FR-IOT-03 |
+| `MACHINE_STATUS_POLL_SEC` | 2 | FR-IOT-02, FR-IOT-03 |
 | `DEVICE_EVENT_BUFFER_MIN` | 500 | NFR-REL-05 |
+
+Các mốc phục vụ demo (ADR-0064): heartbeat mỗi 5 giây, thiếu 2 nhịp thì `UNSTABLE` (10 giây),
+không nhận heartbeat trong 20 giây thì `OFFLINE`; thời gian tính từ heartbeat cuối máy chủ nhận.
+Tin di chúc MQTT hợp lệ đưa máy về `OFFLINE` ngay khi backend nhận được, không chờ ngưỡng này.
+Web lấy trạng thái máy, MQTT monitor và thông tin Wi-Fi mỗi `MACHINE_STATUS_POLL_SEC` khi tab hiển thị.
+Chu kỳ telemetry vẫn bằng hai lần heartbeat (10 giây); backend gửi các chu kỳ mới qua cấu hình MQTT.
+Keepalive firmware vẫn 15 giây; mốc dự phòng 20 giây không phụ thuộc việc broker có phát di chúc sớm.
 
 ## Đơn hàng và lệnh xịt
 

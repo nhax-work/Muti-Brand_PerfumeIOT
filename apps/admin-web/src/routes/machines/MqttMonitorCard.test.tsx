@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import type { MachineMqttMonitor } from './api';
 import { MqttMonitorCard } from './components/MqttMonitorCard';
 
@@ -64,6 +65,34 @@ afterEach(() => {
   mocks.refresh.mockClear();
 });
 describe('Thẻ giám sát MQTT theo máy', () => {
+  it('test_FR_IOT_03_last_will_hides_fresh_telemetry_before_machine_header_refreshes', () => {
+    data.broker.state = 'CONNECTED';
+    data.heartbeat = { ...data.heartbeat, state: 'OFFLINE', ageSec: 1 };
+    data.latestTelemetry = {
+      id: 'before-will',
+      at: new Date().toISOString(),
+      direction: 'IN',
+      kind: 'telemetry',
+      topic: 'scentstation/M001/telemetry',
+      status: 'ACCEPTED',
+      fields: { slot_1_bottle_state: 'PRESENT', slot_1_bottle_valid: true },
+    };
+    mocks.wifi.mockReturnValue({
+      data: {
+        items: [
+          { measuredAt: new Date().toISOString(), payload: { connected: true, ssid: 'Demo' } },
+        ],
+      },
+      isError: false,
+    });
+    // Query chi tiết máy vẫn còn ONLINE trong lúc MQTT monitor đã nhận OFFLINE từ backend.
+    renderScreen(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
+    expect(screen.getByText('Mất tín hiệu')).toBeTruthy();
+    expect(screen.getByText('Bình 1: Chưa xác định')).toBeTruthy();
+    expect(screen.queryByText('Bình 1: Có bình')).toBeNull();
+    expect(screen.getByText(/Chưa xác nhận kết nối hiện tại/)).toBeTruthy();
+    expect(screen.queryByText('ESP báo đúng phiên bản')).toBeNull();
+  });
   it('hiện hai cửa ngay trong tổng quan và chỉ đổi đúng cửa có tín hiệu thay đổi', () => {
     data.broker.state = 'CONNECTED';
     data.heartbeat.state = 'ONLINE';
@@ -146,12 +175,12 @@ describe('Thẻ giám sát MQTT theo máy', () => {
     view.rerender(<MqttMonitorCard machineId="machine-1" status="ONLINE" />);
     expect(screen.getByText('Bình 1: Chưa xác định')).toBeTruthy();
   });
-  it('telemetry quá 90 giây không báo có bình dù heartbeat còn online', () => {
+  it('telemetry quá ngưỡng mất kết nối không báo có bình dù heartbeat còn online', () => {
     data.broker.state = 'CONNECTED';
     data.heartbeat.state = 'ONLINE';
     data.latestTelemetry = {
       id: 'bottles',
-      at: new Date(Date.now() - 91000).toISOString(),
+      at: new Date(Date.now() - (SPEC_CONSTRAINTS.MACHINE_OFFLINE_SEC + 1) * 1000).toISOString(),
       direction: 'IN',
       kind: 'telemetry',
       topic: 'scentstation/M001/telemetry',

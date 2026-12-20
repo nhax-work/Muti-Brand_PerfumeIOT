@@ -359,7 +359,7 @@ describe('IOT — tin di chúc MQTT (ADR-0062 mục 8)', () => {
   it('test_FR_IOT_03_broker_will_marks_offline_without_waiting_offline_threshold', async () => {
     await heartbeat('a1b2c3d4e5f60718');
     expect(await status()).toBe('ONLINE');
-    now = new Date(now.getTime() + 22_000);
+    now = new Date(now.getTime() + 1000);
     await will('a1b2c3d4e5f60718');
     expect(await status()).toBe('OFFLINE');
     const lost = await client.query(
@@ -373,7 +373,7 @@ describe('IOT — tin di chúc MQTT (ADR-0062 mục 8)', () => {
       status: 'OFFLINE',
       evidence: 'BROKER_WILL',
       connection_id: 'a1b2c3d4e5f60718',
-      heartbeat_gap_sec: 22,
+      heartbeat_gap_sec: 1,
     });
     const history = await client.query(
       `SELECT from_connection_status, to_connection_status FROM machine_status_histories

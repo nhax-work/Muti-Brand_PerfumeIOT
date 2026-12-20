@@ -11,7 +11,7 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
 ---
 
 ## FR-IOT-03 — Đánh dấu máy OFFLINE
-* **Statement:** Hệ thống phải đánh dấu máy là OFFLINE khi không nhận được heartbeat trong 90 giây, hoặc ngay khi broker báo kết nối đang dùng của máy bị đứt (tin di chúc MQTT, ADR-0062).
+* **Statement:** Hệ thống phải đánh dấu máy là OFFLINE khi không nhận được heartbeat trong `MACHINE_OFFLINE_SEC` (20 giây cho demo, ADR-0064), hoặc ngay khi broker báo kết nối đang dùng của máy bị đứt (tin di chúc MQTT, ADR-0062).
 * **Traces:** BR-006 · **Priority:** M
 * **API:** không có endpoint riêng; bản tin vào qua topic `heartbeat` và `status` (`mqtt.md` §2, §2.1)
 * **Acceptance criteria:**

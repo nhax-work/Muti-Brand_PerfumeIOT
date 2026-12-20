@@ -1,10 +1,11 @@
-import type { Schema } from '@scentstation/contracts';
+import type { MachineConnectionStatus, Schema } from '@scentstation/contracts';
 import type { MqttMonitor } from '../../adapters/mqtt/mqtt.monitor.js';
 
 export function buildMqttMonitor(
   machine: {
     id: string;
     serial_number: string;
+    status: MachineConnectionStatus;
     last_seen_at: Date | null;
     firmware_version: string | null;
     configuration_version: number;
@@ -18,12 +19,13 @@ export function buildMqttMonitor(
   const age = machine.last_seen_at
     ? Math.max(0, Math.floor((now - machine.last_seen_at.getTime()) / 1000))
     : null;
+  // Last Will đã hạ trạng thái trong DB dù heartbeat vẫn mới; GET không được nâng nó trở lại.
   const state =
     age === null
       ? 'UNKNOWN'
-      : age >= offlineSec
+      : machine.status === 'OFFLINE' || age >= offlineSec
         ? 'OFFLINE'
-        : age >= unstableSec
+        : machine.status === 'UNSTABLE' || age >= unstableSec
           ? 'UNSTABLE'
           : 'ONLINE';
   const number = (value: unknown) => (typeof value === 'number' ? value : null);
