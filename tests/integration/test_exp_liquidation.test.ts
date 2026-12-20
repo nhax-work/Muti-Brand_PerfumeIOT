@@ -36,6 +36,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 describe('Liquidation & Close Rental Integration Tests (Task 3 / FR-EXP-14..16, FR-SLT-14)', () => {
   let app: NestFastifyApplication;
@@ -99,6 +100,7 @@ describe('Liquidation & Close Rental Integration Tests (Task 3 / FR-EXP-14..16, 
           ]);
         }
         if (testBottleIds.length > 0) {
+          await purgeBottleEvents(raw);
           await raw.query(`DELETE FROM bottles WHERE id = ANY($1)`, [testBottleIds]);
         }
         if (testRentalIds.length > 0) {

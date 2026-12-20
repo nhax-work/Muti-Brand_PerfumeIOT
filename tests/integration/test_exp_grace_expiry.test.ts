@@ -33,6 +33,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => {
   let app: NestFastifyApplication;
@@ -91,6 +92,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
             testSlotIds,
           ]);
         }
+        await purgeBottleEvents(raw);
         await raw.query(`DELETE FROM bottles WHERE identifier LIKE 'BTL-TEST-%'`);
         if (testRentalIds.length > 0) {
           await raw.query(`DELETE FROM rental_grace_fees WHERE slot_rental_id = ANY($1)`, [
@@ -115,6 +117,7 @@ describe('Expiring & Grace Period Integration Tests (Task 1 / ADR-0014)', () => 
           await raw.query(`DELETE FROM rental_checkouts WHERE id = ANY($1)`, [testCheckoutIds]);
         }
         if (testSlotIds.length > 0) {
+          await purgeBottleEvents(raw);
           await raw.query(`DELETE FROM machine_slots WHERE id = ANY($1)`, [testSlotIds]);
         }
         await raw.query(`DELETE FROM rental_packages WHERE id = $1`, [packageId]);

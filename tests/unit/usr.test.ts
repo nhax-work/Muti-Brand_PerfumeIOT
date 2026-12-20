@@ -39,8 +39,10 @@ class FakeUsrQueries {
     brandId: string | null;
     passwordHash: string;
     role: RoleCode;
+    afterInsert?: ((trx: never, userId: string) => Promise<unknown>) | undefined;
   }) {
     const id = `user-${++this.seq}`;
+    await input.afterInsert?.(null as never, id);
     this.users.set(id, {
       id,
       brandId: input.brandId,
@@ -72,6 +74,37 @@ class FakeAuth {
   }
 }
 
+/** Phụ thuộc CCCD giả (ADR-0066 mục 7) — chỉ ghi nhận lời gọi, không mã hóa hay lưu ảnh. */
+class FakeIdentity {
+  attached: string[] = [];
+  purgeScheduled: string[] = [];
+  async prepare() {
+    return { row: { idNumberLast4: '6789' }, storedKeys: [] };
+  }
+  async attach(_trx: unknown, userId: string) {
+    this.attached.push(userId);
+  }
+  async discard() {}
+  async replace() {}
+  async view() {
+    return null;
+  }
+  async summaries() {
+    return new Map<string, string>();
+  }
+  async schedulePurge(userId: string) {
+    this.purgeScheduled.push(userId);
+  }
+}
+
+const ID = {
+  idNumber: '001203456789',
+  fullName: 'NGUYEN VAN A',
+  consent: true,
+  front: Buffer.from('front'),
+  back: Buffer.from('back'),
+};
+
 class FakeAudit {
   entries: AuditEntry[] = [];
   async log(entry: AuditEntry) {
@@ -96,13 +129,20 @@ const admin: AuthenticatedUser = {
 let queries: FakeUsrQueries;
 let auth: FakeAuth;
 let audit: FakeAudit;
+let identity: FakeIdentity;
 let service: UsrService;
 
 beforeEach(() => {
   queries = new FakeUsrQueries();
   auth = new FakeAuth();
   audit = new FakeAudit();
-  service = new UsrService(queries, auth, audit);
+  identity = new FakeIdentity();
+  service = new UsrService(
+    queries,
+    auth,
+    audit,
+    identity as unknown as ConstructorParameters<typeof UsrService>[3],
+  );
 });
 
 async function rejectsWith(promise: Promise<unknown>, code: string): Promise<void> {
@@ -121,11 +161,15 @@ describe('FR-USR-01, FR-USR-02, FR-AUTH-05 — tạo tài khoản', () => {
   });
 
   it('test_FR_USR_02_create_platform_staff_without_brand', async () => {
-    const created = await service.create(admin, {
-      email: 'ops2@scentstation.local',
-      fullName: 'Ops 2',
-      role: 'OPERATIONS_STAFF',
-    });
+    const created = await service.create(
+      admin,
+      {
+        email: 'ops2@scentstation.local',
+        fullName: 'Ops 2',
+        role: 'OPERATIONS_STAFF',
+      },
+      ID,
+    );
     expect(created.brandId).toBeNull();
   });
 
@@ -140,12 +184,16 @@ describe('FR-USR-01, FR-USR-02, FR-AUTH-05 — tạo tài khoản', () => {
   it('test_FR_AUTH_05_platform_role_with_brand_rejected', async () => {
     // AC4
     await rejectsWith(
-      service.create(admin, {
-        email: 'y@a.local',
-        fullName: 'Y',
-        role: 'INVENTORY_STAFF',
-        brandId: BRAND_A,
-      }),
+      service.create(
+        admin,
+        {
+          email: 'y@a.local',
+          fullName: 'Y',
+          role: 'INVENTORY_STAFF',
+          brandId: BRAND_A,
+        },
+        ID,
+      ),
       'VALIDATION_ERROR',
     );
   });
@@ -163,19 +211,27 @@ describe('FR-USR-01, FR-USR-02, FR-AUTH-05 — tạo tài khoản', () => {
   });
 
   it('test_FR_USR_01_duplicate_email_rejected_case_insensitively', async () => {
-    await service.create(admin, { email: 'dup@a.local', fullName: 'A', role: 'INVENTORY_STAFF' });
+    await service.create(
+      admin,
+      { email: 'dup@a.local', fullName: 'A', role: 'INVENTORY_STAFF' },
+      ID,
+    );
     await rejectsWith(
-      service.create(admin, { email: 'DUP@a.local', fullName: 'B', role: 'INVENTORY_STAFF' }),
+      service.create(admin, { email: 'DUP@a.local', fullName: 'B', role: 'INVENTORY_STAFF' }, ID),
       'VALIDATION_ERROR',
     );
   });
 
   it('test_FR_USR_01_temporary_password_returned_once_and_never_audited', async () => {
-    const created = await service.create(admin, {
-      email: 'new@a.local',
-      fullName: 'New',
-      role: 'INVENTORY_STAFF',
-    });
+    const created = await service.create(
+      admin,
+      {
+        email: 'new@a.local',
+        fullName: 'New',
+        role: 'INVENTORY_STAFF',
+      },
+      ID,
+    );
 
     // Trả về đúng một lần trong phản hồi tạo (ADR-0004)...
     expect(created.temporaryPassword.length).toBeGreaterThanOrEqual(12);
@@ -190,11 +246,15 @@ describe('FR-USR-01, FR-USR-02, FR-AUTH-05 — tạo tài khoản', () => {
 
 describe('FR-USR-03, FR-AUTH-10, FR-AUTH-11 — vô hiệu hóa', () => {
   it('test_FR_USR_03_disable_revokes_all_access', async () => {
-    const created = await service.create(admin, {
-      email: 'gone@a.local',
-      fullName: 'Gone',
-      role: 'INVENTORY_STAFF',
-    });
+    const created = await service.create(
+      admin,
+      {
+        email: 'gone@a.local',
+        fullName: 'Gone',
+        role: 'INVENTORY_STAFF',
+      },
+      ID,
+    );
     await service.disable(admin, created.id);
 
     expect(queries.users.get(created.id)?.status).toBe('DISABLED');
@@ -219,11 +279,15 @@ describe('FR-USR-03, FR-AUTH-10, FR-AUTH-11 — vô hiệu hóa', () => {
   });
 
   it('test_FR_USR_03_disable_is_idempotent', async () => {
-    const created = await service.create(admin, {
-      email: 'gone@a.local',
-      fullName: 'Gone',
-      role: 'INVENTORY_STAFF',
-    });
+    const created = await service.create(
+      admin,
+      {
+        email: 'gone@a.local',
+        fullName: 'Gone',
+        role: 'INVENTORY_STAFF',
+      },
+      ID,
+    );
     await service.disable(admin, created.id);
     await service.disable(admin, created.id);
     expect(auth.revoked).toEqual([created.id]);
@@ -236,11 +300,15 @@ describe('FR-USR-03, FR-AUTH-10, FR-AUTH-11 — vô hiệu hóa', () => {
 
 describe('FR-USR-04 — đặt lại mật khẩu', () => {
   it('test_FR_USR_04_reset_returns_temporary_password', async () => {
-    const created = await service.create(admin, {
-      email: 'r@a.local',
-      fullName: 'R',
-      role: 'INVENTORY_STAFF',
-    });
+    const created = await service.create(
+      admin,
+      {
+        email: 'r@a.local',
+        fullName: 'R',
+        role: 'INVENTORY_STAFF',
+      },
+      ID,
+    );
     const { temporaryPassword } = await service.resetPassword(admin, created.id);
 
     expect(temporaryPassword).toBe('temporary-pass-xyz');
@@ -250,14 +318,63 @@ describe('FR-USR-04 — đặt lại mật khẩu', () => {
 
   it('test_FR_USR_04_reset_rejected_for_disabled_account', async () => {
     // Đặt lại sẽ đưa về INVITED, tức âm thầm mở lại một tài khoản đã bị khóa có chủ ý.
-    const created = await service.create(admin, {
-      email: 'r@a.local',
-      fullName: 'R',
-      role: 'INVENTORY_STAFF',
-    });
+    const created = await service.create(
+      admin,
+      {
+        email: 'r@a.local',
+        fullName: 'R',
+        role: 'INVENTORY_STAFF',
+      },
+      ID,
+    );
     await service.disable(admin, created.id);
     await rejectsWith(service.resetPassword(admin, created.id), 'VALIDATION_ERROR');
     expect(auth.resets).toEqual([]);
+  });
+});
+
+describe('FR-USR-08 — CCCD của nhân viên vận hành và nhân viên kho (ADR-0066 mục 7)', () => {
+  it('test_FR_USR_08_platform_staff_requires_identity', async () => {
+    for (const role of ['OPERATIONS_STAFF', 'INVENTORY_STAFF'] as const) {
+      await rejectsWith(
+        service.create(admin, { email: `${role}@a.local`, fullName: 'Thiếu CCCD', role }),
+        'IDENTITY_DOCUMENT_REQUIRED',
+      );
+    }
+    expect(queries.users.size).toBe(0);
+  });
+
+  it('test_FR_USR_08_identity_saved_with_account', async () => {
+    const created = await service.create(
+      admin,
+      { email: 'kho@a.local', fullName: 'Kho', role: 'INVENTORY_STAFF' },
+      ID,
+    );
+    expect(identity.attached).toEqual([created.id]);
+    expect(created).toMatchObject({ hasIdentityDocument: true, identityNumberLast4: '6789' });
+    // Số CCCD không lọt vào nhật ký.
+    expect(JSON.stringify(audit.entries)).not.toContain(ID.idNumber);
+  });
+
+  it('test_FR_USR_08_identity_not_for_other_roles', async () => {
+    await rejectsWith(
+      service.create(
+        admin,
+        { email: 'ba@a.local', fullName: 'BA', role: 'BRAND_ADMIN', brandId: BRAND_A },
+        ID,
+      ),
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it('test_FR_USR_08_disable_schedules_identity_purge', async () => {
+    const created = await service.create(
+      admin,
+      { email: 'nghi@a.local', fullName: 'Nghỉ', role: 'OPERATIONS_STAFF' },
+      ID,
+    );
+    await service.disable(admin, created.id);
+    expect(identity.purgeScheduled).toEqual([created.id]);
   });
 });
 

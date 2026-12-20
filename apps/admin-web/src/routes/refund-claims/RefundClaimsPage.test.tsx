@@ -110,7 +110,6 @@ vi.mock('./api', async () => {
     useRefundClaim: (id: string | null) => ({
       data: id === 'claim-9' ? { ...OVERDUE, id, code: 'KN-NGOAI-TRANG' } : undefined,
     }),
-    useOperationsStaff: () => ({ data: { items: [] }, isLoading: false }),
     useClaimDeclaration: () => ({ data: DECLARATION, isError: false }),
     useLinkOrder: () => ({ mutate: mockLink, isPending: false }),
     useAssignClaim: () => ({ mutate: mockAssign, isPending: false }),
@@ -198,19 +197,20 @@ describe('Màn xử lý khiếu nại hoàn tiền (FR-ORD-20, FR-ORD-32)', () =
     fireEvent.click(screen.getByRole('button', { name: 'Chi tiết phiếu' }));
     // Chưa được phân công thì không có nút xem tài khoản hay ghi nhận hoàn tiền.
     expect(screen.queryByRole('button', { name: 'Xem tài khoản nhận tiền' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Nhận xử lý' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nhận việc' }));
     expect(mockAssign).toHaveBeenCalledWith(
       { id: 'claim-1', assigneeId: 'ops-1' },
       expect.any(Object),
     );
   });
 
-  it('test_FR_ORD_30_super_admin_assigns_but_cannot_take_over', () => {
+  it('test_FR_ORD_30_super_admin_cannot_assign_or_take_over', () => {
     mockRoles = ['PLATFORM_SUPER_ADMIN'];
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Chi tiết phiếu' }));
-    expect(screen.queryByRole('button', { name: 'Nhận xử lý' })).toBeNull();
-    expect(screen.getByText('Phân công cho')).toBeTruthy();
+    // ADR-0066: phiếu tự giao người phụ trách máy; Super Admin không giao thủ công.
+    expect(screen.queryByRole('button', { name: 'Nhận việc' })).toBeNull();
+    expect(screen.queryByText('Phân công cho')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Xem tài khoản nhận tiền' })).toBeNull();
   });
 

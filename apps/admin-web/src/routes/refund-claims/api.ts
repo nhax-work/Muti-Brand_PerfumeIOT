@@ -48,16 +48,6 @@ export function useClaimDeclaration(id: string) {
   });
 }
 
-/** Operations Staff đang hoạt động — Super Admin chọn người nhận phiếu. */
-export function useOperationsStaff(enabled: boolean) {
-  return useQuery({
-    queryKey: ['users', 'OPERATIONS_STAFF'],
-    queryFn: () =>
-      unwrap(api.GET('/users', { params: { query: { role: 'OPERATIONS_STAFF', pageSize: 200 } } })),
-    enabled,
-  });
-}
-
 function useInvalidateClaims() {
   const queryClient = useQueryClient();
   return () => void queryClient.invalidateQueries({ queryKey: ['refund-claims'] });

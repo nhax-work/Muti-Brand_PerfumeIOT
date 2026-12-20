@@ -160,14 +160,20 @@ export function BrandSlots({ brandId, period }: { brandId: string; period: Repor
 
   const columns: ColumnsType<BrandOverviewSlot> = [
     {
-      title: t('ui.rentalMachineSlot'),
-      key: 'slot',
+      title: t('ui.machine'),
+      key: 'machine',
       render: (_, s) => (
         <Space direction="vertical" size={0}>
-          <Text>{`${s.machineDisplayName} · #${s.slotNumber}`}</Text>
+          <Text>{s.machineDisplayName}</Text>
           <Text type="secondary">{s.locationName}</Text>
         </Space>
       ),
+    },
+    {
+      title: t('ui.slot'),
+      key: 'slot',
+      align: 'center',
+      render: (_, s) => <Text>{`#${s.slotNumber}`}</Text>,
     },
     {
       title: t('ui.mySlotsProduct'),

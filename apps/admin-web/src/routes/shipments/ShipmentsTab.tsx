@@ -380,7 +380,7 @@ export function ShipmentsTab({
       dataIndex: 'productName',
       key: 'productName',
       width: 160,
-      fixed: 'left',
+      ...(canReceive ? { fixed: 'left' as const } : {}),
     },
     {
       title: t('ui.invStatus'),
@@ -408,14 +408,14 @@ export function ShipmentsTab({
       title: t('ui.declaredQuantity'),
       dataIndex: 'declaredQuantity',
       key: 'declaredQuantity',
-      width: 170,
+      width: canReceive ? 170 : 130,
       align: 'right',
     },
     {
       title: t('ui.receivedQuantity'),
       dataIndex: 'receivedQuantity',
       key: 'receivedQuantity',
-      width: 170,
+      width: canReceive ? 170 : 130,
       align: 'right',
       render: (value: number | null) => value ?? '—',
     },
@@ -467,7 +467,7 @@ export function ShipmentsTab({
     {
       title: t('ui.actions'),
       key: 'actions',
-      width: 340,
+      width: canReceive ? 340 : 150,
       render: (_: unknown, record: ShipmentDeclaration) => {
         const missing = record.status === 'DECLARED' && !hasAllPhotoKinds(record);
         const photos: RowAction = {
@@ -541,7 +541,7 @@ export function ShipmentsTab({
           loading={shipments.isLoading}
           pagination={{ pageSize: 10 }}
           tableLayout="fixed"
-          scroll={{ x: 1465 }}
+          {...(canReceive ? { scroll: { x: 1465 } } : {})}
         />
       </PageCard>
 
@@ -553,7 +553,8 @@ export function ShipmentsTab({
         cancelText={t('ui.cancel')}
         confirmLoading={create.isPending || addPhoto.isPending}
         onCancel={() => setDeclareOpen(false)}
-        width={640}
+        width={960}
+        centered
         destroyOnHidden
       >
         {initialDeclare?.returnTo && (
@@ -574,131 +575,168 @@ export function ShipmentsTab({
             packed: [],
           }}
         >
-          <Form.Item
-            name="fragranceProductId"
-            label={t('ui.invProduct')}
-            rules={[{ required: true, message: t('validation.required') }]}
-          >
-            <Select
-              placeholder={t('ui.selectProductPlaceholder')}
-              loading={products.isLoading}
-              onChange={() => {
-                if (sealableIssues.length > 0) {
-                  const firstId = sealableIssues[0]!.id;
-                  declareForm.setFieldValue('emptyBottleIssueId', firstId);
-                  applyEmptyIssueToForm(firstId);
-                }
-              }}
-              options={(products.data?.items ?? []).map((p) => ({ label: p.name, value: p.id }))}
-            />
-          </Form.Item>
-          {sealableIssues.length > 0 && (
-            <Form.Item name="emptyBottleIssueId" label={t('ui.emptyIssueSelectForShipment')}>
-              <Select
-                allowClear
-                onChange={(issueId: string | undefined) => applyEmptyIssueToForm(issueId)}
-                options={sealableIssues.map((i) => ({
-                  value: i.id,
-                  label: `${formatDate(i.receivedAt ?? i.createdAt)} · ${i.sealCodes!.length} tem${i.plannedVolumeMl ? ` (${i.plannedVolumeMl} ml)` : ''}`,
-                }))}
-              />
-            </Form.Item>
-          )}
-          {declareStockSummary.count > 0 && (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-              title={t('ui.shipmentExistingStockWarningTitle')}
-              description={t('ui.shipmentExistingStockWarningDesc', declareStockSummary)}
-            />
-          )}
-          <Form.Item
-            name="declaredQuantity"
-            label={t('ui.declaredQuantity')}
-            rules={[{ required: true, message: t('validation.required') }]}
-          >
-            <InputNumber
-              min={1}
-              precision={0}
-              readOnly={Boolean(selectedIssueId)}
-              style={{ width: '100%' }}
-            />
-          </Form.Item>
-          <Form.Item
-            name="bottleVolumes"
-            label={t('ui.bottleVolumesLabel')}
-            extra={t('ui.bottleVolumePlatformHint', {
-              max: SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
-            })}
-            rules={[
-              {
-                validator(_, volumes: (number | null)[] | undefined) {
-                  const max = SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML;
-                  if (!volumes?.length || volumes.some((v) => v === null)) {
-                    return Promise.reject(new Error(t('ui.bottleVolumesMissing')));
-                  }
-                  if (volumes.some((v) => v! <= 0 || v! > max)) {
-                    return Promise.reject(new Error(t('inv.decantBottleVolumeInvalid', { max })));
-                  }
-                  return Promise.resolve();
-                },
-              },
-            ]}
-          >
-            <BottleVolumesField
-              labels={chosenIssueSeals}
-              max={SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML}
-            />
-          </Form.Item>
-          <Form.Item
-            name="expectedShipDate"
-            label={t('ui.expectedShipDate')}
-            rules={[
-              {
-                validator(_, value: PickedDate | null | undefined) {
-                  if (!value) return Promise.resolve();
-                  return value.format('YYYY-MM-DD') < dayjs().format('YYYY-MM-DD')
-                    ? Promise.reject(new Error(t('ui.expectedShipDateNotPast')))
-                    : Promise.resolve();
-                },
-              },
-            ]}
-          >
-            <DatePicker minDate={dayjs().startOf('day')} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="expiryDate"
-            label={t('ui.bottleExpiresAt')}
-            extra={t('ui.expiryDeclareHint')}
-            dependencies={['expectedShipDate']}
-            rules={[
-              { required: true, message: t('validation.required') },
-              ({ getFieldValue }) => ({
-                validator(_, value: PickedDate | null | undefined) {
-                  const shipDate = getFieldValue('expectedShipDate') as PickedDate | undefined;
-                  return value &&
-                    shipDate &&
-                    value.format('YYYY-MM-DD') <= shipDate.format('YYYY-MM-DD')
-                    ? Promise.reject(new Error(t('inv.expiryBeforeShipDate')))
-                    : Promise.resolve();
-                },
-              }),
-            ]}
-          >
-            <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
-          </Form.Item>
-          {PHOTO_FIELDS.map(({ kind, name }) => (
-            <Form.Item
-              key={kind}
-              name={name}
-              label={kindText.label(kind)}
-              extra={kindText.hint(kind)}
-              valuePropName="fileList"
-            >
-              <PhotoPicker testId={`photo-${name}`} />
-            </Form.Item>
-          ))}
+          <Row gutter={[24, 16]}>
+            <Col xs={24} md={13}>
+              <Form.Item
+                name="fragranceProductId"
+                label={t('ui.invProduct')}
+                rules={[{ required: true, message: t('validation.required') }]}
+              >
+                <Select
+                  placeholder={t('ui.selectProductPlaceholder')}
+                  loading={products.isLoading}
+                  onChange={() => {
+                    if (sealableIssues.length > 0) {
+                      const firstId = sealableIssues[0]!.id;
+                      declareForm.setFieldValue('emptyBottleIssueId', firstId);
+                      applyEmptyIssueToForm(firstId);
+                    }
+                  }}
+                  options={(products.data?.items ?? []).map((p) => ({
+                    label: p.name,
+                    value: p.id,
+                  }))}
+                />
+              </Form.Item>
+              <Row gutter={12}>
+                {sealableIssues.length > 0 && (
+                  <Col xs={24} sm={16}>
+                    <Form.Item
+                      name="emptyBottleIssueId"
+                      label={t('ui.emptyIssueSelectForShipment')}
+                    >
+                      <Select
+                        allowClear
+                        onChange={(issueId: string | undefined) => applyEmptyIssueToForm(issueId)}
+                        options={sealableIssues.map((i) => ({
+                          value: i.id,
+                          label: `${formatDate(i.receivedAt ?? i.createdAt)} · ${i.sealCodes!.length} tem${i.plannedVolumeMl ? ` (${i.plannedVolumeMl} ml)` : ''}`,
+                        }))}
+                      />
+                    </Form.Item>
+                  </Col>
+                )}
+                <Col xs={24} sm={sealableIssues.length > 0 ? 8 : 24}>
+                  <Form.Item
+                    name="declaredQuantity"
+                    label={t('ui.declaredQuantity')}
+                    rules={[{ required: true, message: t('validation.required') }]}
+                  >
+                    <InputNumber
+                      min={1}
+                      precision={0}
+                      readOnly={Boolean(selectedIssueId)}
+                      style={{ width: '100%' }}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
+              {declareStockSummary.count > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 16 }}
+                  title={t('ui.shipmentExistingStockWarningTitle')}
+                  description={t('ui.shipmentExistingStockWarningDesc', declareStockSummary)}
+                />
+              )}
+              <div
+                style={{
+                  padding: 12,
+                  border: '1px solid #f0f0f0',
+                  borderRadius: 8,
+                  background: '#fafafa',
+                }}
+              >
+                <Form.Item
+                  name="bottleVolumes"
+                  label={t('ui.bottleVolumesLabel')}
+                  extra={t('ui.bottleVolumePlatformHint', {
+                    max: SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML,
+                  })}
+                  style={{ marginBottom: 0 }}
+                  rules={[
+                    {
+                      validator(_, volumes: (number | null)[] | undefined) {
+                        const max = SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML;
+                        if (!volumes?.length || volumes.some((v) => v === null)) {
+                          return Promise.reject(new Error(t('ui.bottleVolumesMissing')));
+                        }
+                        if (volumes.some((v) => v! <= 0 || v! > max)) {
+                          return Promise.reject(
+                            new Error(t('inv.decantBottleVolumeInvalid', { max })),
+                          );
+                        }
+                        return Promise.resolve();
+                      },
+                    },
+                  ]}
+                >
+                  <BottleVolumesField
+                    labels={chosenIssueSeals}
+                    max={SPEC_CONSTRAINTS.PLATFORM_BOTTLE_MAX_ML}
+                  />
+                </Form.Item>
+              </div>
+            </Col>
+            <Col xs={24} md={11}>
+              <Row gutter={12}>
+                <Col xs={24} sm={12}>
+                  <Form.Item
+                    name="expectedShipDate"
+                    label={t('ui.expectedShipDate')}
+                    rules={[
+                      {
+                        validator(_, value: PickedDate | null | undefined) {
+                          if (!value) return Promise.resolve();
+                          return value.format('YYYY-MM-DD') < dayjs().format('YYYY-MM-DD')
+                            ? Promise.reject(new Error(t('ui.expectedShipDateNotPast')))
+                            : Promise.resolve();
+                        },
+                      },
+                    ]}
+                  >
+                    <DatePicker minDate={dayjs().startOf('day')} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item
+                    name="expiryDate"
+                    label={t('ui.bottleExpiresAt')}
+                    extra={t('ui.expiryDeclareHint')}
+                    dependencies={['expectedShipDate']}
+                    rules={[
+                      { required: true, message: t('validation.required') },
+                      ({ getFieldValue }) => ({
+                        validator(_, value: PickedDate | null | undefined) {
+                          const shipDate = getFieldValue('expectedShipDate') as
+                            PickedDate | undefined;
+                          return value &&
+                            shipDate &&
+                            value.format('YYYY-MM-DD') <= shipDate.format('YYYY-MM-DD')
+                            ? Promise.reject(new Error(t('inv.expiryBeforeShipDate')))
+                            : Promise.resolve();
+                        },
+                      }),
+                    ]}
+                  >
+                    <DatePicker minDate={dayjs().add(1, 'day')} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+              </Row>
+              {PHOTO_FIELDS.map(({ kind, name }) => (
+                <Form.Item
+                  key={kind}
+                  name={name}
+                  label={kindText.label(kind)}
+                  extra={kindText.hint(kind)}
+                  valuePropName="fileList"
+                >
+                  <PhotoPicker testId={`photo-${name}`} />
+                </Form.Item>
+              ))}
+            </Col>
+          </Row>
         </Form>
       </Modal>
 

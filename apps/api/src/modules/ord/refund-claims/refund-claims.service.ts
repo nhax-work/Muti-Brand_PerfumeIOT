@@ -213,6 +213,14 @@ export class RefundClaimsService {
           this.claimNotice(created, 'REFUND_CLAIM_SUBMITTED', 'ord.claimSubmitted', now),
           ORDER_REFUND,
         );
+        // ADR-0066 mục 2: phiếu đã tự giao cho người vận hành phụ trách máy.
+        if (created.assignedTo) {
+          await this.alr.notifyUsers(
+            tx,
+            this.claimNotice(created, 'REFUND_CLAIM_ASSIGNED', 'ord.claimAssigned', now),
+            [created.assignedTo],
+          );
+        }
         return created;
       }),
     );
@@ -305,6 +313,14 @@ export class RefundClaimsService {
           this.claimNotice(created, 'REFUND_CLAIM_SUBMITTED', 'ord.claimSubmitted', now),
           ORDER_REFUND,
         );
+        // ADR-0066 mục 2: phiếu đã tự giao cho người vận hành phụ trách máy.
+        if (created.assignedTo) {
+          await this.alr.notifyUsers(
+            tx,
+            this.claimNotice(created, 'REFUND_CLAIM_ASSIGNED', 'ord.claimAssigned', now),
+            [created.assignedTo],
+          );
+        }
         return created;
       }),
     );
@@ -375,7 +391,12 @@ export class RefundClaimsService {
     return this.toDto(await this.requireClaim(id));
   }
 
+  /**
+   * ADR-0066 mục 2: phiếu tự giao cho người vận hành phụ trách máy lúc tạo, nên endpoint chỉ còn cho
+   * **tự nhận** phiếu chưa giao ai.
+   */
   async assign(actor: AuthenticatedUser, id: string, assigneeId: string): Promise<RefundClaim> {
+    if (assigneeId !== actor.userId) throw new AppError('FORBIDDEN_SCOPE', 'common.assignSelfOnly');
     if (!(await this.queries.isActiveOperationsStaff(assigneeId))) {
       throw invalidField('assigneeId', 'ord.assigneeNotOperations');
     }
@@ -384,6 +405,9 @@ export class RefundClaimsService {
       const claim = await this.queries.lockById(id, tx);
       if (!claim) throw new AppError('NOT_FOUND', 'ord.claimNotFound');
       if (claim.status !== 'OPEN') throw new AppError('VALIDATION_ERROR', 'ord.claimClosed');
+      if (claim.assignedTo && claim.assignedTo !== actor.userId) {
+        throw new AppError('ALREADY_ASSIGNED', 'common.alreadyAssigned');
+      }
       await this.queries.assign(id, assigneeId, at, tx);
       await this.audit.log(
         {

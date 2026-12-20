@@ -183,7 +183,6 @@ function CompensationsTab({ isPlatform, canPayout }: { isPlatform: boolean; canP
     {
       title: t('ui.actions'),
       key: 'actions',
-      fixed: 'right' as const,
       render: (_, c) => (
         <Button type="link" size="small" onClick={() => setSelected(c)}>
           {t('ui.payoutDetail')}
@@ -234,7 +233,6 @@ function CompensationsTab({ isPlatform, canPayout }: { isPlatform: boolean; canP
           loading={compensations.isLoading}
           columns={columns}
           dataSource={compensations.data?.items ?? []}
-          scroll={{ x: 900 }}
           locale={{ emptyText: t('ui.noCompensations') }}
           pagination={{
             current: page,
@@ -463,7 +461,6 @@ function DamageTab() {
     {
       title: t('ui.actions'),
       key: 'actions',
-      fixed: 'right' as const,
       render: (_, b) =>
         DAMAGEABLE_STATUSES.includes(b.status) ? (
           <RowActions
@@ -521,7 +518,6 @@ function DamageTab() {
           loading={bottles.isLoading}
           columns={columns}
           dataSource={bottles.data?.items ?? []}
-          scroll={{ x: 900 }}
           pagination={{
             current: page,
             pageSize: 20,

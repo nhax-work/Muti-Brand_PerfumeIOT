@@ -300,7 +300,7 @@ export default function BrandsPage() {
         <Modal
           open={viewingBrand !== null}
           title={viewingBrand ? `${viewingBrand.name} (${viewingBrand.code})` : undefined}
-          width={1100}
+          width={1280}
           footer={<Button onClick={() => setViewingBrand(null)}>{t('ui.close')}</Button>}
           onCancel={() => setViewingBrand(null)}
           destroyOnHidden

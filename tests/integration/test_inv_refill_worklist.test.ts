@@ -21,6 +21,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -82,6 +83,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM refill_sessions WHERE slot_id = $1`, [extraSlot]);
   await client.query(`DELETE FROM refill_requests WHERE slot_id = ANY($1::uuid[])`, [
     [...fx.slots, extraSlot],

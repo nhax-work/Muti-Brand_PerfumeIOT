@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
+import { machineStaffOf } from '../../../shared/db/machine-staff.js';
 import { DATABASE, type Database, type DB } from '../../../shared/db/index.js';
 import type {
   OrderStatus,
@@ -175,9 +176,18 @@ export class RefundClaimsQueries {
     claim: NewRefundClaim,
     executor: Executor = this.db,
   ): Promise<RefundClaimRecord | null> {
+    // ADR-0066 mục 2: phiếu tự giao cho nhân viên vận hành phụ trách máy của đơn.
+    const order = await executor
+      .selectFrom('orders')
+      .select('machine_id')
+      .where('id', '=', claim.orderId)
+      .executeTakeFirst();
+    const assignee = order ? await machineStaffOf(executor, order.machine_id, 'OPERATIONS') : null;
     const inserted = await executor
       .insertInto('refund_claims')
       .values({
+        assigned_to: assignee,
+        assigned_at: assignee ? claim.consentedAt : null,
         public_code: claim.publicCode,
         locale: claim.locale,
         order_id: claim.orderId,
@@ -220,9 +230,15 @@ export class RefundClaimsQueries {
   }
 
   async insertManual(claim: NewManualClaim, executor: Executor): Promise<RefundClaimRecord> {
+    // ADR-0066 mục 2: máy khách khai có người vận hành phụ trách thì phiếu giao luôn cho người đó.
+    const assignee = claim.machineId
+      ? await machineStaffOf(executor, claim.machineId, 'OPERATIONS')
+      : null;
     const inserted = await executor
       .insertInto('refund_claims')
       .values({
+        assigned_to: assignee,
+        assigned_at: assignee ? claim.consentedAt : null,
         public_code: claim.publicCode,
         locale: claim.locale,
         source: 'MANUAL_FORM',

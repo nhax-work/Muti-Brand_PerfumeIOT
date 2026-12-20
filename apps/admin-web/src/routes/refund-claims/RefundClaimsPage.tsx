@@ -5,7 +5,6 @@ import {
   Descriptions,
   Drawer,
   Input,
-  Select,
   Space,
   Switch,
   Table,
@@ -30,7 +29,6 @@ import {
   type RefundClaim,
   type RefundClaimStatus,
   useAssignClaim,
-  useOperationsStaff,
   useRecordPayout,
   useRefundClaim,
   useRefundClaims,
@@ -62,7 +60,6 @@ export default function RefundClaimsPage() {
   const { user } = useAuth();
   const { userName } = useNameLookups();
   const isOps = user?.roles.includes('OPERATIONS_STAFF') ?? false;
-  const isAdmin = user?.roles.includes('PLATFORM_SUPER_ADMIN') ?? false;
 
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<RefundClaimStatus | undefined>('OPEN');
@@ -212,7 +209,6 @@ export default function RefundClaimsPage() {
           key={selectedId ?? 'closed'}
           claim={selected}
           isOps={isOps}
-          isAdmin={isAdmin}
           currentUserId={user?.id ?? null}
           onClose={() => setSelectedId(null)}
         />
@@ -230,13 +226,11 @@ function NoOrderTag() {
 function ClaimDrawer({
   claim,
   isOps,
-  isAdmin,
   currentUserId,
   onClose,
 }: {
   claim: RefundClaim | null;
   isOps: boolean;
-  isAdmin: boolean;
   currentUserId: string | null;
   onClose: () => void;
 }) {
@@ -245,7 +239,6 @@ function ClaimDrawer({
   const reveal = useRevealAccount();
   const payout = useRecordPayout();
   const reject = useRejectClaim();
-  const staff = useOperationsStaff(isAdmin && claim?.status === 'OPEN');
   const [account, setAccount] = useState<RefundAccountView | null>(null);
   const [payoutReference, setPayoutReference] = useState('');
   const [reason, setReason] = useState('');
@@ -314,7 +307,8 @@ function ClaimDrawer({
         />
       )}
 
-      {open && isOps && !mine && currentUserId && (
+      {/* ADR-0066: phiếu tự giao người phụ trách máy; chỉ tự nhận phiếu chưa có người. */}
+      {open && isOps && !claim.assignedTo && currentUserId && (
         <Button
           type="primary"
           block
@@ -330,29 +324,8 @@ function ClaimDrawer({
             )
           }
         >
-          {t('ui.claimTakeOver')}
+          {t('ui.claimWork')}
         </Button>
-      )}
-
-      {open && isAdmin && (
-        <Space direction="vertical" style={{ width: '100%', marginTop: 16 }}>
-          <Typography.Text>{t('ui.claimAssignTo')}</Typography.Text>
-          <Select
-            style={{ width: '100%' }}
-            loading={staff.isLoading}
-            value={claim.assignedTo ?? undefined}
-            options={(staff.data?.items ?? []).map((u) => ({ value: u.id, label: u.fullName }))}
-            onChange={(assigneeId: string) =>
-              assign.mutate(
-                { id: claim.id, assigneeId },
-                {
-                  onSuccess: () => void message.success(t('ui.claimAssignedNotice')),
-                  onError: report,
-                },
-              )
-            }
-          />
-        </Space>
       )}
 
       {/* ADR-0032: hình camera độc lập — điều kiện để bác khiếu nại "không nhận được lượt xịt". */}

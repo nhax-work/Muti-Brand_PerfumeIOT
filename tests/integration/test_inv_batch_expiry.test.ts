@@ -21,6 +21,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WARN_MS = SPEC_CONSTRAINTS.BATCH_EXPIRY_WARN_DAYS * DAY_MS;
@@ -69,6 +70,7 @@ afterEach(async () => {
     `UPDATE bottles SET status = 'INSTALLED' WHERE batch_id = ANY($1::uuid[]) AND status <> 'INSTALLED'`,
     [[batchA, batchB]],
   );
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM bottles WHERE identifier LIKE $1`, [`EXP-${fx.runId}-%`]);
   await client.query(
     `DELETE FROM notifications WHERE type = 'BATCH_EXPIRING' AND reference_id = ANY($1::text[])`,

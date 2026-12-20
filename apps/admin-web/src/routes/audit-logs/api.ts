@@ -23,3 +23,16 @@ export function useAuditLogs(query?: {
       ),
   });
 }
+
+/**
+ * Tài khoản để lọc nhật ký theo người làm (ADR-0066 mục 8) — chọn tên thay vì gõ mã. Trang chỉ dành
+ * cho Super Admin nên đọc được danh sách tài khoản.
+ */
+export function useAuditActorOptions() {
+  return useQuery({
+    queryKey: ['users', 'audit-actors'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: () => unwrap(api.GET('/users', { params: { query: { page: 1, pageSize: 200 } } })),
+    select: (data) => data.items.map((u) => ({ value: u.id, label: `${u.fullName} — ${u.email}` })),
+  });
+}

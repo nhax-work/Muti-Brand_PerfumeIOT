@@ -22,6 +22,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const RESENDS = 5;
 
@@ -94,6 +95,7 @@ afterAll(async () => {
     await client.query("SET session_replication_role = 'origin'");
     await client.query('COMMIT');
   }
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM machine_slots WHERE id = ANY($1::uuid[])`, [
     [vacantSlot, vacantSlot2],
   ]);

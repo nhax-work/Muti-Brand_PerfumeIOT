@@ -115,6 +115,15 @@ class FakeInvQueries {
     return work({} as Kysely<DB>);
   }
 
+  bottleEvents: { slotId: string; sessionId: string; performedBy: string }[] = [];
+  async recordRefillClosedEvent(input: { slotId: string; sessionId: string; performedBy: string }) {
+    this.bottleEvents.push({
+      slotId: input.slotId,
+      sessionId: input.sessionId,
+      performedBy: input.performedBy,
+    });
+  }
+
   async brandExists(brandId: string): Promise<boolean> {
     return this.brands.has(brandId);
   }

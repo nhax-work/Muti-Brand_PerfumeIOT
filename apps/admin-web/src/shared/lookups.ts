@@ -107,26 +107,27 @@ export function useNameLookups(): NameLookups {
 }
 
 /**
- * Người có thể nhận phân công cảnh báo/phiếu bảo trì: Super Admin chọn trong danh sách Operations
- * Staff; Operations Staff (không có user.manage) chỉ tự nhận về mình.
+ * Nhân viên vận hành hoặc nhân viên kho đang hoạt động, để Super Admin chọn người phụ trách máy
+ * (FR-MCH-22, ADR-0066). Người chưa có CCCD vẫn hiện nhưng không chọn được (`disabled`) — máy chủ
+ * cũng chặn.
  */
-export function useAssignableStaff(): {
-  options: { value: string; label: string }[];
+export function usePlatformStaffOptions(
+  role: 'OPERATIONS_STAFF' | 'INVENTORY_STAFF',
+  enabled: boolean,
+): {
+  options: { value: string; label: string; disabled: boolean }[];
   loading: boolean;
 } {
-  const { user } = useAuth();
-  const can = useCan();
   const staff = useQuery({
-    queryKey: ['users', 'OPERATIONS_STAFF'],
-    queryFn: () =>
-      unwrap(api.GET('/users', { params: { query: { role: 'OPERATIONS_STAFF', pageSize: 200 } } })),
-    enabled: can('user.manage'),
+    queryKey: ['users', role],
+    queryFn: () => unwrap(api.GET('/users', { params: { query: { role, pageSize: 200 } } })),
+    enabled,
   });
-  if (can('user.manage')) {
-    return {
-      options: (staff.data?.items ?? []).map((u) => ({ value: u.id, label: u.fullName })),
-      loading: staff.isLoading,
-    };
-  }
-  return { options: user ? [{ value: user.id, label: user.fullName }] : [], loading: false };
+  return {
+    // Chỉ tài khoản đang hoạt động mới làm người phụ trách được (máy chủ kiểm lại).
+    options: (staff.data?.items ?? [])
+      .filter((u) => u.status === 'ACTIVE')
+      .map((u) => ({ value: u.id, label: u.fullName, disabled: !u.hasIdentityDocument })),
+    loading: staff.isLoading && enabled,
+  };
 }

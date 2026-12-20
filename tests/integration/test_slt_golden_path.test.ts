@@ -33,6 +33,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 class CapturingEmailSender implements EmailVerificationSender {
   lastEmail: string | null = null;
@@ -122,6 +123,7 @@ describe('Golden Path Integration Test (Task 6)', () => {
       await raw.query(`DELETE FROM brands WHERE id = $1`, [createdBrandId]);
     }
 
+    await purgeBottleEvents(raw);
     await raw.query(`DELETE FROM machine_slots WHERE id = $1`, [slotId]);
     await raw.query(`DELETE FROM rental_packages WHERE id = $1`, [packageId]);
     await raw.query(`DELETE FROM storage_plans WHERE id = $1`, [storagePlanId]);

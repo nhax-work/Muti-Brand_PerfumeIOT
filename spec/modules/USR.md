@@ -1,6 +1,6 @@
 # FR-USR — Người dùng và vai trò
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A3 · 7 FR
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A3 · 8 FR; FR-USR-08 thêm ngày 2026-12-20 theo ADR-0066
 > Trạng thái AC: **hoàn thành** — đã hiện thực ở `apps/api/src/modules/usr` và `apps/api/src/modules/auth`
 > Phụ trách: TV1, TV3 (bổ sung FR-USR-06, 07 theo ADR-0013)
 > Cập nhật: 2026-10-17
@@ -65,6 +65,7 @@ không ghi vào nhật ký kiểm toán. Tài khoản ở `INVITED` cho tới kh
   * **AC3 (Tra cứu):** Given danh sách tài khoản,  
     When lọc theo `role` hoặc `brandId` và phân trang bằng `page`, `pageSize` (tối đa 200),  
     Then hệ thống trả `items` đã lọc kèm `meta.total` là tổng số khớp bộ lọc, không phải số trong trang.
+  * **AC4 (CCCD, ADR-0066):** Tạo Operations Staff hoặc Inventory Staff phải kèm CCCD theo FR-USR-08 trong cùng yêu cầu multipart; thiếu thì 409 `IDENTITY_DOCUMENT_REQUIRED`.
 * **Test:** `tests/unit/usr.test.ts` — các test `test_FR_USR_02_*`
 
 ---
@@ -189,3 +190,26 @@ không ghi vào nhật ký kiểm toán. Tài khoản ở `INVITED` cho tới kh
     Then hệ thống không gửi thêm email nào và vẫn trả về `204`.
 * **Test:** `tests/unit/auth.test.ts`, `tests/unit/email-verification.test.ts`, `tests/integration/test_usr_email_code.test.ts` — các test `test_FR_USR_07_*`, `tests/unit/slt.test.ts`
 
+---
+
+## FR-USR-08 — CCCD của nhân viên vận hành và nhân viên kho
+* **Statement:** Hệ thống phải bắt buộc ảnh hai mặt, số và họ tên trên căn cước công dân cùng xác nhận đồng ý khi tạo tài khoản Operations Staff hoặc Inventory Staff, lưu mã hóa và chỉ cho Platform Super Admin xem có ghi nhật ký (ADR-0066 mục 7, NFR-SEC-09).
+* **Traces:** BR-004, BR-008 · **Priority:** M
+* **API:** `POST /users` (multipart), `GET|PUT /users/{id}/identity`, `GET /identity-files/{userId}/{side}`; `User.hasIdentityDocument`, `User.identityNumberLast4`
+* **Acceptance criteria:**
+  * **AC1 (Bắt buộc):** Given Platform Super Admin tạo Operations Staff hoặc Inventory Staff,
+    When thiếu ảnh mặt trước, ảnh mặt sau, số CCCD 12 chữ số, họ tên trên CCCD hoặc xác nhận đồng ý,
+    Then hệ thống từ chối: thiếu cả hồ sơ là 409 `IDENTITY_DOCUMENT_REQUIRED`, sai từng trường là 400 `VALIDATION_ERROR`; không tạo tài khoản. Brand Admin và Super Admin không gửi CCCD (400).
+  * **AC2 (Mã hóa):** Given hồ sơ hợp lệ,
+    When lưu,
+    Then số và họ tên mã hóa bằng khóa PII, hai ảnh mã hóa trước khi ghi kho riêng tư, cùng transaction với tài khoản; chỉ 4 số cuối ở dạng rõ.
+  * **AC3 (Chỉ Super Admin xem):** Given Platform Super Admin,
+    When gọi `GET /users/{id}/identity`,
+    Then trả số, họ tên và hai đường dẫn ảnh ký có hạn `CAMERA_EVIDENCE_URL_TTL_SEC`, ghi AuditLog `usr.identity.viewed`; vai trò khác nhận 403, kể cả chính nhân viên.
+  * **AC4 (Bổ sung):** Given tài khoản cũ chưa có CCCD,
+    When Super Admin gửi `PUT /users/{id}/identity`,
+    Then hồ sơ được lưu hoặc thay; tài khoản chưa có CCCD vẫn làm việc nhưng không được đặt làm người phụ trách máy (FR-MCH-22 AC1).
+  * **AC5 (Hạn lưu):** Given tài khoản bị vô hiệu hóa,
+    When qua `STAFF_IDENTITY_RETENTION_DAYS` ngày,
+    Then job xóa ảnh và bản mã, dòng còn `purged_at`.
+* **Test:** `test_FR_USR_08_*` (`tests/unit/usr.test.ts`, `tests/integration/test_adr0066_traceability.test.ts`, `apps/admin-web/src/routes/users/UsersPage.test.tsx`)

@@ -182,6 +182,7 @@ thời điểm trả tiền; `REFUND_CLAIM_MANUAL_MAX_OPEN_PER_EMAIL` là số p
 | `CAMERA_EVIDENCE_URL_TTL_SEC` | 300 | FR-ORD-39, FR-INV-38, ADR-0032 |
 | `CAMERA_FOOTAGE_REQUEST_MAX_DAYS` | 14 | FR-INV-39, ADR-0032 |
 | `CAMERA_REFILL_EVIDENCE_RETENTION_DAYS` | 90 | FR-INV-38, ADR-0032 |
+| `BOTTLE_EVENT_PHOTO_MAX_BYTES` | 5242880 | FR-MCH-21, FR-MCH-23, ADR-0066 |
 
 `CAMERA_WINDOW_PADDING_SEC` nới hai đầu khung giờ hệ thống đề xuất (đơn: từ lúc trả tiền tới lúc có kết
 quả lệnh xịt; phiếu nạp: từ lúc mở tới lúc đóng). `CAMERA_FOOTAGE_REQUEST_MAX_DAYS` không được lớn hơn số
@@ -205,6 +206,16 @@ là `machine_slots.calibrated_dosage_ml` do kỹ thuật hiệu chuẩn theo t�
 |---|---|---|
 | `BRAND_LOGO_MAX_BYTES` | 2097152 | FR-BND-06, ADR-0022 |
 | `BRAND_LOGO_MAX_EDGE_PX` | 512 | FR-BND-06, ADR-0022 |
+
+## Định danh nhân sự
+
+| Hằng | Giá trị | FR |
+|---|---|---|
+| `STAFF_IDENTITY_IMAGE_MAX_BYTES` | 5242880 | FR-USR-08, ADR-0066 |
+| `STAFF_IDENTITY_RETENTION_DAYS` | 365 | FR-USR-08, ADR-0066 |
+
+`STAFF_IDENTITY_RETENTION_DAYS` tính từ lúc tài khoản bị vô hiệu hóa; không nhỏ hơn thời gian giữ nhật ký kiểm
+toán (NFR-DAT-03) để còn truy vết sự kiện chai cũ.
 
 ## Kiosk và giới hạn
 

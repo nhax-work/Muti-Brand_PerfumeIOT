@@ -5,6 +5,7 @@
  *   /refund-claims/{id}/evidence*      — quyền order.refund; tải lên chỉ người được phân công.
  *   /refill-sessions/{id}/evidence*    — tải lên: machine.operate; xem: thêm Brand Admin của phiếu.
  *   /refill-sessions/{id}/footage-requests, /footage-requests* — FR-INV-39.
+ *   /bottle-events/{id}/evidence*      — sự kiện chai của slot (FR-MCH-23, ADR-0066 mục 5).
  *   /evidence/{id}/remove              — người đã tải, khi hồ sơ còn mở.
  *   /public/refund-claims/{code}/evidence, /evidence-files/{id} — @Public, khách và thẻ <video>.
  *
@@ -63,6 +64,7 @@ const FootageListQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(200).default(20),
   status: z.enum(['OPEN', 'FULFILLED', 'UNAVAILABLE']).optional(),
   refillSessionId: z.string().uuid().optional(),
+  slotBottleEventId: z.string().uuid().optional(),
 });
 const PublicEvidenceQuery = z.object({ key: z.string().min(1).max(100) });
 const FileQuery = z.object({ exp: z.coerce.number().int(), sig: z.string().min(1).max(200) });
@@ -228,6 +230,48 @@ export class PublicClaimEvidenceController {
     const { code } = parseBody(CodeParam, params);
     const { key } = parseBody(PublicEvidenceQuery, rawQuery);
     return this.evd.publicClaimEvidence(code, key, originOf(request));
+  }
+}
+
+/** FR-MCH-23 (ADR-0066 mục 5): bằng chứng camera cho một sự kiện chai của slot. */
+@Controller('bottle-events')
+export class BottleEventEvidenceController {
+  constructor(
+    @Inject(EvdService) private readonly evd: EvdService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  /** Nhân sự nền tảng có machine.operate, hoặc Brand Admin của slot lúc xảy ra. */
+  @Get(':id/evidence-window')
+  window(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    return this.evd.bottleEventWindow(actor, scope, parseBody(IdParam, params).id);
+  }
+
+  @Get(':id/evidence')
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param() params: unknown,
+  ) {
+    return this.evd.listBottleEventEvidence(actor, scope, parseBody(IdParam, params).id);
+  }
+
+  @Post(':id/evidence')
+  @RequirePermissions(MACHINE_OPERATE)
+  async add(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param() params: unknown,
+    @Query() rawQuery: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { id } = parseBody(IdParam, params);
+    const upload = toUpload(rawQuery);
+    const data = await readEvidenceFile(request, this.config);
+    return this.evd.addBottleEventEvidence(actor, id, upload, data);
   }
 }
 

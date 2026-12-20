@@ -189,6 +189,7 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     final i18n = context.i18n;
     final name = item.product?.name;
+    final hasProduct = item.product != null;
     final price = formatPrice(item.pricePerSpray, item.currency, i18n.locale);
     return Opacity(
       opacity: item.available ? 1 : 0.45,
@@ -210,7 +211,7 @@ class _Card extends StatelessWidget {
                   children: [
                     Positioned.fill(
                       child: ProductImage(
-                        src: item.available ? item.product?.imageUrl : null,
+                        src: hasProduct ? item.product?.imageUrl : null,
                         alt: name ?? i18n.t('kiosk.productImageAlt'),
                       ),
                     ),
@@ -230,6 +231,26 @@ class _Card extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (!item.available && hasProduct)
+                      Positioned(
+                        right: K.sp2,
+                        top: K.sp2,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: K.sp2,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: K.bg,
+                            border: Border.all(color: K.line),
+                            borderRadius: BorderRadius.circular(K.radius),
+                          ),
+                          child: Text(
+                            i18n.t('kiosk.slotUnavailable').toUpperCase(),
+                            style: K.caps(),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -238,7 +259,7 @@ class _Card extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (item.available) ...[
+                    if (hasProduct) ...[
                       if (item.brandName != null)
                         Text(
                           item.brandName!.toUpperCase(),

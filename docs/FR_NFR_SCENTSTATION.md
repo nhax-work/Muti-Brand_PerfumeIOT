@@ -157,6 +157,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-USR-05 | Hệ thống phải ngăn tài khoản không có vai trò Platform Super Admin tạo, sửa hoặc vô hiệu hóa tài khoản của người khác; tự đăng ký thương hiệu (FR-USR-06) là cách duy nhất tạo tài khoản mà không cần Super Admin | BR-003, BR-012 | M |
 | FR-USR-06 | Hệ thống phải cho phép thương hiệu tự đăng ký bằng tên thương hiệu, email và mật khẩu, tạo cùng lúc một thương hiệu và một tài khoản Brand Admin gắn với thương hiệu đó (ADR-0013) | BR-011 | M |
 | FR-USR-07 | Hệ thống phải yêu cầu tài khoản tự đăng ký xác minh email bằng mã gửi qua email trước khi đăng nhập và trước khi tạo phiên thanh toán thuê slot (ADR-0013, ADR-0040) | BR-003, BR-011 | M |
+| FR-USR-08 | Hệ thống phải bắt buộc ảnh hai mặt, số và họ tên trên căn cước công dân cùng xác nhận đồng ý khi tạo tài khoản Operations Staff hoặc Inventory Staff, lưu mã hóa và chỉ cho Platform Super Admin xem có ghi nhật ký (ADR-0066) | BR-004, BR-008 | M |
 
 ## A4. FR-PRD — Danh mục sản phẩm
 
@@ -194,6 +195,8 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MCH-18 | Hệ thống phải tự chuyển slot sang MAINTENANCE khi `CONSECUTIVE_FAIL_ALERT` lệnh xịt khách hàng liên tiếp trên slot kết thúc bằng FAILED, UNKNOWN hoặc REJECTED với mã khác `PRESS_TIMEOUT` và `CMD_DUPLICATE`; slot chỉ bán lại khi Operations Staff bật lại (FR-MCH-12) (ADR-0015) | BR-002, BR-006 | M |
 | FR-MCH-20 | Hệ thống phải cho Platform Super Admin ghi nhãn camera an ninh gắn với mỗi máy | BR-004 | S |
 | FR-MCH-21 | Hệ thống phải dừng bán riêng slot đang có chai khi thiết bị báo bình bị rút mà slot không có phiếu nạp đang mở, và chỉ mở bán lại khi đóng phiếu nạp của slot hoặc khi Platform Super Admin/Operations Staff nhập lại đúng mã tem của chai đang lắp lúc thiết bị không báo slot trống (ADR-0062) | BR-005, BR-010 | M |
+| FR-MCH-22 | Hệ thống phải cho Platform Super Admin đặt cho mỗi máy một Operations Staff và một Inventory Staff phụ trách đã có CCCD, tự giao việc phát sinh trên máy (phiếu bảo trì, cảnh báo, khiếu nại hoàn tiền, yêu cầu trích camera) cho người phụ trách đúng vai trò, và chỉ cho nhân sự tự nhận việc chưa có người (ADR-0066) | BR-004, BR-006, BR-008 | M |
+| FR-MCH-23 | Hệ thống phải ghi lại, chỉ thêm không sửa, mỗi lần chai bị rút, cắm lại, mở khóa bằng mã tem kèm ảnh tem, hoặc lắp qua phiếu nạp ở một slot, kèm người chịu trách nhiệm và phiếu liên quan; tự yêu cầu trích camera khi rút không rõ người hoặc người mở khóa tự xác nhận; báo và cho Brand Admin xem nhật ký của slot mình thuê (ADR-0066) | BR-005, BR-008, BR-012 | M |
 
 ## A6. FR-SLT — Hóa đơn thuê slot
 
@@ -605,6 +608,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | NFR-SEC-06 | Hệ thống phải giới hạn tối đa 10 yêu cầu tạo đơn mỗi phút cho mỗi máy | Kiểm thử tải |
 | NFR-SEC-07 | Mỗi thiết bị phải có thông tin xác thực riêng, không dùng chung giữa các máy | Kiểm tra cấu hình broker |
 | NFR-SEC-08 | Nhật ký kiểm toán phải chỉ cho phép thêm mới, không cho sửa hoặc xóa ở mức cơ sở dữ liệu | Kiểm tra quyền và trigger |
+| NFR-SEC-09 | Ảnh và số căn cước công dân của nhân sự phải được mã hóa khi lưu, không có đường dẫn công khai, chỉ Platform Super Admin xem qua đường dẫn ký hạn ngắn, mỗi lượt xem được ghi nhật ký, và bị xóa sau `STAFF_IDENTITY_RETENTION_DAYS` ngày kể từ khi tài khoản bị vô hiệu hóa (ADR-0066) | Kiểm thử tích hợp, kiểm tra CSDL không có số CCCD dạng rõ |
 
 ## B4. NFR-SAF — An toàn thiết bị
 
@@ -715,12 +719,12 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 322 |
+| **M — Must** (phạm vi MVP 13 tuần) | 325 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **347** |
+| **Tổng FR** (không tính mức X) | **350** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
-| **Tổng NFR** | **52** |
+| **Tổng NFR** | **53** |
 
 **Danh sách W:** FR-PRD-06 chiến dịch khuyến mãi · FR-IOT-15 cập nhật firmware từ xa · FR-ALR-15 cảnh báo vận hành qua kênh ngoài (phần email về tiền và hàng đã tách thành FR-ALR-16 mức M).
 
@@ -730,9 +734,9 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 |---|---|---|---|
 | AUTH | 12 | RFQ | 12 |
 | BND | 14 | ORD | 43 |
-| USR | 7 | DSP | 27 |
+| USR | 8 | DSP | 27 |
 | PRD | 6 | IOT | 16 |
-| MCH | 19 | ALR | 18 |
+| MCH | 21 | ALR | 18 |
 | SLT | 50 | MNT | 21 |
 | EXP | 28 | RPT | 16 |
 | REV | 7 | AUD | 11 |
@@ -954,3 +958,14 @@ trong bảng phân bố sửa thành 21. Không thêm ngưỡng hay mã lỗi (t
 (`brand_shipment_declarations.declared_bottle_volumes_ml`), trường mới `declaredBottleVolumesMl`,
 `receivedBottleVolumesMl`, `RevenueSplit.bySlot`. Mục 9: kiosk làm mờ slot đang thuê bị tạm ngừng thay vì ẩn
 thông tin (AC3 của FR-ORD-01); chỉ đổi mô tả `KioskCatalogItem`.
+
+Cùng ngày áp ADR-0066: mỗi máy có một nhân viên vận hành và một nhân viên kho phụ trách, việc của máy tự giao
+cho họ, bỏ giao việc thủ công (thêm FR-MCH-22; sửa AC của FR-MNT-02, FR-ALR-11, FR-ORD-20, FR-INV-39); nhật ký chai
+của slot, mở khóa kèm ảnh tem, camera tự động, báo thương hiệu (thêm FR-MCH-23; sửa AC5 của FR-MCH-21, AC3 của
+FR-ALR-19, thêm AC6 của FR-INV-38); CCCD của nhân viên vận hành và nhân viên kho (thêm FR-USR-08, NFR-SEC-09, AC4
+của FR-USR-02); nhật ký hệ thống hiện tên người làm (AC1 của FR-AUD-10). Thống kê: M +3, NFR +1; MCH thành 21, USR
+thành 8. Thêm mã lỗi `ALREADY_ASSIGNED`, `IDENTITY_DOCUMENT_REQUIRED`; ngưỡng `BOTTLE_EVENT_PHOTO_MAX_BYTES`,
+`STAFF_IDENTITY_IMAGE_MAX_BYTES`, `STAFF_IDENTITY_RETENTION_DAYS`. Contract: migration
+`1797926400000_adr-0066-truy-vet-chai-phan-cong.sql` (đổi `machines.periodic_maintenance_staff_id` thành
+`operations_staff_id`, thêm `inventory_staff_id`, `machine_slots.last_bottle_presence`, bảng `slot_bottle_events`,
+`staff_identity_documents`, đích sự kiện chai ở `camera_evidence` và `footage_requests`).

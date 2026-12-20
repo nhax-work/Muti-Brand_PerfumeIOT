@@ -33,7 +33,7 @@ import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { useRecordParam } from '@/shared/record-param';
 import { RowActions, StatusChips } from '@/shared/table';
-import { useAssignableStaff, useNameLookups } from '@/shared/lookups';
+import { useNameLookups } from '@/shared/lookups';
 import {
   type Alert,
   type AlertSeverity,
@@ -103,14 +103,11 @@ export default function AlertsPage() {
   const [selectedId, setSelectedId] = useRecordParam();
 
   // Modals state
-  const [assignAlertId, setAssignAlertId] = useState<string | null>(null);
   const [resolveAlertId, setResolveAlertId] = useState<string | null>(null);
-  const [assignForm] = Form.useForm<{ assignedTo: string }>();
   const [resolveForm] = Form.useForm<{ resolution: string }>();
 
   const list = useAlerts({ page, pageSize, severity, status });
   const names = useNameLookups();
-  const staff = useAssignableStaff();
   const detail = useAlert(selectedId);
 
   const ackMutation = useAcknowledgeAlert();
@@ -127,13 +124,12 @@ export default function AlertsPage() {
     }
   };
 
-  const handleAssignSubmit = async (values: { assignedTo: string }) => {
-    if (!assignAlertId) return;
+  // ADR-0066: cảnh báo tự giao người phụ trách máy; chỉ tự nhận cảnh báo chưa có người.
+  const handleClaim = async (id: string) => {
+    if (!user) return;
     try {
-      await assignMutation.mutateAsync({ id: assignAlertId, assignedTo: values.assignedTo });
-      void message.success(t('ui.alertAssignSuccess'));
-      setAssignAlertId(null);
-      assignForm.resetFields();
+      await assignMutation.mutateAsync({ id, assignedTo: user.id });
+      void message.success(t('ui.claimWorkDone'));
     } catch (err) {
       void message.error(errorMessage(err, t));
     }
@@ -231,14 +227,12 @@ export default function AlertsPage() {
               },
             },
             {
-              key: 'assign',
-              label: t('ui.alertAssign'),
+              key: 'claim',
+              label: t('ui.claimWork'),
               icon: <UserAddOutlined />,
-              visible: canHandle && record.status !== 'CLOSED',
-              onClick: () => {
-                setAssignAlertId(record.id);
-                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
-              },
+              visible: canHandle && record.status !== 'CLOSED' && !record.assignedTo,
+              disabled: assignMutation.isPending,
+              onClick: () => handleClaim(record.id),
             },
             {
               key: 'close',
@@ -308,34 +302,6 @@ export default function AlertsPage() {
             }}
           />
         </PageCard>
-
-        {/* Modal phân công */}
-        <Modal
-          title={t('ui.alertAssignTitle')}
-          open={assignAlertId !== null}
-          onCancel={() => {
-            setAssignAlertId(null);
-            assignForm.resetFields();
-          }}
-          onOk={() => assignForm.submit()}
-          confirmLoading={assignMutation.isPending}
-        >
-          <Form form={assignForm} layout="vertical" onFinish={handleAssignSubmit}>
-            <Form.Item
-              name="assignedTo"
-              label={t('ui.alertAssignSelectStaff')}
-              rules={[{ required: true, message: t('validation.required') }]}
-            >
-              <Select
-                showSearch
-                optionFilterProp="label"
-                loading={staff.loading}
-                options={staff.options}
-                placeholder={t('ui.selectStaffPlaceholder')}
-              />
-            </Form.Item>
-          </Form>
-        </Modal>
 
         {/* Modal ghi nội dung giải quyết */}
         <Modal

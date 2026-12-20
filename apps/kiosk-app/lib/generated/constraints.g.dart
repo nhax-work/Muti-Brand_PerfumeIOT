@@ -87,11 +87,14 @@ abstract final class SpecConstraints {
   static const int CAMERA_EVIDENCE_URL_TTL_SEC = 300;
   static const int CAMERA_FOOTAGE_REQUEST_MAX_DAYS = 14;
   static const int CAMERA_REFILL_EVIDENCE_RETENTION_DAYS = 90;
+  static const int BOTTLE_EVENT_PHOTO_MAX_BYTES = 5242880;
   static const int PRODUCT_IMAGE_MAX_BYTES = 5242880;
   static const int PRODUCT_IMAGE_MAX_EDGE_PX = 1200;
   static const double SPRAY_REFERENCE_DOSAGE_ML = 0.12;
   static const int BRAND_LOGO_MAX_BYTES = 2097152;
   static const int BRAND_LOGO_MAX_EDGE_PX = 512;
+  static const int STAFF_IDENTITY_IMAGE_MAX_BYTES = 5242880;
+  static const int STAFF_IDENTITY_RETENTION_DAYS = 365;
   static const int KIOSK_IDLE_TIMEOUT_SEC = 60;
   static const int KIOSK_CATALOG_POLL_SEC = 2;
   static const int KIOSK_REQUEST_TIMEOUT_SEC = 30;

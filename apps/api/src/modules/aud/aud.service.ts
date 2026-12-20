@@ -32,6 +32,8 @@ function toDto(r: AuditLogRow): AuditLogEntry {
     brandId: r.brandId,
     actorType: r.actorType as AuditLogEntry['actorType'],
     actorId: r.actorId,
+    actorName: r.actorName,
+    actorEmail: r.actorEmail,
     action: r.action,
     targetType: r.targetType,
     targetId: r.targetId,

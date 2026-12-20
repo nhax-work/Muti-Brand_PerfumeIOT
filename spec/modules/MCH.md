@@ -1,6 +1,6 @@
 # FR-MCH — Máy và slot
 
-> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A5 · 20 FR; FR-MCH-19 thêm ngày 2026-11-12 theo ADR-0028; FR-MCH-20 thêm ngày 2026-11-17 theo ADR-0032; FR-MCH-21 thêm ngày 2026-12-20 theo ADR-0062  
+> Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A5 · 22 FR; FR-MCH-19 thêm ngày 2026-11-12 theo ADR-0028; FR-MCH-20 thêm ngày 2026-11-17 theo ADR-0032; FR-MCH-21 thêm ngày 2026-12-20 theo ADR-0062; FR-MCH-22, 23 thêm cùng ngày theo ADR-0066  
 > Trạng thái AC: **một phần** — FR-MCH-09 (soát lại), FR-MCH-15÷17, và FR-MCH-18 (thêm mới theo ADR-0015) đã hoàn thành; FR-MCH-01÷08, 10÷14 dạng CRUD/phát biểu  
 > Phụ trách: TV4 / Tài  
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu  
@@ -162,7 +162,45 @@
 - AC2 (Không khóa): Cho máy báo `PRESENT` hoặc `UNKNOWN` (kể cả không kèm công tắc), hoặc slot không có chai, hoặc slot có phiếu nạp đang mở, Thì không khóa. `UNKNOWN` cũng không gỡ khóa: máy chưa đấu công tắc chạy như trước ADR-0062.
 - AC3 (Dừng bán): Cho slot đang khóa, Khi kiosk lấy danh mục, Thì slot hiện không khả dụng; Khi tạo đơn, Thì 409 `SLOT_UNAVAILABLE`; cấu hình gửi thiết bị đặt slot `enabled = false`.
 - AC4 (Đơn đã trả tiền): Cho đơn `PAID` chưa có lệnh xịt trên slot vừa bị khóa, Khi tới lượt ghi lệnh, Thì đơn chuyển `FAILED` với `SLOT_UNAVAILABLE`, `needs_manual_review = true`, không tạo lệnh.
-- AC5 (Mở bằng mã tem): Cho người có `machine.operate` (Platform Super Admin, Operations Staff), Khi nhập mã tem của chai đang lắp lúc công tắc không báo `ABSENT` (theo cùng quy tắc tươi của FR-IOT-16), Thì khóa được gỡ và ghi AuditLog `mch.slot.bottle_check_confirmed`. Công tắc báo `ABSENT` trả 409 `BOTTLE_NOT_DETECTED`; mã tem sai trả 409 `SEAL_CODE_INVALID`; slot không có chai trả 409 `SLOT_UNAVAILABLE`; slot không khóa thì trả nguyên slot. Brand Admin nhận 403.
+- AC5 (Mở bằng mã tem): Cho người có `machine.operate` (Platform Super Admin, Operations Staff), Khi nhập mã tem của chai đang lắp lúc công tắc không báo `ABSENT` (theo cùng quy tắc tươi của FR-IOT-16) kèm ảnh tem bắt buộc (FR-MCH-23 AC4, ADR-0066 mục 4), Thì khóa được gỡ và ghi AuditLog `mch.slot.bottle_check_confirmed`. Thiếu ảnh trả 400 `VALIDATION_ERROR`. Công tắc báo `ABSENT` trả 409 `BOTTLE_NOT_DETECTED`; mã tem sai trả 409 `SEAL_CODE_INVALID`; slot không có chai trả 409 `SLOT_UNAVAILABLE`; slot không khóa thì trả nguyên slot. Brand Admin nhận 403.
 - AC6 (Mở bằng phiếu nạp): Đóng phiếu nạp của slot (FR-INV-43) gỡ khóa trong cùng transaction.
 
 **Kiểm tra:** `test_FR_MCH_21_*` (`tests/integration/test_adr0062_bottle_removal.test.ts`, `tests/unit/ord.test.ts`, `tests/unit/bottle-presence.test.ts`)
+
+---
+
+## FR-MCH-22 — Người phụ trách máy và tự phân công việc
+
+**Tuyên bố:** Hệ thống phải cho Platform Super Admin đặt cho mỗi máy một Operations Staff và một Inventory Staff phụ trách đã có CCCD, tự giao việc phát sinh trên máy cho người phụ trách đúng vai trò, và chỉ cho nhân sự tự nhận việc chưa có người (ADR-0066 mục 1, 2).
+
+**Dấu vết:** BR-004, BR-006, BR-008 · **Ưu tiên:** M · ADR-0066 · **API:** `PUT /machines/{id}/staff`; `Machine.operationsStaffId`, `inventoryStaffId`, `operationsStaffName`, `inventoryStaffName`; `POST /maintenance-tickets/{id}/assign`, `/alerts/{id}/assign`, `/refund-claims/{id}/assign` (tự nhận)
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Đặt người): Cho Platform Super Admin, Khi đặt người vận hành là Operations Staff đang hoạt động và người kho là Inventory Staff đang hoạt động, cả hai đã có CCCD (FR-USR-08), Thì máy lưu hai người và ghi AuditLog `mch.machine.staff_updated`. Sai vai trò trả 400 `VALIDATION_ERROR`; chưa có CCCD trả 409 `IDENTITY_DOCUMENT_REQUIRED`; người khác Super Admin nhận 403. `null` là bỏ trống.
+- AC2 (Tự giao): Cho máy có người phụ trách, Khi phát sinh phiếu bảo trì (mọi nguồn), cảnh báo, phiếu khiếu nại hoàn tiền hoặc yêu cầu trích camera trên máy, Thì việc giao ngay cho người vận hành; riêng cảnh báo `LOW_STOCK`, `SLOT_EMPTY` giao cho người kho. Người được giao nhận thông báo. Máy chưa có người phụ trách thì việc chưa giao ai, mọi người có quyền được báo như trước.
+- AC3 (Đổi người): Cho việc chưa xong của máy (phiếu `OPEN`, `ASSIGNED`, `REOPENED`, `WAITING_PART`; cảnh báo `OPEN`, `ACKNOWLEDGED`; khiếu nại `OPEN`; yêu cầu trích hình `OPEN`), Khi đổi người phụ trách, Thì việc chuyển sang người mới trong cùng transaction; phiếu đang làm (`IN_PROGRESS`, `POST_TEST`) giữ người đang làm. Mỗi phiếu chuyển có dòng nhật ký phiếu.
+- AC4 (Chỉ tự nhận): Khi gọi endpoint phân công với người khác chính mình, Thì 403 `FORBIDDEN_SCOPE`; tự nhận việc đã có người khác trả 409 `ALREADY_ASSIGNED`; tự nhận việc chưa có người thì được.
+- AC5 (Không giới hạn quyền): Người phụ trách là người được giao việc và nhận thông báo; người khác có quyền vẫn thao tác được trên máy.
+
+**Kiểm tra:** `test_FR_MCH_22_*` (`tests/integration/test_adr0066_traceability.test.ts`, `apps/admin-web/src/routes/machines/MachineStaffCard.test.tsx`, `apps/admin-web/src/shared/lookups.test.tsx`)
+
+---
+
+## FR-MCH-23 — Nhật ký chai của slot
+
+**Tuyên bố:** Hệ thống phải ghi lại, chỉ thêm không sửa, mỗi lần chai bị rút, cắm lại, mở khóa bằng mã tem hoặc lắp qua phiếu nạp ở một slot, kèm người chịu trách nhiệm, phiếu liên quan, ảnh tem và yêu cầu trích camera, và cho Brand Admin xem nhật ký của slot mình thuê (ADR-0066 mục 3 ÷ 6).
+
+**Dấu vết:** BR-005, BR-008, BR-012 · **Ưu tiên:** M · ADR-0066 · **API:** `GET /machines/{id}/bottle-events`, `GET /slot-rentals/{id}/bottle-events`, `GET /bottle-event-photos/{id}`, `GET /bottle-events/{id}/evidence-window`, `GET|POST /bottle-events/{id}/evidence`
+
+**Tiêu chí xét tuyển**
+
+- AC1 (Ghi khi đổi trạng thái): Cho công tắc bình của slot, Khi trạng thái chắc chắn đổi từ `PRESENT` sang `ABSENT` hoặc ngược lại, Thì ghi `REMOVED` hoặc `REINSERTED`; báo lặp cùng trạng thái, `UNKNOWN` và bản tin `PRESENT` đầu tiên không ghi. Đóng phiếu nạp ghi `REFILL_CLOSED`.
+- AC2 (Người chịu trách nhiệm): Có phiếu nạp `STARTED` của slot thì là người nạp; không có thì phiếu bảo trì `IN_PROGRESS` của máy thì là người xử lý; không có cả hai thì `UNATTRIBUTED`. Dòng ghi kèm chai, hóa đơn giữ slot, thương hiệu và hai người phụ trách máy lúc đó.
+- AC3 (Chỉ thêm): Trigger CSDL chặn sửa và xóa `slot_bottle_events`.
+- AC4 (Mở khóa có bằng chứng): Mở khóa bằng mã tem (FR-MCH-21 AC5) bắt buộc ảnh tem, ghi `UNLOCKED` với người mở, ảnh, ghi chú và cờ `selfConfirmed` khi người mở cũng là người chịu trách nhiệm lần rút hoặc cắm lại gần nhất. Cờ không chặn; AuditLog của lần mở tự xác nhận có mức `WARNING`.
+- AC5 (Camera tự động): Rút bình `UNATTRIBUTED` và mở khóa `selfConfirmed` tự tạo yêu cầu trích camera, giao người vận hành phụ trách máy trừ khi chính người đó chịu trách nhiệm sự kiện.
+- AC6 (Thương hiệu biết): Brand Admin của hóa đơn nhận thông báo `SLOT_BOTTLE_UNLOCKED` mỗi lần mở khóa và `SLOT_BOTTLE_REMOVED` khi bình bị rút lúc máy đang sửa (ngoài sửa thì cảnh báo FR-ALR-19 đã báo). Brand Admin xem nhật ký qua hóa đơn của mình; hóa đơn của thương hiệu khác trả 403 hoặc 404; nhật ký toàn máy chỉ cho nhân sự nền tảng.
+- AC7 (Ảnh tem): Ảnh mở qua đường dẫn ký hết hạn sau `CAMERA_EVIDENCE_URL_TTL_SEC`; chữ ký sai không mở được.
+
+**Kiểm tra:** `test_FR_MCH_23_*` (`tests/integration/test_adr0066_traceability.test.ts`, `apps/admin-web/src/shared/bottle-events/BottleEventsCard.test.tsx`)

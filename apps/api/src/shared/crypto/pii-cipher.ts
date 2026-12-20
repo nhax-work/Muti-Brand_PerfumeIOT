@@ -34,3 +34,20 @@ export function decryptJson<T>(key: Buffer, blob: Buffer): T {
   const plain = Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
   return JSON.parse(plain) as T;
 }
+
+/** Như `encryptJson` cho dữ liệu nhị phân (ảnh CCCD, ADR-0066 mục 7): mã hóa trước khi lưu kho tệp. */
+export function encryptBytes(key: Buffer, value: Buffer): Buffer {
+  const iv = randomBytes(IV_BYTES);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const body = Buffer.concat([cipher.update(value), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]);
+}
+
+export function decryptBytes(key: Buffer, blob: Buffer): Buffer {
+  const iv = blob.subarray(0, IV_BYTES);
+  const tag = blob.subarray(IV_BYTES, IV_BYTES + TAG_BYTES);
+  const body = blob.subarray(IV_BYTES + TAG_BYTES);
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(body), decipher.final()]);
+}

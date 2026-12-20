@@ -1,7 +1,7 @@
 # FR-AUD — Nhật ký kiểm toán
 
 > Nguồn: `docs/FR_NFR_SCENTSTATION.md` mục A17 · 11 FR
-> Trạng thái AC: **một phần** — FR-AUD-11 (2026-10-26, lộ trình tuần 8); các FR khác chưa viết
+> Trạng thái AC: **một phần** — FR-AUD-11 (2026-10-26, lộ trình tuần 8), FR-AUD-10 AC1 (ADR-0066); các FR khác chưa viết
 > Phụ trách: TV4 · FR-AUD-11: TV1
 > Mức chi tiết: AC cho FR có điều kiện; CRUD để dạng phát biểu
 
@@ -31,4 +31,16 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
 
 ---
 
-<!-- Các FR còn lại (FR-AUD-01 ÷ 10): chép từ docs/ mục A17, bổ sung AC theo mẫu ở trên. -->
+## FR-AUD-10 — Tìm kiếm nhật ký
+* **Statement:** Hệ thống phải cho phép Platform Super Admin tìm kiếm nhật ký theo thời gian, người dùng, máy, slot, hành động và đối tượng.
+* **Traces:** BR-008 · **Priority:** M
+* **API:** `GET /audit-logs`; `AuditLogEntry.actorName`, `AuditLogEntry.actorEmail`
+* **Acceptance criteria:**
+  * **AC1 (Người thật, ADR-0066 mục 8):** Given bản ghi do một tài khoản thực hiện,
+    When Super Admin xem danh sách,
+    Then mỗi dòng có họ tên và email người thực hiện; trang Nhật ký lọc theo người bằng cách chọn tài khoản trong danh sách, không phải gõ mã.
+* **Test:** `test_FR_AUD_10_*` (`tests/integration/test_adr0066_traceability.test.ts`)
+
+---
+
+<!-- Các FR còn lại (FR-AUD-01 ÷ 09): chép từ docs/ mục A17, bổ sung AC theo mẫu ở trên. -->

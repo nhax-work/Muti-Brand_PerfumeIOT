@@ -30,6 +30,7 @@ import type {
   SlotStatus,
 } from '../../shared/db/types.generated.js';
 import { stockingSince } from '../../shared/rentals/index.js';
+import { recordSlotBottleEvent } from '../../shared/db/slot-bottle-events.js';
 import {
   brandScopedByColumn,
   HOLDING_RENTAL_STATUSES,
@@ -336,6 +337,27 @@ export interface ExpiringBatch {
 
 @Injectable()
 export class InvQueries {
+  /**
+   * FR-MCH-23 (ADR-0066 mục 3): ghi sự kiện chai mới vào slot dưới phiếu nạp, quy cho người nạp.
+   * Cùng transaction với việc đóng phiếu.
+   */
+  async recordRefillClosedEvent(
+    input: { slotId: string; sessionId: string; performedBy: string; at: Date },
+    tx: Executor,
+  ): Promise<void> {
+    await recordSlotBottleEvent(tx, {
+      slotId: input.slotId,
+      kind: 'REFILL_CLOSED',
+      occurredAt: input.at,
+      attribution: {
+        attribution: 'REFILL_SESSION',
+        responsibleUserId: input.performedBy,
+        refillSessionId: input.sessionId,
+        maintenanceTicketId: null,
+      },
+    });
+  }
+
   async machineInTest(machineId: string, tx: Executor): Promise<boolean> {
     const machine = await tx
       .selectFrom('machines')

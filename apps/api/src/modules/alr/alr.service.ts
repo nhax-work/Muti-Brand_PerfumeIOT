@@ -382,12 +382,20 @@ export class AlrService implements BrandSignupListener {
     return this.getAlert(actor, id);
   }
 
+  /**
+   * ADR-0066 mục 2: cảnh báo tự giao cho người phụ trách máy lúc tạo, nên endpoint chỉ còn cho **tự nhận**
+   * cảnh báo chưa giao ai (app nhân viên dùng nút này).
+   */
   async assignAlert(actor: AuthenticatedUser, id: string, assignedTo: string): Promise<Alert> {
+    if (assignedTo !== actor.userId) throw new AppError('FORBIDDEN_SCOPE', 'common.assignSelfOnly');
     await this.queries.transaction(async (tx) => {
       const record = await this.queries.lockAlert(id, tx);
       if (!record) throw new AppError('NOT_FOUND', 'alr.alertNotFound');
       if (record.status === 'CLOSED') {
         throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'alr.cannotAssignClosed');
+      }
+      if (record.assignedTo && record.assignedTo !== actor.userId) {
+        throw new AppError('ALREADY_ASSIGNED', 'common.alreadyAssigned');
       }
       const now = this.clock.now();
       const needsAck = record.status === 'OPEN';
@@ -533,6 +541,7 @@ export class AlrService implements BrandSignupListener {
     if (!ALERT_TYPES_NOT_FOR_BRANDS.has(data.type)) {
       await this.notifyAffectedBrands(tx, data, at);
     }
+    await this.notifyAutoAssignee(tx, id, data, at);
     const raised: RaisedAlert = {
       id,
       type: data.type,
@@ -545,6 +554,39 @@ export class AlrService implements BrandSignupListener {
     };
     for (const handler of this.raisedHandlers) await handler.onAlertRaised(tx, raised);
     return true;
+  }
+
+  /** ADR-0066 mục 2: cảnh báo vừa tự giao cho người phụ trách máy thì báo người đó. */
+  private async notifyAutoAssignee(
+    tx: Executor,
+    alertId: string,
+    data: {
+      readonly brandId?: string | null;
+      readonly machineId: string;
+      readonly title: string;
+      readonly severity: AlertSeverity;
+    },
+    at: Date,
+  ): Promise<void> {
+    const assignee = await this.queries.assigneeOfAlert(alertId, tx);
+    if (!assignee) return;
+    const params = {
+      title: data.title,
+      machine: await this.queries.machineName(data.machineId, tx),
+      severity: translate(DEFAULT_LOCALE, `alertSeverity.${data.severity}`),
+    };
+    await this.notifyUsers(
+      tx,
+      {
+        brandId: data.brandId ?? null,
+        type: 'ALERT_ASSIGNED',
+        subject: translate(DEFAULT_LOCALE, 'alr.alertAssignedSubject', params),
+        content: translate(DEFAULT_LOCALE, 'alr.alertAssignedContent', params),
+        referenceId: alertId,
+        at,
+      },
+      [assignee],
+    );
   }
 
   /** Đăng ký nhận cảnh báo mới (FR-ALR-13). Gọi lúc khởi động module, mỗi handler một lần. */

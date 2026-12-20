@@ -14,6 +14,8 @@ const mockLogs: AuditLogEntry[] = [
     id: 'log-1',
     actorType: 'USER',
     actorId: 'admin-uuid-1',
+    actorName: 'Quản trị viên',
+    actorEmail: 'admin@scentstation.local',
     action: 'bnd.brand.created',
     targetType: 'Brand',
     targetId: 'brand-uuid-1',
@@ -39,6 +41,10 @@ const mockLogs: AuditLogEntry[] = [
 ];
 
 vi.mock('./api', () => ({
+  useAuditActorOptions: () => ({
+    data: [{ value: 'admin-uuid-1', label: 'Quản trị viên — admin@scentstation.local' }],
+    isLoading: false,
+  }),
   useAuditLogs: () => ({
     data: {
       items: mockLogs,

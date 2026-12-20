@@ -14,20 +14,26 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  Res,
 } from '@nestjs/common';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { SPEC_CONSTRAINTS } from '../../shared/config/constraints.generated.js';
+import { readNamedFileForm } from '../../shared/http/multipart.js';
 import { parseBody } from '../../shared/http/validation.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
   CurrentUser,
+  Public,
   RequirePermissions,
   RequireReauth,
   type AuthenticatedUser,
 } from '../auth/index.js';
 import { BottleCheckService } from './bottle-check.service.js';
 import { MachineModeService } from './machine-mode.service.js';
+import { MachineStaffService } from './machine-staff.service.js';
 import { MchService } from './mch.service.js';
 import { SalesStopsService } from './sales-stops.service.js';
 
@@ -146,10 +152,21 @@ const MachineUpdateBody = z.object({
 /** openapi `CameraLabelUpdate` (ADR-0032). */
 const CameraLabelBody = z.object({ cameraLabel: z.string().max(100).nullable() });
 
-/** openapi `PeriodicMaintenanceUpdate` (FR-MNT-18). */
+/** openapi `MachineStaffUpdate` (FR-MCH-22, ADR-0066 mục 1). */
+const MachineStaffBody = z
+  .object({
+    operationsStaffId: z.string().uuid().nullable().optional(),
+    inventoryStaffId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+
+/**
+ * openapi `PeriodicMaintenanceUpdate` (FR-MNT-18). `staffId` là tên cũ của người vận hành phụ trách máy
+ * (ADR-0066 mục 1): gửi kèm thì đi đúng đường của `PUT /machines/{id}/staff`.
+ */
 const PeriodicMaintenanceBody = z
   .object({
-    staffId: z.string().uuid().nullable(),
+    staffId: z.string().uuid().nullable().optional(),
     intervalDays: z.number().int().min(1).max(365),
     nextDueAt: z.string().datetime({ offset: true }).nullable().optional(),
   })
@@ -173,6 +190,8 @@ export class MachinesController {
   constructor(
     @Inject(MchService) private readonly mch: MchService,
     @Inject(MachineModeService) private readonly machineMode: MachineModeService,
+    @Inject(MachineStaffService) private readonly machineStaff: MachineStaffService,
+    @Inject(BottleCheckService) private readonly bottleCheck: BottleCheckService,
   ) {}
 
   /** FR-MCH-08..10: Danh sách máy */
@@ -221,14 +240,39 @@ export class MachinesController {
 
   /** FR-MNT-18: lịch kiểm tra định kỳ — Super Admin (machine.manage ở mức lớp). */
   @Put(':id/periodic-maintenance')
-  setPeriodicMaintenance(
+  async setPeriodicMaintenance(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
     const validatedId = parseBody(IdParam, id);
-    const input = parseBody(PeriodicMaintenanceBody, body);
+    const { staffId, ...input } = parseBody(PeriodicMaintenanceBody, body);
+    if (staffId !== undefined) {
+      await this.machineStaff.setStaff(actor, validatedId, { operationsStaffId: staffId });
+    }
     return this.mch.setPeriodicMaintenance(actor, validatedId, input);
+  }
+
+  /** FR-MCH-22 (ADR-0066 mục 1): nhân viên vận hành và nhân viên kho phụ trách máy — Super Admin. */
+  @Put(':id/staff')
+  async setStaff(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const validatedId = parseBody(IdParam, id);
+    await this.machineStaff.setStaff(actor, validatedId, parseBody(MachineStaffBody, body));
+    return this.mch.getMachine(validatedId);
+  }
+
+  /** FR-MCH-23 (ADR-0066 mục 3): nhật ký chai của máy, mới nhất trước. */
+  @Get(':id/bottle-events')
+  @RequirePermissions(MACHINE_OPERATE)
+  async bottleEvents(@Param('id') id: string, @Query() query: unknown) {
+    const validatedId = parseBody(IdParam, id);
+    const filter = parseBody(BottleEventListQuery, query);
+    const { items, total } = await this.bottleCheck.listForMachine(validatedId, filter);
+    return { items, meta: { page: filter.page, pageSize: filter.pageSize, total } };
   }
 
   /** FR-MCH-11, FR-MNT-05, FR-MNT-17: Đổi chế độ hoạt động máy. Thao tác nhạy cảm (FR-AUTH-09). */
@@ -312,8 +356,16 @@ const SlotEnabledBody = z.object({
   reason: z.string().optional(),
 });
 
+/** Trường chữ của form mở khóa (ADR-0066 mục 4); ảnh tem đi ở trường tệp `photo`. */
 const SlotBottleCheckBody = z.object({
   sealCode: z.string().trim().min(1).max(32),
+  note: z.string().max(1000).optional(),
+});
+
+const BottleEventListQuery = PageQuery.extend({ slotId: z.string().uuid().optional() });
+const SignedFileQuery = z.object({
+  exp: z.coerce.number().int(),
+  sig: z.string().min(1).max(200),
 });
 
 const AvailableSlotQuery = PageQuery.extend({
@@ -380,18 +432,30 @@ export class SlotsController {
     return this.mch.setSlotEnabled(actor, validatedId, enabled, reason);
   }
 
-  /** FR-MCH-21 (ADR-0062 mục 1): nhập lại mã tem của chai đang lắp để mở khóa slot bị rút bình. */
+  /**
+   * FR-MCH-21 (ADR-0062 mục 1, ADR-0066 mục 4): nhập lại mã tem của chai đang lắp, kèm ảnh tem, để mở khóa
+   * slot bị rút bình. Multipart: `sealCode`, `note`, tệp `photo`.
+   */
   @Post(':id/bottle-check')
   @HttpCode(200)
   @RequirePermissions(MACHINE_OPERATE)
-  confirmBottle(
+  async confirmBottle(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Req() request: FastifyRequest,
   ) {
     const validatedId = parseBody(IdParam, id);
-    const { sealCode } = parseBody(SlotBottleCheckBody, body);
-    return this.bottleCheck.confirm(actor, validatedId, sealCode);
+    const { fields, files } = await readNamedFileForm(request, {
+      fileFields: ['photo'],
+      maxBytes: SPEC_CONSTRAINTS.BOTTLE_EVENT_PHOTO_MAX_BYTES,
+      maxFields: 2,
+      messages: {
+        required: 'mch.bottleCheckPhotoRequired',
+        tooLarge: 'mch.bottleCheckPhotoTooLarge',
+      },
+    });
+    const { sealCode, note } = parseBody(SlotBottleCheckBody, fields);
+    return this.bottleCheck.confirm(actor, validatedId, { sealCode, note, photo: files.photo });
   }
 
   /** Xóa mềm slot (chuyển sang DISABLED) */
@@ -413,5 +477,49 @@ export class MachineSalesStopsController {
   @Get()
   async list(@CurrentBrandScope() scope: BrandScope) {
     return { items: await this.salesStops.list(scope) };
+  }
+}
+
+/** FR-MCH-23 (ADR-0066 mục 6): lịch sử chai của một hóa đơn — Brand Admin của hóa đơn, hoặc nhân sự nền tảng. */
+@Controller('slot-rentals')
+export class RentalBottleEventsController {
+  constructor(@Inject(BottleCheckService) private readonly bottleCheck: BottleCheckService) {}
+
+  @Get(':id/bottle-events')
+  async list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @CurrentBrandScope() scope: BrandScope,
+    @Param('id') id: string,
+    @Query() query: unknown,
+  ) {
+    const validatedId = parseBody(IdParam, id);
+    const filter = parseBody(PageQuery, query);
+    const { items, total } = await this.bottleCheck.listForRental(
+      actor,
+      scope,
+      validatedId,
+      filter,
+    );
+    return { items, meta: { page: filter.page, pageSize: filter.pageSize, total } };
+  }
+}
+
+/** Ảnh tem lúc mở khóa slot (ADR-0066 mục 4). Thẻ <img> không gửi được Bearer token — quyền nằm ở chữ ký. */
+@Controller('bottle-event-photos')
+@Public()
+export class BottleEventPhotosController {
+  constructor(@Inject(BottleCheckService) private readonly bottleCheck: BottleCheckService) {}
+
+  @Get(':id')
+  async photo(@Param('id') id: string, @Query() query: unknown, @Res() reply: FastifyReply) {
+    const validatedId = parseBody(IdParam, id);
+    const { exp, sig } = parseBody(SignedFileQuery, query);
+    const file = await this.bottleCheck.openPhoto(validatedId, exp, sig);
+    return reply
+      .header('Cache-Control', 'private, no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Type', file.contentType)
+      .header('Content-Length', file.body.length)
+      .send(file.body);
   }
 }

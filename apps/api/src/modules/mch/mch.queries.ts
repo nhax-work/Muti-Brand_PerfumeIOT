@@ -67,7 +67,12 @@ export interface MachineRecord {
   /** Lúc báo gỡ máy và lý do; cùng null khi máy còn hoạt động (FR-SLT-59). */
   readonly decommissionedAt: Date | null;
   readonly decommissionReason: string | null;
-  readonly periodicMaintenanceStaffId: string | null;
+  /** Người phụ trách máy (ADR-0066 mục 1). */
+  readonly operationsStaffId: string | null;
+  readonly inventoryStaffId: string | null;
+  /** Tên hai người phụ trách — chỉ trang chi tiết máy đọc (findMachineById). */
+  readonly operationsStaffName?: string | null;
+  readonly inventoryStaffName?: string | null;
   readonly periodicMaintenanceIntervalDays: number;
   readonly nextPeriodicMaintenanceAt: Date;
   readonly lastPeriodicMaintenanceAt: Date | null;
@@ -382,7 +387,8 @@ export class MchQueries {
         cameraLabel: r.camera_label,
         decommissionedAt: r.decommissioned_at,
         decommissionReason: r.decommission_reason,
-        periodicMaintenanceStaffId: r.periodic_maintenance_staff_id,
+        operationsStaffId: r.operations_staff_id,
+        inventoryStaffId: r.inventory_staff_id,
         periodicMaintenanceIntervalDays: r.periodic_maintenance_interval_days,
         nextPeriodicMaintenanceAt: r.next_periodic_maintenance_at,
         lastPeriodicMaintenanceAt: r.last_periodic_maintenance_at,
@@ -405,6 +411,18 @@ export class MchQueries {
           .select((subEb) => subEb.fn.countAll<string>().as('slot_count'))
           .as('slot_count'),
       )
+      .select((eb) => [
+        eb
+          .selectFrom('users as ou')
+          .whereRef('ou.id', '=', 'm.operations_staff_id')
+          .select('ou.full_name')
+          .as('operations_staff_name'),
+        eb
+          .selectFrom('users as iu')
+          .whereRef('iu.id', '=', 'm.inventory_staff_id')
+          .select('iu.full_name')
+          .as('inventory_staff_name'),
+      ])
       .where('m.id', '=', id)
       .executeTakeFirst();
 
@@ -423,7 +441,10 @@ export class MchQueries {
       cameraLabel: row.camera_label,
       decommissionedAt: row.decommissioned_at,
       decommissionReason: row.decommission_reason,
-      periodicMaintenanceStaffId: row.periodic_maintenance_staff_id,
+      operationsStaffId: row.operations_staff_id,
+      inventoryStaffId: row.inventory_staff_id,
+      operationsStaffName: row.operations_staff_name ?? null,
+      inventoryStaffName: row.inventory_staff_name ?? null,
       periodicMaintenanceIntervalDays: row.periodic_maintenance_interval_days,
       nextPeriodicMaintenanceAt: row.next_periodic_maintenance_at,
       lastPeriodicMaintenanceAt: row.last_periodic_maintenance_at,
@@ -455,7 +476,8 @@ export class MchQueries {
       cameraLabel: row.camera_label,
       decommissionedAt: row.decommissioned_at,
       decommissionReason: row.decommission_reason,
-      periodicMaintenanceStaffId: row.periodic_maintenance_staff_id,
+      operationsStaffId: row.operations_staff_id,
+      inventoryStaffId: row.inventory_staff_id,
       periodicMaintenanceIntervalDays: row.periodic_maintenance_interval_days,
       nextPeriodicMaintenanceAt: row.next_periodic_maintenance_at,
       lastPeriodicMaintenanceAt: row.last_periodic_maintenance_at,
@@ -516,7 +538,8 @@ export class MchQueries {
         cameraLabel: machine.camera_label,
         decommissionedAt: machine.decommissioned_at,
         decommissionReason: machine.decommission_reason,
-        periodicMaintenanceStaffId: machine.periodic_maintenance_staff_id,
+        operationsStaffId: machine.operations_staff_id,
+        inventoryStaffId: machine.inventory_staff_id,
         periodicMaintenanceIntervalDays: machine.periodic_maintenance_interval_days,
         nextPeriodicMaintenanceAt: machine.next_periodic_maintenance_at,
         lastPeriodicMaintenanceAt: machine.last_periodic_maintenance_at,
@@ -584,40 +607,27 @@ export class MchQueries {
 
   /**
    * Đặt lịch kiểm tra định kỳ (FR-MNT-18). `nextDueAt = null` là giữ mốc hiện tại. Xóa mốc đã nhắc để
-   * người phụ trách mới được báo nếu máy sắp đến hạn.
+   * người phụ trách được báo lại nếu máy sắp đến hạn theo lịch mới.
    */
   async setPeriodicMaintenance(
     id: string,
-    input: { staffId: string | null; intervalDays: number; nextDueAt: Date | null },
-  ): Promise<
-    | {
-        before: {
-          staffId: string | null;
-          intervalDays: number;
-          nextDueAt: string;
-        };
-      }
-    | undefined
-  > {
+    input: { intervalDays: number; nextDueAt: Date | null },
+  ): Promise<{ before: { intervalDays: number; nextDueAt: string } } | undefined> {
     return this.db.transaction().execute(async (tx) => {
       const current = await tx
         .selectFrom('machines')
-        .select([
-          'periodic_maintenance_staff_id',
-          'periodic_maintenance_interval_days',
-          'next_periodic_maintenance_at',
-        ])
+        .select(['periodic_maintenance_interval_days', 'next_periodic_maintenance_at'])
         .where('id', '=', id)
         .forUpdate()
         .executeTakeFirst();
       if (!current) return undefined;
 
+      const nextDueAt = input.nextDueAt ?? current.next_periodic_maintenance_at;
       await tx
         .updateTable('machines')
         .set({
-          periodic_maintenance_staff_id: input.staffId,
           periodic_maintenance_interval_days: input.intervalDays,
-          next_periodic_maintenance_at: input.nextDueAt ?? current.next_periodic_maintenance_at,
+          next_periodic_maintenance_at: nextDueAt,
           last_periodic_reminder_for: null,
           updated_at: new Date(),
         })
@@ -626,7 +636,6 @@ export class MchQueries {
 
       return {
         before: {
-          staffId: current.periodic_maintenance_staff_id,
           intervalDays: current.periodic_maintenance_interval_days,
           nextDueAt: current.next_periodic_maintenance_at.toISOString(),
         },
@@ -657,14 +666,14 @@ export class MchQueries {
         'm.display_name',
         'm.serial_number',
         'm.next_periodic_maintenance_at',
-        'm.periodic_maintenance_staff_id',
+        'm.operations_staff_id',
       ])
       .where('m.id', '=', id)
       .where(periodicDue(horizon))
       .forUpdate()
       .executeTakeFirst();
     if (!row) return null;
-    const staffId = row.periodic_maintenance_staff_id;
+    const staffId = row.operations_staff_id;
     return {
       id: row.id,
       displayName: row.display_name,
@@ -864,7 +873,12 @@ export class MchQueries {
         eb
           .selectFrom('slot_rentals as r')
           .whereRef('r.slot_id', '=', 's.id')
-          .where('r.status', 'in', OCCUPYING_RENTAL_STATUSES)
+          .where((q) =>
+            q.or([
+              q('r.status', 'in', OCCUPYING_RENTAL_STATUSES),
+              q.and([q('r.status', '=', 'DRAFT'), q('r.paid_at', 'is not', null)]),
+            ]),
+          )
           .select('r.id')
           .limit(1)
           .as('current_rental_id'),
@@ -884,7 +898,12 @@ export class MchQueries {
         eb
           .selectFrom('slot_rentals as r')
           .whereRef('r.slot_id', '=', 's.id')
-          .where('r.status', 'in', OCCUPYING_RENTAL_STATUSES)
+          .where((q) =>
+            q.or([
+              q('r.status', 'in', OCCUPYING_RENTAL_STATUSES),
+              q.and([q('r.status', '=', 'DRAFT'), q('r.paid_at', 'is not', null)]),
+            ]),
+          )
           .select('r.id')
           .limit(1)
           .as('current_rental_id'),

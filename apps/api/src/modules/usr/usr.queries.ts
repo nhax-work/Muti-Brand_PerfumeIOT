@@ -4,7 +4,8 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { RoleCode } from '@scentstation/contracts';
-import { DATABASE, type Database } from '../../shared/db/index.js';
+import type { Transaction } from 'kysely';
+import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 
 export type UserStatus = 'INVITED' | 'ACTIVE' | 'LOCKED' | 'DISABLED';
 
@@ -93,6 +94,8 @@ export class UsrQueries {
     passwordHash: string;
     role: RoleCode;
     assignedBy: string;
+    /** Việc ghi thêm trong cùng transaction — CCCD của nhân viên (ADR-0066 mục 7). */
+    afterInsert?: ((trx: Transaction<DB>, userId: string) => Promise<unknown>) | undefined;
   }): Promise<string> {
     return this.db.transaction().execute(async (trx) => {
       const role = await trx
@@ -128,6 +131,7 @@ export class UsrQueries {
         })
         .execute();
 
+      if (input.afterInsert) await input.afterInsert(trx, user.id);
       return user.id;
     });
   }

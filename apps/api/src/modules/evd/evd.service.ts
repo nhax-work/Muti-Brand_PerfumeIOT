@@ -28,6 +28,9 @@ import { formatVnDateTime } from '../../shared/format/index.js';
 import type { RequestOrigin } from '../../shared/http/request-origin.js';
 import { PerMinuteRateLimiter } from '../../shared/http/rate-limiter.js';
 import type { BrandScope } from '../../shared/scoping/index.js';
+import type { Kysely } from 'kysely';
+import type { DB } from '../../shared/db/index.js';
+import { machineStaffOf } from '../../shared/db/machine-staff.js';
 import type { FootageRequestStatus } from '../../shared/db/types.generated.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
@@ -162,6 +165,110 @@ export class EvdService {
   }
 
   // -----------------------------------------------------------------------------------
+  // Sự kiện chai của slot (FR-MCH-23, ADR-0066 mục 5)
+  // -----------------------------------------------------------------------------------
+
+  async bottleEventWindow(
+    actor: AuthenticatedUser,
+    scope: BrandScope,
+    eventId: string,
+  ): Promise<EvidenceWindow> {
+    const event = await this.requireBottleEvent(eventId);
+    this.assertCanViewEvent(actor, scope, event.brandId);
+    return this.windowDto(event, this.eventWindowOf(event));
+  }
+
+  async listBottleEventEvidence(actor: AuthenticatedUser, scope: BrandScope, eventId: string) {
+    const event = await this.requireBottleEvent(eventId);
+    this.assertCanViewEvent(actor, scope, event.brandId);
+    return this.listFor(actor, { kind: 'BOTTLE_EVENT', id: event.id }, event.brandId);
+  }
+
+  /** Không tự làm chứng: người chịu trách nhiệm của sự kiện không tải bằng chứng cho nó. */
+  async addBottleEventEvidence(
+    actor: AuthenticatedUser,
+    eventId: string,
+    upload: EvidenceUpload,
+    data: Buffer,
+  ): Promise<CameraEvidence> {
+    const event = await this.requireBottleEvent(eventId);
+    if (event.responsibleUserId === actor.userId) {
+      throw new AppError('EVIDENCE_SELF_REVIEW', 'evd.selfReview');
+    }
+    return this.store(
+      actor,
+      { kind: 'BOTTLE_EVENT', id: event.id },
+      event.brandId,
+      this.eventWindowOf(event),
+      upload,
+      data,
+    );
+  }
+
+  /**
+   * Hệ thống tự tạo yêu cầu trích hình cho một sự kiện chai, trong `tx` của người gọi (MCH): slot bị khóa vì
+   * rút bình không ai chịu trách nhiệm, hoặc người mở khóa cũng là người đã rút. Giao cho người vận hành
+   * phụ trách máy, trừ khi đó là người của sự kiện; không giao được thì báo mọi người có quyền.
+   *
+   * @returns id yêu cầu mới, null nếu sự kiện đã có yêu cầu đang mở
+   */
+  async requestFootageForBottleEvent(
+    tx: Kysely<DB>,
+    eventId: string,
+    cause: 'UNATTRIBUTED_REMOVAL' | 'SELF_CONFIRMED_UNLOCK',
+  ): Promise<string | null> {
+    const event = await this.queries.findBottleEventTarget(eventId, tx);
+    if (!event) throw new AppError('NOT_FOUND', 'evd.bottleEventNotFound');
+    const at = this.clock.now();
+    const assignedTo =
+      event.operationsStaffId && event.operationsStaffId !== event.responsibleUserId
+        ? await machineStaffOf(tx, event.machineId, 'OPERATIONS')
+        : null;
+    const params = {
+      slot: event.slotNumber,
+      machine: event.machineName,
+      startedAt: formatVnDateTime(event.occurredAt),
+    };
+    const created = await this.queries.insertEventFootageRequest(
+      {
+        slotBottleEventId: event.id,
+        brandId: event.brandId,
+        reason: translate(
+          DEFAULT_LOCALE,
+          cause === 'UNATTRIBUTED_REMOVAL'
+            ? 'evd.autoFootageUnattributed'
+            : 'evd.autoFootageSelfConfirmed',
+          params,
+        ),
+        assignedTo,
+        at,
+      },
+      tx,
+    );
+    if (!created) return null;
+    await this.audit.log(
+      {
+        actorType: 'SYSTEM',
+        brandId: event.brandId ?? undefined,
+        action: 'evd.footage_request.created',
+        targetType: 'FootageRequest',
+        targetId: created,
+        metadata: { slotBottleEventId: event.id, cause, assignedTo },
+      },
+      tx,
+    );
+    await this.notifyFootageHandlers(tx, assignedTo, {
+      brandId: event.brandId,
+      type: 'FOOTAGE_REQUESTED',
+      subject: translate(DEFAULT_LOCALE, 'evd.autoFootageSubject', params),
+      content: translate(DEFAULT_LOCALE, 'evd.autoFootageContent', params),
+      referenceId: created,
+      at,
+    });
+    return created;
+  }
+
+  // -----------------------------------------------------------------------------------
   // Gỡ bằng chứng tải nhầm (ADR-0032 mục 8)
   // -----------------------------------------------------------------------------------
 
@@ -182,26 +289,32 @@ export class EvdService {
       if (evidence.removedAt || !evidence.storageKey) {
         throw new AppError('EVIDENCE_TARGET_CLOSED', 'evd.targetClosed');
       }
-      let owner: string;
+      let owner: string | null;
       if (target.kind === 'CLAIM') {
         const claim = await this.queries.findClaimTarget(target.id, tx);
         if (!claim || claim.status !== 'OPEN') {
           throw new AppError('EVIDENCE_TARGET_CLOSED', 'evd.targetClosed');
         }
         owner = claim.brandId;
-      } else {
+      } else if (target.kind === 'REFILL') {
         const session = await this.queries.findRefillTarget(target.id, tx);
-        if (!session || (await this.queries.hasClosedFootageRequest(target.id, tx))) {
+        if (!session || (await this.queries.hasClosedFootageRequest(target, tx))) {
           throw new AppError('EVIDENCE_TARGET_CLOSED', 'evd.targetClosed');
         }
         owner = session.brandId;
+      } else {
+        const event = await this.queries.findBottleEventTarget(target.id, tx);
+        if (!event || (await this.queries.hasClosedFootageRequest(target, tx))) {
+          throw new AppError('EVIDENCE_TARGET_CLOSED', 'evd.targetClosed');
+        }
+        owner = event.brandId;
       }
       await this.queries.markRemoved(evidenceId, { by: actor.userId, at, reason }, tx);
       await this.audit.log(
         {
           actorType: 'USER',
           actorId: actor.userId,
-          brandId: owner,
+          brandId: owner ?? undefined,
           action: 'evd.evidence.removed',
           targetType: 'CameraEvidence',
           targetId: evidenceId,
@@ -332,12 +445,16 @@ export class EvdService {
       throw new AppError('FOOTAGE_REQUEST_EXPIRED', 'evd.footageRequestExpired', { days: maxDays });
     }
     const id = await this.queries.transaction(async (tx) => {
+      // ADR-0066 mục 2: giao cho người vận hành phụ trách máy, trừ khi đó chính là người nạp.
+      const operations = await machineStaffOf(tx, session.machineId, 'OPERATIONS');
+      const assignedTo = operations && operations !== session.performedBy ? operations : null;
       const created = await this.queries.insertFootageRequest(
         {
           refillSessionId: session.id,
           brandId: session.brandId,
           reason,
           requestedBy: actor.userId,
+          assignedTo,
           at: now,
         },
         tx,
@@ -364,18 +481,14 @@ export class EvdService {
         startedAt: formatVnDateTime(session.startedAt),
         reason,
       };
-      await this.alr.notifyPermissionHolders(
-        tx,
-        {
-          brandId: session.brandId,
-          type: 'FOOTAGE_REQUESTED',
-          subject: translate(DEFAULT_LOCALE, 'evd.footageRequestedSubject', params),
-          content: translate(DEFAULT_LOCALE, 'evd.footageRequestedContent', params),
-          referenceId: created,
-          at: now,
-        },
-        MACHINE_OPERATE,
-      );
+      await this.notifyFootageHandlers(tx, assignedTo, {
+        brandId: session.brandId,
+        type: 'FOOTAGE_REQUESTED',
+        subject: translate(DEFAULT_LOCALE, 'evd.footageRequestedSubject', params),
+        content: translate(DEFAULT_LOCALE, 'evd.footageRequestedContent', params),
+        referenceId: created,
+        at: now,
+      });
       return created;
     });
     return this.footageDto((await this.queries.findFootageRequest(id))!);
@@ -389,6 +502,7 @@ export class EvdService {
       pageSize: number;
       status?: FootageRequestStatus | undefined;
       refillSessionId?: string | undefined;
+      slotBottleEventId?: string | undefined;
     },
   ): Promise<{ items: FootageRequest[]; total: number }> {
     if (scope.kind !== 'BRAND' && !actor.permissions.has(MACHINE_OPERATE)) {
@@ -420,10 +534,7 @@ export class EvdService {
       }
       if (
         input.outcome === 'FULFILLED' &&
-        (await this.queries.countActiveEvidence(
-          { kind: 'REFILL', id: request.refillSessionId },
-          tx,
-        )) === 0
+        (await this.queries.countActiveEvidence(footageTarget(request), tx)) === 0
       ) {
         throw new AppError('EVIDENCE_REQUIRED', 'evd.footageNeedsEvidence');
       }
@@ -436,7 +547,7 @@ export class EvdService {
         {
           actorType: 'USER',
           actorId: actor.userId,
-          brandId: request.brandId,
+          brandId: request.brandId ?? undefined,
           action: 'evd.footage_request.resolved',
           targetType: 'FootageRequest',
           targetId: id,
@@ -451,26 +562,28 @@ export class EvdService {
         note: note ?? '',
       };
       const fulfilled = input.outcome === 'FULFILLED';
-      await this.alr.notifyUsers(
-        tx,
-        {
-          brandId: request.brandId,
-          type: fulfilled ? 'FOOTAGE_FULFILLED' : 'FOOTAGE_UNAVAILABLE',
-          subject: translate(
-            DEFAULT_LOCALE,
-            fulfilled ? 'evd.footageFulfilledSubject' : 'evd.footageUnavailableSubject',
-            params,
-          ),
-          content: translate(
-            DEFAULT_LOCALE,
-            fulfilled ? 'evd.footageFulfilledContent' : 'evd.footageUnavailableContent',
-            params,
-          ),
-          referenceId: request.refillSessionId,
-          at,
-        },
-        [request.requestedBy],
-      );
+      const notice = {
+        brandId: request.brandId,
+        type: fulfilled ? 'FOOTAGE_FULFILLED' : 'FOOTAGE_UNAVAILABLE',
+        subject: translate(
+          DEFAULT_LOCALE,
+          fulfilled ? 'evd.footageFulfilledSubject' : 'evd.footageUnavailableSubject',
+          params,
+        ),
+        content: translate(
+          DEFAULT_LOCALE,
+          fulfilled ? 'evd.footageFulfilledContent' : 'evd.footageUnavailableContent',
+          params,
+        ),
+        referenceId: (request.refillSessionId ?? request.slotBottleEventId)!,
+        at,
+      };
+      if (request.requestedBy) {
+        await this.alr.notifyUsers(tx, notice, [request.requestedBy]);
+      } else if (request.brandId) {
+        // Yêu cầu hệ thống tự tạo (ADR-0066 mục 5): thương hiệu của slot là bên cần biết kết quả.
+        await this.alr.notifyBrandAdmins(tx, { ...notice, brandId: request.brandId }, ['IN_APP']);
+      }
     });
     return this.footageDto((await this.queries.findFootageRequest(id))!);
   }
@@ -533,6 +646,48 @@ export class EvdService {
     };
   }
 
+  private eventWindowOf(event: { windowStart: Date; windowEnd: Date | null }): TimeWindow {
+    return padWindow(
+      event.windowStart,
+      event.windowEnd ?? this.clock.now(),
+      this.config.constraint('CAMERA_WINDOW_PADDING_SEC'),
+    );
+  }
+
+  private async requireBottleEvent(id: string) {
+    const event = await this.queries.findBottleEventTarget(id);
+    if (!event) throw new AppError('NOT_FOUND', 'evd.bottleEventNotFound');
+    return event;
+  }
+
+  /** Brand Admin: chỉ sự kiện trên slot thương hiệu đang thuê lúc đó. Nhân sự nền tảng: machine.operate. */
+  private assertCanViewEvent(
+    actor: AuthenticatedUser,
+    scope: BrandScope,
+    brandId: string | null,
+  ): void {
+    if (scope.kind === 'BRAND') {
+      if (scope.brandId !== brandId) throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
+      return;
+    }
+    if (!actor.permissions.has(MACHINE_OPERATE)) {
+      throw new AppError('FORBIDDEN_SCOPE', 'auth.missingPermission');
+    }
+  }
+
+  /** ADR-0066 mục 2: báo người được giao; chưa giao ai thì báo mọi người xử lý được. */
+  private async notifyFootageHandlers(
+    tx: Kysely<DB>,
+    assignedTo: string | null,
+    notification: Parameters<AlrService['notifyUsers']>[1],
+  ): Promise<void> {
+    if (assignedTo) {
+      await this.alr.notifyUsers(tx, notification, [assignedTo]);
+      return;
+    }
+    await this.alr.notifyPermissionHolders(tx, notification, MACHINE_OPERATE);
+  }
+
   private async requireClaim(id: string) {
     const claim = await this.queries.findClaimTarget(id);
     if (!claim) throw new AppError('NOT_FOUND', 'ord.claimNotFound');
@@ -556,7 +711,7 @@ export class EvdService {
     }
   }
 
-  private async listFor(actor: AuthenticatedUser, target: EvidenceTarget, brandId: string) {
+  private async listFor(actor: AuthenticatedUser, target: EvidenceTarget, brandId: string | null) {
     const now = this.clock.now();
     const records = await this.queries.listEvidence(target);
     const items = records.map((r) => this.toDto(r, now));
@@ -565,9 +720,9 @@ export class EvdService {
       await this.audit.log({
         actorType: 'USER',
         actorId: actor.userId,
-        brandId,
+        brandId: brandId ?? undefined,
         action: 'evd.evidence.viewed',
-        targetType: target.kind === 'CLAIM' ? 'RefundClaim' : 'RefillSession',
+        targetType: TARGET_TYPE[target.kind],
         targetId: target.id,
         metadata: { evidenceIds: shown },
       });
@@ -578,7 +733,7 @@ export class EvdService {
   private async store(
     actor: AuthenticatedUser,
     target: EvidenceTarget,
-    brandId: string,
+    brandId: string | null,
     window: TimeWindow,
     upload: EvidenceUpload,
     data: Buffer,
@@ -629,9 +784,9 @@ export class EvdService {
           {
             actorType: 'USER',
             actorId: actor.userId,
-            brandId,
+            brandId: brandId ?? undefined,
             action: 'evd.evidence.uploaded',
-            targetType: target.kind === 'CLAIM' ? 'RefundClaim' : 'RefillSession',
+            targetType: TARGET_TYPE[target.kind],
             targetId: target.id,
             metadata: {
               evidenceId: id,
@@ -729,6 +884,8 @@ export class EvdService {
     return {
       id: r.id,
       refillSessionId: r.refillSessionId,
+      slotBottleEventId: r.slotBottleEventId,
+      assignedTo: r.assignedTo,
       brandId: r.brandId,
       brandName: r.brandName,
       machineName: r.machineName,
@@ -746,10 +903,23 @@ export class EvdService {
 }
 
 function targetOf(evidence: EvidenceRecord): EvidenceTarget {
-  return evidence.refundClaimId
-    ? { kind: 'CLAIM', id: evidence.refundClaimId }
-    : { kind: 'REFILL', id: evidence.refillSessionId! };
+  if (evidence.refundClaimId) return { kind: 'CLAIM', id: evidence.refundClaimId };
+  return evidence.refillSessionId
+    ? { kind: 'REFILL', id: evidence.refillSessionId }
+    : { kind: 'BOTTLE_EVENT', id: evidence.slotBottleEventId! };
 }
+
+function footageTarget(request: FootageRequestRecord): EvidenceTarget {
+  return request.refillSessionId
+    ? { kind: 'REFILL', id: request.refillSessionId }
+    : { kind: 'BOTTLE_EVENT', id: request.slotBottleEventId! };
+}
+
+const TARGET_TYPE: Record<EvidenceTarget['kind'], string> = {
+  CLAIM: 'RefundClaim',
+  REFILL: 'RefillSession',
+  BOTTLE_EVENT: 'SlotBottleEvent',
+};
 
 function sha256(data: Buffer): string {
   return createHash('sha256').update(data).digest('hex');

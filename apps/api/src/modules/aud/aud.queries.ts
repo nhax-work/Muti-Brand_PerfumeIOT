@@ -32,6 +32,9 @@ export interface AuditLogRow {
   readonly brandId: string | null;
   readonly actorType: string;
   readonly actorId: string | null;
+  /** Tên và email người thực hiện (ADR-0066 mục 8); null với SYSTEM, DEVICE hay tài khoản không còn. */
+  readonly actorName: string | null;
+  readonly actorEmail: string | null;
   readonly action: string;
   readonly targetType: string;
   readonly targetId: string | null;
@@ -105,12 +108,18 @@ export class AudQueries {
       .offset(offset)
       .execute();
 
+    const actors = await this.actorsOf(
+      rows.map((r) => r.actor_id),
+      executor,
+    );
     return {
       items: rows.map((r) => ({
         id: r.id,
         brandId: r.brand_id,
         actorType: r.actor_type,
         actorId: r.actor_id,
+        actorName: (r.actor_id && actors.get(r.actor_id)?.name) ?? null,
+        actorEmail: (r.actor_id && actors.get(r.actor_id)?.email) ?? null,
         action: r.action,
         targetType: r.target_type,
         targetId: r.target_id,
@@ -284,6 +293,21 @@ export class AudQueries {
       adjustedBy: r.adjusted_by,
       createdAt: r.created_at.toISOString(),
     }));
+  }
+
+  /** Tên và email của người thực hiện trong một trang nhật ký (ADR-0066 mục 8). */
+  private async actorsOf(
+    ids: readonly (string | null)[],
+    executor: Executor,
+  ): Promise<Map<string, { name: string; email: string }>> {
+    const unique = [...new Set(ids.filter((id): id is string => id !== null))];
+    if (unique.length === 0) return new Map();
+    const users = await executor
+      .selectFrom('users')
+      .select(['id', 'full_name', 'email'])
+      .where('id', 'in', unique)
+      .execute();
+    return new Map(users.map((u) => [u.id, { name: u.full_name, email: u.email }]));
   }
 
   /** Nhật ký có đối tượng là đơn, thanh toán hoặc lệnh xịt của đơn — theo thời gian tăng dần. */

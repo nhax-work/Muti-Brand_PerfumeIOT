@@ -57,6 +57,8 @@ const ENUM_MAP: Record<string, string> = {
   BrandComplaintStatus: 'brand_complaint_status',
   BrandComplaintAuthorSide: 'brand_complaint_author_side',
   EmptyBottleIssueStatus: 'empty_bottle_issue_status',
+  SlotBottleEventKind: 'slot_bottle_event_kind',
+  BottleEventAttribution: 'bottle_event_attribution',
 };
 
 interface OpenApiDoc {
@@ -82,7 +84,7 @@ const sqlEnums = parseSqlEnums(readFileSync('spec/contracts/schema.sql', 'utf8')
 const openapi = loadYaml(readFileSync('spec/contracts/openapi.yaml', 'utf8')) as OpenApiDoc;
 
 describe('openapi.yaml khớp schema.sql', () => {
-  it('schema.sql khai báo đủ 42 enum', () => {
+  it('schema.sql khai báo đủ 45 enum', () => {
     // 24 enum ban đầu + storage_compensation_status (ADR-0006) + refund_claim_status (ADR-0012)
     // + agreement_kind, brand_payout_status (ADR-0013) + bottle_return_method (ADR-0014)
     // + batch_authenticity_status (ADR-0017) + shipment_photo_kind (ADR-0024)
@@ -92,7 +94,8 @@ describe('openapi.yaml khớp schema.sql', () => {
     // + brand_complaint_category, brand_complaint_status, brand_complaint_author_side (ADR-0039).
     // + refund_claim_source, refund_claim_incident (ADR-0052).
     // + empty_bottle_issue_status (ADR-0061).
-    expect(sqlEnums.size).toBe(43);
+    // + slot_bottle_event_kind, bottle_event_attribution (ADR-0066).
+    expect(sqlEnums.size).toBe(45);
   });
 
   it('mọi enum trong schema.sql đều có schema tương ứng trong openapi.yaml', () => {

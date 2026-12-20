@@ -55,9 +55,12 @@ describe('UsersPage (FR-USR-01 ÷ 05)', () => {
     renderScreen(<UsersPage />);
     fireEvent.click(screen.getByText('Thêm tài khoản'));
     const dialog = await screen.findByRole('dialog');
-    const [fullName, email] = within(dialog).getAllByRole('textbox');
-    fireEvent.change(fullName!, { target: { value: 'Nhân viên kho B' } });
-    fireEvent.change(email!, { target: { value: 'inv-b@x.local' } });
+    fireEvent.change(within(dialog).getByLabelText('Họ tên'), {
+      target: { value: 'Nhân viên kho B' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Email'), {
+      target: { value: 'inv-b@x.local' },
+    });
 
     // Mở dropdown vai trò: chỉ có Nhân viên vận hành và Nhân viên kho.
     fireEvent.mouseDown(within(dialog).getByRole('combobox'));
@@ -69,12 +72,33 @@ describe('UsersPage (FR-USR-01 ÷ 05)', () => {
 
     const dropdown = document.querySelector<HTMLElement>('.ant-select-dropdown')!;
     fireEvent.click(within(dropdown).getByText('Nhân viên kho'));
+
+    // FR-USR-08: thiếu CCCD thì không gửi.
+    fireEvent.click(within(dialog).getByText('Tạo tài khoản'));
+    expect(await within(dialog).findByText('Cần xác nhận nhân viên đã đồng ý')).toBeTruthy();
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Số CCCD'), {
+      target: { value: '001203456789' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Họ tên trên CCCD'), {
+      target: { value: 'NGUYEN VAN B' },
+    });
+    const front = new File(['f'], 'front.png', { type: 'image/png' });
+    const back = new File(['b'], 'back.png', { type: 'image/png' });
+    const [frontInput, backInput] = Array.from(
+      dialog.querySelectorAll<HTMLInputElement>('input[type="file"]'),
+    );
+    fireEvent.change(frontInput!, { target: { files: [front] } });
+    fireEvent.change(backInput!, { target: { files: [back] } });
+    fireEvent.click(within(dialog).getByRole('checkbox'));
     fireEvent.click(within(dialog).getByText('Tạo tài khoản'));
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith({
         email: 'inv-b@x.local',
         fullName: 'Nhân viên kho B',
         role: 'INVENTORY_STAFF',
+        identity: { idNumber: '001203456789', idFullName: 'NGUYEN VAN B', front, back },
       }),
     );
     expect(await screen.findByText('Tmp-Secret-123456')).toBeTruthy();
@@ -86,5 +110,9 @@ describe('UsersPage (FR-USR-01 ÷ 05)', () => {
     expect(myRow.querySelector('button[aria-label="Thao tác khác"]')).toBeNull();
     const menu = await openRowMenu('Nhân viên A');
     expect(within(menu).getByText('Vô hiệu hóa')).toBeTruthy();
+    // Tài khoản cũ chưa có CCCD: gắn cờ và cho bổ sung.
+    expect(screen.getByText('Thiếu CCCD')).toBeTruthy();
+    expect(within(menu).getByText('Bổ sung CCCD')).toBeTruthy();
+    expect(within(menu).queryByText('Xem CCCD')).toBeNull();
   });
 });

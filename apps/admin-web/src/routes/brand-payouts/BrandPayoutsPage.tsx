@@ -184,7 +184,6 @@ export default function BrandPayoutsPage() {
             loading={payouts.isLoading}
             columns={columns}
             dataSource={payouts.data?.items ?? []}
-            scroll={{ x: 900 }}
             pagination={{
               current: page,
               pageSize: 20,

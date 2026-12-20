@@ -9,12 +9,18 @@
  * AuthService — module usr không chạm vào truy vấn của module auth (QT3, ADR-0003).
  */
 
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { RoleCode, Schema } from '@scentstation/contracts';
 import { AuditService } from '../../shared/audit/index.js';
-import { invalidField, notFoundFor } from '../../shared/errors/index.js';
+import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import { AuthService, generateTemporaryPassword, hashPassword } from '../auth/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
+import {
+  StaffIdentityService,
+  type IdentityInput,
+  type PreparedIdentity,
+} from './identity.service.js';
 import { UsrQueries, type UserFilter, type UserRecord } from './usr.queries.js';
 
 type User = Schema<'User'>;
@@ -33,6 +39,13 @@ type Queries = Pick<
 >;
 type Auth = Pick<AuthService, 'revokeAllAccess' | 'resetToTemporaryPassword'>;
 type Audit = Pick<AuditService, 'log'>;
+type Identity = Pick<
+  StaffIdentityService,
+  'prepare' | 'attach' | 'discard' | 'replace' | 'view' | 'summaries' | 'schedulePurge'
+>;
+
+/** Vai trò bắt buộc có CCCD khi tạo (FR-USR-08, ADR-0066 mục 7) — người được giao máy. */
+const IDENTITY_ROLES: ReadonlySet<RoleCode> = new Set(['OPERATIONS_STAFF', 'INVENTORY_STAFF']);
 
 @Injectable()
 export class UsrService {
@@ -40,17 +53,38 @@ export class UsrService {
     @Inject(UsrQueries) private readonly queries: Queries,
     @Inject(AuthService) private readonly auth: Auth,
     @Inject(AuditService) private readonly audit: Audit,
+    @Inject(StaffIdentityService) private readonly identity: Identity,
   ) {}
 
   async list(filter: UserFilter): Promise<{ items: User[]; total: number }> {
     const { items, total } = await this.queries.list(filter);
-    return { items: items.map(toDto), total };
+    const ids = await this.identity.summaries(items.map((u) => u.id));
+    return { items: items.map((u) => toDto(u, ids.get(u.id) ?? null)), total };
   }
 
   async get(actor: AuthenticatedUser, id: string): Promise<User> {
     const record = await this.queries.findById(id);
     if (!record) throw notFoundFor(actor);
-    return toDto(record);
+    const ids = await this.identity.summaries([id]);
+    return toDto(record, ids.get(id) ?? null);
+  }
+
+  /** FR-USR-08: chỉ Platform Super Admin (quyền user.manage) xem, mỗi lần xem ghi nhật ký. */
+  async viewIdentity(actor: AuthenticatedUser, id: string) {
+    if (!(await this.queries.findById(id))) throw notFoundFor(actor);
+    return this.identity.view(actor, id);
+  }
+
+  /** FR-USR-08: bổ sung hoặc thay CCCD cho nhân viên vận hành, nhân viên kho đã có tài khoản. */
+  async putIdentity(actor: AuthenticatedUser, id: string, input: IdentityInput): Promise<User> {
+    const record = await this.queries.findById(id);
+    if (!record) throw notFoundFor(actor);
+    if (!record.roles.some((r) => IDENTITY_ROLES.has(r))) {
+      throw invalidField('role', 'usr.identityNotForRole');
+    }
+    if (record.status === 'DISABLED') throw invalidField('id', 'usr.identityDisabledAccount');
+    await this.identity.replace(actor, id, input);
+    return this.get(actor, id);
   }
 
   /**
@@ -59,7 +93,17 @@ export class UsrService {
    * Luật liên kết thương hiệu (FR-AUTH-05): Brand Admin BẮT BUỘC gắn đúng một thương hiệu (AC3); vai
    * trò nền tảng KHÔNG được gắn thương hiệu (AC4).
    */
-  async create(actor: AuthenticatedUser, input: CreateUserInput): Promise<UserCreated> {
+  async create(
+    actor: AuthenticatedUser,
+    input: CreateUserInput,
+    identityInput?: IdentityInput,
+  ): Promise<UserCreated> {
+    // FR-USR-08 (ADR-0066 mục 7): nhân viên vận hành, nhân viên kho phải có CCCD ngay khi tạo.
+    const needsIdentity = IDENTITY_ROLES.has(input.role);
+    if (needsIdentity && !identityInput) {
+      throw new AppError('IDENTITY_DOCUMENT_REQUIRED', 'usr.identityRequired');
+    }
+    if (!needsIdentity && identityInput) throw invalidField('role', 'usr.identityNotForRole');
     const isBrandRole = input.role === 'BRAND_ADMIN';
     if (isBrandRole && !input.brandId) {
       throw invalidField('brandId', 'usr.brandAdminNeedsBrand');
@@ -76,18 +120,32 @@ export class UsrService {
     }
 
     const temporaryPassword = generateTemporaryPassword();
-    const id = await this.queries.create({
-      email: input.email,
-      fullName: input.fullName,
-      brandId: input.brandId ?? null,
-      passwordHash: await hashPassword(temporaryPassword),
-      role: input.role,
-      assignedBy: actor.userId,
-    });
+    const passwordHash = await hashPassword(temporaryPassword);
+    // Ảnh ghi kho trước, dòng CCCD ghi cùng transaction với tài khoản; lỗi thì dọn ảnh.
+    let prepared: PreparedIdentity | null = null;
+    let id: string;
+    try {
+      const userKey = randomUUID();
+      prepared = identityInput ? await this.identity.prepare(actor, userKey, identityInput) : null;
+      id = await this.queries.create({
+        email: input.email,
+        fullName: input.fullName,
+        brandId: input.brandId ?? null,
+        passwordHash,
+        role: input.role,
+        assignedBy: actor.userId,
+        afterInsert: prepared
+          ? (trx, userId) => this.identity.attach(trx, userId, prepared!)
+          : undefined,
+      });
+    } catch (err) {
+      if (prepared) await this.identity.discard(prepared);
+      throw err;
+    }
     const created = await this.queries.findById(id);
     if (!created) throw new Error(`Không đọc lại được tài khoản vừa tạo ${id}`);
 
-    const dto = toDto(created);
+    const dto = toDto(created, prepared?.row.idNumberLast4 ?? null);
     await this.audit.log({
       actorType: 'USER',
       actorId: actor.userId,
@@ -116,6 +174,8 @@ export class UsrService {
 
     await this.queries.setStatus(id, 'DISABLED');
     await this.auth.revokeAllAccess(id);
+    // FR-USR-08: CCCD giữ thêm STAFF_IDENTITY_RETENTION_DAYS để còn truy vết, rồi job xóa.
+    await this.identity.schedulePurge(id);
     await this.audit.log({
       actorType: 'USER',
       actorId: actor.userId,
@@ -161,8 +221,10 @@ export class UsrService {
   }
 }
 
-function toDto(record: UserRecord): User {
+function toDto(record: UserRecord, identityLast4: string | null): User {
   return {
+    hasIdentityDocument: identityLast4 !== null,
+    identityNumberLast4: identityLast4,
     id: record.id,
     brandId: record.brandId,
     email: record.email,

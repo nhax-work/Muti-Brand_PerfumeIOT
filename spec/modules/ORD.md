@@ -316,6 +316,9 @@
   * **AC4 (Phiếu đã đóng):** Given phiếu không còn `OPEN`,
     When ghi nhận hoàn tiền lần nữa,
     Then trả HTTP 400 `VALIDATION_ERROR`.
+  * **AC5 (Phân công, ADR-0066):** Given máy của phiếu có người vận hành phụ trách (FR-MCH-22),
+    When phiếu được tạo,
+    Then phiếu giao ngay cho người đó và người đó nhận `REFUND_CLAIM_ASSIGNED`; phiếu chưa có người thì Operations Staff tự nhận, không ai giao cho người khác (403 `FORBIDDEN_SCOPE`), nhận phiếu đã có người khác trả 409 `ALREADY_ASSIGNED`.
 * **Test:** `test_FR_ORD_20_record_manual_refund_closes_claim_and_order`, `test_FR_ORD_20_reject_claim_requires_assignee_and_reason`
 
 ---

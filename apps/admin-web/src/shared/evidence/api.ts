@@ -16,8 +16,11 @@ export const FOOTAGE_STATUS_COLOR: Record<FootageRequestStatus, string> = {
   UNAVAILABLE: 'default',
 };
 
-/** Hồ sơ gắn bằng chứng (ADR-0032): phiếu khiếu nại hoặc phiếu nạp. */
-export type EvidenceTarget = { readonly kind: 'claim' | 'refill'; readonly id: string };
+/** Hồ sơ gắn bằng chứng (ADR-0032): phiếu khiếu nại, phiếu nạp, hoặc sự kiện chai (ADR-0066 mục 5). */
+export type EvidenceTarget = {
+  readonly kind: 'claim' | 'refill' | 'bottleEvent';
+  readonly id: string;
+};
 
 export interface EvidenceUploadInput {
   readonly file: File;
@@ -42,16 +45,16 @@ export function useEvidenceWindow(target: EvidenceTarget, enabled: boolean) {
   return useQuery({
     queryKey: ['evidence-window', target.kind, target.id],
     enabled,
-    queryFn: () =>
-      target.kind === 'claim'
-        ? unwrap(
-            api.GET('/refund-claims/{id}/evidence-window', { params: { path: { id: target.id } } }),
-          )
-        : unwrap(
-            api.GET('/refill-sessions/{id}/evidence-window', {
-              params: { path: { id: target.id } },
-            }),
-          ),
+    queryFn: () => {
+      const params = { params: { path: { id: target.id } } };
+      if (target.kind === 'claim') {
+        return unwrap(api.GET('/refund-claims/{id}/evidence-window', params));
+      }
+      if (target.kind === 'bottleEvent') {
+        return unwrap(api.GET('/bottle-events/{id}/evidence-window', params));
+      }
+      return unwrap(api.GET('/refill-sessions/{id}/evidence-window', params));
+    },
   });
 }
 
@@ -62,12 +65,14 @@ export function useEvidenceWindow(target: EvidenceTarget, enabled: boolean) {
 export function useEvidenceList(target: EvidenceTarget) {
   return useQuery({
     queryKey: listKey(target),
-    queryFn: () =>
-      target.kind === 'claim'
-        ? unwrap(api.GET('/refund-claims/{id}/evidence', { params: { path: { id: target.id } } }))
-        : unwrap(
-            api.GET('/refill-sessions/{id}/evidence', { params: { path: { id: target.id } } }),
-          ),
+    queryFn: () => {
+      const params = { params: { path: { id: target.id } } };
+      if (target.kind === 'claim') return unwrap(api.GET('/refund-claims/{id}/evidence', params));
+      if (target.kind === 'bottleEvent') {
+        return unwrap(api.GET('/bottle-events/{id}/evidence', params));
+      }
+      return unwrap(api.GET('/refill-sessions/{id}/evidence', params));
+    },
     staleTime: 60_000,
     refetchInterval: 4 * 60_000,
   });
@@ -87,19 +92,14 @@ export function useUploadEvidence(target: EvidenceTarget) {
         ...(input.note ? { note: input.note } : {}),
       };
       const body = form as unknown as { file: string };
-      return target.kind === 'claim'
-        ? unwrap(
-            api.POST('/refund-claims/{id}/evidence', {
-              params: { path: { id: target.id }, query },
-              body,
-            }),
-          )
-        : unwrap(
-            api.POST('/refill-sessions/{id}/evidence', {
-              params: { path: { id: target.id }, query },
-              body,
-            }),
-          );
+      const params = { path: { id: target.id }, query };
+      if (target.kind === 'claim') {
+        return unwrap(api.POST('/refund-claims/{id}/evidence', { params, body }));
+      }
+      if (target.kind === 'bottleEvent') {
+        return unwrap(api.POST('/bottle-events/{id}/evidence', { params, body }));
+      }
+      return unwrap(api.POST('/refill-sessions/{id}/evidence', { params, body }));
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: listKey(target) }),
   });
@@ -130,17 +130,22 @@ export function usePublicClaimEvidence(code: string, key: string | null, enabled
 }
 
 export function useFootageRequests(
-  params: { refillSessionId?: string; status?: FootageRequestStatus; page?: number },
+  params: {
+    refillSessionId?: string;
+    slotBottleEventId?: string;
+    status?: FootageRequestStatus;
+    page?: number;
+  },
   enabled = true,
 ) {
-  const { refillSessionId, status, page = 1 } = params;
+  const { refillSessionId, slotBottleEventId, status, page = 1 } = params;
   return useQuery({
-    queryKey: ['footage-requests', { refillSessionId, status, page }],
+    queryKey: ['footage-requests', { refillSessionId, slotBottleEventId, status, page }],
     enabled,
     queryFn: () =>
       unwrap(
         api.GET('/footage-requests', {
-          params: { query: { refillSessionId, status, page, pageSize: 20 } },
+          params: { query: { refillSessionId, slotBottleEventId, status, page, pageSize: 20 } },
         }),
       ),
   });

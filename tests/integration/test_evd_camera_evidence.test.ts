@@ -33,6 +33,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -94,6 +95,7 @@ afterAll(async () => {
     `DELETE FROM refund_claims WHERE order_id IN (SELECT id FROM orders WHERE machine_id = $1)`,
     [fx.machineId],
   );
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`UPDATE machines SET camera_label = NULL WHERE id = $1`, [fx.machineId]);
   await ops.cleanup();
@@ -150,7 +152,8 @@ async function openClaim(assign = true): Promise<{ id: string; code: string; ord
   expect(res.statusCode, res.body).toBe(201);
   const claim = res.json<{ id: string; code: string }>();
   if (assign) {
-    const assigned = await call(adminToken, 'POST', `/refund-claims/${claim.id}/assign`, {
+    // ADR-0066: Ops tự nhận phiếu chưa có người.
+    const assigned = await call(opsToken, 'POST', `/refund-claims/${claim.id}/assign`, {
       assigneeId: ops.userId,
     });
     expect(assigned.statusCode, assigned.body).toBe(200);
@@ -210,7 +213,7 @@ describe('Bằng chứng camera cho phiếu khiếu nại (FR-ORD-38)', () => {
     expect(notAssigned.statusCode).toBe(403);
     expect(notAssigned.json()).toMatchObject({ code: 'CLAIM_NOT_ASSIGNED' });
 
-    await call(adminToken, 'POST', `${path}/assign`, { assigneeId: ops.userId });
+    await call(opsToken, 'POST', `${path}/assign`, { assigneeId: ops.userId });
 
     // Hình ghi lúc khác (một giờ sau giao dịch) → không khớp khung giờ.
     const later = await uploadEvidence(app, opsToken, `${path}/evidence`, clip, {

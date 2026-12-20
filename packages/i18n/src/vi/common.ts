@@ -10,6 +10,9 @@ export const common = {
   routeNotFound: 'Không tìm thấy đường dẫn yêu cầu',
   unauthenticated: 'Cần đăng nhập để thực hiện thao tác này',
   forbidden: 'Không có quyền thực hiện thao tác này',
+  assignSelfOnly:
+    'Việc tự giao cho người phụ trách máy; bạn chỉ tự nhận được việc chưa giao ai, không giao cho người khác',
+  alreadyAssigned: 'Việc này đã có người phụ trách nhận',
   // Khung email dùng chung (apps/api/src/adapters/email/email-template.ts)
   emailTagline: 'Nền tảng trải nghiệm nước hoa',
   emailGreetingPartner: 'Kính gửi Quý đối tác,',

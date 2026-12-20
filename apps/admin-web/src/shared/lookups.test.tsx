@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAssignableStaff, useNameLookups } from './lookups';
+import { useNameLookups, usePlatformStaffOptions } from './lookups';
 
 let mockUser: Record<string, unknown> | null = null;
 const getMock = vi.fn();
@@ -71,21 +71,38 @@ describe('useNameLookups', () => {
   });
 });
 
-describe('useAssignableStaff', () => {
-  it('test_FR_ALR_11_super_admin_picks_from_operations_staff', async () => {
+describe('usePlatformStaffOptions', () => {
+  it('test_FR_MCH_22_staff_without_identity_cannot_be_picked', async () => {
     mockUser = { id: 'u-1', fullName: 'Admin', brandId: null, permissions: ['user.manage'] };
-    const { result } = renderHook(() => useAssignableStaff(), { wrapper });
+    getMock.mockImplementation(async (path: string) =>
+      path === '/users'
+        ? {
+            items: [
+              { id: 'u-2', fullName: 'Có CCCD', status: 'ACTIVE', hasIdentityDocument: true },
+              { id: 'u-3', fullName: 'Thiếu CCCD', status: 'ACTIVE', hasIdentityDocument: false },
+              { id: 'u-4', fullName: 'Đã nghỉ', status: 'DISABLED', hasIdentityDocument: true },
+            ],
+          }
+        : RESPONSES[path],
+    );
+    const { result } = renderHook(() => usePlatformStaffOptions('OPERATIONS_STAFF', true), {
+      wrapper,
+    });
 
     await waitFor(() =>
-      expect(result.current.options).toEqual([{ value: 'u-2', label: 'Trần Vận Hành' }]),
+      expect(result.current.options).toEqual([
+        { value: 'u-2', label: 'Có CCCD', disabled: false },
+        { value: 'u-3', label: 'Thiếu CCCD', disabled: true },
+      ]),
     );
   });
 
-  it('test_FR_ALR_11_operations_staff_can_only_assign_to_self', () => {
-    mockUser = { id: 'u-3', fullName: 'Lê Vận Hành', brandId: null, permissions: ['alert.handle'] };
-    const { result } = renderHook(() => useAssignableStaff(), { wrapper });
-
-    expect(result.current.options).toEqual([{ value: 'u-3', label: 'Lê Vận Hành' }]);
+  it('test_FR_MCH_22_staff_list_not_loaded_when_disabled', () => {
+    mockUser = { id: 'u-3', fullName: 'Lê Vận Hành', brandId: null, permissions: [] };
+    const { result } = renderHook(() => usePlatformStaffOptions('INVENTORY_STAFF', false), {
+      wrapper,
+    });
+    expect(result.current.options).toEqual([]);
     expect(calledPaths()).not.toContain('/users');
   });
 });

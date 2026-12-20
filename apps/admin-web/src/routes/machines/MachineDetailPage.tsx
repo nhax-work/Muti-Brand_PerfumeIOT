@@ -38,6 +38,8 @@ import { DecommissionModal } from './components/DecommissionModal';
 import { MachineCredentialsCard } from './components/MachineCredentialsCard';
 import { MachineModeModal } from './components/MachineModeModal';
 import { MachineLocationModal } from './components/MachineLocationModal';
+import { BottleEventsCard } from '@/shared/bottle-events';
+import { MachineStaffCard } from './components/MachineStaffCard';
 import { PeriodicMaintenanceCard } from './components/PeriodicMaintenanceCard';
 import { SlotCard } from './components/SlotCard';
 import { SlotReconciliationCard } from './components/SlotReconciliationCard';
@@ -447,7 +449,15 @@ export default function MachineDetailPage() {
           </PageCard>
         )}
         {section === 'slots' && slots && slots.length > 0 && (
-          <SlotReconciliationCard machineId={machine.id} canOperate={canPushConfig} />
+          <>
+            <SlotReconciliationCard machineId={machine.id} canOperate={canPushConfig} />
+            <BottleEventsCard
+              source={{ kind: 'machine', id: machine.id }}
+              canOperate={canPushConfig}
+              isBrand={false}
+              currentUserId={user?.id ?? null}
+            />
+          </>
         )}
 
         {section === 'connection' && (
@@ -521,12 +531,16 @@ export default function MachineDetailPage() {
 
         {section === 'service' && (
           <>
+            <MachineStaffCard
+              key={`${machine.operationsStaffId ?? ''}-${machine.inventoryStaffId ?? ''}`}
+              machine={machine}
+              canEdit={isSuperAdmin && !machine.decommissionedAt}
+            />
             <DoorAccessCard machineId={machine.id} canOperate={canPushConfig} />
             {isSuperAdmin && machine.nextPeriodicMaintenanceAt && (
               <PeriodicMaintenanceCard
-                key={`${machine.periodicMaintenanceStaffId ?? ''}-${machine.nextPeriodicMaintenanceAt}`}
+                key={`${machine.periodicMaintenanceIntervalDays ?? ''}-${machine.nextPeriodicMaintenanceAt}`}
                 machineId={machine.id}
-                staffId={machine.periodicMaintenanceStaffId ?? null}
                 intervalDays={
                   machine.periodicMaintenanceIntervalDays ??
                   SPEC_CONSTRAINTS.PERIODIC_MAINTENANCE_DEFAULT_DAYS

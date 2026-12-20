@@ -20,6 +20,14 @@ export const evd = {
     'Phiếu nạp đã mở quá {days} ngày — đầu ghi có thể đã ghi đè hình, không gửi yêu cầu được nữa.',
   footageRequestAlreadyOpen: 'Phiếu nạp này đã có yêu cầu trích hình đang chờ xử lý.',
   footageRequestNotFound: 'Không tìm thấy yêu cầu trích hình.',
+  bottleEventNotFound: 'Không tìm thấy sự kiện chai.',
+  autoFootageUnattributed:
+    'Hệ thống tự tạo: slot {slot} máy {machine} bị rút bình lúc {startedAt} khi không có phiếu nạp hay phiếu bảo trì đang làm. Trích đoạn camera từ lúc rút tới lúc slot được mở lại.',
+  autoFootageSelfConfirmed:
+    'Hệ thống tự tạo: slot {slot} máy {machine} được mở khóa lúc {startedAt} bởi chính người đã rút bình. Trích đoạn camera từ lúc rút tới lúc mở khóa.',
+  autoFootageSubject: 'Cần trích camera slot {slot} máy {machine}',
+  autoFootageContent:
+    'Hệ thống tự tạo yêu cầu trích hình cho sự kiện chai lúc {startedAt} ở slot {slot} máy {machine}. Tải đoạn camera lên trong trang Đối chiếu bình của máy.',
   footageRequestClosed: 'Yêu cầu trích hình đã đóng.',
   footageNoteRequired: 'Vui lòng ghi lý do không có hình.',
   footageNeedsEvidence:

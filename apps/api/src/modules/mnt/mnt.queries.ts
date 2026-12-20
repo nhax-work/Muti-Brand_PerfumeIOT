@@ -7,6 +7,7 @@ import { DEFAULT_LOCALE, translate } from '@scentstation/i18n';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { currentBottlePresence } from '../../shared/device/bottle-presence.js';
+import { machineStaffOf } from '../../shared/db/machine-staff.js';
 import type {
   AlertSeverity,
   TicketPriority,
@@ -252,14 +253,9 @@ export class MntQueries {
     return row !== undefined;
   }
 
-  /** Nhân viên phụ trách kiểm tra định kỳ của máy — người nhận phiếu tự tạo. */
-  async periodicStaffOf(machineId: string, tx: Executor): Promise<string | null> {
-    const row = await tx
-      .selectFrom('machines')
-      .select('periodic_maintenance_staff_id')
-      .where('id', '=', machineId)
-      .executeTakeFirst();
-    return row?.periodic_maintenance_staff_id ?? null;
+  /** Nhân viên vận hành phụ trách máy — người nhận mọi phiếu bảo trì của máy (ADR-0066 mục 2). */
+  operationsStaffOf(machineId: string, tx: Executor): Promise<string | null> {
+    return machineStaffOf(tx, machineId, 'OPERATIONS');
   }
 
   /**

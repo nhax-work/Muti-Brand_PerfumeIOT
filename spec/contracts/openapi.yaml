@@ -784,6 +784,45 @@ components:
           items: { $ref: '#/components/schemas/RoleCode' }
         lastLoginAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+        hasIdentityDocument:
+          type: boolean
+          description: Đã có CCCD còn hiệu lực (FR-USR-08, ADR-0066 mục 7).
+        identityNumberLast4:
+          type: [string, 'null']
+          description: 4 số cuối CCCD — số đầy đủ chỉ xem qua GET /users/{id}/identity.
+    StaffIdentityUpload:
+      type: object
+      required: [idNumber, idFullName, consent, front, back]
+      description: CCCD của Operations Staff / Inventory Staff (FR-USR-08, ADR-0066 mục 7).
+      properties:
+        idNumber: { type: string, pattern: '^[0-9]{12}$' }
+        idFullName: { type: string, maxLength: 200, description: Họ tên đúng như trên CCCD. }
+        consent:
+          type: string
+          enum: ['true', 'false']
+          description: Super Admin xác nhận nhân viên đã đồng ý cho lưu (Nghị định 13/2023/NĐ-CP); phải là "true".
+        front:
+          type: string
+          format: binary
+          description: Ảnh mặt trước, JPEG/PNG/WebP ≤ STAFF_IDENTITY_IMAGE_MAX_BYTES.
+        back:
+          type: string
+          format: binary
+          description: Ảnh mặt sau, JPEG/PNG/WebP ≤ STAFF_IDENTITY_IMAGE_MAX_BYTES.
+    StaffIdentity:
+      type: object
+      required:
+        [userId, idNumber, fullName, consentedAt, recordedBy, updatedAt, frontUrl, backUrl, urlExpiresAt]
+      properties:
+        userId: { type: string, format: uuid }
+        idNumber: { type: string }
+        fullName: { type: string }
+        consentedAt: { type: string, format: date-time }
+        recordedBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        frontUrl: { type: string }
+        backUrl: { type: string }
+        urlExpiresAt: { type: string, format: date-time }
     UserCreate:
       type: object
       required: [email, fullName, role]
@@ -1004,9 +1043,27 @@ components:
           description: Lúc báo gỡ máy (FR-SLT-59, ADR-0037). Khác null thì máy không bao giờ bán lại.
         decommissionReason:
           oneOf: [{ $ref: '#/components/schemas/MachineDecommissionReason' }, { type: 'null' }]
+        operationsStaffId:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            Nhân viên vận hành phụ trách máy (FR-MCH-22, ADR-0066): tự nhận phiếu bảo trì, cảnh báo (trừ
+            cảnh báo hàng), khiếu nại hoàn tiền, yêu cầu trích camera và phiếu kiểm tra định kỳ của máy.
+        inventoryStaffId:
+          type: [string, 'null']
+          format: uuid
+          description: Nhân viên kho phụ trách máy (FR-MCH-22, ADR-0066) — tự nhận cảnh báo LOW_STOCK, SLOT_EMPTY.
+        operationsStaffName:
+          type: [string, 'null']
+          description: Họ tên nhân viên vận hành phụ trách; chỉ có ở `GET /machines/{id}`.
+        inventoryStaffName:
+          type: [string, 'null']
+          description: Họ tên nhân viên kho phụ trách; chỉ có ở `GET /machines/{id}`.
         periodicMaintenanceStaffId:
           type: [string, 'null']
           format: uuid
+          deprecated: true
+          description: Tên cũ của `operationsStaffId` (ADR-0066), cùng giá trị.
         periodicMaintenanceIntervalDays:
           type: integer
         nextPeriodicMaintenanceAt:
@@ -1215,12 +1272,77 @@ components:
             không nhận đơn mới, tới khi đóng phiếu nạp của slot hoặc nhập lại mã tem (confirmSlotBottle).
     SlotBottleCheck:
       type: object
-      required: [sealCode]
+      required: [sealCode, photo]
       description: >-
-        Mã tem của chai đang lắp, nhập lại để mở khóa slot sau khi bình bị rút (FR-MCH-21, ADR-0062).
-        Dấu gạch, khoảng trắng và chữ hoa/thường được bỏ qua như lúc lắp chai (FR-INV-41).
+        Mã tem của chai đang lắp, nhập lại để mở khóa slot sau khi bình bị rút (FR-MCH-21, ADR-0062), kèm
+        ảnh tem trên chai đang nằm trong slot (ADR-0066 mục 4). Dấu gạch, khoảng trắng và chữ hoa/thường
+        của mã được bỏ qua như lúc lắp chai (FR-INV-41).
       properties:
         sealCode: { type: string, minLength: 1, maxLength: 32 }
+        note: { type: string, maxLength: 1000 }
+        photo:
+          type: string
+          format: binary
+          description: Ảnh JPEG/PNG/WebP ≤ BOTTLE_EVENT_PHOTO_MAX_BYTES; máy chủ mã hóa lại sang WebP, bỏ EXIF.
+    SlotBottleEventKind:
+      type: string
+      enum: [REMOVED, REINSERTED, UNLOCKED, REFILL_CLOSED]
+      description: >-
+        REMOVED/REINSERTED: công tắc bình đổi sang ABSENT/PRESENT; UNLOCKED: mở khóa bằng mã tem;
+        REFILL_CLOSED: đóng phiếu nạp của slot (FR-MCH-23, ADR-0066 mục 3).
+    BottleEventAttribution:
+      type: string
+      enum: [REFILL_SESSION, MAINTENANCE_TICKET, USER, UNATTRIBUTED]
+      description: >-
+        Người chịu trách nhiệm suy ra từ đâu: phiếu nạp đang mở của slot, phiếu bảo trì đang làm của máy,
+        người mở khóa; UNATTRIBUTED khi không có ai.
+    SlotBottleEvent:
+      type: object
+      required:
+        [id, machineId, slotId, slotNumber, kind, occurredAt, attribution, responsibleUserId, selfConfirmed]
+      description: Một dòng nhật ký chai của slot (FR-MCH-23, ADR-0066 mục 3). Chỉ thêm, không sửa.
+      properties:
+        id: { type: string, format: uuid }
+        machineId: { type: string, format: uuid }
+        slotId: { type: string, format: uuid }
+        slotNumber: { type: integer }
+        bottleId:
+          type: [string, 'null']
+          format: uuid
+          description: Chai hệ thống ghi đang lắp ở slot lúc xảy ra.
+        bottleIdentifier: { type: [string, 'null'] }
+        slotRentalId:
+          type: [string, 'null']
+          format: uuid
+          description: Hóa đơn đang giữ slot lúc xảy ra.
+        kind: { $ref: '#/components/schemas/SlotBottleEventKind' }
+        occurredAt: { type: string, format: date-time }
+        attribution: { $ref: '#/components/schemas/BottleEventAttribution' }
+        responsibleUserId: { type: [string, 'null'], format: uuid }
+        responsibleName: { type: [string, 'null'] }
+        refillSessionId: { type: [string, 'null'], format: uuid }
+        maintenanceTicketId: { type: [string, 'null'], format: uuid }
+        ticketNumber: { type: [string, 'null'] }
+        operationsStaffName:
+          type: [string, 'null']
+          description: Nhân viên vận hành phụ trách máy lúc xảy ra.
+        inventoryStaffName:
+          type: [string, 'null']
+          description: Nhân viên kho phụ trách máy lúc xảy ra.
+        note: { type: [string, 'null'] }
+        selfConfirmed:
+          type: [boolean, 'null']
+          description: >-
+            Chỉ có ở UNLOCKED: người mở khóa cũng là người chịu trách nhiệm lần rút hoặc cắm lại gần nhất.
+            Không chặn, chỉ gắn cờ và tự tạo yêu cầu trích camera.
+        sealPhotoUrl:
+          type: [string, 'null']
+          description: >-
+            Ảnh tem lúc mở khóa — đường dẫn ký tương đối với gốc API, hết hạn sau
+            CAMERA_EVIDENCE_URL_TTL_SEC.
+        footageRequestId: { type: [string, 'null'], format: uuid }
+        footageRequestStatus:
+          oneOf: [{ $ref: '#/components/schemas/FootageRequestStatus' }, { type: 'null' }]
     SlotConfigUpdate:
       type: object
       description: >-
@@ -4116,19 +4238,36 @@ components:
       enum: [OPEN, FULFILLED, UNAVAILABLE]
     FootageRequest:
       type: object
-      required: [id, refillSessionId, brandId, status, reason, requestedBy, createdAt]
-      description: Yêu cầu trích hình camera cho một phiếu nạp (FR-INV-39, ADR-0032).
+      required:
+        [id, refillSessionId, slotBottleEventId, brandId, status, reason, requestedBy, assignedTo, createdAt]
+      description: >-
+        Yêu cầu trích hình camera cho một phiếu nạp (FR-INV-39, ADR-0032), hoặc cho một sự kiện chai do hệ
+        thống tự tạo (FR-MCH-23, ADR-0066 mục 5). Đúng một trong `refillSessionId`, `slotBottleEventId`.
       properties:
         id: { type: string, format: uuid }
-        refillSessionId: { type: string, format: uuid }
-        brandId: { type: string, format: uuid }
-        brandName: { type: string }
+        refillSessionId: { type: [string, 'null'], format: uuid }
+        slotBottleEventId: { type: [string, 'null'], format: uuid }
+        brandId:
+          type: [string, 'null']
+          format: uuid
+          description: null khi sự kiện chai xảy ra lúc slot không có hóa đơn nào giữ.
+        brandName: { type: [string, 'null'] }
         machineName: { type: string }
         slotNumber: { type: integer }
-        sessionStartedAt: { type: string, format: date-time }
+        sessionStartedAt:
+          type: string
+          format: date-time
+          description: Lúc mở phiếu nạp, hoặc lúc xảy ra sự kiện chai.
         status: { $ref: '#/components/schemas/FootageRequestStatus' }
         reason: { type: string }
-        requestedBy: { type: string, format: uuid }
+        requestedBy:
+          type: [string, 'null']
+          format: uuid
+          description: null khi hệ thống tự tạo cho sự kiện chai.
+        assignedTo:
+          type: [string, 'null']
+          format: uuid
+          description: Nhân viên vận hành phụ trách máy (ADR-0066 mục 2); null khi máy chưa có người phụ trách.
         responseNote: { type: [string, 'null'] }
         resolvedBy: { type: [string, 'null'], format: uuid }
         createdAt: { type: string, format: date-time }
@@ -4155,11 +4294,29 @@ components:
           type: [string, 'null']
           maxLength: 100
           description: null hoặc chuỗi rỗng = xóa nhãn.
+    MachineStaffUpdate:
+      type: object
+      description: Trường bỏ qua là giữ nguyên, null là bỏ trống (FR-MCH-22, ADR-0066).
+      properties:
+        operationsStaffId:
+          type: [string, 'null']
+          format: uuid
+          description: Operations Staff đang hoạt động, đã có CCCD.
+        inventoryStaffId:
+          type: [string, 'null']
+          format: uuid
+          description: Inventory Staff đang hoạt động, đã có CCCD.
     PeriodicMaintenanceUpdate:
       type: object
-      required: [staffId, intervalDays]
+      required: [intervalDays]
       properties:
-        staffId: { type: [string, 'null'], format: uuid }
+        staffId:
+          type: [string, 'null']
+          format: uuid
+          deprecated: true
+          description: >-
+            Tên cũ của người vận hành phụ trách máy (ADR-0066): gửi kèm thì xử lý như `PUT
+            /machines/{id}/staff` với `operationsStaffId`.
         intervalDays: { type: integer, minimum: 1, maximum: 365 }
         nextDueAt:
           type: [string, 'null']
@@ -4713,6 +4870,12 @@ components:
         brandId: { type: [string, 'null'], format: uuid }
         actorType: { type: string, enum: [SYSTEM, USER, DEVICE, PAYMENT_PROVIDER] }
         actorId: { type: [string, 'null'], format: uuid }
+        actorName:
+          type: [string, 'null']
+          description: >-
+            Tên người thực hiện (ADR-0066 mục 8). Chỉ có ở danh sách GET /audit-logs; null với SYSTEM,
+            DEVICE, PAYMENT_PROVIDER.
+        actorEmail: { type: [string, 'null'] }
         action: { type: string }
         targetType: { type: string }
         targetId: { type: [string, 'null'], format: uuid }
@@ -5483,12 +5646,19 @@ paths:
       operationId: createUser
       description: >-
         FR-USR-01, FR-USR-02: tạo Brand Admin gắn với một thương hiệu, hoặc Operations Staff /
-        Inventory Staff của nền tảng. Ghi nhật ký (FR-AUD-02).
+        Inventory Staff của nền tảng. Operations Staff và Inventory Staff bắt buộc gửi multipart kèm
+        CCCD (FR-USR-08, ADR-0066 mục 7); thiếu trả IDENTITY_DOCUMENT_REQUIRED. Ghi nhật ký (FR-AUD-02),
+        không ghi số CCCD hay họ tên.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/UserCreate' }
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/UserCreate'
+                - $ref: '#/components/schemas/StaffIdentityUpload'
       responses:
         '201':
           description: >-
@@ -5530,6 +5700,81 @@ paths:
       responses:
         '204': { $ref: '#/components/responses/NoContent' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{id}/identity:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [USR]
+      summary: Xem CCCD của nhân viên
+      operationId: getUserIdentity
+      description: >-
+        FR-USR-08 (ADR-0066 mục 7): chỉ Platform Super Admin. Trả số và họ tên đã giải mã, hai đường dẫn
+        ảnh có hạn CAMERA_EVIDENCE_URL_TTL_SEC. Mỗi lần xem ghi AuditLog usr.identity.viewed. Chưa có CCCD
+        hoặc đã xóa theo hạn lưu trả NOT_FOUND.
+      responses:
+        '200':
+          description: CCCD
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffIdentity' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [USR]
+      summary: Bổ sung hoặc thay CCCD
+      operationId: putUserIdentity
+      description: >-
+        FR-USR-08 (ADR-0066 mục 7): chỉ Platform Super Admin, cho Operations Staff / Inventory Staff chưa
+        vô hiệu hóa. Ảnh cũ bị xóa sau khi ghi xong. Ghi AuditLog usr.identity.updated (chỉ 4 số cuối).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/StaffIdentityUpload' }
+      responses:
+        '200':
+          description: Tài khoản sau khi cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /identity-files/{userId}/{side}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: side
+        in: path
+        required: true
+        schema: { type: string, enum: [front, back] }
+      - name: exp
+        in: query
+        required: true
+        description: Hạn của đường dẫn, giây Unix.
+        schema: { type: integer }
+      - name: sig
+        in: query
+        required: true
+        schema: { type: string }
+    get:
+      tags: [USR]
+      summary: Ảnh CCCD qua đường dẫn ký
+      operationId: getIdentityFile
+      security: []
+      description: >-
+        ADR-0066 mục 7: đường dẫn do `GET /users/{id}/identity` cấp. Ảnh lưu đã mã hóa, giải mã khi trả.
+        Chữ ký sai, hết hạn hay CCCD đã xóa đều trả NOT_FOUND.
+      responses:
+        '200':
+          description: Ảnh WebP
+          content:
+            image/webp: { schema: { type: string, format: binary } }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /users/{id}/reset-password:
@@ -5908,9 +6153,9 @@ paths:
       summary: Cấu hình bảo trì định kỳ cho máy
       operationId: setMachinePeriodicMaintenance
       description: >-
-        FR-MNT-18 (ADR-0036, ADR-0037): đặt nhân viên phụ trách, chu kỳ (ngày) và mốc kiểm tra tiếp theo.
-        `staffId` phải là tài khoản nền tảng đang hoạt động có quyền xử lý bảo trì; null thì phiếu định kỳ
-        chưa phân công và mọi người có quyền đó đều được báo.
+        FR-MNT-18 (ADR-0036, ADR-0037): đặt chu kỳ (ngày) và mốc kiểm tra tiếp theo. Phiếu định kỳ giao cho
+        nhân viên vận hành phụ trách máy (ADR-0066); máy chưa có người phụ trách thì phiếu chưa giao ai và
+        mọi người có quyền xử lý bảo trì đều được báo.
       requestBody:
         required: true
         content:
@@ -5925,6 +6170,36 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /machines/{id}/staff:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    put:
+      tags: [MCH]
+      summary: Đặt người phụ trách máy
+      operationId: setMachineStaff
+      description: >-
+        FR-MCH-22 (ADR-0066 mục 1, 2), Platform Super Admin: đặt nhân viên vận hành và nhân viên kho phụ
+        trách máy. Người không đúng vai trò hoặc không còn hoạt động trả VALIDATION_ERROR; người chưa có
+        CCCD trả IDENTITY_DOCUMENT_REQUIRED. Đổi người thì việc chưa xong của máy (phiếu bảo trì chưa bắt
+        đầu, cảnh báo chưa xử lý, khiếu nại hoàn tiền đang mở, yêu cầu trích camera đang mở) chuyển sang
+        người mới trong cùng transaction. Ghi AuditLog.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MachineStaffUpdate' }
+      responses:
+        '200':
+          description: Máy sau khi đổi người phụ trách
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Machine' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /machines/{id}/mode:
     parameters:
@@ -6056,15 +6331,17 @@ paths:
       summary: Nhập lại mã tem để mở khóa slot bị rút bình
       operationId: confirmSlotBottle
       description: >-
-        FR-MCH-21 (ADR-0062 mục 1): Platform Super Admin hoặc Operations Staff (quyền machine.operate)
-        nhập lại mã tem của chai đang lắp để gỡ khóa slot. Chỉ nhận khi công tắc bình không báo ABSENT —
-        báo ABSENT trả BOTTLE_NOT_DETECTED; mã tem sai trả SEAL_CODE_INVALID; slot không có chai đang lắp
-        trả SLOT_UNAVAILABLE. Slot không bị khóa thì trả nguyên slot, không ghi gì. Ghi nhật ký
-        mch.slot.bottle_check_confirmed.
+        FR-MCH-21 (ADR-0062 mục 1, ADR-0066 mục 4): Platform Super Admin hoặc Operations Staff (quyền
+        machine.operate) nhập lại mã tem của chai đang lắp, kèm ảnh tem, để gỡ khóa slot. Chỉ nhận khi
+        công tắc bình không báo ABSENT — báo ABSENT trả BOTTLE_NOT_DETECTED; mã tem sai trả
+        SEAL_CODE_INVALID; slot không có chai đang lắp trả SLOT_UNAVAILABLE. Slot không bị khóa thì trả
+        nguyên slot, không ghi gì. Mở được thì ghi dòng UNLOCKED vào nhật ký chai (FR-MCH-23), báo Brand
+        Admin của slot, ghi nhật ký mch.slot.bottle_check_confirmed; người mở cũng là người đã rút thì gắn
+        cờ selfConfirmed và tự tạo yêu cầu trích camera.
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema: { $ref: '#/components/schemas/SlotBottleCheck' }
       responses:
         '200':
@@ -6076,6 +6353,92 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /machines/{id}/bottle-events:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [MCH]
+      summary: Nhật ký chai của máy
+      operationId: listMachineBottleEvents
+      description: >-
+        FR-MCH-23 (ADR-0066 mục 3): quyền machine.operate. Mới nhất trước; lọc theo slot bằng `slotId`.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: slotId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Trang sự kiện chai
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SlotBottleEvent' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /slot-rentals/{id}/bottle-events:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [MCH]
+      summary: Lịch sử chai của một hóa đơn thuê slot
+      operationId: listRentalBottleEvents
+      description: >-
+        FR-MCH-23 (ADR-0066 mục 6): Brand Admin của hóa đơn, hoặc nhân sự nền tảng có machine.operate.
+        Chỉ sự kiện trong thời gian hóa đơn giữ slot (BR-012).
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Trang sự kiện chai
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, meta]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/SlotBottleEvent' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /bottle-event-photos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+      - name: exp
+        in: query
+        required: true
+        description: Hạn của đường dẫn, giây Unix.
+        schema: { type: integer }
+      - name: sig
+        in: query
+        required: true
+        schema: { type: string }
+    get:
+      tags: [MCH]
+      summary: Ảnh tem lúc mở khóa slot qua đường dẫn ký
+      operationId: getBottleEventPhoto
+      security: []
+      description: >-
+        ADR-0066 mục 4: đường dẫn do `SlotBottleEvent.sealPhotoUrl` cấp. Chữ ký sai, hết hạn hay không có
+        ảnh đều trả NOT_FOUND.
+      responses:
+        '200':
+          description: Ảnh WebP
+          content:
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /machine-sales-stops:
     get:
@@ -8708,6 +9071,82 @@ paths:
         '415':
           description: Không phải MP4 hay ảnh hợp lệ — mã UNSUPPORTED_MEDIA_TYPE
 
+  /bottle-events/{id}/evidence-window:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [EVD]
+      summary: Khung giờ camera của một sự kiện chai
+      operationId: getBottleEventEvidenceWindow
+      description: >-
+        FR-MCH-23 (ADR-0066 mục 5): rút bình tính từ lúc rút tới lần mở khóa hay đóng phiếu nạp kế tiếp
+        (chưa có thì tới hiện tại); mở khóa tính từ lần rút gần nhất. Nới CAMERA_WINDOW_PADDING_SEC. Nhân
+        sự nền tảng có machine.operate, hoặc Brand Admin của slot lúc xảy ra.
+      responses:
+        '200':
+          description: Khung giờ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceWindow' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /bottle-events/{id}/evidence:
+    parameters:
+      - $ref: '#/components/parameters/idPath'
+    get:
+      tags: [EVD]
+      summary: Bằng chứng camera của một sự kiện chai
+      operationId: listBottleEventEvidence
+      description: >-
+        FR-MCH-23 (ADR-0066 mục 5, 6): nhân sự nền tảng có machine.operate, hoặc Brand Admin của slot lúc
+        xảy ra. Ghi AuditLog evd.evidence.viewed.
+      responses:
+        '200':
+          description: Danh sách bằng chứng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceList' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [EVD]
+      summary: Gắn bằng chứng camera vào một sự kiện chai
+      operationId: addBottleEventEvidence
+      description: >-
+        FR-MCH-23 (ADR-0066 mục 5): quyền machine.operate; người chịu trách nhiệm của sự kiện trả
+        EVIDENCE_SELF_REVIEW. Khoảng ghi phải giao khung giờ đề xuất; tối đa
+        CAMERA_EVIDENCE_MAX_PER_TARGET tệp.
+      parameters:
+        - $ref: '#/components/parameters/evidenceCameraLabel'
+        - $ref: '#/components/parameters/evidenceRecordedFrom'
+        - $ref: '#/components/parameters/evidenceRecordedTo'
+        - $ref: '#/components/parameters/evidenceClockOffset'
+        - $ref: '#/components/parameters/evidenceNote'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: >-
+                    Video MP4 (≤ CAMERA_CLIP_MAX_BYTES) hoặc ảnh JPEG/PNG/WebP (≤ CAMERA_IMAGE_MAX_BYTES).
+      responses:
+        '201':
+          description: Đã gắn bằng chứng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CameraEvidence' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /refill-sessions/{id}/footage-requests:
     parameters:
       - $ref: '#/components/parameters/idPath'
@@ -8751,6 +9190,10 @@ paths:
           schema: { $ref: '#/components/schemas/FootageRequestStatus' }
         - name: refillSessionId
           in: query
+          schema: { type: string, format: uuid }
+        - name: slotBottleEventId
+          in: query
+          description: Yêu cầu trích hình của một sự kiện chai (ADR-0066 mục 5).
           schema: { type: string, format: uuid }
       responses:
         '200':
