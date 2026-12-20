@@ -146,7 +146,7 @@ export const ui = {
   slotBottleCheckSealCode: 'Mã tem',
   slotBottleCheckDone: 'Đã mở khóa slot',
   mqttHint:
-    'Tự cập nhật mỗi 2 giây. Nhật ký chỉ ghi sự cố và những lần thay đổi, khôi phục kết nối.',
+    'Tự cập nhật mỗi 2 giây. Hiển thị đầy đủ thông số bản tin, chỉ ẩn bộ đếm thời gian ESP đã chạy. Sự cố và thay đổi kết nối được ghi riêng bên dưới.',
   mqttLive: 'Tự cập nhật',
   mqttBroker: 'Backend ↔ broker',
   mqttDevice: 'Heartbeat ESP',

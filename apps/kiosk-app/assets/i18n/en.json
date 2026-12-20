@@ -832,7 +832,7 @@
   "ui.slotBottleCheckModalHint": "Check the installed bottle, then enter the seal code printed on it. The slot unlocks only when the machine no longer reports it empty. Closing a refill session for the slot also unlocks it.",
   "ui.slotBottleCheckSealCode": "Seal code",
   "ui.slotBottleCheckDone": "Slot unlocked",
-  "ui.mqttHint": "Refreshes every 2 seconds. The log shows incidents, connection changes and recovery only.",
+  "ui.mqttHint": "Refreshes every 2 seconds. Message details remain available; only the ESP uptime counter is hidden. Incidents and connection changes are listed separately below.",
   "ui.mqttLive": "Auto refresh",
   "ui.mqttBroker": "Backend ↔ broker",
   "ui.mqttDevice": "ESP heartbeat",

@@ -825,7 +825,7 @@
   "ui.slotBottleCheckModalHint": "Kiểm tra chai đang lắp rồi nhập mã tem in trên chai. Chỉ mở khóa được khi máy không còn báo slot trống. Đóng phiếu nạp của slot cũng mở khóa.",
   "ui.slotBottleCheckSealCode": "Mã tem",
   "ui.slotBottleCheckDone": "Đã mở khóa slot",
-  "ui.mqttHint": "Tự cập nhật mỗi 2 giây. Nhật ký chỉ ghi sự cố và những lần thay đổi, khôi phục kết nối.",
+  "ui.mqttHint": "Tự cập nhật mỗi 2 giây. Hiển thị đầy đủ thông số bản tin, chỉ ẩn bộ đếm thời gian ESP đã chạy. Sự cố và thay đổi kết nối được ghi riêng bên dưới.",
   "ui.mqttLive": "Tự cập nhật",
   "ui.mqttBroker": "Backend ↔ broker",
   "ui.mqttDevice": "Heartbeat ESP",

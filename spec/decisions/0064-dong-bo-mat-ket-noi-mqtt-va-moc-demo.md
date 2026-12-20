@@ -45,12 +45,14 @@ Kiểm thử C++ xác nhận biên trước/đúng hạn 5/10/20 giây, cả hai
 MQTT phục hồi trước hạn, primary nhìn thấy nhưng không tới broker, hoãn khi bận và tràn `millis()`.
 Contract test kiểm header C++ đã sinh khớp đặc tả và các bản hằng TypeScript/Dart.
 
-## Nhật ký chỉ hiện sự cố và thay đổi kết nối
+## Thông số bản tin và nhật ký sự cố
 
-Theo yêu cầu giao diện tiếp theo, bảng MQTT dùng sự kiện đã lưu thay cho các dòng heartbeat,
-telemetry hay cấu hình định kỳ. Hiển thị chập chờn, mất liên lạc, khôi phục, kết nối lại thiết bị,
-chuyển sang Wi-Fi dự phòng/trở lại mạng chính và lỗi thiết bị; bỏ các lần boot/đổi chế độ bình thường.
-Tổng quan vẫn dùng heartbeat/telemetry để cập nhật trạng thái. Tạm dừng và làm mới áp dụng cho cả nhật ký.
+Bảng MQTT giữ đầy đủ thông số heartbeat, telemetry, cấu hình, lệnh và kết quả: chiều, topic,
+trạng thái xử lý, bản tóm tắt và phần mở rộng xem chi tiết. Chỉ ẩn bộ đếm `uptime_sec` trên giao diện;
+bản tin heartbeat chỉ chứa bộ đếm này không tạo dòng rỗng. Không xóa dữ liệu backend.
+Nhật ký sự kiện đã lưu nằm riêng bên dưới, hiển thị chập chờn, mất liên lạc, khôi phục, kết nối lại
+thiết bị, chuyển sang Wi-Fi dự phòng/trở lại mạng chính và lỗi thiết bị.
+Tạm dừng và làm mới áp dụng cho cả bảng thông số và nhật ký.
 
 Backend so dữ liệu Wi-Fi đã nhận với mẫu mới hơn, ghi `WIFI_BACKUP_CONNECTED` và
 `WIFI_PRIMARY_RESTORED` vào bảng `device_events` đã có. Không ghi lặp theo chu kỳ/RSSI, không suy đổi
