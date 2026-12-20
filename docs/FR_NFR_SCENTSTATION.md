@@ -952,4 +952,5 @@ FR-REV-04); trang báo cáo của Brand Admin và chi tiết thương hiệu (AC
 trong bảng phân bố sửa thành 21. Không thêm ngưỡng hay mã lỗi (thêm trường hợp cho `REASON_REQUIRED`,
 `BOTTLE_NOT_DETECTED`). Contract: migration `1797840000000_adr-0065-dung-tich-tung-chai.sql`
 (`brand_shipment_declarations.declared_bottle_volumes_ml`), trường mới `declaredBottleVolumesMl`,
-`receivedBottleVolumesMl`, `RevenueSplit.bySlot`.
+`receivedBottleVolumesMl`, `RevenueSplit.bySlot`. Mục 9: kiosk làm mờ slot đang thuê bị tạm ngừng thay vì ẩn
+thông tin (AC3 của FR-ORD-01); chỉ đổi mô tả `KioskCatalogItem`.

@@ -1,6 +1,6 @@
 # ADR-0065 — Hoàn thiện luồng chai rỗng, dung tích từng chai, đổi chế độ máy, bảo trì và báo cáo
 
-Ngày: 20/12/2026. Theo góp ý của người dùng khi chạy thử trang quản trị. Gồm tám mục độc lập; mỗi mục ghi rõ FR bị
+Ngày: 20/12/2026. Theo góp ý của người dùng khi chạy thử trang quản trị. Gồm chín mục độc lập; mỗi mục ghi rõ FR bị
 ảnh hưởng và phần contract đổi.
 
 ## 1. Vô hiệu hóa máy phải có lý do (FR-MCH-11)
@@ -85,10 +85,23 @@ từng chai.
 App nhân viên (Flutter, đã nộp) chưa gửi mảng: khi nhận khai báo có mảng, dung tích chung app gửi bị bỏ qua và chai
 lấy đúng dung tích khai theo tem. Khai báo cũ và client chỉ gửi một dung tích giữ nguyên hành vi.
 
+## 9. Kiosk làm mờ slot đang thuê bị tạm ngừng (FR-ORD-01)
+
+Trước đây slot không bán được (rút chai, bảo trì slot, chưa hiệu chuẩn, chưa lắp chai) biến thành ô trống trên
+kiosk, khách tưởng máy hỏng hoặc mùi đó đã bị gỡ. `GET /kiosk/machines/{serial}/catalog` nay vẫn trả thương hiệu,
+sản phẩm và giá cho slot đang có hóa đơn thuê (`revenueOwner` xác định được) gắn sản phẩm chưa xóa, với
+`available = false`. Kiosk web hiện thẻ mờ kèm nhãn "Tạm ngừng" và không cho bấm. Slot không có thương hiệu
+thuê vẫn trả `brandName`, `product` là null.
+
+Không trái BR-012: đây là màn hình công khai cho khách, đúng thông tin kiosk đã hiện lúc slot còn bán (giới hạn
+đã nêu của BR-012). Sơ đồ máy của Brand Admin (FR-RPT-12) không đổi. Tạo đơn vẫn chỉ dựa vào điều kiện bán
+được (`SLOT_UNAVAILABLE`). App kiosk Flutter vẫn dựa vào `available` để chặn bấm nên không cần sửa; nó chỉ chưa
+hiện thông tin của thẻ tạm ngừng.
+
 ## Tương thích
 
 - Migration `1797840000000_adr-0065-dung-tich-tung-chai.sql` (mục 8), chỉ thêm cột và CHECK; khai báo cũ có `[]`.
-- openapi: `ShipmentDeclaration.declaredBottleVolumesMl`, `ShipmentDeclarationCreate.declaredBottleVolumesMl` (bỏ
+- openapi: mô tả `KioskCatalogItem` (mục 9, chỉ đổi ý nghĩa, không đổi kiểu); `ShipmentDeclaration.declaredBottleVolumesMl`, `ShipmentDeclarationCreate.declaredBottleVolumesMl` (bỏ
   `declaredBottleVolumeMl` khỏi `required`), `ShipmentReceive.receivedBottleVolumesMl`, `RevenueSplit.bySlot`. Chỉ
   thêm trường hoặc nới ràng buộc.
 - `spec/errors.md`: thêm trường hợp cho `REASON_REQUIRED` (mục 1) và `BOTTLE_NOT_DETECTED` (mục 4); không có mã mới.
@@ -99,6 +112,7 @@ lấy đúng dung tích khai theo tem. Khai báo cũ và client chỉ gửi mộ
 Test tích hợp: `test_FR_MCH_11_disable_requires_reason`; `test_FR_MNT_21_pass_requires_bottles_present`,
 `test_FR_MNT_21_unknown_presence_does_not_block`, `test_FR_MNT_21_fail_not_blocked`; xuất ít hơn yêu cầu bị từ chối
 trong `test_inv_brand_decant`; `test_FR_INV_22_per_bottle_volumes`, `test_FR_INV_26_per_bottle_volumes_on_receive`;
-`bySlot` cộng ra phần tổng trong `test_rev_payouts`. Test web: pop-up đổi chế độ (tải lại không mất tick và lý do,
+`bySlot` cộng ra phần tổng trong `test_rev_payouts`; catalog kiosk trả thông tin slot tạm ngừng nhưng vẫn từ
+chối tạo đơn trong `test_ord_orders`. Test web: pop-up đổi chế độ (tải lại không mất tick và lý do,
 vô hiệu hóa bắt buộc lý do), pop-up checklist khóa Đạt khi thiếu bình, bước gửi hàng chờ chai rỗng, khai và nhận
 dung tích từng chai, doanh thu theo slot, báo cáo Brand Admin, trang Thương hiệu.

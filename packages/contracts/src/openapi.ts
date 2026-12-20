@@ -7000,7 +7000,7 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string | null;
             quantityReceived: number;
-            /** @description Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3). null với lô nhập thủ công, không có khai báo gửi hàng. */
+            /** @description Tổng ml thương hiệu khai = số chai khai × dung tích khai (ADR-0038 mục 4.3), hoặc tổng từng chai khi khai từng chai (ADR-0065). null với lô nhập thủ công, không có khai báo gửi hàng. */
             declaredVolumeMl?: number | null;
             /** @description Tổng ml nhập kho = tổng dung tích ban đầu các chai gốc của lô (ADR-0038 mục 4.3). Không cộng chai nền tảng, vì chúng chiết từ chính các chai gốc này. */
             receivedVolumeMl: number;
@@ -7574,7 +7574,7 @@ export interface components {
             reason: components["schemas"]["RefillRequestReason"];
             note?: string;
         };
-        /** @description Một mục trên màn hình kiosk. Slot không khả dụng (kể cả của thương hiệu khác) hiển thị available=false và KHÔNG kèm brandName/product (FR-RPT-12, BR-012). */
+        /** @description Một mục trên màn hình kiosk. Slot không bán được hiển thị available=false. Slot đang có hóa đơn thuê gắn sản phẩm chưa xóa (tạm ngừng vì rút chai, bảo trì, chưa hiệu chuẩn...) vẫn kèm brandName/product/pricePerSpray để kiosk làm mờ (ADR-0065 mục 9); slot không có thương hiệu thuê thì brandName/product là null. Kiosk là màn hình công khai (giới hạn của BR-012); sơ đồ máy của Brand Admin vẫn ẩn slot của thương hiệu khác (FR-RPT-12). */
         KioskCatalogItem: {
             /** Format: uuid */
             slotId: string;

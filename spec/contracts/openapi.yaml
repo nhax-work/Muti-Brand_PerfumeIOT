@@ -3532,8 +3532,11 @@ components:
       type: object
       required: [slotId, slotNumber, available, brandName, product, pricePerSpray, currency]
       description: >-
-        Một mục trên màn hình kiosk. Slot không khả dụng (kể cả của thương hiệu khác) hiển thị
-        available=false và KHÔNG kèm brandName/product (FR-RPT-12, BR-012).
+        Một mục trên màn hình kiosk. Slot không bán được hiển thị available=false. Slot đang có hóa đơn
+        thuê gắn sản phẩm chưa xóa (tạm ngừng vì rút chai, bảo trì, chưa hiệu chuẩn...) vẫn kèm
+        brandName/product/pricePerSpray để kiosk làm mờ (ADR-0065 mục 9); slot không có thương hiệu thuê
+        thì brandName/product là null. Kiosk là màn hình công khai (giới hạn của BR-012); sơ đồ máy của
+        Brand Admin vẫn ẩn slot của thương hiệu khác (FR-RPT-12).
       properties:
         slotId: { type: string, format: uuid }
         slotNumber: { type: integer }

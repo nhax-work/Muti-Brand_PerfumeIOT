@@ -170,38 +170,40 @@ export class OrdService {
         (machine.hasOpenRefillSession || this.doorAccess?.until(machine.id) || machine.doorOpen)
           ? 'MAINTENANCE'
           : machine.operatingMode,
-      items: offers.map((offer) =>
-        isSellable(offer)
-          ? {
-              slotId: offer.slotId,
-              slotNumber: offer.slotNumber,
-              available: true,
-              brandName: offer.brandName,
-              product: {
-                id: offer.productId as string,
-                name: offer.productName as string,
-                description: offer.productDescription,
-                imageUrl: offer.productImageUrl,
-                fragranceNotes: (offer.productFragranceNotes ?? null) as Record<
-                  string,
-                  unknown
-                > | null,
-                allergenCodes: [...offer.productAllergenCodes],
-                otherAllergens: offer.productOtherAllergens,
-              },
-              pricePerSpray: offer.pricePerSpray,
-              currency: offer.currency ?? DEFAULT_CURRENCY,
-            }
-          : {
-              slotId: offer.slotId,
-              slotNumber: offer.slotNumber,
-              available: false,
-              brandName: null,
-              product: null,
-              pricePerSpray: null,
-              currency: DEFAULT_CURRENCY,
+      items: offers.map((offer) => {
+        const sellable = isSellable(offer);
+        if (sellable || hasOfferDisplay(offer)) {
+          return {
+            slotId: offer.slotId,
+            slotNumber: offer.slotNumber,
+            available: sellable,
+            brandName: offer.brandName,
+            product: {
+              id: offer.productId as string,
+              name: offer.productName as string,
+              description: offer.productDescription,
+              imageUrl: offer.productImageUrl,
+              fragranceNotes: (offer.productFragranceNotes ?? null) as Record<
+                string,
+                unknown
+              > | null,
+              allergenCodes: [...offer.productAllergenCodes],
+              otherAllergens: offer.productOtherAllergens,
             },
-      ),
+            pricePerSpray: offer.pricePerSpray,
+            currency: offer.currency ?? DEFAULT_CURRENCY,
+          };
+        }
+        return {
+          slotId: offer.slotId,
+          slotNumber: offer.slotNumber,
+          available: false,
+          brandName: null,
+          product: null,
+          pricePerSpray: null,
+          currency: DEFAULT_CURRENCY,
+        };
+      }),
     };
   }
 
@@ -1068,6 +1070,21 @@ export function isSellable(offer: SlotOfferRecord): boolean {
     offer.calibratedDosageMl !== null &&
     // Bình bị rút, chưa ai đối chiếu mã tem (FR-MCH-21, ADR-0062 mục 1).
     (offer.bottleCheckRequiredAt ?? null) === null
+  );
+}
+
+/**
+ * Slot đã có thương hiệu thuê và gắn sản phẩm chưa bị xóa — khi tạm ngưng (rút chai, tắt công tắc,
+ * bảo trì, chưa hiệu chuẩn...) vẫn trả thông tin để kiosk làm mờ thay vì ẩn trắng.
+ */
+function hasOfferDisplay(offer: SlotOfferRecord): boolean {
+  return (
+    offer.rentalId !== null &&
+    offer.rentalStatus !== null &&
+    revenueOwnerFor(offer.rentalStatus) !== null &&
+    offer.productId !== null &&
+    offer.productName !== null &&
+    offer.productDeletedAt === null
   );
 }
 
