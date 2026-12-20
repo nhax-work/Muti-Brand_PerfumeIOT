@@ -162,7 +162,6 @@ export default function RefillRequestsPage() {
           {
             title: t('ui.actions'),
             key: 'actions',
-            fixed: 'right' as const,
             render: (_: unknown, r: RefillRequest) => {
               const planned = r.status === 'ACCEPTED' || r.status === 'SCHEDULED';
               const accept: RowAction = {
@@ -259,7 +258,6 @@ export default function RefillRequestsPage() {
               loading={requests.isLoading}
               columns={columns}
               dataSource={requests.data?.items ?? []}
-              scroll={{ x: 880 }}
               locale={{ emptyText: t('ui.noRefillRequests') }}
               pagination={{
                 current: page,

@@ -710,8 +710,7 @@ export function ShipmentsTab({
                       ({ getFieldValue }) => ({
                         validator(_, value: PickedDate | null | undefined) {
                           const shipDate = getFieldValue('expectedShipDate') as
-                            | PickedDate
-                            | undefined;
+                            PickedDate | undefined;
                           return value &&
                             shipDate &&
                             value.format('YYYY-MM-DD') <= shipDate.format('YYYY-MM-DD')

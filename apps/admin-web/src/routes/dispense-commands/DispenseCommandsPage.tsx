@@ -164,7 +164,6 @@ export default function DispenseCommandsPage() {
             loading={commands.isLoading}
             columns={columns}
             dataSource={commands.data?.items ?? []}
-            scroll={{ x: 900 }}
             pagination={{
               current: page,
               pageSize: 20,

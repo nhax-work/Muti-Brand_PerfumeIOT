@@ -40,8 +40,8 @@ export default function AuditLogsPage() {
   const { t } = useI18n();
 
   const [dateRange, setDateRange] = useState<[string | undefined, string | undefined]>([
-    dayjs().subtract(7, 'day').format('YYYY-MM-DD'),
-    dayjs().format('YYYY-MM-DD'),
+    undefined,
+    undefined,
   ]);
   const [action, setAction] = useState<string | undefined>(undefined);
   const [targetType, setTargetType] = useState<string | undefined>(undefined);

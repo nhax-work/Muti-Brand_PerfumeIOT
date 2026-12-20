@@ -141,7 +141,6 @@ export default function OrdersPage() {
     {
       key: 'actions',
       align: 'right',
-      fixed: 'right',
       width: 120,
       render: (_, o) => (
         <Button type="link" className="link-strong" onClick={() => setSelectedId(o.id)}>
@@ -162,7 +161,6 @@ export default function OrdersPage() {
       columns={columns}
       dataSource={list.data?.items ?? []}
       rowClassName={(o) => (o.id === selectedId ? 'is-selected' : '')}
-      scroll={{ x: 860 }}
       pagination={{
         current,
         pageSize: 20,

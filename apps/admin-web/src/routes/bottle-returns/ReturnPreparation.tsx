@@ -104,7 +104,6 @@ export function ReturnPreparation() {
           rowKey="slotRentalId"
           loading={candidates.isFetching}
           dataSource={candidates.data?.items ?? []}
-          scroll={{ x: 1000 }}
           pagination={{
             current: page,
             pageSize: 10,

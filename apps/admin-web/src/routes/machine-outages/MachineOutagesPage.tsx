@@ -128,7 +128,6 @@ export default function MachineOutagesPage() {
             loading={outages.isLoading}
             columns={columns}
             dataSource={outages.data?.items ?? []}
-            scroll={{ x: 900 }}
             locale={{ emptyText: t('ui.noMachineOutages') }}
             pagination={{
               current: page,
@@ -318,7 +317,6 @@ function OutageRentals({ outage }: { outage: MachineOutageDetail }) {
         columns={columns}
         dataSource={outage.rentals}
         pagination={false}
-        scroll={{ x: 600 }}
         locale={{ emptyText: t('ui.outageNoRentals') }}
       />
       {deducted.map((r) => (

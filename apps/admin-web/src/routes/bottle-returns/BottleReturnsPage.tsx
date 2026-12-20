@@ -207,7 +207,6 @@ export default function BottleReturnsPage() {
     {
       title: t('ui.actions'),
       key: 'action',
-      fixed: 'right',
       width: 120,
       render: (_, record) => {
         const isClosed = Boolean(record.handedOverAt || record.forfeitedAt);
@@ -275,7 +274,6 @@ export default function BottleReturnsPage() {
                 setPageSize(ps);
               },
             }}
-            scroll={{ x: 'max-content' }}
             locale={{ emptyText: t('ui.bottleReturnsEmpty') }}
           />
         </PageCard>

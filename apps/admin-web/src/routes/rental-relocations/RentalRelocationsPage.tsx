@@ -138,7 +138,6 @@ export default function RentalRelocationsPage() {
             loading={relocations.isLoading}
             columns={columns}
             dataSource={relocations.data?.items ?? []}
-            scroll={{ x: 1000 }}
             locale={{ emptyText: t('ui.noRentalRelocations') }}
             pagination={{
               current: page,

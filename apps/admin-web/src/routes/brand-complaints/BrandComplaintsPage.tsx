@@ -197,7 +197,6 @@ export default function BrandComplaintsPage() {
             loading={complaints.isLoading}
             columns={columns}
             dataSource={complaints.data?.items ?? []}
-            scroll={{ x: 900 }}
             locale={{ emptyText: <Empty description={t('ui.complaintEmpty')} /> }}
             onRow={(c) => ({ onClick: () => setSelectedId(c.id), style: { cursor: 'pointer' } })}
             pagination={{

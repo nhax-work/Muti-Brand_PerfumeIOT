@@ -517,7 +517,6 @@ export function RefillTab({
             loading={worklist.isLoading}
             pagination={false}
             tableLayout="fixed"
-            scroll={{ x: 900 }}
             locale={{ emptyText: t('ui.refillWorklistEmpty') }}
           />
           {blocked.length > 0 && (
@@ -532,7 +531,6 @@ export function RefillTab({
                 rowKey="slotId"
                 pagination={false}
                 tableLayout="fixed"
-                scroll={{ x: 900 }}
               />
             </>
           )}
