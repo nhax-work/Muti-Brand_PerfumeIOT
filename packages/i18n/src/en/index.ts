@@ -1260,6 +1260,13 @@ export const en: SameKeysAs<typeof vi> = {
     dashboardHint: 'Pick a feature from the left menu to get started.',
     notFound: 'The page you requested was not found',
     backHome: 'Back to home',
+    routeErrorTitle: 'This page could not be opened',
+    routeErrorHint: 'Something went wrong while showing this page. Reload the page to try again.',
+    routeErrorStaleHint:
+      'The system was just updated but the new version could not be loaded. Check your connection, then reload the page.',
+    routeErrorUpdating: 'The system was just updated',
+    routeErrorUpdatingHint: 'Reloading the page to use the new version…',
+    routeErrorReload: 'Reload page',
     confirm: 'Confirm',
     cancel: 'Cancel',
     close: 'Close',

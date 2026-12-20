@@ -284,6 +284,13 @@ export const ui = {
   dashboardHint: 'Chọn chức năng ở menu bên trái để bắt đầu.',
   notFound: 'Không tìm thấy trang bạn yêu cầu',
   backHome: 'Về trang chủ',
+  routeErrorTitle: 'Không mở được trang này',
+  routeErrorHint: 'Đã có lỗi khi hiển thị trang. Tải lại trang để thử lại.',
+  routeErrorStaleHint:
+    'Hệ thống vừa được cập nhật nhưng chưa tải được bản mới. Kiểm tra kết nối mạng rồi tải lại trang.',
+  routeErrorUpdating: 'Hệ thống vừa được cập nhật',
+  routeErrorUpdatingHint: 'Đang tải lại trang để dùng bản mới…',
+  routeErrorReload: 'Tải lại trang',
   confirm: 'Xác nhận',
   cancel: 'Hủy',
   close: 'Đóng',
