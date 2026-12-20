@@ -18,8 +18,9 @@ import { PageCard } from '@/shared/ui';
 const STATUSES: readonly FootageRequestStatus[] = ['OPEN', 'FULFILLED', 'UNAVAILABLE'];
 
 /**
- * Yêu cầu trích hình phiếu nạp (FR-INV-39, ADR-0032). Nhân sự có `machine.operate` thấy mọi yêu cầu
- * và mở phiếu nạp để gắn hình; Brand Admin thấy yêu cầu của mình. Cũ nhất trước.
+ * Yêu cầu trích hình (FR-INV-39, ADR-0032): của phiếu nạp, hoặc do hệ thống tự tạo cho sự kiện chai
+ * (rút bình không rõ người, tự xác nhận khi mở khóa — ADR-0066 mục 5). Nhân sự có `machine.operate`
+ * thấy mọi yêu cầu và gắn hình; Brand Admin thấy yêu cầu của mình. Cũ nhất trước.
  */
 export function FootageRequestsTab({
   canOperate,
@@ -39,7 +40,11 @@ export function FootageRequestsTab({
   const { data, isLoading } = useFootageRequests({ status, page });
 
   const columns: ColumnsType<FootageRequest> = [
-    { title: t('ui.refillWorkBrandProduct'), dataIndex: 'brandName', key: 'brandName' },
+    {
+      title: t('ui.refillWorkBrandProduct'),
+      key: 'brandName',
+      render: (_, r) => r.brandName ?? '—',
+    },
     {
       title: t('ui.invMachine'),
       key: 'machine',
@@ -51,7 +56,16 @@ export function FootageRequestsTab({
       key: 'sessionStartedAt',
       render: (value: string | undefined) => formatDateTime(value),
     },
-    { title: t('ui.footageRequestReason'), dataIndex: 'reason', key: 'reason' },
+    {
+      title: t('ui.footageRequestReason'),
+      key: 'reason',
+      render: (_, r) => (
+        <>
+          {r.slotBottleEventId && <Tag>{t('ui.footageAutoTag')}</Tag>}
+          {r.reason}
+        </>
+      ),
+    },
     {
       title: t('ui.footageCreatedAt'),
       dataIndex: 'createdAt',
@@ -75,12 +89,14 @@ export function FootageRequestsTab({
           size="small"
           onClick={() =>
             setSelected({
-              id: r.refillSessionId,
-              // Người nạp không có trong yêu cầu: máy chủ vẫn chặn họ tự nộp (EVIDENCE_SELF_REVIEW).
+              kind: r.refillSessionId ? 'refill' : 'bottleEvent',
+              id: (r.refillSessionId ?? r.slotBottleEventId)!,
+              // Người nạp/người chịu trách nhiệm không có trong yêu cầu: máy chủ vẫn chặn họ tự nộp
+              // (EVIDENCE_SELF_REVIEW).
               performedBy: '',
               startedAt: r.sessionStartedAt ?? r.createdAt,
               ...(r.slotNumber !== undefined ? { slotNumber: r.slotNumber } : {}),
-              ...(r.brandName !== undefined ? { brandName: r.brandName } : {}),
+              ...(r.brandName ? { brandName: r.brandName } : {}),
             })
           }
         >

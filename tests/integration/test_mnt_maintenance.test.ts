@@ -29,6 +29,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -76,7 +77,7 @@ afterEach(async () => {
   await client.query(
     `UPDATE machines
         SET operating_mode = 'NORMAL', maintenance_ticket_id = NULL,
-            periodic_maintenance_staff_id = NULL, periodic_maintenance_interval_days = 30,
+            operations_staff_id = NULL, periodic_maintenance_interval_days = 30,
             next_periodic_maintenance_at = now() + interval '30 days',
             last_periodic_maintenance_at = NULL, last_periodic_reminder_for = NULL
       WHERE id = $1`,
@@ -264,28 +265,22 @@ describe('Mở phiếu bảo trì tại máy (FR-MNT-05, ADR-0037 mục 1.1)', (
     expect((await machine()).operating_mode).toBe('NORMAL');
   });
 
-  it('test_FR_MNT_02_assign_operations_staff — chỉ giao cho nhân sự nền tảng xử lý được bảo trì', async () => {
+  it('test_FR_MNT_02_assign_operations_staff — chỉ tự nhận phiếu chưa có người; không giao cho người khác (ADR-0066)', async () => {
     const id = await createTicket();
-    const assign = (assignedTo: string) =>
-      superAdmin('POST', `/maintenance-tickets/${id}/assign`, { payload: { assignedTo } });
-    expect(
-      (
-        await ops('POST', `/maintenance-tickets/${id}/assign`, {
-          payload: { assignedTo: opsStaff.userId },
-        })
-      ).statusCode,
-    ).toBe(403);
-    const { rows } = await client.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [
-      fx.brandAdminAEmail,
-    ]);
-    expect((await assign(rows[0]!.id)).statusCode).toBe(400);
-    expect((await assign(inventoryStaff.userId)).statusCode).toBe(400);
-    expect((await assign(opsStaff.userId)).statusCode).toBe(200);
+    const claim = (as: typeof ops, assignedTo: string) =>
+      as('POST', `/maintenance-tickets/${id}/assign`, { payload: { assignedTo } });
+    // Super Admin không còn giao thủ công cho người khác.
+    expect((await claim(superAdmin, opsStaff.userId)).statusCode).toBe(403);
+    const ok = await claim(ops, opsStaff.userId);
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json()).toMatchObject({ assignedTo: opsStaff.userId });
+    // Phiếu đã có người thì người khác không nhận đè.
+    expect((await claim(superAdmin, fx.superAdminId)).statusCode).toBe(409);
   });
 
   it('test_FR_MNT_14_maintenance_history — nhật ký phân công ghi tên nhân viên, không ghi ID', async () => {
     const id = await createTicket();
-    await superAdmin('POST', `/maintenance-tickets/${id}/assign`, {
+    await ops('POST', `/maintenance-tickets/${id}/assign`, {
       payload: { assignedTo: opsStaff.userId },
     });
     const activities = (await ops('GET', `/maintenance-tickets/${id}/activities`)).json<
@@ -456,7 +451,7 @@ describe('Tự tạo phiếu khi nhân viên tự chuyển máy sang bảo trì 
   });
 
   it('test_FR_MNT_17_force_creates_ticket — ép bảo trì tạo phiếu ưu tiên cao, giao và báo người phụ trách máy', async () => {
-    await client.query(`UPDATE machines SET periodic_maintenance_staff_id = $2 WHERE id = $1`, [
+    await client.query(`UPDATE machines SET operations_staff_id = $2 WHERE id = $1`, [
       fx.machineId,
       inventoryStaff.userId,
     ]);
@@ -754,6 +749,7 @@ describe('Kiểm tra định kỳ (FR-MNT-18, FR-MNT-19)', () => {
                  periodic_maintenance_interval_days AS interval_days`,
       [`NEW-${fx.runId}`, fx.machineId],
     );
+    await purgeBottleEvents(client);
     await client.query(`DELETE FROM machines WHERE serial_number = $1`, [`NEW-${fx.runId}`]);
     const expected = SPEC_CONSTRAINTS.PERIODIC_MAINTENANCE_DEFAULT_DAYS;
     expect(rows[0]).toEqual({ days: expected, interval_days: expected });
@@ -790,7 +786,7 @@ describe('Kiểm tra định kỳ (FR-MNT-18, FR-MNT-19)', () => {
 
   it('test_FR_MNT_19_assigned_machine — giao phiếu cho người phụ trách; người không còn quyền thì coi như chưa gán', async () => {
     const assign = (userId: string) =>
-      client.query(`UPDATE machines SET periodic_maintenance_staff_id = $1 WHERE id = $2`, [
+      client.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
         userId,
         fx.machineId,
       ]);

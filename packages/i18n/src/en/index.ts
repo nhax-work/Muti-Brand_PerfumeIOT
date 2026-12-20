@@ -29,6 +29,9 @@ export const en: SameKeysAs<typeof vi> = {
       'This machine is being removed, so its slots can no longer be rented, renewed or stocked',
     brandSuspended: 'This action is on hold because the brand is suspended or disabled',
     outOfScope: 'This resource is outside your brand slot scope',
+    assignSelfOnly:
+      'Work is assigned to the machine owner automatically; you can only claim unassigned work for yourself',
+    alreadyAssigned: 'This work already has an assignee',
     routeNotFound: 'The requested endpoint does not exist',
     unauthenticated: 'Sign in to perform this action',
     forbidden: 'You do not have permission to perform this action',
@@ -152,6 +155,32 @@ export const en: SameKeysAs<typeof vi> = {
       'The machine still reports no bottle in this slot. Put the bottle back and try again',
     bottleCheckNoBottle: 'This slot has no bottle installed — open a refill session to install one',
     bottleCheckSealInvalid: 'The seal code does not match the bottle installed in this slot',
+    staffTicketReassigned: "Moved to {staff}, the machine's new operations owner",
+    staffTicketUnassigned:
+      'The machine no longer has an operations owner; the ticket is waiting to be claimed',
+    staffRoleOperations: 'operations staff',
+    staffRoleInventory: 'inventory staff',
+    staffAssignedSubject: 'You now look after machine {machine}',
+    staffAssignedContent:
+      'You are the {role} for machine {machine}. New work on this machine is assigned to you automatically; {count} open items were moved to you.',
+    staffNotOperations: 'The operations owner must be an active Operations Staff account',
+    staffNotInventory: 'The inventory owner must be an active Inventory Staff account',
+    staffNeedsIdentity:
+      'This staff member has no ID card on file, so they cannot look after a machine yet. Add the ID card on the Accounts page first.',
+    bottleCheckPhotoRequired: 'Take a photo of the seal on the bottle in the slot',
+    bottleCheckPhotoTooLarge: 'The seal photo is larger than {maxMb} MB',
+    bottleCheckPhotoUnsupported: 'The seal photo must be JPEG, PNG or WebP',
+    rentalNotFound: 'Slot rental not found',
+    bottleEventNotFound: 'Bottle event not found',
+    bottleEventUnknownPerson: 'an unidentified person',
+    bottleRemovedBrandSubject: 'The bottle in slot {slot} of machine {machine} was removed',
+    bottleRemovedBrandContent:
+      'At {at}, your bottle in slot {slot} of machine {machine} was removed while the machine was under maintenance. Responsible: {who}. The slot stays locked until staff confirm the seal code again.',
+    bottleUnlockedBrandSubject: 'Slot {slot} of machine {machine} is selling again',
+    bottleUnlockedBrandContent:
+      "At {at}, {who} re-entered the seal code and photographed the seal to unlock slot {slot} of machine {machine}. See the photo in the slot's bottle history.",
+    bottleUnlockedSelfConfirmedNote:
+      'The person who unlocked the slot also removed the bottle, so a camera footage request was created automatically.',
     slotChangedConcurrently:
       'The slot was changed by another operation, please reload and try again',
     drainingDirectSetForbidden:
@@ -957,6 +986,19 @@ export const en: SameKeysAs<typeof vi> = {
     emailTaken: 'That email is already used by another account',
     cannotDisableSelf: 'You cannot disable your own account',
     cannotResetDisabledAccount: 'The account is disabled, its password cannot be reset',
+    identityRequired:
+      'Creating operations or inventory staff requires both sides of the ID card, the ID number and the name on the card',
+    identityNotForRole: 'Only operations and inventory staff have an ID card on file',
+    identityDisabledAccount: 'This account is disabled, so its ID card cannot be updated',
+    identityNumberInvalid: 'The ID number must have exactly 12 digits',
+    identityNameRequired: 'Enter the full name exactly as on the ID card',
+    identityConsentRequired:
+      'Confirm that the staff member agreed to let the platform keep their ID card',
+    identityImagesRequired: 'Both the front and the back of the ID card are required',
+    identityImageTooLarge: 'The ID card image is larger than {maxMb} MB',
+    identityImageUnsupported: 'The ID card image must be JPEG, PNG or WebP',
+    identityNotFound:
+      'This staff member has no ID card on file, or it was deleted after the retention period',
   },
 
   ui: {
@@ -1107,6 +1149,28 @@ export const en: SameKeysAs<typeof vi> = {
       'Check the installed bottle, then enter the seal code printed on it. The slot unlocks only when the machine no longer reports it empty. Closing a refill session for the slot also unlocks it.',
     slotBottleCheckSealCode: 'Seal code',
     slotBottleCheckDone: 'Slot unlocked',
+    slotBottleCheckPhoto: 'Seal photo on the bottle',
+    slotBottleCheckPhotoHint:
+      'Take it at the machine with the seal on the installed bottle clearly visible. The photo is kept with your name and the brand is notified.',
+    slotBottleCheckPhotoRequired: 'A photo of the bottle seal is required',
+    slotBottleCheckPhotoAction: 'Take or choose a photo',
+    slotBottleCheckNote: 'Note',
+    bottleEventsTitle: 'Bottle log',
+    bottleEventsLead:
+      'Every time a bottle is removed, reinserted, unlocked with a seal code or installed via a refill: who, when and under which job. Removals by nobody on record and self-confirmed unlocks are flagged and footage is requested automatically.',
+    bottleEventsEmpty: 'No bottle events yet',
+    bottleEventTime: 'Time',
+    bottleEventKind: 'Event',
+    bottleEventWho: 'Responsible',
+    bottleEventBottle: 'Bottle',
+    bottleEventSealPhoto: 'Seal photo',
+    bottleEventNote: 'Note',
+    bottleEventFootage: 'Camera',
+    bottleEventUnattributed: 'Nobody on record',
+    bottleEventViaRefill: 'During a refill',
+    bottleEventViaTicket: 'During maintenance ticket {ticket}',
+    bottleEventSelfConfirmed: 'Self-confirmed',
+    bottleEventEvidenceTitle: 'Camera footage for the bottle event',
     mqttHint:
       'Refreshes every 5 seconds. Publishing to the broker does not prove the ESP received configuration or executed a command.',
     mqttLive: 'Auto refresh',
@@ -1832,6 +1896,29 @@ export const en: SameKeysAs<typeof vi> = {
     userTempPasswordWarning:
       'Shown only once. Send it to the user privately; it cannot be viewed again after closing.',
     userTempPasswordDone: 'Saved, close',
+    identityColumn: 'ID card',
+    identityMissing: 'No ID card',
+    identityView: 'View ID card',
+    identityAdd: 'Add ID card',
+    identityReplace: 'Replace ID card',
+    identityHint:
+      'Operations and inventory staff must have a citizen ID card on file. The number and name are encrypted, only Super Admins can view the images and every view is logged. The record is deleted 12 months after the account is disabled.',
+    identityNumber: 'ID card number',
+    identityNumberInvalid: 'The ID card number has exactly 12 digits',
+    identityFullName: 'Full name on the card',
+    identityFront: 'Front photo',
+    identityBack: 'Back photo',
+    identityChooseImage: 'Take or choose a photo',
+    identityImageRequired: 'This photo is required',
+    identityConsent:
+      'The staff member has agreed to let ScentStation keep their ID card to verify identity and trace work on machines',
+    identityConsentRequired: 'Confirm the staff member has agreed',
+    identityConsentedAt: 'Consented at',
+    identityViewTitle: 'ID card of {name}',
+    identityViewAudited:
+      'This view has been recorded in the audit log. Do not capture or share the images.',
+    identityUpdateTitle: 'ID card of {name}',
+    identitySaved: 'ID card saved',
     rolePlatformSuperAdmin: 'Platform Super Admin',
     roleOperationsStaff: 'Operations Staff',
     roleInventoryStaff: 'Inventory Staff',
@@ -1928,6 +2015,9 @@ export const en: SameKeysAs<typeof vi> = {
     passwordMismatch: 'Passwords do not match',
     passwordChanged: 'Password changed — sign in again with the new password',
     claimAssignedNotice: 'Claim assigned',
+    claimWork: 'Take this job',
+    claimWorkDone: 'Job taken',
+    footageAutoTag: 'Created automatically',
     // Self-registration & email verification (ADR-0013, ADR-0040)
     register: 'Register',
     registerTitle: 'Brand Self-Registration',
@@ -2877,6 +2967,14 @@ export const en: SameKeysAs<typeof vi> = {
     periodicHint:
       'The system creates an inspection and cleaning ticket and reminds the responsible staff {days} days in advance.',
     periodicLastDone: 'Last inspection: {at}.',
+    machineStaffTitle: 'Machine owners',
+    machineStaffLead:
+      "The machine's work goes to them automatically: maintenance tickets, alerts, refund claims and footage requests to the operations staff; stock alerts to the inventory staff. Changing owners moves unfinished work to the new person.",
+    machineStaffOperations: 'Operations staff',
+    machineStaffInventory: 'Inventory staff',
+    machineStaffNone: 'No owner yet',
+    machineStaffNoIdentity: 'no ID card on file',
+    machineStaffSaved: 'Machine owners saved',
     noTicketsFound: 'No maintenance tickets found.',
 
     auditLogs: 'Audit Logs',
@@ -4159,6 +4257,14 @@ export const en: SameKeysAs<typeof vi> = {
       'The refill session was opened more than {days} days ago — the recorder may have overwritten the footage.',
     footageRequestAlreadyOpen: 'This refill session already has a pending footage request.',
     footageRequestNotFound: 'Footage request not found.',
+    bottleEventNotFound: 'Bottle event not found.',
+    autoFootageUnattributed:
+      'Created automatically: the bottle in slot {slot} of machine {machine} was removed at {startedAt} with no refill or repair in progress. Export camera footage from the removal until the slot was reopened.',
+    autoFootageSelfConfirmed:
+      'Created automatically: slot {slot} of machine {machine} was unlocked at {startedAt} by the same person who removed the bottle. Export camera footage from the removal until the unlock.',
+    autoFootageSubject: 'Camera footage needed for slot {slot} of machine {machine}',
+    autoFootageContent:
+      "A footage request was created automatically for the bottle event at {startedAt} in slot {slot} of machine {machine}. Upload the camera clip from the machine's bottle reconciliation page.",
     footageRequestClosed: 'This footage request is closed.',
     footageNoteRequired: 'Please explain why no footage is available.',
     footageNeedsEvidence:
@@ -4181,5 +4287,11 @@ export const en: SameKeysAs<typeof vi> = {
     OPEN: 'Pending',
     FULFILLED: 'Footage attached',
     UNAVAILABLE: 'No footage',
+  },
+  slotBottleEventKind: {
+    REMOVED: 'Bottle removed',
+    REINSERTED: 'Bottle reinserted',
+    UNLOCKED: 'Unlocked with seal code',
+    REFILL_CLOSED: 'Bottle installed via refill',
   },
 };

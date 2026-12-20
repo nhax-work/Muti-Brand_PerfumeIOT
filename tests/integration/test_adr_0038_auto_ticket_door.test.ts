@@ -21,6 +21,7 @@ import {
   seedIsolationFixture,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -45,11 +46,12 @@ afterEach(async () => {
   await client.query(`DELETE FROM maintenance_tickets WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`DELETE FROM sensor_readings WHERE machine_id = $1`, [fx.machineId]);
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
   await client.query(
     `UPDATE machines
         SET operating_mode = 'NORMAL', status = 'ONLINE', last_seen_at = now(),
-            periodic_maintenance_staff_id = NULL
+            operations_staff_id = NULL
       WHERE id = $1`,
     [fx.machineId],
   );
@@ -146,7 +148,7 @@ describe('ADR-0038 mục 1 — phiếu bảo trì tự tạo (FR-ALR-13)', () =>
   });
 
   it('test_FR_ALR_13_ticket_assigned_to_periodic_staff: máy có người phụ trách thì phiếu giao ngay cho người đó', async () => {
-    await client.query(`UPDATE machines SET periodic_maintenance_staff_id = $2 WHERE id = $1`, [
+    await client.query(`UPDATE machines SET operations_staff_id = $2 WHERE id = $1`, [
       fx.machineId,
       fx.superAdminId,
     ]);

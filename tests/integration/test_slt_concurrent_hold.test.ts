@@ -20,6 +20,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -74,6 +75,7 @@ afterAll(async () => {
     await client.query(`DELETE FROM rental_checkouts WHERE id = ANY($1::uuid[])`, [ids]);
     await client.query('COMMIT');
   }
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM machine_slots WHERE id = ANY($1::uuid[])`, [vacant]);
   await client.query(`DELETE FROM rental_packages WHERE id = $1`, [packageId]);
   await client.query(`DELETE FROM storage_plans WHERE id = $1`, [storagePlanId]);

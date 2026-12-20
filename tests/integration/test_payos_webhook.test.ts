@@ -21,6 +21,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const PAYER_ACCOUNT = '9704229988776655';
 
@@ -116,6 +117,7 @@ afterAll(async () => {
     await client.query("SET session_replication_role = 'origin'");
     await client.query('COMMIT');
   }
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM machine_slots WHERE id = $1`, [vacantSlot]);
   await client.query(`DELETE FROM rental_packages WHERE id = $1`, [packageId]);
   await client.query(`DELETE FROM storage_plans WHERE id = $1`, [storagePlanId]);

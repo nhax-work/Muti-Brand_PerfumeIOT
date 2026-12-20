@@ -23,8 +23,11 @@ import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { RowActions } from '@/shared/table';
 import { Page, PageCard, PageHead } from '@/shared/ui';
+import { IdentityFields, IdentityUpdateModal, IdentityViewModal } from './IdentityFields';
 import {
+  type IdentityFormValues,
   type RoleCode,
+  toIdentityInput,
   type User,
   type UserCreate,
   useBrandOptions,
@@ -53,6 +56,10 @@ const STATUS_TAGS: Record<UserStatus, { color: string; label: MessageKey }> = {
 /** Chỉ tạo nhân sự vận hành và nhân sự kho — Super Admin và Brand Admin không tạo từ giao diện này. */
 const CREATABLE_ROLES: readonly RoleCode[] = ['OPERATIONS_STAFF', 'INVENTORY_STAFF'];
 
+/** Vai trò phải có CCCD (FR-USR-08, ADR-0066 mục 7). */
+const needsIdentity = (u: User) =>
+  u.roles.some((r) => r === 'OPERATIONS_STAFF' || r === 'INVENTORY_STAFF');
+
 /**
  * Tài khoản trên nền tảng (FR-USR-01 ÷ 05). Mật khẩu tạm chỉ xuất hiện đúng một lần trong phản hồi
  * tạo tài khoản hoặc đặt lại mật khẩu, không truy xuất lại được (ADR-0004) — màn hình hiện nó trong
@@ -71,7 +78,9 @@ export default function UsersPage() {
   const reset = useResetPassword();
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<{ email: string; password: string } | null>(null);
-  const [form] = Form.useForm<UserCreate>();
+  const [form] = Form.useForm<UserCreate & IdentityFormValues>();
+  const [viewing, setViewing] = useState<User | null>(null);
+  const [updating, setUpdating] = useState<User | null>(null);
 
   const brandName = useMemo(
     () => new Map((brands.data?.items ?? []).map((b) => [b.id, b.name])),
@@ -88,6 +97,7 @@ export default function UsersPage() {
         email: v.email.trim(),
         fullName: v.fullName.trim(),
         role: v.role,
+        identity: toIdentityInput(v),
       });
       setCreating(false);
       setSecret({ email: created.email, password: created.temporaryPassword });
@@ -146,6 +156,18 @@ export default function UsersPage() {
       render: (s: UserStatus) => <Tag color={STATUS_TAGS[s].color}>{t(STATUS_TAGS[s].label)}</Tag>,
     },
     {
+      title: t('ui.identityColumn'),
+      key: 'identity',
+      render: (_, u) =>
+        !needsIdentity(u) ? (
+          '—'
+        ) : u.hasIdentityDocument ? (
+          <Typography.Text>•••• {u.identityNumberLast4}</Typography.Text>
+        ) : (
+          <Tag color="orange">{t('ui.identityMissing')}</Tag>
+        ),
+    },
+    {
       title: t('ui.userLastLogin'),
       key: 'lastLogin',
       render: (_, u) => formatDateTime(u.lastLoginAt),
@@ -154,17 +176,31 @@ export default function UsersPage() {
       title: t('ui.actions'),
       key: 'actions',
       render: (_, u) =>
-        u.id === me?.id || u.status === 'DISABLED' ? null : (
+        u.id === me?.id ? null : (
           <RowActions
             actions={[
               {
+                key: 'identity-view',
+                label: t('ui.identityView'),
+                visible: needsIdentity(u) && Boolean(u.hasIdentityDocument),
+                onClick: () => setViewing(u),
+              },
+              {
+                key: 'identity-update',
+                label: u.hasIdentityDocument ? t('ui.identityReplace') : t('ui.identityAdd'),
+                visible: needsIdentity(u) && u.status !== 'DISABLED',
+                onClick: () => setUpdating(u),
+              },
+              {
                 key: 'reset',
+                visible: u.status !== 'DISABLED',
                 label: t('ui.userResetPassword'),
                 confirm: { title: t('ui.userResetConfirm'), okText: t('ui.confirm') },
                 onClick: () => doReset(u),
               },
               {
                 key: 'disable',
+                visible: u.status !== 'DISABLED',
                 label: t('ui.userDisable'),
                 danger: true,
                 confirm: { title: t('ui.userDisableConfirm') },
@@ -251,6 +287,7 @@ export default function UsersPage() {
           confirmLoading={create.isPending}
           onOk={() => void submit()}
           onCancel={() => setCreating(false)}
+          width={640}
           destroyOnHidden
         >
           <Form form={form} layout="vertical" initialValues={{ role: 'OPERATIONS_STAFF' }}>
@@ -276,6 +313,7 @@ export default function UsersPage() {
                 options={CREATABLE_ROLES.map((r) => ({ value: r, label: t(ROLE_LABELS[r]) }))}
               />
             </Form.Item>
+            <IdentityFields />
           </Form>
         </Modal>
 
@@ -303,6 +341,8 @@ export default function UsersPage() {
             {secret?.password}
           </Typography.Paragraph>
         </Modal>
+        <IdentityViewModal user={viewing} onClose={() => setViewing(null)} />
+        <IdentityUpdateModal user={updating} onClose={() => setUpdating(null)} />
       </Page>
     </RequireRole>
   );

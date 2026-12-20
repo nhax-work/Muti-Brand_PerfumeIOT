@@ -52,6 +52,7 @@ import {
   salesStopReason,
   slotRentalStatus,
   slotStatus,
+  slotBottleEventKind,
 } from './mch.js';
 import {
   bottleReturnMethod,
@@ -144,4 +145,5 @@ export const vi = {
   evd,
   evidenceKind,
   footageRequestStatus,
+  slotBottleEventKind,
 } as const;

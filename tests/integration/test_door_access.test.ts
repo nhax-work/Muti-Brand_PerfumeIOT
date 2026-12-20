@@ -19,6 +19,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -48,9 +49,11 @@ beforeEach(async () => {
   await client.query("UPDATE machines SET status='ONLINE', operating_mode='NORMAL' WHERE id=$1", [
     fx.machineId,
   ]);
+  await purgeBottleEvents(client);
   await client.query('DELETE FROM refill_sessions WHERE machine_id=$1', [fx.machineId]);
 });
 afterAll(async () => {
+  await purgeBottleEvents(client);
   await client.query('DELETE FROM refill_sessions WHERE machine_id=$1', [fx.machineId]);
   await flow.cleanup();
   await cleanupIsolationFixture(client, fx);

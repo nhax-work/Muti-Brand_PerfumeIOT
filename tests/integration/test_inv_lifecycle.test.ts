@@ -25,6 +25,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 interface BatchDto {
   id: string;
@@ -364,6 +365,7 @@ describe('Tháo chai khỏi slot về kho (FR-INV-15)', () => {
       expect(openRefill.statusCode).toBe(409);
       expect(openRefill.json()).toMatchObject({ code: 'REFILL_SESSION_OPEN' });
     } finally {
+      await purgeBottleEvents(client);
       await client.query(`DELETE FROM refill_sessions WHERE id = $1`, [sessionId]);
     }
   });

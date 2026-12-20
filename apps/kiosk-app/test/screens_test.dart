@@ -215,4 +215,40 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'test_FR_ORD_01_suspended_rented_slot_keeps_info_and_is_disabled — slot đã thuê tạm ngừng vẫn hiện thông tin nhưng bôi mờ và không bấm được',
+    (tester) async {
+      await useKioskScreen(tester);
+      final s = testServices(i18n);
+      const suspended = KioskCatalogItem(
+        slotId: 'slot-susp',
+        slotNumber: 3,
+        available: false,
+        brandName: 'Maison Aurore',
+        product: KioskProduct(id: 'prd-susp', name: 'Aurore Mist'),
+        pricePerSpray: '30000.0000',
+        currency: 'VND',
+      );
+      s.catalog.data = const KioskCatalog(
+        machineSerial: 'M001',
+        machineStatus: 'ONLINE',
+        operatingMode: 'NORMAL',
+        items: [suspended],
+      );
+
+      await tester.pumpWidget(harness(s, CatalogScreen(onHome: () {})));
+      await tester.pump();
+
+      expect(find.text('Aurore Mist'), findsWidgets);
+      expect(find.text('MAISON AURORE'), findsWidgets);
+      expect(find.text('TẠM NGỪNG'), findsWidgets);
+
+      await tester.tap(find.text('Aurore Mist').first);
+      await tester.pump();
+      expect(find.byType(ProductDetailPage), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

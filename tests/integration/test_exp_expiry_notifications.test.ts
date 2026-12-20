@@ -20,6 +20,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -245,15 +246,18 @@ describe('EXP Expiry Notifications & Rental Activation Integration Tests', () =>
     } finally {
       // Dọn dẹp an toàn các bản ghi do test này tạo ra
       if (sessionId) {
+        await purgeBottleEvents(client);
         await client.query(`DELETE FROM refill_sessions WHERE id = $1`, [sessionId]);
       }
       await client.query(`UPDATE machine_slots SET active_bottle_id = NULL WHERE id = $1`, [
         testSlotId,
       ]);
+      await purgeBottleEvents(client);
       await client.query(`DELETE FROM bottles WHERE id = $1`, [bottleId]);
       await client.query(`DELETE FROM decant_sessions WHERE batch_id = $1`, [batchId]);
       await client.query(`DELETE FROM inventory_batches WHERE id = $1`, [batchId]);
       await client.query(`DELETE FROM slot_rentals WHERE id = $1`, [draftRentalId]);
+      await purgeBottleEvents(client);
       await client.query(`DELETE FROM machine_slots WHERE id = $1`, [testSlotId]);
     }
   });

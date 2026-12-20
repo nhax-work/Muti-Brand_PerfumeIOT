@@ -115,20 +115,65 @@ export function useSlotReconciliation(machineId: string) {
   });
 }
 
-/** FR-MCH-21: nhập lại mã tem của chai đang lắp để mở khóa slot bị rút bình (ADR-0062 mục 1). */
+/**
+ * FR-MCH-21, FR-MCH-23: nhập lại mã tem của chai đang lắp để mở khóa slot bị rút bình,
+ * kèm ảnh tem chụp tại máy và ghi chú (ADR-0062 mục 1, ADR-0066 mục 4).
+ */
 export function useConfirmSlotBottle(machineId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ slotId, sealCode }: { slotId: string; sealCode: string }) =>
-      unwrap(
+    mutationFn: ({
+      slotId,
+      sealCode,
+      photo,
+      note,
+    }: {
+      slotId: string;
+      sealCode: string;
+      photo: File;
+      note?: string;
+    }) => {
+      const form = new FormData();
+      form.append('sealCode', sealCode);
+      if (note) form.append('note', note);
+      form.append('photo', photo);
+      return unwrap(
         api.POST('/slots/{id}/bottle-check', {
           params: { path: { id: slotId } },
-          body: { sealCode },
+          body: form as unknown as { sealCode: string; photo: string },
         }),
-      ),
+      );
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['slot-reconciliation', machineId] });
       void queryClient.invalidateQueries({ queryKey: ['machine-slots'] });
+      void queryClient.invalidateQueries({ queryKey: ['bottle-events'] });
+    },
+  });
+}
+
+/** FR-MCH-22: Super Admin gán nhân viên vận hành và nhân viên kho phụ trách máy (ADR-0066 mục 1). */
+export function useSetMachineStaff() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      operationsStaffId,
+      inventoryStaffId,
+    }: {
+      id: string;
+      operationsStaffId: string | null;
+      inventoryStaffId: string | null;
+    }) =>
+      unwrap(
+        api.PUT('/machines/{id}/staff', {
+          params: { path: { id } },
+          body: { operationsStaffId, inventoryStaffId },
+        }),
+      ),
+    onSuccess: (_, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: ['machine', id] });
+      void queryClient.invalidateQueries({ queryKey: ['machines'] });
     },
   });
 }
@@ -356,19 +401,17 @@ export function useSetPeriodicMaintenance() {
   return useMutation({
     mutationFn: ({
       id,
-      staffId,
       intervalDays,
       nextDueAt,
     }: {
       id: string;
-      staffId: string | null;
       intervalDays: number;
       nextDueAt?: string | null;
     }) =>
       unwrap(
         api.PUT('/machines/{id}/periodic-maintenance', {
           params: { path: { id } },
-          body: { staffId, intervalDays, nextDueAt },
+          body: { intervalDays, nextDueAt },
         }),
       ),
     onSuccess: (_, { id }) => {

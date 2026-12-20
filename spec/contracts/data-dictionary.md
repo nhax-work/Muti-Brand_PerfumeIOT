@@ -16,7 +16,7 @@ Sơ đồ quan hệ: `spec/contracts/erd.md` · Lược đồ thi hành: `spec/c
 | Thể tích | `numeric(14,4)` mililít |
 | Loại tiền | `char(3)` mã ISO-4217, mặc định `VND` |
 
-Tổng: **63 bảng**, **43 kiểu enum**.
+Tổng: **65 bảng**, **45 kiểu enum**.
 
 ---
 
@@ -28,6 +28,7 @@ Tổng: **63 bảng**, **43 kiểu enum**.
 | `alert_severity` | `INFO` · `WARNING` · `HIGH` · `CRITICAL` |
 | `alert_status` | `OPEN` · `ACKNOWLEDGED` · `IN_PROGRESS` · `RESOLVED` · `CLOSED` |
 | `batch_authenticity_status` | `NOT_SUBMITTED` · `PENDING` · `APPROVED` · `REJECTED` |
+| `bottle_event_attribution` | `REFILL_SESSION` · `MAINTENANCE_TICKET` · `USER` · `UNATTRIBUTED` |
 | `bottle_kind` | `ORIGINAL` · `PLATFORM` |
 | `bottle_return_method` | `WAREHOUSE_PICKUP` · `SHIP_TO_BRAND` |
 | `bottle_status` | `IN_STOCK` · `INSTALLED` · `LOW` · `EMPTY` · `DAMAGED` · `EXPIRED` · `LIQUIDATED` · `RETURNED_TO_BRAND` · `DECANTED` |
@@ -60,6 +61,7 @@ Tổng: **63 bảng**, **43 kiểu enum**.
 | `revenue_owner_type` | `BRAND` · `PLATFORM` |
 | `shipment_declaration_status` | `DECLARED` · `RECEIVED` · `DISCREPANCY` · `CANCELLED` |
 | `shipment_photo_kind` | `BEFORE_PACKING` · `PACKED` |
+| `slot_bottle_event_kind` | `REMOVED` · `REINSERTED` · `UNLOCKED` · `REFILL_CLOSED` |
 | `slot_rental_request_status` | `REQUESTED` · `APPROVED` · `REJECTED` · `CONVERTED` · `CANCELLED` |
 | `slot_rental_status` | `DRAFT` · `ACTIVE` · `EXPIRING` · `GRACE` · `RENEWED` · `LIQUIDATED` · `CLOSED` · `TERMINATED` · `CANCELLED` |
 | `slot_status` | `AVAILABLE` · `UNAVAILABLE` · `MAINTENANCE` · `DISABLED` |
@@ -456,7 +458,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `updated_at` | `timestamp with time zone` | — | `now()` |  |
 | `camera_label` | `character varying(100)` | có |  | Nhãn camera an ninh quay máy này (ADR-0032, FR-MCH-20) — để người đi lấy hình biết tua đầu ghi nào. |
-| `periodic_maintenance_staff_id` | `uuid` | có |  |  |
+| `operations_staff_id` | `uuid` | có |  | Nhân viên vận hành phụ trách máy (ADR-0066 mục 1): tự nhận phiếu bảo trì, cảnh báo (trừ cảnh báo hàng), khiếu nại hoàn tiền và yêu cầu trích camera của máy. Cũng là người nhận phiếu kiểm tra định kỳ (ADR-0036). |
 | `periodic_maintenance_interval_days` | `integer` | — | `30` |  |
 | `next_periodic_maintenance_at` | `timestamp with time zone` | — | `(now() + '30 days'::interval)` | Mốc kiểm tra định kỳ tiếp theo, bắt buộc với mọi máy (FR-MNT-18). |
 | `last_periodic_maintenance_at` | `timestamp with time zone` | có |  |  |
@@ -466,6 +468,7 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `decommissioned_at` | `timestamp with time zone` | có |  | Lúc báo gỡ máy (FR-SLT-59). Không hủy được; slot của máy không cho thuê, gia hạn hay lắp chai. |
 | `decommission_reason` | `character varying(30)` | có |  |  |
 | `last_uptime_sec` | `bigint` | có |  |  |
+| `inventory_staff_id` | `uuid` | có |  | Nhân viên kho phụ trách máy (ADR-0066 mục 1): tự nhận cảnh báo LOW_STOCK, SLOT_EMPTY của máy. |
 
 **Ràng buộc kiểm tra**
 
@@ -476,8 +479,9 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 **Khóa ngoại**
 
 - `fk_machines_maintenance_ticket` — `FOREIGN KEY (maintenance_ticket_id) REFERENCES maintenance_tickets(id)`
+- `machines_inventory_staff_id_fkey` — `FOREIGN KEY (inventory_staff_id) REFERENCES users(id)`
 - `machines_location_id_fkey` — `FOREIGN KEY (location_id) REFERENCES locations(id)`
-- `machines_periodic_maintenance_staff_id_fkey` — `FOREIGN KEY (periodic_maintenance_staff_id) REFERENCES users(id)`
+- `machines_operations_staff_id_fkey` — `FOREIGN KEY (operations_staff_id) REFERENCES users(id)`
 
 **Index**
 
@@ -508,11 +512,13 @@ Máy thuộc nền tảng, KHÔNG có brand_id. Một máy chứa slot của nhi
 | `actuator_run_ms` | `integer` | có |  | ADR-0045: thời gian bơm theo ms; NULL dùng mặc định trên bo (100 ms), giá trị riêng từ 1 đến 3499 ms. |
 | `admin_enabled` | `boolean` | — | `true` | Công tắc bật/tắt thủ công, độc lập trạng thái còn hàng và hợp đồng. Tắt thì không chào thuê hoặc bán. |
 | `bottle_check_required_at` | `timestamp with time zone` | có |  | Lúc máy báo bình bị rút khỏi slot đang có chai mà không có phiếu nạp mở (FR-MCH-21, ADR-0062). Khác NULL thì slot không nhận đơn mới. Gỡ khi đóng phiếu nạp của slot, hoặc khi nhân sự nền tảng nhập lại mã tem của chai đang lắp lúc công tắc không báo ABSENT. |
+| `last_bottle_presence` | `character varying(10)` | có |  | Trạng thái chắc chắn gần nhất của công tắc bình (PRESENT/ABSENT), để nhận ra lúc đổi (ADR-0066 mục 3). NULL khi máy chưa từng báo chắc chắn. |
 
 **Ràng buộc kiểm tra**
 
 - `chk_slot_actuator_run_ms` — `CHECK (((actuator_run_ms > 0) AND (actuator_run_ms < 3500)))`
 - `chk_slot_grace_fee_nonnegative` — `CHECK ((grace_fee_per_day >= (0)::numeric))`
+- `chk_slot_last_bottle_presence` — `CHECK (((last_bottle_presence IS NULL) OR ((last_bottle_presence)::text = ANY ((ARRAY['PRESENT'::character varying, 'ABSENT'::character varying])::text[]))))`
 - `chk_slot_number_positive` — `CHECK ((slot_number > 0))`
 - `chk_slot_remaining_ml_nonnegative` — `CHECK ((estimated_remaining_ml >= (0)::numeric))`
 - `chk_slot_remaining_sprays_nonnegative` — `CHECK ((estimated_remaining_sprays >= 0))`
@@ -1618,11 +1624,12 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 | `removed_at` | `timestamp with time zone` | có |  |  |
 | `removed_reason` | `text` | có |  |  |
 | `purged_at` | `timestamp with time zone` | có |  |  |
+| `slot_bottle_event_id` | `uuid` | có |  |  |
 
 **Ràng buộc kiểm tra**
 
 - `chk_evidence_file_present` — `CHECK (((storage_key IS NULL) = ((purged_at IS NOT NULL) OR (removed_by IS NOT NULL))))`
-- `chk_evidence_one_target` — `CHECK ((num_nonnulls(refund_claim_id, refill_session_id) = 1))`
+- `chk_evidence_one_target` — `CHECK ((num_nonnulls(refund_claim_id, refill_session_id, slot_bottle_event_id) = 1))`
 - `chk_evidence_recorded_range` — `CHECK ((recorded_to > recorded_from))`
 - `chk_evidence_removed` — `CHECK ((((removed_by IS NULL) = (removed_at IS NULL)) AND ((removed_by IS NULL) = (removed_reason IS NULL))))`
 - `chk_evidence_sha256` — `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
@@ -1633,11 +1640,13 @@ Phiếu khiếu nại hoàn tiền thủ công (ADR-0012). Chỗ DUY NHẤT đư
 - `camera_evidence_refill_session_id_fkey` — `FOREIGN KEY (refill_session_id) REFERENCES refill_sessions(id)`
 - `camera_evidence_refund_claim_id_fkey` — `FOREIGN KEY (refund_claim_id) REFERENCES refund_claims(id)`
 - `camera_evidence_removed_by_fkey` — `FOREIGN KEY (removed_by) REFERENCES users(id)`
+- `camera_evidence_slot_bottle_event_id_fkey` — `FOREIGN KEY (slot_bottle_event_id) REFERENCES slot_bottle_events(id)`
 - `camera_evidence_uploaded_by_fkey` — `FOREIGN KEY (uploaded_by) REFERENCES users(id)`
 
 **Index**
 
 - `camera_evidence_pkey` (UNIQUE) — `USING btree (id)`
+- `idx_evidence_bottle_event` — `USING btree (slot_bottle_event_id) WHERE (slot_bottle_event_id IS NOT NULL)`
 - `idx_evidence_claim` — `USING btree (refund_claim_id) WHERE (refund_claim_id IS NOT NULL)`
 - `idx_evidence_refill` — `USING btree (refill_session_id) WHERE (refill_session_id IS NOT NULL)`
 - `idx_evidence_stored` — `USING btree (uploaded_at) WHERE (storage_key IS NOT NULL)`
@@ -1649,31 +1658,39 @@ Yêu cầu trích hình camera cho một phiếu nạp, do Brand Admin gửi (AD
 | Cột | Kiểu | Null | Mặc định | Mô tả |
 |---|---|---|---|---|
 | `id` | `uuid` | — | `gen_random_uuid()` |  |
-| `refill_session_id` | `uuid` | — |  |  |
-| `brand_id` | `uuid` | — |  |  |
+| `refill_session_id` | `uuid` | có |  |  |
+| `brand_id` | `uuid` | có |  |  |
 | `status` | `footage_request_status` | — | `'OPEN'::footage_request_status` |  |
 | `reason` | `text` | — |  |  |
-| `requested_by` | `uuid` | — |  |  |
+| `requested_by` | `uuid` | có |  |  |
 | `response_note` | `text` | có |  |  |
 | `resolved_by` | `uuid` | có |  |  |
 | `created_at` | `timestamp with time zone` | — | `now()` |  |
 | `resolved_at` | `timestamp with time zone` | có |  |  |
+| `slot_bottle_event_id` | `uuid` | có |  | Yêu cầu trích hình cho một sự kiện chai (ADR-0066 mục 5); hệ thống tự tạo thì requested_by rỗng. |
+| `assigned_to` | `uuid` | có |  | Nhân viên vận hành phụ trách máy lúc tạo yêu cầu (ADR-0066 mục 2). NULL khi máy chưa có người phụ trách. |
 
 **Ràng buộc kiểm tra**
 
+- `chk_footage_request_one_target` — `CHECK ((num_nonnulls(refill_session_id, slot_bottle_event_id) = 1))`
+- `chk_footage_request_refill_has_brand` — `CHECK (((refill_session_id IS NULL) OR ((brand_id IS NOT NULL) AND (requested_by IS NOT NULL))))`
 - `chk_footage_request_resolved` — `CHECK ((((status = 'OPEN'::footage_request_status) = (resolved_at IS NULL)) AND ((status = 'OPEN'::footage_request_status) = (resolved_by IS NULL))))`
+- `chk_footage_request_system_only_for_events` — `CHECK (((requested_by IS NOT NULL) OR (slot_bottle_event_id IS NOT NULL)))`
 - `chk_footage_request_unavailable_has_note` — `CHECK (((status <> 'UNAVAILABLE'::footage_request_status) OR (response_note IS NOT NULL)))`
 
 **Khóa ngoại**
 
 - `fk_footage_request_session_same_brand` — `FOREIGN KEY (refill_session_id, brand_id) REFERENCES refill_sessions(id, brand_id)` — *ràng buộc cùng thương hiệu*
+- `footage_requests_assigned_to_fkey` — `FOREIGN KEY (assigned_to) REFERENCES users(id)`
 - `footage_requests_requested_by_fkey` — `FOREIGN KEY (requested_by) REFERENCES users(id)`
 - `footage_requests_resolved_by_fkey` — `FOREIGN KEY (resolved_by) REFERENCES users(id)`
+- `footage_requests_slot_bottle_event_id_fkey` — `FOREIGN KEY (slot_bottle_event_id) REFERENCES slot_bottle_events(id)`
 
 **Index**
 
 - `footage_requests_pkey` (UNIQUE) — `USING btree (id)`
 - `idx_footage_requests_brand` — `USING btree (brand_id, created_at)`
+- `uq_footage_request_event_open` (UNIQUE) — `USING btree (slot_bottle_event_id) WHERE ((status = 'OPEN'::footage_request_status) AND (slot_bottle_event_id IS NOT NULL))`
 - `uq_footage_request_open` (UNIQUE) — `USING btree (refill_session_id) WHERE (status = 'OPEN'::footage_request_status)`
 
 ## Nhóm Operations
@@ -2401,6 +2418,58 @@ Lựa chọn của thương hiệu khi nền tảng gỡ máy giữa kỳ thuê 
 - `rental_relocations_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_rental_relocation_active` (UNIQUE) — `USING btree (slot_rental_id) WHERE ((status = 'PENDING'::rental_relocation_status) OR ((status = 'RELOCATED'::rental_relocation_status) AND (resumed_at IS NULL) AND (superseded_at IS NULL)))`
 
+### `slot_bottle_events`
+
+Nhật ký chai của slot (ADR-0066 mục 3): rút, cắm lại, mở khóa bằng mã tem, đóng phiếu nạp. Chỉ thêm mới. Người chịu trách nhiệm suy ra từ phiếu nạp đang mở, rồi phiếu bảo trì đang xử lý; không có thì UNATTRIBUTED kèm hai người phụ trách máy lúc đó.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `id` | `uuid` | — | `gen_random_uuid()` |  |
+| `machine_id` | `uuid` | — |  |  |
+| `slot_id` | `uuid` | — |  |  |
+| `bottle_id` | `uuid` | có |  |  |
+| `slot_rental_id` | `uuid` | có |  | Hóa đơn đang giữ slot lúc xảy ra, để Brand Admin của hóa đơn xem lịch sử chai (ADR-0066 mục 6). |
+| `brand_id` | `uuid` | có |  |  |
+| `kind` | `slot_bottle_event_kind` | — |  |  |
+| `occurred_at` | `timestamp with time zone` | — |  |  |
+| `attribution` | `bottle_event_attribution` | — |  |  |
+| `responsible_user_id` | `uuid` | có |  |  |
+| `refill_session_id` | `uuid` | có |  |  |
+| `maintenance_ticket_id` | `uuid` | có |  |  |
+| `operations_staff_id` | `uuid` | có |  |  |
+| `inventory_staff_id` | `uuid` | có |  |  |
+| `seal_photo_key` | `text` | có |  | Khóa ảnh tem trên chai trong kho tệp riêng tư; chỉ sự kiện UNLOCKED có (ADR-0066 mục 4). |
+| `note` | `text` | có |  |  |
+| `self_confirmed` | `boolean` | có |  | Người mở khóa cũng là người chịu trách nhiệm của lần rút hoặc cắm lại gần nhất. Không chặn, chỉ gắn cờ. |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_bottle_event_attributed` — `CHECK (((attribution = 'UNATTRIBUTED'::bottle_event_attribution) = (responsible_user_id IS NULL)))`
+- `chk_bottle_event_refill` — `CHECK (((attribution = 'REFILL_SESSION'::bottle_event_attribution) = (refill_session_id IS NOT NULL)))`
+- `chk_bottle_event_ticket` — `CHECK (((attribution = 'MAINTENANCE_TICKET'::bottle_event_attribution) = (maintenance_ticket_id IS NOT NULL)))`
+- `chk_bottle_event_unlock` — `CHECK ((((kind = 'UNLOCKED'::slot_bottle_event_kind) = (seal_photo_key IS NOT NULL)) AND ((kind = 'UNLOCKED'::slot_bottle_event_kind) = (self_confirmed IS NOT NULL)) AND ((kind <> 'UNLOCKED'::slot_bottle_event_kind) OR (attribution = 'USER'::bottle_event_attribution))))`
+
+**Khóa ngoại**
+
+- `slot_bottle_events_bottle_id_fkey` — `FOREIGN KEY (bottle_id) REFERENCES bottles(id)`
+- `slot_bottle_events_brand_id_fkey` — `FOREIGN KEY (brand_id) REFERENCES brands(id)`
+- `slot_bottle_events_inventory_staff_id_fkey` — `FOREIGN KEY (inventory_staff_id) REFERENCES users(id)`
+- `slot_bottle_events_machine_id_fkey` — `FOREIGN KEY (machine_id) REFERENCES machines(id)`
+- `slot_bottle_events_maintenance_ticket_id_fkey` — `FOREIGN KEY (maintenance_ticket_id) REFERENCES maintenance_tickets(id)`
+- `slot_bottle_events_operations_staff_id_fkey` — `FOREIGN KEY (operations_staff_id) REFERENCES users(id)`
+- `slot_bottle_events_refill_session_id_fkey` — `FOREIGN KEY (refill_session_id) REFERENCES refill_sessions(id)`
+- `slot_bottle_events_responsible_user_id_fkey` — `FOREIGN KEY (responsible_user_id) REFERENCES users(id)`
+- `slot_bottle_events_slot_id_fkey` — `FOREIGN KEY (slot_id) REFERENCES machine_slots(id)`
+- `slot_bottle_events_slot_rental_id_fkey` — `FOREIGN KEY (slot_rental_id) REFERENCES slot_rentals(id)`
+
+**Index**
+
+- `idx_bottle_events_machine` — `USING btree (machine_id, occurred_at)`
+- `idx_bottle_events_rental` — `USING btree (slot_rental_id, occurred_at) WHERE (slot_rental_id IS NOT NULL)`
+- `idx_bottle_events_slot` — `USING btree (slot_id, occurred_at)`
+- `slot_bottle_events_pkey` (UNIQUE) — `USING btree (id)`
+
 ### `slot_product_periods`
 
 Lịch sử sản phẩm theo slot (ADR-0062 mục 5, FR-SLT-63): mỗi dòng là một giai đoạn hóa đơn bán một sản phẩm trên một slot. Chỉ trigger trg_slot_rentals_product_period ghi; người gán nằm trong nhật ký slt.slot_rental.product_assigned.
@@ -2430,4 +2499,41 @@ Lịch sử sản phẩm theo slot (ADR-0062 mục 5, FR-SLT-63): mỗi dòng l�
 - `idx_slot_product_periods_slot` — `USING btree (slot_id, started_at)`
 - `slot_product_periods_pkey` (UNIQUE) — `USING btree (id)`
 - `uq_slot_product_period_open` (UNIQUE) — `USING btree (slot_rental_id) WHERE (ended_at IS NULL)`
+
+### `staff_identity_documents`
+
+CCCD của nhân viên vận hành và nhân viên kho (ADR-0066 mục 7). Số và họ tên mã hóa bằng khóa PII; hai ảnh mã hóa rồi lưu kho tệp riêng tư. Chỉ Platform Super Admin xem, mỗi lần xem ghi AuditLog.
+
+| Cột | Kiểu | Null | Mặc định | Mô tả |
+|---|---|---|---|---|
+| `user_id` | `uuid` | — |  |  |
+| `id_number_ciphertext` | `bytea` | có |  |  |
+| `id_number_last4` | `character(4)` | — |  |  |
+| `full_name_ciphertext` | `bytea` | có |  |  |
+| `front_image_key` | `text` | có |  |  |
+| `back_image_key` | `text` | có |  |  |
+| `front_content_type` | `character varying(50)` | — |  |  |
+| `back_content_type` | `character varying(50)` | — |  |  |
+| `pii_key_version` | `smallint` | — |  |  |
+| `consented_at` | `timestamp with time zone` | — |  | Lúc Super Admin xác nhận nhân viên đã đồng ý cho lưu CCCD (Nghị định 13/2023/NĐ-CP). |
+| `recorded_by` | `uuid` | — |  |  |
+| `created_at` | `timestamp with time zone` | — | `now()` |  |
+| `updated_at` | `timestamp with time zone` | — | `now()` |  |
+| `purge_after` | `timestamp with time zone` | có |  | Đặt khi tài khoản bị vô hiệu hóa: lúc đó + STAFF_IDENTITY_RETENTION_DAYS. Kích hoạt lại thì về NULL. |
+| `purged_at` | `timestamp with time zone` | có |  |  |
+
+**Ràng buộc kiểm tra**
+
+- `chk_identity_last4` — `CHECK ((id_number_last4 ~ '^[0-9]{4}$'::text))`
+- `chk_identity_present_until_purged` — `CHECK (((purged_at IS NULL) = ((id_number_ciphertext IS NOT NULL) AND (full_name_ciphertext IS NOT NULL) AND (front_image_key IS NOT NULL) AND (back_image_key IS NOT NULL))))`
+
+**Khóa ngoại**
+
+- `staff_identity_documents_recorded_by_fkey` — `FOREIGN KEY (recorded_by) REFERENCES users(id)`
+- `staff_identity_documents_user_id_fkey` — `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Index**
+
+- `idx_identity_purge_due` — `USING btree (purge_after) WHERE ((purge_after IS NOT NULL) AND (purged_at IS NULL))`
+- `staff_identity_documents_pkey` (UNIQUE) — `USING btree (user_id)`
 

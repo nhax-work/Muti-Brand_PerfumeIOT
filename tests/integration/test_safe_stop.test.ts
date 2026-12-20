@@ -27,6 +27,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -401,6 +402,7 @@ describe('FR-ALR-04, FR-MCH-18 — lỗi liên tiếp trên một slot', () => {
 
 describe('FR-MNT-05, FR-MNT-06, FR-INV-30 — máy dừng nhận đơn', () => {
   afterEach(async () => {
+    await purgeBottleEvents(client);
     await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
     await client.query(`UPDATE machines SET operating_mode = 'NORMAL' WHERE id = $1`, [
       fx.machineId,

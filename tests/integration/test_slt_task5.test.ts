@@ -22,6 +22,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let raw: pg.Client;
@@ -101,6 +102,7 @@ afterAll(async () => {
       await deleteCheckouts(leftover.rows.map((r) => r.id));
     }
     if (vacantSlots?.length > 0) {
+      await purgeBottleEvents(raw);
       await raw.query(`DELETE FROM machine_slots WHERE id = ANY($1::uuid[])`, [vacantSlots]);
     }
     await raw.query(`DELETE FROM rental_packages WHERE id = $1`, [packageId]);
@@ -762,6 +764,7 @@ describe('FR-SLT-55: Đổi slot trong 48 giờ sau thanh toán', () => {
       await raw.query(`UPDATE machine_slots SET active_bottle_id = NULL WHERE id = $1`, [
         vacantSlots[0],
       ]);
+      await purgeBottleEvents(raw);
       await raw.query(`DELETE FROM bottles WHERE id = $1`, [testBottleId]);
     }
 

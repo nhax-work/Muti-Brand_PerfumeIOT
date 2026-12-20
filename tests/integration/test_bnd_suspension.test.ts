@@ -24,6 +24,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -58,6 +59,7 @@ afterEach(async () => {
   await client.query(`UPDATE brands SET status = 'ACTIVE', suspended_at = NULL WHERE id = $1`, [
     fx.brandA,
   ]);
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`DELETE FROM brand_payouts WHERE brand_id = $1`, [fx.brandA]);
   await client.query(`DELETE FROM storage_compensations WHERE brand_id = $1`, [fx.brandA]);
@@ -230,6 +232,7 @@ describe('Thao tác khi thương hiệu bị giữ (FR-BND-11 AC1)', () => {
     );
     expect(closed.statusCode).toBe(409);
     expect(closed.json()).toMatchObject({ code: 'BRAND_SUSPENDED' });
+    await purgeBottleEvents(client);
     await client.query(`DELETE FROM refill_sessions WHERE id = $1`, [id]);
 
     expect((await open()).json()).toMatchObject({ code: 'BRAND_SUSPENDED' });

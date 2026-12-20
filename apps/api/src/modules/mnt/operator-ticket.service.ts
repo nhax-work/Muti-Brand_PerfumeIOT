@@ -50,7 +50,7 @@ export class OperatorTicketService implements OperatorMaintenanceTickets, OnModu
     if (unfinished.length > 0) return null;
 
     const now = this.clock.now();
-    const assignedTo = await this.queries.periodicStaffOf(input.machineId, tx);
+    const assignedTo = await this.queries.operationsStaffOf(input.machineId, tx);
     const ticket = await this.queries.createTicket(
       {
         machineId: input.machineId,

@@ -26,20 +26,20 @@
 
 ## FR-MNT-02 — Phân công phiếu cho một tài khoản Operations Staff
 
-**Tuyên bố:** Hệ thống phải cho phép phân công phiếu bảo trì cho một tài khoản Operations Staff cụ thể của nền tảng.
+**Tuyên bố:** Hệ thống phải giao phiếu bảo trì cho một tài khoản Operations Staff cụ thể của nền tảng: tự giao người vận hành phụ trách máy, hoặc để nhân sự tự nhận phiếu chưa có người (ADR-0066 mục 2, thay ADR-0057).
 
 **Dấu vết:** BR-004, BR-006 · **Ưu tiên:** M
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho một phiếu bảo trì và một tài khoản Operations Staff hợp lệ của nền tảng, Khi Platform Super Admin phân công phiếu cho tài khoản đó, Thì hệ thống ghi nhận tài khoản được phân công trên phiếu. Operations Staff không có quyền phân công (ADR-0057).
-- AC2: Cho tài khoản được chọn không có vai trò Operations Staff của nền tảng, Khi phân công, Thì hệ thống từ chối thao tác.
+- AC1: Cho máy có người vận hành phụ trách (FR-MCH-22), Khi tạo phiếu bảo trì cho máy, Thì phiếu giao ngay cho người đó và người đó nhận thông báo `MAINTENANCE_TICKET_ASSIGNED`.
+- AC2: Cho phiếu chưa có người, Khi nhân sự xử lý được bảo trì tự nhận, Thì phiếu ghi người đó; người không xử lý được bảo trì bị từ chối. Giao cho người khác trả 403 `FORBIDDEN_SCOPE`, nhận phiếu đã có người khác trả 409 `ALREADY_ASSIGNED`.
 
 > Nền tảng có thể có nhiều tài khoản Operations Staff phụ trách máy/địa điểm khác nhau, nên việc
 > phân công vẫn cần thiết sau khi gộp Operations Manager và Technician thành một vai trò duy nhất
 > (`docs/FR_NFR_SCENTSTATION.md` Phần D, FR-AUTH-12).
 
-**Kiểm tra:** `test_FR_MNT_02_assign_operations_staff`
+**Kiểm tra:** `test_FR_MNT_02_*` (`tests/integration/test_mnt_maintenance.test.ts`, `tests/integration/test_adr_0029_platform_notifications.test.ts`)
 
 ## FR-MNT-03 — Phân loại phiếu
 

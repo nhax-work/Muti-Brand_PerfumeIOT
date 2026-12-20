@@ -24,6 +24,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -159,6 +160,7 @@ afterAll(async () => {
     await raw.query(`DELETE FROM machine_status_histories WHERE machine_id = ANY($1::uuid[])`, [
       ALL,
     ]);
+    await purgeBottleEvents(raw);
     await raw.query(`DELETE FROM machines WHERE id = ANY($1::uuid[])`, [ALL]);
   }
   await ops?.cleanup();

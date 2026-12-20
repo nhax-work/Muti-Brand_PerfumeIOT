@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import {
+  BottleEventEvidenceController,
   ClaimEvidenceController,
   EvidenceController,
   EvidenceFilesController,
@@ -19,6 +20,7 @@ import { EvdService } from './evd.service.js';
   controllers: [
     ClaimEvidenceController,
     RefillEvidenceController,
+    BottleEventEvidenceController,
     FootageRequestsController,
     EvidenceController,
     PublicClaimEvidenceController,

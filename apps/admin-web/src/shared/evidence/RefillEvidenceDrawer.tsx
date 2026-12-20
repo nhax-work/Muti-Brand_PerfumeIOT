@@ -14,6 +14,8 @@ import {
 import { EvidencePanel } from './EvidencePanel';
 
 export interface RefillEvidenceSession {
+  /** Phiếu nạp (mặc định) hoặc sự kiện chai — rút bình, mở khóa (ADR-0066 mục 5). */
+  readonly kind?: 'refill' | 'bottleEvent';
   readonly id: string;
   readonly performedBy: string;
   readonly startedAt: string;
@@ -22,8 +24,9 @@ export interface RefillEvidenceSession {
 }
 
 /**
- * Hình camera của một phiếu nạp (ADR-0032, FR-INV-38, 39). Nhân sự có `machine.operate` gắn hình và
- * đóng yêu cầu trích hình — trừ chính người đã nạp; Brand Admin xem hình và gửi yêu cầu trích hình.
+ * Hình camera của một phiếu nạp (ADR-0032, FR-INV-38, 39) hoặc một sự kiện chai (ADR-0066 mục 5).
+ * Nhân sự có `machine.operate` gắn hình và đóng yêu cầu trích hình — trừ chính người đã nạp hoặc người
+ * chịu trách nhiệm sự kiện (máy chủ chặn); Brand Admin xem hình, và gửi yêu cầu trích hình cho phiếu nạp.
  */
 export function RefillEvidenceDrawer({
   session,
@@ -43,7 +46,11 @@ export function RefillEvidenceDrawer({
     <Drawer
       open={session !== null}
       width={560}
-      title={t('ui.refillEvidenceDrawerTitle')}
+      title={
+        session?.kind === 'bottleEvent'
+          ? t('ui.bottleEventEvidenceTitle')
+          : t('ui.refillEvidenceDrawerTitle')
+      }
       onClose={onClose}
       destroyOnHidden
     >
@@ -71,7 +78,10 @@ function RefillEvidenceBody({
   currentUserId: string | null;
 }) {
   const { t } = useI18n();
-  const requests = useFootageRequests({ refillSessionId: session.id });
+  const isEvent = session.kind === 'bottleEvent';
+  const requests = useFootageRequests(
+    isEvent ? { slotBottleEventId: session.id } : { refillSessionId: session.id },
+  );
   const create = useCreateFootageRequest();
   const resolve = useResolveFootageRequest();
   const [reason, setReason] = useState('');
@@ -123,7 +133,7 @@ function RefillEvidenceBody({
         </Space>
       ))}
 
-      {isBrand && !open && (
+      {isBrand && !isEvent && !open && (
         <Space orientation="vertical" className="evidence-panel">
           {canStillRequest ? (
             <>
@@ -165,7 +175,7 @@ function RefillEvidenceBody({
       )}
 
       <EvidencePanel
-        target={{ kind: 'refill', id: session.id }}
+        target={{ kind: isEvent ? 'bottleEvent' : 'refill', id: session.id }}
         canUpload={canOperate && session.performedBy !== currentUserId}
         closed={closed}
         currentUserId={currentUserId}

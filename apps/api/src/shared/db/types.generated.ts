@@ -13,6 +13,8 @@ export type AlertStatus = "ACKNOWLEDGED" | "CLOSED" | "IN_PROGRESS" | "OPEN" | "
 
 export type BatchAuthenticityStatus = "APPROVED" | "NOT_SUBMITTED" | "PENDING" | "REJECTED";
 
+export type BottleEventAttribution = "MAINTENANCE_TICKET" | "REFILL_SESSION" | "UNATTRIBUTED" | "USER";
+
 export type BottleKind = "ORIGINAL" | "PLATFORM";
 
 export type BottleReturnMethod = "SHIP_TO_BRAND" | "WAREHOUSE_PICKUP";
@@ -96,6 +98,8 @@ export type RevenueOwnerType = "BRAND" | "PLATFORM";
 export type ShipmentDeclarationStatus = "CANCELLED" | "DECLARED" | "DISCREPANCY" | "RECEIVED";
 
 export type ShipmentPhotoKind = "BEFORE_PACKING" | "PACKED";
+
+export type SlotBottleEventKind = "REFILL_CLOSED" | "REINSERTED" | "REMOVED" | "UNLOCKED";
 
 export type SlotRentalRequestStatus = "APPROVED" | "CANCELLED" | "CONVERTED" | "REJECTED" | "REQUESTED";
 
@@ -500,6 +504,7 @@ export interface CameraEvidence {
    */
   sha256: string;
   size_bytes: number;
+  slot_bottle_event_id: string | null;
   /**
    * Khóa đối tượng ở kho riêng tư. NULL khi tệp đã bị gỡ (removed_*) hoặc job xóa theo hạn (purged_at).
    */
@@ -731,15 +736,23 @@ export interface EmptyBottleIssues {
 }
 
 export interface FootageRequests {
-  brand_id: string;
+  /**
+   * Nhân viên vận hành phụ trách máy lúc tạo yêu cầu (ADR-0066 mục 2). NULL khi máy chưa có người phụ trách.
+   */
+  assigned_to: string | null;
+  brand_id: string | null;
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   reason: string;
-  refill_session_id: string;
-  requested_by: string;
+  refill_session_id: string | null;
+  requested_by: string | null;
   resolved_at: Timestamp | null;
   resolved_by: string | null;
   response_note: string | null;
+  /**
+   * Yêu cầu trích hình cho một sự kiện chai (ADR-0066 mục 5); hệ thống tự tạo thì requested_by rỗng.
+   */
+  slot_bottle_event_id: string | null;
   status: Generated<FootageRequestStatus>;
 }
 
@@ -884,6 +897,10 @@ export interface Machines {
   display_name: string;
   firmware_version: string | null;
   id: Generated<string>;
+  /**
+   * Nhân viên kho phụ trách máy (ADR-0066 mục 1): tự nhận cảnh báo LOW_STOCK, SLOT_EMPTY của máy.
+   */
+  inventory_staff_id: string | null;
   last_periodic_maintenance_at: Timestamp | null;
   /**
    * Mốc kiểm tra đã nhắc gần nhất — mỗi mốc chỉ nhắc một lần trước hạn (FR-MNT-19).
@@ -905,11 +922,14 @@ export interface Machines {
    */
   operating_mode: Generated<MachineOperatingMode>;
   /**
+   * Nhân viên vận hành phụ trách máy (ADR-0066 mục 1): tự nhận phiếu bảo trì, cảnh báo (trừ cảnh báo hàng), khiếu nại hoàn tiền và yêu cầu trích camera của máy. Cũng là người nhận phiếu kiểm tra định kỳ (ADR-0036).
+   */
+  operations_staff_id: string | null;
+  /**
    * Chỉ tính lần ngừng bán bắt đầu sau mốc này (FR-SLT-57, ADR-0037 mục 5). Không sửa.
    */
   outage_tracked_since: Generated<Timestamp>;
   periodic_maintenance_interval_days: Generated<number>;
-  periodic_maintenance_staff_id: string | null;
   serial_number: string;
   simulator_enabled: Generated<boolean>;
   /**
@@ -945,6 +965,10 @@ export interface MachineSlots {
    */
   grace_fee_per_day: Generated<Numeric>;
   id: Generated<string>;
+  /**
+   * Trạng thái chắc chắn gần nhất của công tắc bình (PRESENT/ABSENT), để nhận ra lúc đổi (ADR-0066 mục 3). NULL khi máy chưa từng báo chắc chắn.
+   */
+  last_bottle_presence: string | null;
   low_stock_threshold_ml: Numeric | null;
   machine_id: string;
   /**
@@ -1495,6 +1519,36 @@ export interface ShipmentDeclarationPhotos {
   url: string;
 }
 
+export interface SlotBottleEvents {
+  attribution: BottleEventAttribution;
+  bottle_id: string | null;
+  brand_id: string | null;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  inventory_staff_id: string | null;
+  kind: SlotBottleEventKind;
+  machine_id: string;
+  maintenance_ticket_id: string | null;
+  note: string | null;
+  occurred_at: Timestamp;
+  operations_staff_id: string | null;
+  refill_session_id: string | null;
+  responsible_user_id: string | null;
+  /**
+   * Khóa ảnh tem trên chai trong kho tệp riêng tư; chỉ sự kiện UNLOCKED có (ADR-0066 mục 4).
+   */
+  seal_photo_key: string | null;
+  /**
+   * Người mở khóa cũng là người chịu trách nhiệm của lần rút hoặc cắm lại gần nhất. Không chặn, chỉ gắn cờ.
+   */
+  self_confirmed: boolean | null;
+  slot_id: string;
+  /**
+   * Hóa đơn đang giữ slot lúc xảy ra, để Brand Admin của hóa đơn xem lịch sử chai (ADR-0066 mục 6).
+   */
+  slot_rental_id: string | null;
+}
+
 export interface SlotProductPeriods {
   /**
    * NULL khi đang bán. Đóng khi đổi sản phẩm, đổi slot, hoặc hóa đơn RENEWED, CLOSED, TERMINATED.
@@ -1630,6 +1684,30 @@ export interface SlotRentals {
   updated_at: Generated<Timestamp>;
 }
 
+export interface StaffIdentityDocuments {
+  back_content_type: string;
+  back_image_key: string | null;
+  /**
+   * Lúc Super Admin xác nhận nhân viên đã đồng ý cho lưu CCCD (Nghị định 13/2023/NĐ-CP).
+   */
+  consented_at: Timestamp;
+  created_at: Generated<Timestamp>;
+  front_content_type: string;
+  front_image_key: string | null;
+  full_name_ciphertext: Buffer | null;
+  id_number_ciphertext: Buffer | null;
+  id_number_last4: string;
+  pii_key_version: number;
+  /**
+   * Đặt khi tài khoản bị vô hiệu hóa: lúc đó + STAFF_IDENTITY_RETENTION_DAYS. Kích hoạt lại thì về NULL.
+   */
+  purge_after: Timestamp | null;
+  purged_at: Timestamp | null;
+  recorded_by: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface StorageCompensations {
   /**
    * min(coverage_percent × bottle_retail_price, hạn mức còn lại của hóa đơn). Domain service tính.
@@ -1763,9 +1841,11 @@ export interface DB {
   roles: Roles;
   sensor_readings: SensorReadings;
   shipment_declaration_photos: ShipmentDeclarationPhotos;
+  slot_bottle_events: SlotBottleEvents;
   slot_product_periods: SlotProductPeriods;
   slot_rental_requests: SlotRentalRequests;
   slot_rentals: SlotRentals;
+  staff_identity_documents: StaffIdentityDocuments;
   storage_compensations: StorageCompensations;
   storage_plans: StoragePlans;
   user_roles: UserRoles;

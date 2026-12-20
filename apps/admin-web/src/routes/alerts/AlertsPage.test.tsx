@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { clickRowAction, installDomStubs, openRowMenu, renderScreen } from '@/test-utils';
 import AlertsPage from './AlertsPage';
@@ -81,6 +81,8 @@ const resolvedAlert: Alert = {
   resolvedBy: 'u-ops',
   resolvedAt: '2026-10-25T10:20:00Z',
   resolution: 'Đã kiểm tra và đóng cửa an toàn',
+  // ADR-0066: cảnh báo đã tự giao người phụ trách máy.
+  assignedTo: 'u-ops',
 };
 
 const acknowledgeMock = vi.fn();
@@ -126,13 +128,24 @@ describe('AlertsPage', () => {
     const openItems = within(openMenu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(openItems).toEqual(['Tiếp nhận', 'Xử lý', 'Phân công']);
+    // ADR-0066: không còn giao cho người khác; cảnh báo chưa có người thì tự nhận.
+    expect(openItems).toEqual(['Tiếp nhận', 'Xử lý', 'Nhận việc']);
 
     const resolvedMenu = await openRowMenu('Cửa mở quá hạn');
     const resolvedItems = within(resolvedMenu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(resolvedItems).toEqual(['Phân công', 'Đóng cảnh báo']);
+    expect(resolvedItems).toEqual(['Đóng cảnh báo']);
+  });
+
+  it('test_FR_ALR_11_claim_unassigned_alert_for_self', async () => {
+    assignMock.mockResolvedValue({ ...openAlert, assignedTo: 'u-ops' });
+    renderScreen(<AlertsPage />);
+    const menu = await openRowMenu('Hết nước hoa tại slot');
+    fireEvent.click(within(menu).getByText('Nhận việc'));
+    await waitFor(() =>
+      expect(assignMock).toHaveBeenCalledWith({ id: openAlert.id, assignedTo: 'u-ops' }),
+    );
   });
 
   it('Brand Admin chỉ xem danh sách cảnh báo, không có các nút xử lý vận hành', () => {
@@ -141,7 +154,7 @@ describe('AlertsPage', () => {
     expect(screen.getByText('Hết nước hoa tại slot')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Thao tác khác' })).toBeNull();
     expect(screen.queryByText('Tiếp nhận')).toBeNull();
-    expect(screen.queryByText('Phân công')).toBeNull();
+    expect(screen.queryByText('Nhận việc')).toBeNull();
     expect(screen.queryByText('Xử lý')).toBeNull();
     expect(screen.queryByText('Đóng cảnh báo')).toBeNull();
   });

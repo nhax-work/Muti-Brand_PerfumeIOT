@@ -24,6 +24,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -96,6 +97,7 @@ async function reset(): Promise<void> {
   await client.query(`DELETE FROM rental_relocations WHERE brand_id = ANY($1::uuid[])`, [brands()]);
   await client.query(`DELETE FROM rental_extensions WHERE brand_id = ANY($1::uuid[])`, [brands()]);
   await client.query(`DELETE FROM rental_grace_fees WHERE brand_id = ANY($1::uuid[])`, [brands()]);
+  await purgeBottleEvents(client);
   for (const table of ['machine_outages', 'machine_status_histories', 'refill_sessions']) {
     await client.query(`DELETE FROM ${table} WHERE machine_id = ANY($1::uuid[])`, [allMachines()]);
   }
@@ -153,12 +155,14 @@ afterAll(async () => {
       WHERE slot_id IN (SELECT id FROM machine_slots WHERE machine_id = ANY($1::uuid[]))`,
     [[machine2, machine3]],
   );
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM machine_slots WHERE machine_id = ANY($1::uuid[])`, [
     [machine2, machine3],
   ]);
   await client.query(`DELETE FROM machine_status_histories WHERE machine_id = ANY($1::uuid[])`, [
     [machine2, machine3],
   ]);
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM machines WHERE id = ANY($1::uuid[])`, [[machine2, machine3]]);
   await cleanupIsolationFixture(client, fx);
   await staff.cleanup();
@@ -400,6 +404,7 @@ describe('FR-SLT-59 — báo gỡ máy', () => {
     });
     expect(session.statusCode, session.body).toBe(201);
     expect(codeOf(await decommission())).toBe('MACHINE_BUSY');
+    await purgeBottleEvents(client);
     await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
 
     await client.query(

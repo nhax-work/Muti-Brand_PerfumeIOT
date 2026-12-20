@@ -22,6 +22,8 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
+import { multipartForm, testImage } from './helpers/multipart.js';
 
 type Presence = 'PRESENT' | 'ABSENT' | 'UNKNOWN';
 
@@ -58,6 +60,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await raw.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
   await raw.query(`DELETE FROM sensor_readings WHERE machine_id = $1`, [fx.machineId]);
+  await purgeBottleEvents(raw);
   await raw.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
   await raw.query(
     `UPDATE machine_slots SET bottle_check_required_at = NULL WHERE machine_id = $1`,
@@ -221,8 +224,11 @@ describe('Khóa slot khi bình bị rút (FR-MCH-21, FR-ALR-19, ADR-0062 mục 1
 });
 
 describe('Mở khóa bằng mã tem (FR-MCH-21)', () => {
-  const confirm = (sealCode: string, as = asSuper) =>
-    as('POST', `/slots/${fx.slots[0]}/bottle-check`, { payload: { sealCode } });
+  // ADR-0066 mục 4: mở khóa kèm ảnh tem chụp tại máy.
+  const confirm = async (sealCode: string, as = asSuper) =>
+    as('POST', `/slots/${fx.slots[0]}/bottle-check`, {
+      ...multipartForm({ sealCode }, { photo: { data: await testImage() } }),
+    });
 
   it('test_FR_MCH_21_unlock_rejected_while_absent', async () => {
     await report(1, 'ABSENT');

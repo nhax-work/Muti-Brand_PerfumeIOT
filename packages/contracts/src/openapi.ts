@@ -539,7 +539,7 @@ export interface paths {
         put?: never;
         /**
          * Tạo tài khoản
-         * @description FR-USR-01, FR-USR-02: tạo Brand Admin gắn với một thương hiệu, hoặc Operations Staff / Inventory Staff của nền tảng. Ghi nhật ký (FR-AUD-02).
+         * @description FR-USR-01, FR-USR-02: tạo Brand Admin gắn với một thương hiệu, hoặc Operations Staff / Inventory Staff của nền tảng. Operations Staff và Inventory Staff bắt buộc gửi multipart kèm CCCD (FR-USR-08, ADR-0066 mục 7); thiếu trả IDENTITY_DOCUMENT_REQUIRED. Ghi nhật ký (FR-AUD-02), không ghi số CCCD hay họ tên.
          */
         post: operations["createUser"];
         delete?: never;
@@ -586,6 +586,59 @@ export interface paths {
          * @description FR-USR-03, FR-AUTH-10, FR-AUTH-11: vô hiệu hóa tài khoản và thu hồi toàn bộ phiên đang hoạt động trong SESSION_REVOKE_MAX_SEC. Ghi nhật ký (FR-AUD-02).
          */
         post: operations["disableUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Xem CCCD của nhân viên
+         * @description FR-USR-08 (ADR-0066 mục 7): chỉ Platform Super Admin. Trả số và họ tên đã giải mã, hai đường dẫn ảnh có hạn CAMERA_EVIDENCE_URL_TTL_SEC. Mỗi lần xem ghi AuditLog usr.identity.viewed. Chưa có CCCD hoặc đã xóa theo hạn lưu trả NOT_FOUND.
+         */
+        get: operations["getUserIdentity"];
+        /**
+         * Bổ sung hoặc thay CCCD
+         * @description FR-USR-08 (ADR-0066 mục 7): chỉ Platform Super Admin, cho Operations Staff / Inventory Staff chưa vô hiệu hóa. Ảnh cũ bị xóa sau khi ghi xong. Ghi AuditLog usr.identity.updated (chỉ 4 số cuối).
+         */
+        put: operations["putUserIdentity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-files/{userId}/{side}": {
+        parameters: {
+            query: {
+                /** @description Hạn của đường dẫn, giây Unix. */
+                exp: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+                side: "front" | "back";
+            };
+            cookie?: never;
+        };
+        /**
+         * Ảnh CCCD qua đường dẫn ký
+         * @description ADR-0066 mục 7: đường dẫn do `GET /users/{id}/identity` cấp. Ảnh lưu đã mã hóa, giải mã khi trả. Chữ ký sai, hết hạn hay CCCD đã xóa đều trả NOT_FOUND.
+         */
+        get: operations["getIdentityFile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -842,9 +895,31 @@ export interface paths {
         get?: never;
         /**
          * Cấu hình bảo trì định kỳ cho máy
-         * @description FR-MNT-18 (ADR-0036, ADR-0037): đặt nhân viên phụ trách, chu kỳ (ngày) và mốc kiểm tra tiếp theo. `staffId` phải là tài khoản nền tảng đang hoạt động có quyền xử lý bảo trì; null thì phiếu định kỳ chưa phân công và mọi người có quyền đó đều được báo.
+         * @description FR-MNT-18 (ADR-0036, ADR-0037): đặt chu kỳ (ngày) và mốc kiểm tra tiếp theo. Phiếu định kỳ giao cho nhân viên vận hành phụ trách máy (ADR-0066); máy chưa có người phụ trách thì phiếu chưa giao ai và mọi người có quyền xử lý bảo trì đều được báo.
          */
         put: operations["setMachinePeriodicMaintenance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt người phụ trách máy
+         * @description FR-MCH-22 (ADR-0066 mục 1, 2), Platform Super Admin: đặt nhân viên vận hành và nhân viên kho phụ trách máy. Người không đúng vai trò hoặc không còn hoạt động trả VALIDATION_ERROR; người chưa có CCCD trả IDENTITY_DOCUMENT_REQUIRED. Đổi người thì việc chưa xong của máy (phiếu bảo trì chưa bắt đầu, cảnh báo chưa xử lý, khiếu nại hoàn tiền đang mở, yêu cầu trích camera đang mở) chuyển sang người mới trong cùng transaction. Ghi AuditLog.
+         */
+        put: operations["setMachineStaff"];
         post?: never;
         delete?: never;
         options?: never;
@@ -968,9 +1043,79 @@ export interface paths {
         put?: never;
         /**
          * Nhập lại mã tem để mở khóa slot bị rút bình
-         * @description FR-MCH-21 (ADR-0062 mục 1): Platform Super Admin hoặc Operations Staff (quyền machine.operate) nhập lại mã tem của chai đang lắp để gỡ khóa slot. Chỉ nhận khi công tắc bình không báo ABSENT — báo ABSENT trả BOTTLE_NOT_DETECTED; mã tem sai trả SEAL_CODE_INVALID; slot không có chai đang lắp trả SLOT_UNAVAILABLE. Slot không bị khóa thì trả nguyên slot, không ghi gì. Ghi nhật ký mch.slot.bottle_check_confirmed.
+         * @description FR-MCH-21 (ADR-0062 mục 1, ADR-0066 mục 4): Platform Super Admin hoặc Operations Staff (quyền machine.operate) nhập lại mã tem của chai đang lắp, kèm ảnh tem, để gỡ khóa slot. Chỉ nhận khi công tắc bình không báo ABSENT — báo ABSENT trả BOTTLE_NOT_DETECTED; mã tem sai trả SEAL_CODE_INVALID; slot không có chai đang lắp trả SLOT_UNAVAILABLE. Slot không bị khóa thì trả nguyên slot, không ghi gì. Mở được thì ghi dòng UNLOCKED vào nhật ký chai (FR-MCH-23), báo Brand Admin của slot, ghi nhật ký mch.slot.bottle_check_confirmed; người mở cũng là người đã rút thì gắn cờ selfConfirmed và tự tạo yêu cầu trích camera.
          */
         post: operations["confirmSlotBottle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/bottle-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Nhật ký chai của máy
+         * @description FR-MCH-23 (ADR-0066 mục 3): quyền machine.operate. Mới nhất trước; lọc theo slot bằng `slotId`.
+         */
+        get: operations["listMachineBottleEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slot-rentals/{id}/bottle-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lịch sử chai của một hóa đơn thuê slot
+         * @description FR-MCH-23 (ADR-0066 mục 6): Brand Admin của hóa đơn, hoặc nhân sự nền tảng có machine.operate. Chỉ sự kiện trong thời gian hóa đơn giữ slot (BR-012).
+         */
+        get: operations["listRentalBottleEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bottle-event-photos/{id}": {
+        parameters: {
+            query: {
+                /** @description Hạn của đường dẫn, giây Unix. */
+                exp: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Ảnh tem lúc mở khóa slot qua đường dẫn ký
+         * @description ADR-0066 mục 4: đường dẫn do `SlotBottleEvent.sealPhotoUrl` cấp. Chữ ký sai, hết hạn hay không có ảnh đều trả NOT_FOUND.
+         */
+        get: operations["getBottleEventPhoto"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2919,6 +3064,54 @@ export interface paths {
          * @description FR-INV-38: quyền machine.operate (Operations Staff, Super Admin); người đã thực hiện phiếu nạp trả EVIDENCE_SELF_REVIEW. Khoảng ghi phải giao khung giờ đề xuất; tối đa CAMERA_EVIDENCE_MAX_PER_TARGET tệp. Gắn được bất cứ lúc nào, không cần yêu cầu trích hình.
          */
         post: operations["addRefillSessionEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bottle-events/{id}/evidence-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Khung giờ camera của một sự kiện chai
+         * @description FR-MCH-23 (ADR-0066 mục 5): rút bình tính từ lúc rút tới lần mở khóa hay đóng phiếu nạp kế tiếp (chưa có thì tới hiện tại); mở khóa tính từ lần rút gần nhất. Nới CAMERA_WINDOW_PADDING_SEC. Nhân sự nền tảng có machine.operate, hoặc Brand Admin của slot lúc xảy ra.
+         */
+        get: operations["getBottleEventEvidenceWindow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bottle-events/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Bằng chứng camera của một sự kiện chai
+         * @description FR-MCH-23 (ADR-0066 mục 5, 6): nhân sự nền tảng có machine.operate, hoặc Brand Admin của slot lúc xảy ra. Ghi AuditLog evd.evidence.viewed.
+         */
+        get: operations["listBottleEventEvidence"];
+        put?: never;
+        /**
+         * Gắn bằng chứng camera vào một sự kiện chai
+         * @description FR-MCH-23 (ADR-0066 mục 5): quyền machine.operate; người chịu trách nhiệm của sự kiện trả EVIDENCE_SELF_REVIEW. Khoảng ghi phải giao khung giờ đề xuất; tối đa CAMERA_EVIDENCE_MAX_PER_TARGET tệp.
+         */
+        post: operations["addBottleEventEvidence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5465,6 +5658,47 @@ export interface components {
             lastLoginAt?: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description Đã có CCCD còn hiệu lực (FR-USR-08, ADR-0066 mục 7). */
+            hasIdentityDocument?: boolean;
+            /** @description 4 số cuối CCCD — số đầy đủ chỉ xem qua GET /users/{id}/identity. */
+            identityNumberLast4?: string | null;
+        };
+        /** @description CCCD của Operations Staff / Inventory Staff (FR-USR-08, ADR-0066 mục 7). */
+        StaffIdentityUpload: {
+            idNumber: string;
+            /** @description Họ tên đúng như trên CCCD. */
+            idFullName: string;
+            /**
+             * @description Super Admin xác nhận nhân viên đã đồng ý cho lưu (Nghị định 13/2023/NĐ-CP); phải là "true".
+             * @enum {string}
+             */
+            consent: "true" | "false";
+            /**
+             * Format: binary
+             * @description Ảnh mặt trước, JPEG/PNG/WebP ≤ STAFF_IDENTITY_IMAGE_MAX_BYTES.
+             */
+            front: string;
+            /**
+             * Format: binary
+             * @description Ảnh mặt sau, JPEG/PNG/WebP ≤ STAFF_IDENTITY_IMAGE_MAX_BYTES.
+             */
+            back: string;
+        };
+        StaffIdentity: {
+            /** Format: uuid */
+            userId: string;
+            idNumber: string;
+            fullName: string;
+            /** Format: date-time */
+            consentedAt: string;
+            /** Format: uuid */
+            recordedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            frontUrl: string;
+            backUrl: string;
+            /** Format: date-time */
+            urlExpiresAt: string;
         };
         UserCreate: {
             /** Format: email */
@@ -5602,7 +5836,25 @@ export interface components {
              */
             decommissionedAt?: string | null;
             decommissionReason?: components["schemas"]["MachineDecommissionReason"] | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Nhân viên vận hành phụ trách máy (FR-MCH-22, ADR-0066): tự nhận phiếu bảo trì, cảnh báo (trừ cảnh báo hàng), khiếu nại hoàn tiền, yêu cầu trích camera và phiếu kiểm tra định kỳ của máy.
+             */
+            operationsStaffId?: string | null;
+            /**
+             * Format: uuid
+             * @description Nhân viên kho phụ trách máy (FR-MCH-22, ADR-0066) — tự nhận cảnh báo LOW_STOCK, SLOT_EMPTY.
+             */
+            inventoryStaffId?: string | null;
+            /** @description Họ tên nhân viên vận hành phụ trách; chỉ có ở `GET /machines/{id}`. */
+            operationsStaffName?: string | null;
+            /** @description Họ tên nhân viên kho phụ trách; chỉ có ở `GET /machines/{id}`. */
+            inventoryStaffName?: string | null;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Tên cũ của `operationsStaffId` (ADR-0066), cùng giá trị.
+             */
             periodicMaintenanceStaffId?: string | null;
             periodicMaintenanceIntervalDays?: number;
             /**
@@ -5797,9 +6049,70 @@ export interface components {
              */
             bottleCheckRequiredAt?: string | null;
         };
-        /** @description Mã tem của chai đang lắp, nhập lại để mở khóa slot sau khi bình bị rút (FR-MCH-21, ADR-0062). Dấu gạch, khoảng trắng và chữ hoa/thường được bỏ qua như lúc lắp chai (FR-INV-41). */
+        /** @description Mã tem của chai đang lắp, nhập lại để mở khóa slot sau khi bình bị rút (FR-MCH-21, ADR-0062), kèm ảnh tem trên chai đang nằm trong slot (ADR-0066 mục 4). Dấu gạch, khoảng trắng và chữ hoa/thường của mã được bỏ qua như lúc lắp chai (FR-INV-41). */
         SlotBottleCheck: {
             sealCode: string;
+            note?: string;
+            /**
+             * Format: binary
+             * @description Ảnh JPEG/PNG/WebP ≤ BOTTLE_EVENT_PHOTO_MAX_BYTES; máy chủ mã hóa lại sang WebP, bỏ EXIF.
+             */
+            photo: string;
+        };
+        /**
+         * @description REMOVED/REINSERTED: công tắc bình đổi sang ABSENT/PRESENT; UNLOCKED: mở khóa bằng mã tem; REFILL_CLOSED: đóng phiếu nạp của slot (FR-MCH-23, ADR-0066 mục 3).
+         * @enum {string}
+         */
+        SlotBottleEventKind: "REMOVED" | "REINSERTED" | "UNLOCKED" | "REFILL_CLOSED";
+        /**
+         * @description Người chịu trách nhiệm suy ra từ đâu: phiếu nạp đang mở của slot, phiếu bảo trì đang làm của máy, người mở khóa; UNATTRIBUTED khi không có ai.
+         * @enum {string}
+         */
+        BottleEventAttribution: "REFILL_SESSION" | "MAINTENANCE_TICKET" | "USER" | "UNATTRIBUTED";
+        /** @description Một dòng nhật ký chai của slot (FR-MCH-23, ADR-0066 mục 3). Chỉ thêm, không sửa. */
+        SlotBottleEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            machineId: string;
+            /** Format: uuid */
+            slotId: string;
+            slotNumber: number;
+            /**
+             * Format: uuid
+             * @description Chai hệ thống ghi đang lắp ở slot lúc xảy ra.
+             */
+            bottleId?: string | null;
+            bottleIdentifier?: string | null;
+            /**
+             * Format: uuid
+             * @description Hóa đơn đang giữ slot lúc xảy ra.
+             */
+            slotRentalId?: string | null;
+            kind: components["schemas"]["SlotBottleEventKind"];
+            /** Format: date-time */
+            occurredAt: string;
+            attribution: components["schemas"]["BottleEventAttribution"];
+            /** Format: uuid */
+            responsibleUserId: string | null;
+            responsibleName?: string | null;
+            /** Format: uuid */
+            refillSessionId?: string | null;
+            /** Format: uuid */
+            maintenanceTicketId?: string | null;
+            ticketNumber?: string | null;
+            /** @description Nhân viên vận hành phụ trách máy lúc xảy ra. */
+            operationsStaffName?: string | null;
+            /** @description Nhân viên kho phụ trách máy lúc xảy ra. */
+            inventoryStaffName?: string | null;
+            note?: string | null;
+            /** @description Chỉ có ở UNLOCKED: người mở khóa cũng là người chịu trách nhiệm lần rút hoặc cắm lại gần nhất. Không chặn, chỉ gắn cờ và tự tạo yêu cầu trích camera. */
+            selfConfirmed: boolean | null;
+            /** @description Ảnh tem lúc mở khóa — đường dẫn ký tương đối với gốc API, hết hạn sau CAMERA_EVIDENCE_URL_TTL_SEC. */
+            sealPhotoUrl?: string | null;
+            /** Format: uuid */
+            footageRequestId?: string | null;
+            footageRequestStatus?: components["schemas"]["FootageRequestStatus"] | null;
         };
         /** @description Hiệu chuẩn liều lượng, thời gian bơm và ngưỡng cảnh báo của slot (FR-MCH-06, ADR-0045). Đổi thời gian yêu cầu máy không có đơn/lệnh xịt đang hiệu lực; cấu hình có hiệu lực khi thiết bị nhận bản mới. */
         SlotConfigUpdate: {
@@ -8004,23 +8317,39 @@ export interface components {
         };
         /** @enum {string} */
         FootageRequestStatus: "OPEN" | "FULFILLED" | "UNAVAILABLE";
-        /** @description Yêu cầu trích hình camera cho một phiếu nạp (FR-INV-39, ADR-0032). */
+        /** @description Yêu cầu trích hình camera cho một phiếu nạp (FR-INV-39, ADR-0032), hoặc cho một sự kiện chai do hệ thống tự tạo (FR-MCH-23, ADR-0066 mục 5). Đúng một trong `refillSessionId`, `slotBottleEventId`. */
         FootageRequest: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            refillSessionId: string;
+            refillSessionId: string | null;
             /** Format: uuid */
-            brandId: string;
-            brandName?: string;
+            slotBottleEventId: string | null;
+            /**
+             * Format: uuid
+             * @description null khi sự kiện chai xảy ra lúc slot không có hóa đơn nào giữ.
+             */
+            brandId: string | null;
+            brandName?: string | null;
             machineName?: string;
             slotNumber?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Lúc mở phiếu nạp, hoặc lúc xảy ra sự kiện chai.
+             */
             sessionStartedAt?: string;
             status: components["schemas"]["FootageRequestStatus"];
             reason: string;
-            /** Format: uuid */
-            requestedBy: string;
+            /**
+             * Format: uuid
+             * @description null khi hệ thống tự tạo cho sự kiện chai.
+             */
+            requestedBy: string | null;
+            /**
+             * Format: uuid
+             * @description Nhân viên vận hành phụ trách máy (ADR-0066 mục 2); null khi máy chưa có người phụ trách.
+             */
+            assignedTo: string | null;
             responseNote?: string | null;
             /** Format: uuid */
             resolvedBy?: string | null;
@@ -8044,9 +8373,26 @@ export interface components {
             /** @description null hoặc chuỗi rỗng = xóa nhãn. */
             cameraLabel: string | null;
         };
+        /** @description Trường bỏ qua là giữ nguyên, null là bỏ trống (FR-MCH-22, ADR-0066). */
+        MachineStaffUpdate: {
+            /**
+             * Format: uuid
+             * @description Operations Staff đang hoạt động, đã có CCCD.
+             */
+            operationsStaffId?: string | null;
+            /**
+             * Format: uuid
+             * @description Inventory Staff đang hoạt động, đã có CCCD.
+             */
+            inventoryStaffId?: string | null;
+        };
         PeriodicMaintenanceUpdate: {
-            /** Format: uuid */
-            staffId: string | null;
+            /**
+             * Format: uuid
+             * @deprecated
+             * @description Tên cũ của người vận hành phụ trách máy (ADR-0066): gửi kèm thì xử lý như `PUT /machines/{id}/staff` với `operationsStaffId`.
+             */
+            staffId?: string | null;
             intervalDays: number;
             /**
              * Format: date-time
@@ -8526,6 +8872,9 @@ export interface components {
             actorType: "SYSTEM" | "USER" | "DEVICE" | "PAYMENT_PROVIDER";
             /** Format: uuid */
             actorId?: string | null;
+            /** @description Tên người thực hiện (ADR-0066 mục 8). Chỉ có ở danh sách GET /audit-logs; null với SYSTEM, DEVICE, PAYMENT_PROVIDER. */
+            actorName?: string | null;
+            actorEmail?: string | null;
             action: string;
             targetType: string;
             /** Format: uuid */
@@ -9482,6 +9831,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UserCreate"];
+                "multipart/form-data": components["schemas"]["UserCreate"] & components["schemas"]["StaffIdentityUpload"];
             };
         };
         responses: {
@@ -9536,6 +9886,87 @@ export interface operations {
         responses: {
             204: components["responses"]["NoContent"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getUserIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CCCD */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffIdentity"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putUserIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["StaffIdentityUpload"];
+            };
+        };
+        responses: {
+            /** @description Tài khoản sau khi cập nhật */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getIdentityFile: {
+        parameters: {
+            query: {
+                /** @description Hạn của đường dẫn, giây Unix. */
+                exp: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+                side: "front" | "back";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ảnh WebP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
             404: components["responses"]["NotFound"];
         };
     };
@@ -10022,6 +10453,37 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setMachineStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineStaffUpdate"];
+            };
+        };
+        responses: {
+            /** @description Máy sau khi đổi người phụ trách */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Machine"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     setMachineMode: {
@@ -10160,7 +10622,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SlotBottleCheck"];
+                "multipart/form-data": components["schemas"]["SlotBottleCheck"];
             };
         };
         responses: {
@@ -10177,6 +10639,97 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listMachineBottleEvents: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+                slotId?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trang sự kiện chai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SlotBottleEvent"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listRentalBottleEvents: {
+        parameters: {
+            query?: {
+                /** @description Trang, bắt đầu từ 1 */
+                page?: components["parameters"]["page"];
+                /** @description Số bản ghi mỗi trang */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trang sự kiện chai */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SlotBottleEvent"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getBottleEventPhoto: {
+        parameters: {
+            query: {
+                /** @description Hạn của đường dẫn, giây Unix. */
+                exp: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ảnh WebP */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     listMachineSalesStops: {
@@ -13137,6 +13690,99 @@ export interface operations {
             };
         };
     };
+    getBottleEventEvidenceWindow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Khung giờ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceWindow"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listBottleEventEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách bằng chứng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceList"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addBottleEventEvidence: {
+        parameters: {
+            query: {
+                /** @description Nhãn camera đã trích hình (ADR-0032). */
+                cameraLabel: components["parameters"]["evidenceCameraLabel"];
+                /** @description Đầu khoảng ghi theo giờ trên hình (chưa trừ độ lệch). */
+                recordedFrom: components["parameters"]["evidenceRecordedFrom"];
+                recordedTo: components["parameters"]["evidenceRecordedTo"];
+                /** @description Giờ trên hình trừ giờ thật, giây. Mặc định 0. */
+                clockOffsetSec?: components["parameters"]["evidenceClockOffset"];
+                note?: components["parameters"]["evidenceNote"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Video MP4 (≤ CAMERA_CLIP_MAX_BYTES) hoặc ảnh JPEG/PNG/WebP (≤ CAMERA_IMAGE_MAX_BYTES).
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã gắn bằng chứng */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CameraEvidence"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     createFootageRequest: {
         parameters: {
             query?: never;
@@ -13176,6 +13822,8 @@ export interface operations {
                 pageSize?: components["parameters"]["pageSize"];
                 status?: components["schemas"]["FootageRequestStatus"];
                 refillSessionId?: string;
+                /** @description Yêu cầu trích hình của một sự kiện chai (ADR-0066 mục 5). */
+                slotBottleEventId?: string;
             };
             header?: never;
             path?: never;

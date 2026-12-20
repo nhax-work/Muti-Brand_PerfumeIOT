@@ -177,7 +177,8 @@ async function assignToOps(claimId: string) {
   const res = await app.inject({
     method: 'POST',
     url: `/api/v1/refund-claims/${claimId}/assign`,
-    headers: { authorization: `Bearer ${adminToken}` },
+    // ADR-0066: chỉ tự nhận phiếu chưa có người, không ai giao cho người khác.
+    headers: { authorization: `Bearer ${opsToken}` },
     payload: { assigneeId: opsUserId },
   });
   expect(res.statusCode, res.body).toBe(200);
@@ -381,14 +382,14 @@ describe('Phiếu khiếu nại — Operations Staff (FR-ORD-20, FR-ORD-30)', ()
     expect(asAdmin.json()).toMatchObject({ code: 'CLAIM_NOT_ASSIGNED' });
 
     await assignToOps(claim.id);
-    // Giao lại cho cùng người không báo lần hai.
+    // Tự nhận lại phiếu của chính mình vẫn được; tự nhận thì không tự báo mình (ADR-0066).
     await assignToOps(claim.id);
     const assigned = await client.query(
       `SELECT 1 FROM notifications
         WHERE type = 'REFUND_CLAIM_ASSIGNED' AND reference_id = $1 AND recipient_user_id = $2`,
       [claim.id, opsUserId],
     );
-    expect(assigned.rowCount).toBe(1);
+    expect(assigned.rowCount).toBe(0);
 
     // Được phân công nhưng chưa xác thực lại → REAUTH_REQUIRED.
     const noReauth = await asOps('GET', `/refund-claims/${claim.id}/refund-account`);

@@ -21,6 +21,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let db: pg.Client;
@@ -69,6 +70,7 @@ beforeEach(async () => {
   now = new Date();
   sent.length = 0;
   await db.query('DELETE FROM device_test_sessions WHERE machine_id=$1', [fx.machineId]);
+  await purgeBottleEvents(db);
   await db.query('DELETE FROM refill_sessions WHERE machine_id=$1', [fx.machineId]);
   await db.query(
     "UPDATE machines SET operating_mode='NORMAL',maintenance_ticket_id=NULL,simulator_enabled=false,last_seen_at=$2 WHERE id=$1",

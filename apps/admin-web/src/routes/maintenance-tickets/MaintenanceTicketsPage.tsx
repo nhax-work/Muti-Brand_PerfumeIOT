@@ -50,7 +50,6 @@ import { RowActions, StatusChips } from '@/shared/table';
 import { useI18n } from '@/shared/i18n';
 import { useRecordParam } from '@/shared/record-param';
 import { ACCEPTED_IMAGE_TYPES, bytesToMb, validateImageFile } from '@/shared/image-upload';
-import { useAssignableStaff } from '@/shared/lookups';
 import { useAuth } from '@/shared/auth';
 import { Page, PageCard, PageHead } from '@/shared/ui';
 import {
@@ -149,7 +148,8 @@ export default function MaintenanceTicketsPage() {
   const [checklistTestFor, setChecklistTestFor] = useState<MaintenanceTicket | null>(null);
   const { t } = useI18n();
   const { user } = useAuth();
-  const canAssign = user?.roles.includes('PLATFORM_SUPER_ADMIN') ?? false;
+  // ADR-0066: phiếu tự giao người phụ trách máy; người xử lý được bảo trì chỉ tự nhận phiếu chưa có người.
+  const canClaim = user?.permissions?.includes('maintenance.handle') ?? false;
 
   // Filters
   const [machineId, setMachineId] = useState<string | undefined>(undefined);
@@ -185,7 +185,6 @@ export default function MaintenanceTicketsPage() {
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [assignTicketId, setAssignTicketId] = useState<string | null>(null);
   const [resolveTicketId, setResolveTicketId] = useState<string | null>(null);
   const [postTestTicketId, setPostTestTicketId] = useState<string | null>(null);
   const [postTestMachineId, setPostTestMachineId] = useState<string | null>(null);
@@ -198,8 +197,6 @@ export default function MaintenanceTicketsPage() {
 
   // Forms
   const [createForm] = Form.useForm<MaintenanceTicketCreate & { dueAtDate?: dayjs.Dayjs }>();
-  const [assignForm] = Form.useForm<{ assignedTo: string; notes?: string }>();
-  const staff = useAssignableStaff();
   const [resolveForm] = Form.useForm<MaintenanceTicketResolve & { costAmount?: string }>();
   const [postTestForm] = Form.useForm<PostTestSubmit>();
   const postTestResult = Form.useWatch('result', postTestForm);
@@ -254,18 +251,11 @@ export default function MaintenanceTicketsPage() {
     return key ? t(key) : category;
   };
 
-  const handleAssign = async () => {
-    if (!assignTicketId) return;
+  const handleClaim = async (id: string) => {
+    if (!user) return;
     try {
-      const values = await assignForm.validateFields();
-      await assignMutation.mutateAsync({
-        id: assignTicketId,
-        assignedTo: values.assignedTo,
-        notes: values.notes,
-      });
-      message.success(t('ui.success'));
-      setAssignTicketId(null);
-      assignForm.resetFields();
+      await assignMutation.mutateAsync({ id, assignedTo: user.id });
+      message.success(t('ui.claimWorkDone'));
     } catch (err) {
       showError(err);
     }
@@ -539,14 +529,13 @@ export default function MaintenanceTicketsPage() {
               onClick: () => handleStart(record.id),
             },
             {
-              key: 'assign',
-              label: t('ui.ticketAssign'),
+              key: 'claim',
+              label: t('ui.claimWork'),
               icon: <UserOutlined />,
-              visible: canAssign && !['CLOSED', 'RESOLVED'].includes(record.status),
-              onClick: () => {
-                setAssignTicketId(record.id);
-                assignForm.setFieldsValue({ assignedTo: record.assignedTo ?? '' });
-              },
+              visible:
+                canClaim && !record.assignedTo && !['CLOSED', 'RESOLVED'].includes(record.status),
+              disabled: assignMutation.isPending,
+              onClick: () => handleClaim(record.id),
             },
             {
               key: 'warranty',
@@ -733,34 +722,6 @@ export default function MaintenanceTicketsPage() {
           />
           <Form form={warrantyForm} layout="vertical">
             <Form.Item name="notes" label={t('ui.notes')} rules={[{ max: 1000 }]}>
-              <Input.TextArea rows={2} />
-            </Form.Item>
-          </Form>
-        </Modal>
-
-        {/* Modal Phân công */}
-        <Modal
-          title={t('ui.ticketAssignTitle')}
-          open={Boolean(assignTicketId)}
-          onOk={handleAssign}
-          onCancel={() => setAssignTicketId(null)}
-          confirmLoading={assignMutation.isPending}
-        >
-          <Form form={assignForm} layout="vertical">
-            <Form.Item
-              name="assignedTo"
-              label={t('ui.assignStaffLabel')}
-              rules={[{ required: true }]}
-            >
-              <Select
-                showSearch
-                optionFilterProp="label"
-                loading={staff.loading}
-                options={staff.options}
-                placeholder={t('ui.selectStaffPlaceholder')}
-              />
-            </Form.Item>
-            <Form.Item name="notes" label={t('ui.notes')}>
               <Input.TextArea rows={2} />
             </Form.Item>
           </Form>

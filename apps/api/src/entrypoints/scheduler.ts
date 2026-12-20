@@ -15,6 +15,7 @@ import { AutoTicketService, MntService } from '../modules/mnt/index.js';
 import { OrdService, RefundClaimsService } from '../modules/ord/index.js';
 import { RevService } from '../modules/rev/index.js';
 import { OutageService, RelocationService, SltJobs } from '../modules/slt/index.js';
+import { StaffIdentityService } from '../modules/usr/index.js';
 import { IotMqttGateway } from '../modules/iot/iot.mqtt.js';
 import { DeviceTestMqttGateway } from '../modules/iot/device-test.mqtt.js';
 
@@ -213,6 +214,23 @@ export function startScheduler(
         })
         .catch((e: unknown) => logger.error(`Xóa bằng chứng camera lỗi: ${String(e)}`))
         .finally(() => (purgingEvidence = false));
+    }, REFUND_CLAIM_TICK_MS),
+  );
+
+  // ADR-0066 mục 7: xóa CCCD của tài khoản đã vô hiệu hóa quá STAFF_IDENTITY_RETENTION_DAYS.
+  const identity = app.get(StaffIdentityService);
+  let purgingIdentity = false;
+  timers.push(
+    setInterval(() => {
+      if (purgingIdentity) return;
+      purgingIdentity = true;
+      identity
+        .runPurge()
+        .then(({ purged }) => {
+          if (purged > 0) logger.log(`CCCD nhân viên: xóa ${purged} hồ sơ tới hạn`);
+        })
+        .catch((e: unknown) => logger.error(`Xóa CCCD tới hạn lỗi: ${String(e)}`))
+        .finally(() => (purgingIdentity = false));
     }, REFUND_CLAIM_TICK_MS),
   );
 

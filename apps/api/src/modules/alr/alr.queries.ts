@@ -9,6 +9,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DoorAccessStore } from '../../shared/device/door-access.js';
 import { sql, type Kysely, type Transaction } from 'kysely';
+import { alertStaffRole, machineStaffOf } from '../../shared/db/machine-staff.js';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type {
   AlertSeverity,
@@ -606,6 +607,15 @@ export class AlrQueries {
       .execute();
   }
 
+  async assigneeOfAlert(id: string, executor: Executor): Promise<string | null> {
+    const row = await executor
+      .selectFrom('alerts')
+      .select('assigned_to')
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row?.assigned_to ?? null;
+  }
+
   async assignAlert(
     id: string,
     assignedTo: string,
@@ -781,14 +791,16 @@ export class AlrQueries {
   ): Promise<string | null> {
     const firstAt = data.firstOccurredAt ?? new Date();
     const lastAt = data.lastOccurredAt ?? firstAt;
+    // ADR-0066 mục 2: cảnh báo mới tự giao cho người phụ trách máy đúng vai trò.
+    const assignee = await machineStaffOf(executor, data.machineId, alertStaffRole(data.type));
     const insert = sql`
       INSERT INTO alerts (
         brand_id, machine_id, slot_id, type, severity, deduplication_key,
-        title, description, first_occurred_at, last_occurred_at, occurrence_count
+        title, description, first_occurred_at, last_occurred_at, occurrence_count, assigned_to
       ) VALUES (
         ${data.brandId ?? null}, ${data.machineId}, ${data.slotId ?? null},
         ${data.type}, ${data.severity}, ${data.deduplicationKey},
-        ${data.title}, ${data.description ?? null}, ${firstAt}, ${lastAt}, 1
+        ${data.title}, ${data.description ?? null}, ${firstAt}, ${lastAt}, 1, ${assignee}
       )`;
     if (onDuplicate === 'IGNORE') {
       const { rows } = await sql<{ id: string }>`${insert}

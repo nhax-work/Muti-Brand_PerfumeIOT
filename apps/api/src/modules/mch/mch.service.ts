@@ -80,7 +80,16 @@ function toMachineDto(r: MachineRecord): MachineDto {
     cameraLabel: r.cameraLabel,
     decommissionedAt: r.decommissionedAt?.toISOString() ?? null,
     decommissionReason: r.decommissionReason as MachineDto['decommissionReason'],
-    periodicMaintenanceStaffId: r.periodicMaintenanceStaffId,
+    operationsStaffId: r.operationsStaffId,
+    inventoryStaffId: r.inventoryStaffId,
+    ...(r.operationsStaffName !== undefined
+      ? {
+          operationsStaffName: r.operationsStaffName,
+          inventoryStaffName: r.inventoryStaffName ?? null,
+        }
+      : {}),
+    // Tên cũ, giữ cho client đọc trước ADR-0066 (cùng giá trị với operationsStaffId).
+    periodicMaintenanceStaffId: r.operationsStaffId,
     periodicMaintenanceIntervalDays: r.periodicMaintenanceIntervalDays,
     nextPeriodicMaintenanceAt: r.nextPeriodicMaintenanceAt.toISOString(),
     lastPeriodicMaintenanceAt: r.lastPeriodicMaintenanceAt?.toISOString() ?? null,
@@ -334,18 +343,16 @@ export class MchService {
     return this.getMachine(id);
   }
 
-  /** FR-MNT-18: nhân viên phụ trách, chu kỳ và mốc kiểm tra định kỳ tiếp theo của máy. */
+  /**
+   * FR-MNT-18: chu kỳ và mốc kiểm tra định kỳ tiếp theo của máy. Người nhận phiếu định kỳ là người vận hành
+   * phụ trách máy (ADR-0066 mục 1), đặt qua MachineStaffService.
+   */
   async setPeriodicMaintenance(
     actor: AuthenticatedUser,
     id: string,
-    input: { staffId: string | null; intervalDays: number; nextDueAt?: string | null | undefined },
+    input: { intervalDays: number; nextDueAt?: string | null | undefined },
   ): Promise<MachineDto> {
-    if (input.staffId && !(await this.queries.isMaintenanceStaff(input.staffId))) {
-      throw new AppError('VALIDATION_ERROR', 'mnt.invalidStaff');
-    }
-
     const changed = await this.queries.setPeriodicMaintenance(id, {
-      staffId: input.staffId,
       intervalDays: input.intervalDays,
       nextDueAt: input.nextDueAt ? new Date(input.nextDueAt) : null,
     });
@@ -360,7 +367,6 @@ export class MchService {
       targetId: id,
       before: changed.before,
       after: {
-        staffId: input.staffId,
         intervalDays: input.intervalDays,
         nextDueAt: machine.nextPeriodicMaintenanceAt,
       },

@@ -158,7 +158,7 @@
 
 **Tiêu chí xét tuyển**
 
-- AC1: Cho Operations Staff có quyền xử lý cảnh báo, Khi thực hiện tiếp nhận hoặc phân công cảnh báo, Thì hệ thống cập nhật cảnh báo tương ứng.
+- AC1: Cho Operations Staff có quyền xử lý cảnh báo, Khi thực hiện tiếp nhận hoặc tự nhận cảnh báo chưa có người, Thì hệ thống cập nhật cảnh báo tương ứng. Từ ADR-0066, cảnh báo tự giao người phụ trách máy đúng vai trò (FR-MCH-22 AC2) và người đó nhận `ALERT_ASSIGNED`; không ai giao cảnh báo cho người khác (403 `FORBIDDEN_SCOPE`).
 - AC2: Cho cảnh báo chưa hoàn tất xử lý, Khi Operations Staff yêu cầu đóng cảnh báo, Thì hệ thống chỉ cho phép đóng khi điều kiện nghiệp vụ đóng được đáp ứng.
 
 **Kiểm tra:** `test_FR_ALR_11_manage_alert`
@@ -288,7 +288,7 @@ Loại cảnh báo nghiêm trọng (ADR-0038 mục 1.1), cố định trong code
 
 - AC1: Cho slot vừa bị khóa theo FR-MCH-21 AC1, máy không ở MAINTENANCE và không có phiếu bảo trì `IN_PROGRESS`, Thì hệ thống sinh cảnh báo `BOTTLE_REMOVED` mức `HIGH` gắn máy, slot và thương hiệu của hóa đơn đang bán trên slot; thông báo `ALERT_RAISED` chỉ tới Brand Admin của thương hiệu đó (BR-012).
 - AC2 (Một lần rút một cảnh báo): Cho máy tiếp tục báo `ABSENT` qua nhiều bản tin, Thì chỉ có một cảnh báo; gỡ khóa rồi rút lại là lần mới và có cảnh báo mới.
-- AC3 (Đang sửa máy): Cho máy ở MAINTENANCE hoặc có phiếu bảo trì `IN_PROGRESS`, Khi bình bị rút, Thì slot vẫn khóa nhưng không sinh cảnh báo.
+- AC3 (Đang sửa máy): Cho máy ở MAINTENANCE hoặc có phiếu bảo trì `IN_PROGRESS`, Khi bình bị rút, Thì slot vẫn khóa nhưng không sinh cảnh báo; Brand Admin của slot vẫn nhận thông báo `SLOT_BOTTLE_REMOVED` kèm người chịu trách nhiệm (FR-MCH-23 AC6, ADR-0066 mục 6).
 - AC4: Cảnh báo không tự tạo phiếu bảo trì.
 
 **Kiểm tra:** `test_FR_ALR_19_*` (`tests/integration/test_adr0062_bottle_removal.test.ts`)

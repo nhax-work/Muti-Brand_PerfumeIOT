@@ -1299,6 +1299,11 @@ export class InvService {
         },
         tx,
       );
+      // FR-MCH-23 (ADR-0066 mục 3): chai mới vào slot dưới phiếu nạp của người nạp.
+      await this.queries.recordRefillClosedEvent(
+        { slotId: slot.id, sessionId: session.id, performedBy: session.performedBy, at: now },
+        tx,
+      );
       // FR-RFQ-09: yêu cầu bổ sung liên kết với phiếu này hoàn tất cùng lúc.
       await this.refillRequests.completeForSession(tx, session.id, actor.userId);
       // FR-SLT-24: kích hoạt hóa đơn khi lắp chai đầu tiên trong cùng tx với việc đóng phiếu nạp.

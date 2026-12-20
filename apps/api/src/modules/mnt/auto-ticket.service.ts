@@ -100,7 +100,7 @@ export class AutoTicketService implements AlertRaisedHandler, OnModuleInit {
     const now = this.clock.now();
     const hours = this.config.constraint('AUTO_TICKET_DUE_HOURS');
     const dueAt = new Date(now.getTime() + hours * 60 * 60 * 1000);
-    const assignedTo = await this.queries.periodicStaffOf(source.machineId, tx);
+    const assignedTo = await this.queries.operationsStaffOf(source.machineId, tx);
     const ticket = await this.queries.createAlertTicket(
       {
         machineId: source.machineId,

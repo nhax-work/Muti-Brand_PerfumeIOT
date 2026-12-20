@@ -56,6 +56,7 @@ import {
   type BottleReturnMethod,
   type RentalInvoiceStage,
 } from './api';
+import { BottleEventsCard } from '@/shared/bottle-events';
 import { ProductPeriodsCard } from './ProductPeriodsCard';
 import { SlotSetupModal } from './SlotSetupModal';
 
@@ -526,6 +527,15 @@ export default function RentalDetailPage() {
         </PageCard>
 
         {isPaid && <ProductPeriodsCard rentalId={invoice.rentalId} />}
+        {/* ADR-0066 mục 6: thương hiệu thấy mọi lần chai của slot mình bị rút, cắm lại, mở khóa. */}
+        {isPaid && (
+          <BottleEventsCard
+            source={{ kind: 'rental', id: invoice.rentalId }}
+            canOperate={user?.permissions?.includes('machine.operate') ?? false}
+            isBrand={isBrandAdmin}
+            currentUserId={user?.id ?? null}
+          />
+        )}
 
         <PageCard padded title={t('ui.financialBreakdown')}>
           <Descriptions bordered size="small" column={1}>

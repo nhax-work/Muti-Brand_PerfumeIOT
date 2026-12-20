@@ -7,7 +7,7 @@
 
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AlrService } from '../../apps/api/src/modules/alr/index.js';
 import { asUser, createTestApp, login } from './helpers/app.js';
 import { openRawClient } from './helpers/db.js';
@@ -74,8 +74,19 @@ afterAll(async () => {
   await client.end();
 });
 
+const setOperationsOwner = (userId: string | null) =>
+  client.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
+    userId,
+    fx.machineId,
+  ]);
+
 describe('ADR-0029 — thông báo phân công cho nhân sự nền tảng', () => {
-  it('test_FR_ALR_11_assign_machine_alert_notifies_assignee — cảnh báo mức máy, brand_id NULL', async () => {
+  afterEach(async () => {
+    await setOperationsOwner(null);
+  });
+
+  it('test_FR_ALR_11_assign_machine_alert_notifies_assignee — cảnh báo tự giao người phụ trách máy và báo họ (ADR-0066)', async () => {
+    await setOperationsOwner(staff.userId);
     await alr.raiseAlert({
       machineId: fx.machineId,
       type: 'SENSOR_FAULT',
@@ -88,15 +99,16 @@ describe('ADR-0029 — thông báo phân công cho nhân sự nền tảng', () 
       [`ASSIGN_NOTICE:${fx.runId}`],
     );
     const alertId = alert.rows[0]!.id;
-
-    const res = await superAdmin('POST', `/alerts/${alertId}/assign`, {
+    const assigned = await client.query<{ assigned_to: string | null }>(
+      `SELECT assigned_to FROM alerts WHERE id = $1`,
+      [alertId],
+    );
+    expect(assigned.rows[0]!.assigned_to).toBe(staff.userId);
+    // Super Admin không giao thủ công cho người khác.
+    const manual = await superAdmin('POST', `/alerts/${alertId}/assign`, {
       payload: { assignedTo: staff.userId },
     });
-    expect(res.statusCode, res.body).toBe(200);
-    // Giao lại cùng người: không báo lần hai.
-    await superAdmin('POST', `/alerts/${alertId}/assign`, {
-      payload: { assignedTo: staff.userId },
-    });
+    expect(manual.statusCode).toBe(403);
 
     const rows = await notices('ALERT_ASSIGNED', alertId);
     expect(rows).toHaveLength(1);
@@ -136,7 +148,8 @@ describe('ADR-0029 — thông báo phân công cho nhân sự nền tảng', () 
     expect(await notices('ALERT_ASSIGNED', alertId)).toEqual([]);
   });
 
-  it('test_FR_MNT_02_assign_ticket_notifies_assignee — phiếu bảo trì, brand_id NULL', async () => {
+  it('test_FR_MNT_02_assign_ticket_notifies_assignee — phiếu tự giao người phụ trách máy, brand_id NULL', async () => {
+    await setOperationsOwner(staff.userId);
     const created = await superAdmin('POST', '/maintenance-tickets', {
       payload: {
         machineId: fx.machineId,
@@ -147,12 +160,8 @@ describe('ADR-0029 — thông báo phân công cho nhân sự nền tảng', () 
       },
     });
     expect(created.statusCode, created.body).toBe(201);
-    const ticket = created.json<{ id: string; ticketNumber: string }>();
-
-    const res = await superAdmin('POST', `/maintenance-tickets/${ticket.id}/assign`, {
-      payload: { assignedTo: staff.userId },
-    });
-    expect(res.statusCode, res.body).toBe(200);
+    const ticket = created.json<{ id: string; ticketNumber: string; assignedTo: string | null }>();
+    expect(ticket.assignedTo).toBe(staff.userId);
 
     const rows = await notices('MAINTENANCE_TICKET_ASSIGNED', ticket.id);
     expect(rows).toHaveLength(1);

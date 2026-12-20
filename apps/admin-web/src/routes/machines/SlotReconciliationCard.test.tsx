@@ -76,10 +76,19 @@ describe('Đối chiếu bình (FR-IOT-16)', () => {
     expect(screen.getByText('Đang khóa: bình bị rút')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Nhập lại mã tem' }));
     fireEvent.change(await screen.findByLabelText('Mã tem'), { target: { value: 'ab3k7-9xq2m' } });
+    // ADR-0066 mục 4: chưa có ảnh tem thì không gửi.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Nhập lại mã tem' }).at(-1)!);
+    expect(await screen.findByText('Cần chụp ảnh tem trên chai')).toBeTruthy();
+    expect(confirm).not.toHaveBeenCalled();
+
+    const photo = new File(['x'], 'tem.png', { type: 'image/png' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [photo] } });
+    fireEvent.change(screen.getByLabelText('Ghi chú'), { target: { value: 'Tem nguyên' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Nhập lại mã tem' }).at(-1)!);
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith(
-        { slotId: 's-1', sealCode: 'ab3k7-9xq2m' },
+        { slotId: 's-1', sealCode: 'ab3k7-9xq2m', photo, note: 'Tem nguyên' },
         expect.anything(),
       ),
     );

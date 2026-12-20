@@ -112,13 +112,6 @@ vi.mock('./api', () => ({
   useSendTicketToWarranty: () => ({ mutateAsync: mockWarranty, isPending: false }),
 }));
 
-vi.mock('@/shared/lookups', () => ({
-  useAssignableStaff: () => ({
-    options: [{ value: 'ops-1', label: 'Trần Vận Hành' }],
-    loading: false,
-  }),
-}));
-
 let mockReconciliation: {
   slotId: string;
   slotNumber: number;
@@ -149,17 +142,16 @@ afterEach(() => {
 });
 
 describe('MaintenanceTicketsPage (FR-MNT-01 ÷ 03, 10, 11, 14)', () => {
-  it('Ops không thấy phân công, phiếu chưa mở không có xử lý; Admin được phân công', async () => {
+  it('test_FR_MNT_02_claim_only_unassigned — phiếu chưa có người thì tự nhận; không giao cho người khác (ADR-0066)', async () => {
     mockRoles = ['OPERATIONS_STAFF'];
     renderScreen(<MaintenanceTicketsPage />);
     const menu = await openRowMenu('MNT-20261026-0001');
     expect(within(menu).queryByText('Phân công')).toBeNull();
     expect(within(menu).queryByText('Xử lý')).toBeNull();
     expect(within(menu).getByText('Mở phiếu tại máy')).toBeTruthy();
-    cleanup();
-    mockRoles = ['PLATFORM_SUPER_ADMIN'];
-    renderScreen(<MaintenanceTicketsPage />);
-    expect(within(await openRowMenu('MNT-20261026-0001')).getByText('Phân công')).toBeTruthy();
+    expect(within(menu).getByText('Nhận việc')).toBeTruthy();
+    // Phiếu đã có người thì không có nút nhận.
+    expect(within(await openRowMenu('MNT-20261205-0003')).queryByText('Nhận việc')).toBeNull();
     expect(within(await openRowMenu('MNT-20261205-0003')).getByText('Xử lý')).toBeTruthy();
   });
   it('hiển thị danh sách phiếu bảo trì kèm mã phiếu, máy và trạng thái', () => {

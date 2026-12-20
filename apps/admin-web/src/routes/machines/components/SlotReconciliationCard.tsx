@@ -2,12 +2,20 @@ import { Alert, Button, Form, Input, Modal, Space, Table, Tag, Typography, messa
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { errorMessage } from '@/shared/api';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
+import { PhotoField } from '@/shared/PhotoField';
 import { formatDateTime, formatNumber } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { PageCard } from '@/shared/ui';
 import { type SlotReconciliation, useConfirmSlotBottle, useSlotReconciliation } from '../api';
 
 const { Text } = Typography;
+
+interface UnlockValues {
+  sealCode: string;
+  photo: File;
+  note?: string;
+}
 
 const PRESENCE = {
   PRESENT: { color: 'green', key: 'ui.mqttBottlePresent' },
@@ -26,7 +34,8 @@ const RESULT = {
  * kèm số lượt và số ml đã xịt của chai đang lắp. Mọi phán định do máy chủ làm (FE5).
  *
  * Slot bị khóa vì bình bị rút (FR-MCH-21, mục 1) hiện nhãn khóa; người có `machine.operate` nhập lại mã
- * tem để mở khóa. Máy chủ quyết định có mở được không (công tắc, mã tem).
+ * tem, chụp ảnh tem trên chai đang lắp và ghi chú để mở khóa (ADR-0066 mục 4). Máy chủ quyết định có mở
+ * được không (công tắc, mã tem), ghi nhật ký chai và gắn cờ khi người mở cũng là người vừa rút.
  */
 export function SlotReconciliationCard({
   machineId,
@@ -39,16 +48,16 @@ export function SlotReconciliationCard({
   const { data = [], isLoading, error } = useSlotReconciliation(machineId);
   const confirm = useConfirmSlotBottle(machineId);
   const [target, setTarget] = useState<SlotReconciliation | null>(null);
-  const [form] = Form.useForm<{ sealCode: string }>();
+  const [form] = Form.useForm<UnlockValues>();
 
   const close = () => {
     setTarget(null);
     form.resetFields();
   };
-  const submit = ({ sealCode }: { sealCode: string }) => {
+  const submit = ({ sealCode, photo, note }: UnlockValues) => {
     if (!target) return;
     confirm.mutate(
-      { slotId: target.slotId, sealCode },
+      { slotId: target.slotId, sealCode, photo, ...(note?.trim() ? { note: note.trim() } : {}) },
       {
         onSuccess: () => {
           void message.success(t('ui.slotBottleCheckDone'));
@@ -167,6 +176,20 @@ export function SlotReconciliationCard({
             rules={[{ required: true, whitespace: true, message: t('ui.slotBottleCheckSealCode') }]}
           >
             <Input autoFocus maxLength={32} autoComplete="off" />
+          </Form.Item>
+          <Form.Item
+            name="photo"
+            label={t('ui.slotBottleCheckPhoto')}
+            extra={t('ui.slotBottleCheckPhotoHint')}
+            rules={[{ required: true, message: t('ui.slotBottleCheckPhotoRequired') }]}
+          >
+            <PhotoField
+              maxBytes={SPEC_CONSTRAINTS.BOTTLE_EVENT_PHOTO_MAX_BYTES}
+              label={t('ui.slotBottleCheckPhotoAction')}
+            />
+          </Form.Item>
+          <Form.Item name="note" label={t('ui.slotBottleCheckNote')}>
+            <Input.TextArea rows={2} maxLength={500} />
           </Form.Item>
         </Form>
       </Modal>

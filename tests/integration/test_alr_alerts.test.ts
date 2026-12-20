@@ -21,6 +21,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -55,6 +56,7 @@ afterEach(async () => {
   );
   await client.query(`DELETE FROM alerts WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`UPDATE machines SET operating_mode = 'NORMAL' WHERE id = $1`, [fx.machineId]);
+  await purgeBottleEvents(client);
   await client.query(`DELETE FROM refill_sessions WHERE machine_id = $1`, [fx.machineId]);
   await client.query(`DELETE FROM sensor_readings WHERE machine_id = $1`, [fx.machineId]);
 });

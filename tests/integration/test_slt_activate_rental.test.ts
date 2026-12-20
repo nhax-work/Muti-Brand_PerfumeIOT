@@ -39,6 +39,7 @@ import {
   type IsolationFixture,
   type PlatformStaff,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let client: pg.Client;
@@ -122,7 +123,9 @@ afterAll(async () => {
       await client.query(`DELETE FROM rental_checkouts WHERE id = ANY($1)`, [createdCheckoutIds]);
     }
     if (createdSlotIds.length > 0) {
+      await purgeBottleEvents(client);
       await client.query(`DELETE FROM refill_sessions WHERE slot_id = ANY($1)`, [createdSlotIds]);
+      await purgeBottleEvents(client);
       await client.query(`DELETE FROM machine_slots WHERE id = ANY($1)`, [createdSlotIds]);
     }
     await client.query(`DELETE FROM rental_packages WHERE id = $1`, [packageId]);

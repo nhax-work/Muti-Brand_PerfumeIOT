@@ -206,7 +206,13 @@ export class MntService {
       warrantyReference: warrantyReference ?? null,
     };
 
-    const record = await this.queries.createTicket(params, actor.userId, ticketNumber);
+    // ADR-0066 mục 2: phiếu tự giao cho nhân viên vận hành phụ trách máy.
+    const assignedTo = await this.queries.operationsStaffOf(input.machineId, this.db);
+    const record = await this.queries.createTicket(
+      { ...params, ...(assignedTo ? { assignedTo } : {}) },
+      actor.userId,
+      ticketNumber,
+    );
 
     await this.audit.log({
       actorType: 'USER',
@@ -222,8 +228,12 @@ export class MntService {
         severity: record.severity,
         ...(record.warrantyProvider ? { warrantyProvider: record.warrantyProvider } : {}),
         ...(record.warrantyReference ? { warrantyReference: record.warrantyReference } : {}),
+        assignedTo: record.assignedTo,
       },
     });
+    if (record.assignedTo && record.assignedTo !== actor.userId) {
+      await this.notifyAssigned(record);
+    }
 
     return toTicketDto(record);
   }
@@ -284,13 +294,17 @@ export class MntService {
     return toTicketDto(updated);
   }
 
+  /**
+   * ADR-0066 mục 2: phiếu tự giao cho người vận hành phụ trách máy, nên endpoint chỉ còn cho **tự nhận**
+   * phiếu chưa giao ai (thay quy tắc chỉ Super Admin phân công của ADR-0057).
+   */
   async assignTicket(
     actor: AuthenticatedUser,
     id: string,
     input: AlertAssign & { notes?: string },
   ): Promise<MaintenanceTicket> {
-    if (!actor.roles.includes('PLATFORM_SUPER_ADMIN')) {
-      throw new AppError('FORBIDDEN_SCOPE', 'auth.missingPermission');
+    if (input.assignedTo !== actor.userId) {
+      throw new AppError('FORBIDDEN_SCOPE', 'common.assignSelfOnly');
     }
     const ticket = await this.queries.findTicketById(id);
     if (!ticket) {
@@ -298,6 +312,9 @@ export class MntService {
     }
     if (ticket.status === 'CLOSED') {
       throw new AppError('NOTIFICATION_NOT_RETRYABLE', 'mnt.cannotAssignClosed');
+    }
+    if (ticket.assignedTo && ticket.assignedTo !== actor.userId) {
+      throw new AppError('ALREADY_ASSIGNED', 'common.alreadyAssigned');
     }
 
     // FR-MNT-02 AC2: người được giao phải là nhân sự nền tảng xử lý được bảo trì.
@@ -322,35 +339,35 @@ export class MntService {
       after: { assignedTo: updated.assignedTo, status: updated.status },
     });
 
-    // ADR-0029: báo người được giao — phiếu bảo trì thuộc máy, không gắn thương hiệu. Module MNT ghi
-    // ngoài transaction (như audit ở trên), nên thông báo ghi ngay sau khi phân công thành công.
-    if (input.assignedTo !== actor.userId && input.assignedTo !== ticket.assignedTo) {
-      const machine = await this.db
-        .selectFrom('machines')
-        .select('display_name')
-        .where('id', '=', updated.machineId)
-        .executeTakeFirst();
-      const params = {
-        ticket: updated.ticketNumber,
-        machine: machine?.display_name ?? updated.machineId,
-        priority: translate(DEFAULT_LOCALE, `ticketPriority.${updated.priority}`),
-        deadline: updated.dueAt ? formatVnDateTime(updated.dueAt) : '—',
-      };
-      await this.alr.notifyUsers(
-        this.db,
-        {
-          brandId: updated.brandId,
-          type: 'MAINTENANCE_TICKET_ASSIGNED',
-          subject: translate(DEFAULT_LOCALE, 'mnt.ticketAssignedSubject', params),
-          content: translate(DEFAULT_LOCALE, 'mnt.ticketAssignedContent', params),
-          referenceId: updated.id,
-          at: this.clock.now(),
-        },
-        [input.assignedTo],
-      );
-    }
-
     return toTicketDto(updated);
+  }
+
+  /** ADR-0029: báo người được giao — phiếu bảo trì thuộc máy, không gắn thương hiệu. */
+  private async notifyAssigned(ticket: MaintenanceTicketRecord): Promise<void> {
+    if (!ticket.assignedTo) return;
+    const machine = await this.db
+      .selectFrom('machines')
+      .select('display_name')
+      .where('id', '=', ticket.machineId)
+      .executeTakeFirst();
+    const params = {
+      ticket: ticket.ticketNumber,
+      machine: machine?.display_name ?? ticket.machineId,
+      priority: translate(DEFAULT_LOCALE, `ticketPriority.${ticket.priority}`),
+      deadline: ticket.dueAt ? formatVnDateTime(ticket.dueAt) : '—',
+    };
+    await this.alr.notifyUsers(
+      this.db,
+      {
+        brandId: ticket.brandId,
+        type: 'MAINTENANCE_TICKET_ASSIGNED',
+        subject: translate(DEFAULT_LOCALE, 'mnt.ticketAssignedSubject', params),
+        content: translate(DEFAULT_LOCALE, 'mnt.ticketAssignedContent', params),
+        referenceId: ticket.id,
+        at: this.clock.now(),
+      },
+      [ticket.assignedTo],
+    );
   }
 
   /**

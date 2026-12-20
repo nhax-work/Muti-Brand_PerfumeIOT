@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { hash } from 'argon2';
 import type pg from 'pg';
+import { purgeBottleEvents } from './bottle-events.js';
 import { makePlatformBottles } from './platform-bottle.js';
 
 /** Mật khẩu chỉ tồn tại trong test; không đọc từ môi trường để test chạy được ở máy trắng. */
@@ -519,10 +520,27 @@ export async function seedPlatformStaff(
     `INSERT INTO user_roles (id, user_id, role_id, scope_type) VALUES ($1, $2, $3, 'PLATFORM')`,
     [randomUUID(), userId, roleId],
   );
+  // CCCD (ADR-0066 mục 7) — điều kiện để được đặt làm người phụ trách máy. Nội dung giả: test chỉ cần
+  // hồ sơ tồn tại; test CCCD thật đi qua API (test_usr_identity).
+  await client.query(
+    `INSERT INTO staff_identity_documents
+       (user_id, id_number_ciphertext, id_number_last4, full_name_ciphertext, front_image_key,
+        back_image_key, front_content_type, back_content_type, pii_key_version, consented_at, recorded_by)
+     VALUES ($1, '\\x00', '0000', '\\x00', 'test/front', 'test/back', 'image/webp', 'image/webp', 1,
+             now(), $1)`,
+    [userId],
+  );
   return {
     userId,
     email,
     async cleanup() {
+      for (const column of ['operations_staff_id', 'inventory_staff_id']) {
+        await client.query(`UPDATE machines SET ${column} = NULL WHERE ${column} = $1`, [userId]);
+      }
+      await client.query(`UPDATE footage_requests SET assigned_to = NULL WHERE assigned_to = $1`, [
+        userId,
+      ]);
+      await client.query(`DELETE FROM staff_identity_documents WHERE user_id = $1`, [userId]);
       await client.query(`DELETE FROM notifications WHERE recipient_user_id = $1`, [userId]);
       await client.query(`DELETE FROM refresh_sessions WHERE user_id = $1`, [userId]);
       await client.query(`DELETE FROM user_roles WHERE user_id = $1`, [userId]);
@@ -572,6 +590,8 @@ export async function cleanupIsolationFixture(
   const roles = Array.from(
     new Set([...roleRows.rows.map((r) => r.role_id), ...(fx.seededRoles ?? [])]),
   );
+  // Nhật ký chai (ADR-0066) trỏ tới phiếu nạp, chai, hóa đơn, slot và máy — xóa trước.
+  await purgeBottleEvents(client);
 
   const statements: readonly (readonly [string, unknown[]])[] = [
     [`UPDATE machine_slots SET active_bottle_id = NULL WHERE machine_id = $1`, [fx.machineId]],

@@ -24,6 +24,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 interface Amounts {
   invoiceCount: number;
@@ -149,7 +150,9 @@ afterAll(async () => {
       await raw.query(`DELETE FROM rental_checkouts WHERE id = ANY($1::uuid[])`, [checkouts]);
       await raw.query("SET session_replication_role = 'origin'");
     });
+    await purgeBottleEvents(raw);
     await raw.query(`DELETE FROM machine_slots WHERE id = ANY($1::uuid[])`, [vacant]);
+    await purgeBottleEvents(raw);
     await raw.query(`DELETE FROM machines WHERE id = $1`, [machine2]);
     await raw.query(`DELETE FROM locations WHERE id = $1`, [location2]);
     await raw.query(`DELETE FROM rental_packages WHERE id = ANY($1::uuid[])`, [[pkg3, pkg6]]);

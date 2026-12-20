@@ -129,6 +129,8 @@ Thêm ngày 2026-10-24 theo ADR-0017.
 |---|---|---|
 | `REASON_REQUIRED` | 400 | Từ chối giấy tờ chính hãng (FR-INV-34), ép máy bảo trì (FR-MNT-17) hoặc vô hiệu hóa máy (ADR-0065) mà thiếu lý do |
 | `NOTIFICATION_NOT_RETRYABLE` | 409 | Gửi lại thông báo không phải email ở `FAILED` (FR-ALR-16) |
+| `ALREADY_ASSIGNED` | 409 | Tự nhận phiếu bảo trì, cảnh báo hoặc phiếu khiếu nại hoàn tiền đã có người nhận (FR-MCH-22, ADR-0066) |
+| `IDENTITY_DOCUMENT_REQUIRED` | 409 | Đặt làm người phụ trách máy một nhân viên chưa có CCCD (FR-MCH-22), hoặc tạo Operations Staff/Inventory Staff thiếu CCCD (FR-USR-08) (ADR-0066) |
 | `FORCED_MAINTENANCE` | — | Mã thất bại ghi trên đơn, **không qua HTTP**: đơn đã thanh toán chờ lượt khi máy bị ép bảo trì (FR-MNT-17, ADR-0017) |
 
 ## Phiếu khiếu nại hoàn tiền

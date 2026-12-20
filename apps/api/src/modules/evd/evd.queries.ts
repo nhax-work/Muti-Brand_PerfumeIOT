@@ -12,13 +12,15 @@ import type {
   FootageRequestStatus,
   RefillStatus,
   RefundClaimStatus,
+  SlotBottleEventKind,
 } from '../../shared/db/types.generated.js';
 
 type Executor = Kysely<DB>;
 
 export type EvidenceTarget =
   | { readonly kind: 'CLAIM'; readonly id: string }
-  | { readonly kind: 'REFILL'; readonly id: string };
+  | { readonly kind: 'REFILL'; readonly id: string }
+  | { readonly kind: 'BOTTLE_EVENT'; readonly id: string };
 
 export interface MachineInfo {
   readonly machineId: string;
@@ -49,10 +51,25 @@ export interface RefillTarget extends MachineInfo {
   readonly completedAt: Date | null;
 }
 
+/** Sự kiện chai của slot (ADR-0066 mục 5): khung giờ từ lúc rút tới lúc mở khóa hay đóng phiếu nạp. */
+export interface BottleEventTarget extends MachineInfo {
+  readonly id: string;
+  readonly kind: SlotBottleEventKind;
+  readonly brandId: string | null;
+  readonly slotNumber: number;
+  readonly occurredAt: Date;
+  readonly responsibleUserId: string | null;
+  readonly operationsStaffId: string | null;
+  readonly windowStart: Date;
+  /** null khi slot chưa được mở lại: khung giờ kéo tới hiện tại. */
+  readonly windowEnd: Date | null;
+}
+
 export interface EvidenceRecord {
   readonly id: string;
   readonly refundClaimId: string | null;
   readonly refillSessionId: string | null;
+  readonly slotBottleEventId: string | null;
   readonly kind: EvidenceKind;
   readonly storageKey: string | null;
   readonly contentType: string;
@@ -89,15 +106,20 @@ export interface NewEvidence {
 
 export interface FootageRequestRecord {
   readonly id: string;
-  readonly refillSessionId: string;
-  readonly brandId: string;
-  readonly brandName: string;
+  readonly refillSessionId: string | null;
+  readonly slotBottleEventId: string | null;
+  readonly brandId: string | null;
+  readonly brandName: string | null;
+  readonly machineId: string;
   readonly machineName: string;
   readonly slotNumber: number;
+  /** Lúc mở phiếu nạp, hoặc lúc xảy ra sự kiện chai. */
   readonly sessionStartedAt: Date;
   readonly status: FootageRequestStatus;
   readonly reason: string;
-  readonly requestedBy: string;
+  /** null khi hệ thống tự tạo cho sự kiện chai (ADR-0066 mục 5). */
+  readonly requestedBy: string | null;
+  readonly assignedTo: string | null;
   readonly responseNote: string | null;
   readonly resolvedBy: string | null;
   readonly createdAt: Date;
@@ -230,6 +252,66 @@ export class EvdQueries {
     };
   }
 
+  async findBottleEventTarget(
+    eventId: string,
+    executor: Executor = this.db,
+  ): Promise<BottleEventTarget | null> {
+    const row = await executor
+      .selectFrom('slot_bottle_events as e')
+      .innerJoin('machines as m', 'm.id', 'e.machine_id')
+      .innerJoin('machine_slots as ms', 'ms.id', 'e.slot_id')
+      .select([
+        'e.id',
+        'e.kind',
+        'e.brand_id',
+        'e.occurred_at',
+        'e.responsible_user_id',
+        'ms.slot_number',
+        'm.id as machine_id',
+        'm.display_name',
+        'm.camera_label',
+        'm.operations_staff_id',
+      ])
+      // Rút bình: tới lần mở khóa hay đóng phiếu nạp kế tiếp của slot. Mở khóa: từ lần rút gần nhất.
+      .select((eb) => [
+        eb
+          .selectFrom('slot_bottle_events as n')
+          .whereRef('n.slot_id', '=', 'e.slot_id')
+          .whereRef('n.occurred_at', '>', 'e.occurred_at')
+          .where('n.kind', 'in', ['UNLOCKED', 'REFILL_CLOSED'])
+          .select((x) => x.fn.min('n.occurred_at').as('t'))
+          .as('next_reopen_at'),
+        eb
+          .selectFrom('slot_bottle_events as p')
+          .whereRef('p.slot_id', '=', 'e.slot_id')
+          .whereRef('p.occurred_at', '<=', 'e.occurred_at')
+          .where('p.kind', '=', 'REMOVED')
+          .select((x) => x.fn.max('p.occurred_at').as('t'))
+          .as('last_removed_at'),
+      ])
+      .where('e.id', '=', eventId)
+      .executeTakeFirst();
+    if (!row) return null;
+    const next = row.next_reopen_at ? new Date(row.next_reopen_at) : null;
+    const lastRemoved = row.last_removed_at ? new Date(row.last_removed_at) : null;
+    const start = row.kind === 'UNLOCKED' && lastRemoved ? lastRemoved : row.occurred_at;
+    const end = row.kind === 'REMOVED' ? next : row.occurred_at;
+    return {
+      id: row.id,
+      kind: row.kind,
+      brandId: row.brand_id,
+      slotNumber: row.slot_number,
+      occurredAt: row.occurred_at,
+      responsibleUserId: row.responsible_user_id,
+      operationsStaffId: row.operations_staff_id,
+      machineId: row.machine_id,
+      machineName: row.display_name,
+      cameraLabel: row.camera_label,
+      windowStart: start,
+      windowEnd: end,
+    };
+  }
+
   // -----------------------------------------------------------------------------------
   // camera_evidence
   // -----------------------------------------------------------------------------------
@@ -262,6 +344,7 @@ export class EvdQueries {
         id: evidence.id,
         refund_claim_id: evidence.target.kind === 'CLAIM' ? evidence.target.id : null,
         refill_session_id: evidence.target.kind === 'REFILL' ? evidence.target.id : null,
+        slot_bottle_event_id: evidence.target.kind === 'BOTTLE_EVENT' ? evidence.target.id : null,
         kind: evidence.kind,
         storage_key: evidence.storageKey,
         content_type: evidence.contentType,
@@ -337,8 +420,12 @@ export class EvdQueries {
             eb('rc.status', '<>', 'OPEN'),
             eb('rc.closed_at', '<=', claimClosedBefore),
           ]),
+          // Bằng chứng sự kiện chai giữ như bằng chứng phiếu nạp (ADR-0066 mục 5).
           eb.and([
-            eb('ce.refill_session_id', 'is not', null),
+            eb.or([
+              eb('ce.refill_session_id', 'is not', null),
+              eb('ce.slot_bottle_event_id', 'is not', null),
+            ]),
             eb('ce.uploaded_at', '<=', refillUploadedBefore),
           ]),
         ]),
@@ -369,6 +456,7 @@ export class EvdQueries {
       brandId: string;
       reason: string;
       requestedBy: string;
+      assignedTo: string | null;
       at: Date;
     },
     tx: Executor,
@@ -380,9 +468,47 @@ export class EvdQueries {
         brand_id: request.brandId,
         reason: request.reason,
         requested_by: request.requestedBy,
+        assigned_to: request.assignedTo,
         created_at: request.at,
       })
       .onConflict((oc) => oc.column('refill_session_id').where('status', '=', 'OPEN').doNothing())
+      .returning('id')
+      .executeTakeFirst();
+    return row?.id ?? null;
+  }
+
+  /**
+   * Yêu cầu do hệ thống tạo cho một sự kiện chai (ADR-0066 mục 5).
+   *
+   * @returns null nếu sự kiện đã có yêu cầu đang mở (uq_footage_request_event_open).
+   */
+  async insertEventFootageRequest(
+    request: {
+      slotBottleEventId: string;
+      brandId: string | null;
+      reason: string;
+      assignedTo: string | null;
+      at: Date;
+    },
+    tx: Executor,
+  ): Promise<string | null> {
+    const row = await tx
+      .insertInto('footage_requests')
+      .values({
+        slot_bottle_event_id: request.slotBottleEventId,
+        brand_id: request.brandId,
+        reason: request.reason,
+        requested_by: null,
+        assigned_to: request.assignedTo,
+        created_at: request.at,
+      })
+      .onConflict((oc) =>
+        oc
+          .column('slot_bottle_event_id')
+          .where('status', '=', 'OPEN')
+          .where('slot_bottle_event_id', 'is not', null)
+          .doNothing(),
+      )
       .returning('id')
       .executeTakeFirst();
     return row?.id ?? null;
@@ -402,12 +528,16 @@ export class EvdQueries {
     brandId?: string | undefined;
     status?: FootageRequestStatus | undefined;
     refillSessionId?: string | undefined;
+    slotBottleEventId?: string | undefined;
   }): Promise<{ items: FootageRequestRecord[]; total: number }> {
     let base = this.db.selectFrom('footage_requests as fr');
     if (filter.brandId) base = base.where('fr.brand_id', '=', filter.brandId);
     if (filter.status) base = base.where('fr.status', '=', filter.status);
     if (filter.refillSessionId) {
       base = base.where('fr.refill_session_id', '=', filter.refillSessionId);
+    }
+    if (filter.slotBottleEventId) {
+      base = base.where('fr.slot_bottle_event_id', '=', filter.slotBottleEventId);
     }
     const ids = base.select('fr.id');
     const [rows, count] = await Promise.all([
@@ -422,12 +552,19 @@ export class EvdQueries {
     return { items: rows.map(toFootageRequest), total: Number(count.total) };
   }
 
-  /** Phiếu nạp đã có yêu cầu trích hình nào đóng chưa — từ đó bằng chứng của phiếu không gỡ được. */
-  async hasClosedFootageRequest(sessionId: string, executor: Executor = this.db): Promise<boolean> {
+  /** Hồ sơ đã có yêu cầu trích hình nào đóng chưa — từ đó bằng chứng của hồ sơ không gỡ được. */
+  async hasClosedFootageRequest(
+    target: EvidenceTarget,
+    executor: Executor = this.db,
+  ): Promise<boolean> {
     const row = await executor
       .selectFrom('footage_requests')
       .select('id')
-      .where('refill_session_id', '=', sessionId)
+      .where(
+        target.kind === 'BOTTLE_EVENT' ? 'slot_bottle_event_id' : 'refill_session_id',
+        '=',
+        target.id,
+      )
       .where('status', '<>', 'OPEN')
       .executeTakeFirst();
     return row !== undefined;
@@ -463,21 +600,29 @@ export class EvdQueries {
   private footageBase(executor: Executor) {
     return executor
       .selectFrom('footage_requests as fr')
-      .innerJoin('refill_sessions as rs', 'rs.id', 'fr.refill_session_id')
-      .innerJoin('machines as m', 'm.id', 'rs.machine_id')
-      .innerJoin('machine_slots as ms', 'ms.id', 'rs.slot_id')
-      .innerJoin('brands as b', 'b.id', 'fr.brand_id')
+      .leftJoin('refill_sessions as rs', 'rs.id', 'fr.refill_session_id')
+      .leftJoin('slot_bottle_events as e', 'e.id', 'fr.slot_bottle_event_id')
+      .innerJoin('machines as m', (j) =>
+        j.on(sql<boolean>`m.id = coalesce(rs.machine_id, e.machine_id)`),
+      )
+      .innerJoin('machine_slots as ms', (j) =>
+        j.on(sql<boolean>`ms.id = coalesce(rs.slot_id, e.slot_id)`),
+      )
+      .leftJoin('brands as b', 'b.id', 'fr.brand_id')
       .select([
         'fr.id',
         'fr.refill_session_id',
+        'fr.slot_bottle_event_id',
         'fr.brand_id',
         'b.name as brand_name',
+        'm.id as machine_id',
         'm.display_name as machine_name',
         'ms.slot_number',
-        'rs.started_at',
+        sql<Date>`coalesce(rs.started_at, e.occurred_at)`.as('started_at'),
         'fr.status',
         'fr.reason',
         'fr.requested_by',
+        'fr.assigned_to',
         'fr.response_note',
         'fr.resolved_by',
         'fr.created_at',
@@ -487,13 +632,17 @@ export class EvdQueries {
 }
 
 function targetColumn(target: EvidenceTarget) {
-  return target.kind === 'CLAIM' ? ('refund_claim_id' as const) : ('refill_session_id' as const);
+  if (target.kind === 'CLAIM') return 'refund_claim_id' as const;
+  return target.kind === 'REFILL'
+    ? ('refill_session_id' as const)
+    : ('slot_bottle_event_id' as const);
 }
 
 function toEvidence(row: {
   id: string;
   refund_claim_id: string | null;
   refill_session_id: string | null;
+  slot_bottle_event_id: string | null;
   kind: EvidenceKind;
   storage_key: string | null;
   content_type: string;
@@ -514,6 +663,7 @@ function toEvidence(row: {
     id: row.id,
     refundClaimId: row.refund_claim_id,
     refillSessionId: row.refill_session_id,
+    slotBottleEventId: row.slot_bottle_event_id,
     kind: row.kind,
     storageKey: row.storage_key,
     contentType: row.content_type,
@@ -534,15 +684,18 @@ function toEvidence(row: {
 
 function toFootageRequest(row: {
   id: string;
-  refill_session_id: string;
-  brand_id: string;
-  brand_name: string;
+  refill_session_id: string | null;
+  slot_bottle_event_id: string | null;
+  brand_id: string | null;
+  brand_name: string | null;
+  machine_id: string;
   machine_name: string;
   slot_number: number;
   started_at: Date;
   status: FootageRequestStatus;
   reason: string;
-  requested_by: string;
+  requested_by: string | null;
+  assigned_to: string | null;
   response_note: string | null;
   resolved_by: string | null;
   created_at: Date;
@@ -551,14 +704,17 @@ function toFootageRequest(row: {
   return {
     id: row.id,
     refillSessionId: row.refill_session_id,
+    slotBottleEventId: row.slot_bottle_event_id,
     brandId: row.brand_id,
     brandName: row.brand_name,
+    machineId: row.machine_id,
     machineName: row.machine_name,
     slotNumber: row.slot_number,
     sessionStartedAt: row.started_at,
     status: row.status,
     reason: row.reason,
     requestedBy: row.requested_by,
+    assignedTo: row.assigned_to,
     responseNote: row.response_note,
     resolvedBy: row.resolved_by,
     createdAt: row.created_at,

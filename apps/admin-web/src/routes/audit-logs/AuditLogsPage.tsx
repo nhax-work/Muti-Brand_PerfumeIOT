@@ -9,6 +9,7 @@ import {
   Empty,
   Input,
   Row,
+  Select,
   Space,
   Table,
   Tag,
@@ -22,7 +23,7 @@ import { auditActionLabel, codeLabel } from '@/shared/codes';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { Page, PageCard, PageHead } from '@/shared/ui';
-import { type AuditLogEntry, useAuditLogs } from './api';
+import { type AuditLogEntry, useAuditActorOptions, useAuditLogs } from './api';
 
 const { RangePicker } = DatePicker;
 
@@ -45,6 +46,7 @@ export default function AuditLogsPage() {
   const [action, setAction] = useState<string | undefined>(undefined);
   const [targetType, setTargetType] = useState<string | undefined>(undefined);
   const [actorId, setActorId] = useState<string | undefined>(undefined);
+  const actors = useAuditActorOptions();
   const [page, setPage] = useState<number>(1);
   const pageSize = 20;
 
@@ -77,11 +79,18 @@ export default function AuditLogsPage() {
     {
       title: t('ui.auditActor'),
       key: 'actor',
-      render: (_, record) => (
-        <div>
+      // ADR-0066 mục 8: tên và email người làm, không phải mã.
+      render: (_, record) =>
+        record.actorName ? (
+          <Space direction="vertical" size={0}>
+            <Typography.Text>{record.actorName}</Typography.Text>
+            <Typography.Text type="secondary" className="table-subline">
+              {record.actorEmail}
+            </Typography.Text>
+          </Space>
+        ) : (
           <Tag>{codeLabel(t, 'actorType', record.actorType)}</Tag>
-        </div>
-      ),
+        ),
     },
     {
       title: t('ui.auditAction'),
@@ -169,12 +178,16 @@ export default function AuditLogsPage() {
                 onChange={(e) => setTargetType(e.target.value || undefined)}
                 style={{ width: 160 }}
               />
-              <Input
-                placeholder={t('ui.auditActor')}
+              <Select
+                showSearch
                 allowClear
+                optionFilterProp="label"
+                placeholder={t('ui.auditActor')}
+                loading={actors.isLoading}
+                options={actors.data ?? []}
                 value={actorId}
-                onChange={(e) => setActorId(e.target.value || undefined)}
-                style={{ width: 140 }}
+                onChange={(v?: string) => setActorId(v)}
+                style={{ width: 260 }}
               />
             </>
           }
@@ -208,6 +221,11 @@ export default function AuditLogsPage() {
                 </Descriptions.Item>
                 <Descriptions.Item label={t('ui.auditActor')}>
                   <Tag>{codeLabel(t, 'actorType', viewingLog.actorType)}</Tag>
+                  {viewingLog.actorName && (
+                    <Typography.Text className="table-subline">
+                      {viewingLog.actorName} — {viewingLog.actorEmail}
+                    </Typography.Text>
+                  )}
                   {viewingLog.actorId && (
                     <Typography.Text type="secondary" copyable className="table-subline">
                       {viewingLog.actorId}

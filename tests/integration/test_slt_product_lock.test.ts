@@ -19,6 +19,7 @@ import {
   TEST_PASSWORD,
   type IsolationFixture,
 } from './helpers/seed-isolation.js';
+import { purgeBottleEvents } from './helpers/bottle-events.js';
 
 let app: NestFastifyApplication;
 let raw: pg.Client;
@@ -66,7 +67,9 @@ beforeEach(async () => {
   }
   await raw.query(`UPDATE machine_slots SET active_bottle_id = NULL WHERE id = $1`, [slotId]);
   await raw.query(`DELETE FROM refill_requests WHERE slot_id = $1`, [slotId]);
+  await purgeBottleEvents(raw);
   await raw.query(`DELETE FROM refill_sessions WHERE slot_id = $1`, [slotId]);
+  await purgeBottleEvents(raw);
   await raw.query(`DELETE FROM bottles WHERE identifier LIKE 'LOCK-%'`);
   await raw.query(`DELETE FROM inventory_batches WHERE batch_number LIKE 'LOCK-%'`);
   await raw.query(`DELETE FROM notifications WHERE type = 'SLOT_PRODUCT_CHANGED'`);
@@ -269,6 +272,7 @@ describe('Khóa đổi sản phẩm của slot (FR-SLT-28, ADR-0035)', () => {
   it('test_FR_SLT_28_reject_change_with_stock_in_warehouse', async () => {
     // AC4: hàng đã về kho — kể cả khi giấy tờ lô chưa nộp hoặc chờ duyệt.
     for (const authenticity of ['NOT_SUBMITTED', 'PENDING', 'APPROVED'] as const) {
+      await purgeBottleEvents(raw);
       await raw.query(`DELETE FROM bottles WHERE identifier LIKE 'LOCK-%'`);
       await raw.query(`DELETE FROM inventory_batches WHERE batch_number LIKE 'LOCK-%'`);
       await stockBottle({ authenticity });
@@ -304,6 +308,7 @@ describe('Khóa đổi sản phẩm của slot (FR-SLT-28, ADR-0035)', () => {
     expect(res.json<{ code: string }>().code).toBe('REFILL_SESSION_OPEN');
 
     // AC7: yêu cầu bổ sung chưa kết thúc.
+    await purgeBottleEvents(raw);
     await raw.query(`DELETE FROM refill_sessions WHERE slot_id = $1`, [slotId]);
     await raw.query(
       `INSERT INTO refill_requests (brand_id, slot_rental_id, slot_id, fragrance_product_id, reason,

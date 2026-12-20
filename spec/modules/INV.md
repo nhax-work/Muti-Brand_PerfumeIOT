@@ -550,6 +550,7 @@
 - AC3 (Khung giờ): Khoảng ghi phải giao khoảng từ lúc mở tới lúc đóng (hoặc hủy) phiếu, nới `CAMERA_WINDOW_PADDING_SEC`; không giao thì 400.
 - AC4 (Phạm vi thương hiệu): Cho Brand Admin của thương hiệu sở hữu phiếu, Khi xem, Thì thấy bằng chứng kèm đường dẫn có hạn; thương hiệu khác trả `FORBIDDEN_SCOPE`. Brand Admin không tải lên được.
 - AC5 (Hạn lưu): Bằng chứng phiếu nạp tải lên quá `CAMERA_REFILL_EVIDENCE_RETENTION_DAYS` ngày bị job xóa tệp, dòng còn `purged_at`.
+- AC6 (Sự kiện chai): Bằng chứng gắn được với một sự kiện chai (FR-MCH-23) theo cùng quy tắc: người chịu trách nhiệm sự kiện không tự làm chứng (`EVIDENCE_SELF_REVIEW`), khung giờ từ lúc rút tới lúc mở khóa nới `CAMERA_WINDOW_PADDING_SEC`, cùng hạn lưu với bằng chứng phiếu nạp (ADR-0066 mục 5).
 
 **Kiểm tra:** `test_FR_INV_38_*` (`tests/integration/test_evd_camera_evidence.test.ts`)
 
@@ -569,6 +570,7 @@
 - AC4 (Không có hình): Đóng `UNAVAILABLE` bắt buộc ghi lý do (thiếu thì 400); Brand Admin nhận thông báo kèm lý do.
 - AC5 (Khóa bằng chứng): Sau khi một yêu cầu của phiếu đã đóng, bằng chứng của phiếu không gỡ được (`EVIDENCE_TARGET_CLOSED`).
 - AC6 (Danh sách): Brand Admin chỉ thấy yêu cầu của thương hiệu mình; Inventory Staff không xem được.
+- AC7 (Giao người): Yêu cầu giao người vận hành phụ trách máy (FR-MCH-22), trừ khi người đó là người đã nạp; người được giao nhận thông báo. Hệ thống tự tạo thêm yêu cầu cho sự kiện chai (FR-MCH-23 AC5) với `requestedBy` rỗng; lọc được theo `slotBottleEventId` (ADR-0066 mục 5).
 
 **Kiểm tra:** `test_FR_INV_39_*` (`tests/integration/test_evd_camera_evidence.test.ts`)
 
