@@ -31,3 +31,28 @@ Không đổi database hay hình dạng REST/MQTT; không cần migration.
 
 Test bao phủ Last Will khi heartbeat còn mới, di chúc cũ bị bỏ qua, khôi phục bằng heartbeat,
 đồng bộ hai endpoint máy/monitor, và web ẩn dữ liệu cảm biến cũ ngay khi monitor nhận `OFFLINE`.
+
+## Bổ sung lịch Wi-Fi cho demo
+
+Theo yêu cầu tiếp theo, firmware `scentstation-fp2-service-test-10` giảm cửa sổ kết nối Wi-Fi
+30 → 5 giây, mất MQTT trên Wi-Fi đang dùng 60 → 10 giây, tìm lại mạng chính 120 → 20 giây.
+Ba ngưỡng được sinh từ `spec/constraints.md` vào `WifiTiming.generated.h`; log Serial đọc cùng hằng.
+Giữ thuật toán ưu tiên primary, chỉ thử backup khi đường đang dùng lỗi, và hoãn quét/chuyển khi bận.
+MQTT keepalive và timeout TCP/TLS không đổi, nên các mốc trên là lịch ứng dụng, không phải cam kết
+thời gian phục hồi thực tế. Riêng thay đổi Wi-Fi này cần nạp lại firmware.
+
+Kiểm thử C++ xác nhận biên trước/đúng hạn 5/10/20 giây, cả hai AP không truy cập được,
+MQTT phục hồi trước hạn, primary nhìn thấy nhưng không tới broker, hoãn khi bận và tràn `millis()`.
+Contract test kiểm header C++ đã sinh khớp đặc tả và các bản hằng TypeScript/Dart.
+
+## Nhật ký chỉ hiện sự cố và thay đổi kết nối
+
+Theo yêu cầu giao diện tiếp theo, bảng MQTT dùng sự kiện đã lưu thay cho các dòng heartbeat,
+telemetry hay cấu hình định kỳ. Hiển thị chập chờn, mất liên lạc, khôi phục, kết nối lại thiết bị,
+chuyển sang Wi-Fi dự phòng/trở lại mạng chính và lỗi thiết bị; bỏ các lần boot/đổi chế độ bình thường.
+Tổng quan vẫn dùng heartbeat/telemetry để cập nhật trạng thái. Tạm dừng và làm mới áp dụng cho cả nhật ký.
+
+Backend so dữ liệu Wi-Fi đã nhận với mẫu mới hơn, ghi `WIFI_BACKUP_CONNECTED` và
+`WIFI_PRIMARY_RESTORED` vào bảng `device_events` đã có. Không ghi lặp theo chu kỳ/RSSI, không suy đổi
+mạng từ dữ liệu gửi bù cũ. Khóa hàng máy trong transaction để các telemetry đồng thời không ghi trùng.
+Đây là sự kiện phía server; không thêm loại sự kiện do firmware publish hay đổi hình dạng contract.

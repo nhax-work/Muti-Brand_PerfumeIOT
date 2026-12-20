@@ -645,7 +645,7 @@ export function useSensorReadings(
 }
 
 /** FR-IOT-05: sự kiện thiết bị (khởi động, kết nối lại, lỗi…), mới nhất trước. */
-export function useDeviceEvents(machineId: string | undefined, page: number) {
+export function useDeviceEvents(machineId: string | undefined, page: number, live = true) {
   return useQuery({
     queryKey: ['machine-device-events', machineId, page],
     queryFn: () =>
@@ -655,7 +655,7 @@ export function useDeviceEvents(machineId: string | undefined, page: number) {
         }),
       ),
     enabled: Boolean(machineId),
-    refetchInterval: 5000,
+    refetchInterval: live ? MACHINE_STATUS_POLL_MS : false,
   });
 }
 

@@ -122,7 +122,7 @@ export const ui = {
   mqttBottleAbsent: 'Không có bình',
   mqttBottleUnknown: 'Chưa xác định',
   mqttHint:
-    'Tự cập nhật mỗi 5 giây. Gửi tới broker chưa có nghĩa ESP đã nhận cấu hình hoặc thực hiện lệnh.',
+    'Tự cập nhật mỗi 2 giây. Nhật ký chỉ ghi sự cố và những lần thay đổi, khôi phục kết nối.',
   mqttLive: 'Tự cập nhật',
   mqttBroker: 'Backend ↔ broker',
   mqttDevice: 'Heartbeat ESP',
@@ -2398,4 +2398,8 @@ export const ui = {
   orderDetailTitle: 'Chi tiết đơn',
   orderOtherInfo: 'Thông tin khác',
   orderTotalCount: '{from} đến {to} trong {total} đơn',
+  mqttIncidentsTitle: 'Sự cố và thay đổi kết nối gần đây',
+  mqttIncidentsEmpty: 'Chưa ghi nhận sự cố hoặc thay đổi kết nối.',
+  machineEventWifiBackup: 'Đã chuyển sang Wi-Fi dự phòng',
+  machineEventWifiPrimary: 'Đã kết nối lại Wi-Fi chính',
 } as const;

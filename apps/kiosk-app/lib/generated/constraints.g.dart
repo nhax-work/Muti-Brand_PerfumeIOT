@@ -9,6 +9,9 @@ abstract final class SpecConstraints {
   static const int MACHINE_UNSTABLE_MISSED = 2;
   static const int MACHINE_OFFLINE_SEC = 20;
   static const int MACHINE_STATUS_POLL_SEC = 2;
+  static const int WIFI_CONNECT_TIMEOUT_MS = 5000;
+  static const int WIFI_CLOUD_UNREACHABLE_MS = 10000;
+  static const int WIFI_PRIMARY_PROBE_MS = 20000;
   static const int DEVICE_EVENT_BUFFER_MIN = 500;
   static const int ORDER_PAYMENT_TTL_SEC = 300;
   static const int ORDER_STATUS_POLL_MAX_SEC = 3;

@@ -10,6 +10,9 @@
 | `MACHINE_UNSTABLE_MISSED` | 2 | FR-IOT-02 |
 | `MACHINE_OFFLINE_SEC` | 20 | FR-IOT-03 |
 | `MACHINE_STATUS_POLL_SEC` | 2 | FR-IOT-02, FR-IOT-03 |
+| `WIFI_CONNECT_TIMEOUT_MS` | 5000 | NFR-REL-04 |
+| `WIFI_CLOUD_UNREACHABLE_MS` | 10000 | NFR-REL-04 |
+| `WIFI_PRIMARY_PROBE_MS` | 20000 | NFR-REL-04 |
 | `DEVICE_EVENT_BUFFER_MIN` | 500 | NFR-REL-05 |
 
 Các mốc phục vụ demo (ADR-0064): heartbeat mỗi 5 giây, thiếu 2 nhịp thì `UNSTABLE` (10 giây),
@@ -18,6 +21,13 @@ Tin di chúc MQTT hợp lệ đưa máy về `OFFLINE` ngay khi backend nhận �
 Web lấy trạng thái máy, MQTT monitor và thông tin Wi-Fi mỗi `MACHINE_STATUS_POLL_SEC` khi tab hiển thị.
 Chu kỳ telemetry vẫn bằng hai lần heartbeat (10 giây); backend gửi các chu kỳ mới qua cấu hình MQTT.
 Keepalive firmware vẫn 15 giây; mốc dự phòng 20 giây không phụ thuộc việc broker có phát di chúc sớm.
+
+Lịch chuyển Wi-Fi cho demo: thử kết nối mỗi mạng tối đa `WIFI_CONNECT_TIMEOUT_MS` (5 giây),
+thử đường còn lại khi Wi-Fi đã kết nối nhưng ứng dụng thấy mất MQTT liên tục
+`WIFI_CLOUD_UNREACHABLE_MS` (10 giây), quét tìm mạng chính khi đang dùng backup mỗi
+`WIFI_PRIMARY_PROBE_MS` (20 giây). Hoãn chuyển/quét khi khách hoặc TEST đang giữ quyền.
+Các mốc này được sinh vào `WifiTiming.generated.h` và cần nạp lại firmware; không nằm trong config MQTT.
+Thời gian thực tế còn cộng nhận diện mất link, quét AP, cấp IP, NTP/TLS và các lần gọi mạng đang chặn.
 
 ## Đơn hàng và lệnh xịt
 

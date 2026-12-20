@@ -324,6 +324,70 @@ describe('IOT — MQTT ingestion and configuration', () => {
   });
 });
 
+it('test_FR_IOT_05_wifi_switch_events_are_durable_deduplicated_and_ignore_old_telemetry', async () => {
+  await client.query(
+    "DELETE FROM sensor_readings WHERE machine_id = $1 AND reading_type = 'WIFI_STATUS'",
+    [fx.machineId],
+  );
+  await client.query(
+    "DELETE FROM device_events WHERE machine_id = $1 AND event_type IN ('WIFI_BACKUP_CONNECTED', 'WIFI_PRIMARY_RESTORED')",
+    [fx.machineId],
+  );
+  const start = now.getTime();
+  const send = async (offset: number, role: 'PRIMARY' | 'BACKUP', ssid: string) => {
+    now = new Date(start + offset);
+    await iot.telemetry({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: now.toISOString(),
+      door_open: false,
+      power_status: 'AC',
+      slots: [],
+      wifi: { connected: true, role, ssid },
+    });
+  };
+  await send(0, 'PRIMARY', 'Main');
+  await send(1000, 'BACKUP', 'Backup');
+  await send(2000, 'BACKUP', 'Backup');
+  await send(3000, 'PRIMARY', 'Main');
+  // Bản tin cũ tới muộn không được ghi một lần chuyển mạng giả.
+  now = new Date(start + 4000);
+  await iot.telemetry({
+    schema_version: 1,
+    machine_serial: fx.machineSerial,
+    ts: new Date(start + 1500).toISOString(),
+    door_open: false,
+    power_status: 'AC',
+    slots: [],
+    wifi: { connected: true, role: 'BACKUP', ssid: 'Backup' },
+  });
+  await send(5000, 'PRIMARY', 'Main');
+  const events = await client.query(
+    "SELECT event_type, payload FROM device_events WHERE machine_id = $1 AND event_type IN ('WIFI_BACKUP_CONNECTED', 'WIFI_PRIMARY_RESTORED') ORDER BY occurred_at",
+    [fx.machineId],
+  );
+  expect(events.rows).toEqual([
+    {
+      event_type: 'WIFI_BACKUP_CONNECTED',
+      payload: expect.objectContaining({
+        source: 'SERVER',
+        evidence: 'WIFI_TELEMETRY',
+        previous_ssid: 'Main',
+        ssid: 'Backup',
+      }),
+    },
+    {
+      event_type: 'WIFI_PRIMARY_RESTORED',
+      payload: expect.objectContaining({
+        source: 'SERVER',
+        evidence: 'WIFI_TELEMETRY',
+        previous_ssid: 'Backup',
+        ssid: 'Main',
+      }),
+    },
+  ]);
+});
+
 describe('IOT — tin di chúc MQTT (ADR-0062 mục 8)', () => {
   const status = async () =>
     (await client.query('SELECT status FROM machines WHERE id = $1', [fx.machineId])).rows[0]
