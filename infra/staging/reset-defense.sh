@@ -190,8 +190,9 @@ tool npm run --silent db:migrate | tail -n 2
 
 step "Nạp dữ liệu mẫu và kịch bản hội đồng"
 tool npm run --silent db:seed > /dev/null
-tool npx tsx scripts/seed-defense.ts ${seed_args[@]+"${seed_args[@]}"}
+# Trả hiệu chuẩn trước khi dựng kịch bản: lượng còn trong chai đang lắp ở M001 tính theo định lượng thật.
 [ -z "$calibration" ] || echo "$calibration" | psql_stdin
+tool npx tsx scripts/seed-defense.ts ${seed_args[@]+"${seed_args[@]}"}
 
 step "Bật API và chuyển M001 sang thiết bị thật"
 run up -d api
@@ -233,8 +234,8 @@ cat << EOF
 
 Xong. Tài khoản demo (mật khẩu: SEED_DEFAULT_PASSWORD trong $SECRETS_DIR/api.env):
   admin@scentstation.local      Super Admin — chi trả kỳ doanh thu tháng trước
-  admin@maison-aurore.local     M002 slot 1, sắp hết hạn
-  admin@huong-viet.local        M002 slot 2, đang ân hạn
+  admin@maison-aurore.local     M001 slot 1 đang thuê; M002 slot 1 sắp hết hạn
+  admin@huong-viet.local        M001 slot 2 đang thuê; M002 slot 2 đang ân hạn
   ops@scentstation.local, inventory@scentstation.local
 
 Quay lại dữ liệu cũ:

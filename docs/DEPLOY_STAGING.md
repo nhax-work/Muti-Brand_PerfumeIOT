@@ -235,7 +235,9 @@ Script hiện số liệu sắp mất rồi bắt gõ `XOA STAGING` mới làm. 
 
 | Máy | Dữ liệu sau khi chạy |
 |---|---|
-| M001 | 5 slot trống, mở cho thuê; giữ nguyên hiệu chuẩn bơm đang có |
+| M001 slot 1 | Maison Aurore (Aurore Nocturne), đang thuê, còn khoảng 70 ngày; đã lắp chai, có đơn mẫu |
+| M001 slot 2 | Nhà Hương Việt (Hương Quế Trà Bồng), như slot 1 |
+| M001 slot 3–5 | Trống, mở cho thuê. Cả máy giữ nguyên hiệu chuẩn bơm đang có |
 | M002 slot 1 | Maison Aurore, còn 5 ngày hết hợp đồng; kỳ doanh thu tháng trước đã chốt, chờ Super Admin chi trả |
 | M002 slot 2 | Nhà Hương Việt, đang ân hạn ngày thứ 3, đã phát sinh 3 khoản phí lưu kho |
 | M002 slot 3–4, M003 | Trống |

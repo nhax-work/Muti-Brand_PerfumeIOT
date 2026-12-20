@@ -10,7 +10,9 @@
  *
  * Kịch bản, mọi mốc tính theo lúc chạy:
  *
- *   M001         5 slot trống, mở cho thuê; chai mẫu đã về kho. Dành cho luồng thuê và xịt trực tiếp.
+ *   M001 slot 1  Maison Aurore (Aurore Nocturne) — đang thuê, còn khoảng 70 ngày, đã lắp chai, có đơn mẫu.
+ *   M001 slot 2  Nhà Hương Việt (Hương Quế Trà Bồng) — như slot 1. Khách mua và xịt trực tiếp trên máy thật.
+ *   M001 slot 3-5  trống, mở cho thuê; chai mẫu của seed đã về kho. Dành cho luồng thuê trực tiếp.
  *   M002 slot 1  Maison Aurore — còn 5 ngày là hết hợp đồng, kỳ doanh thu tháng trước chờ chi trả.
  *   M002 slot 2  Nhà Hương Việt — hết hợp đồng hơn 2 ngày, đang ân hạn và phát sinh phí lưu kho.
  *   M002 slot 3-4, M003   trống.
@@ -48,14 +50,9 @@ const DEMO = {
   storagePlans: { 'Cơ bản': 5000, 'Tiêu chuẩn': 6000, 'Toàn diện': 7000 },
 } as const;
 
-interface Scenario {
-  readonly slotNumber: number;
-  readonly brandCode: string;
-  readonly brandAdminEmail: string;
-  readonly sku: string;
-  /** Hạn hợp đồng so với lúc chạy (interval của PostgreSQL). */
-  readonly endsIn: string;
-  readonly status: 'ACTIVE' | 'GRACE';
+interface BrandSetup {
+  readonly code: string;
+  readonly adminEmail: string;
   /** Kỳ chi trả tháng trước đã trả xong hay để job chốt rồi chờ chuyển khoản. */
   readonly lastMonthPaid: boolean;
   readonly taxCode: string;
@@ -63,31 +60,71 @@ interface Scenario {
   readonly accountHolder: string;
 }
 
-const SCENARIOS: readonly Scenario[] = [
+const BRANDS: readonly BrandSetup[] = [
   {
-    slotNumber: 1,
-    brandCode: 'MAISON_AURORE',
-    brandAdminEmail: 'admin@maison-aurore.local',
-    sku: 'MA-001',
-    endsIn: '5 days',
-    status: 'ACTIVE',
+    code: 'MAISON_AURORE',
+    adminEmail: 'admin@maison-aurore.local',
     lastMonthPaid: false,
     taxCode: '0300000001',
     accountNumber: '0000000001',
     accountHolder: 'MAISON AURORE (TAI KHOAN MAU)',
   },
   {
-    slotNumber: 2,
-    brandCode: 'HUONG_VIET',
-    brandAdminEmail: 'admin@huong-viet.local',
-    sku: 'HV-001',
-    // Dư 2 giờ để luôn là ngày ân hạn thứ ba trong suốt buổi demo, không nhảy ngày giữa chừng.
-    endsIn: '-50 hours',
-    status: 'GRACE',
+    code: 'HUONG_VIET',
+    adminEmail: 'admin@huong-viet.local',
     lastMonthPaid: true,
     taxCode: '0300000002',
     accountNumber: '0000000002',
     accountHolder: 'NHA HUONG VIET (TAI KHOAN MAU)',
+  },
+];
+
+interface Scenario {
+  readonly machineSerial: string;
+  readonly slotNumber: number;
+  readonly brand: BrandSetup;
+  readonly sku: string;
+  /** Hạn hợp đồng so với lúc chạy (interval của PostgreSQL). */
+  readonly endsIn: string;
+  readonly status: 'ACTIVE' | 'GRACE';
+}
+
+const [MAISON_AURORE, HUONG_VIET] = BRANDS as [BrandSetup, BrandSetup];
+
+const SCENARIOS: readonly Scenario[] = [
+  // M001 là máy thật: hai thương hiệu thuê từ khoảng 20 ngày trước, còn xa hạn, để khách mua và xịt ngay.
+  {
+    machineSerial: 'M001',
+    slotNumber: 1,
+    brand: MAISON_AURORE,
+    sku: 'MA-002',
+    endsIn: '70 days',
+    status: 'ACTIVE',
+  },
+  {
+    machineSerial: 'M001',
+    slotNumber: 2,
+    brand: HUONG_VIET,
+    sku: 'HV-002',
+    endsIn: '70 days',
+    status: 'ACTIVE',
+  },
+  {
+    machineSerial: 'M002',
+    slotNumber: 1,
+    brand: MAISON_AURORE,
+    sku: 'MA-001',
+    endsIn: '5 days',
+    status: 'ACTIVE',
+  },
+  {
+    machineSerial: 'M002',
+    slotNumber: 2,
+    brand: HUONG_VIET,
+    sku: 'HV-001',
+    // Dư 2 giờ để luôn là ngày ân hạn thứ ba trong suốt buổi demo, không nhảy ngày giữa chừng.
+    endsIn: '-50 hours',
+    status: 'GRACE',
   },
 ];
 
@@ -116,14 +153,20 @@ async function main(): Promise<void> {
       // Thông báo của seed trỏ tới hóa đơn vừa xóa; API sẽ tự sinh thông báo thật.
       await client.query('DELETE FROM notifications');
       if (!flags['real-prices']) await applyDemoPrices(client);
-      for (const scenario of SCENARIOS) await buildRental(client, scenario, key);
+      for (const brand of BRANDS) await verifyBrand(client, brand, key);
+      for (const scenario of SCENARIOS) await buildRental(client, scenario);
+      // Sau khi có đủ đơn của mọi slot: một thương hiệu thuê nhiều slot vẫn chỉ có một kỳ chi trả mỗi tháng.
+      for (const brand of BRANDS) await insertPaidPayouts(client, brand);
       await seedEmptyBottleIssues(client);
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
     }
-    console.log('Đã dựng dữ liệu hội đồng: M001 trống; M002 slot 1 sắp hết hạn, slot 2 ân hạn.');
+    console.log(
+      'Đã dựng dữ liệu hội đồng: M001 slot 1–2 hai thương hiệu đang thuê, slot 3–5 trống; ' +
+        'M002 slot 1 sắp hết hạn, slot 2 ân hạn.',
+    );
     console.log('Đã thêm phiếu cấp chai rỗng mẫu và chai PLATFORM theo ADR-0061.');
     console.log('Khởi động API để job chốt kỳ chi trả và ghi phí, rồi chạy lại với --check.');
   } finally {
@@ -210,7 +253,8 @@ interface RentalContext {
   readonly endsAt: Date;
 }
 
-async function buildRental(client: pg.Client, s: Scenario, key: Buffer): Promise<void> {
+/** Pháp nhân đã xác minh và tài khoản nhận tiền, để demo được bước chi trả. */
+async function verifyBrand(client: pg.Client, brand: BrandSetup, key: Buffer): Promise<void> {
   await client.query(
     `UPDATE brands
         SET tax_code = $2, business_license_number = $2, payout_account_ciphertext = $3,
@@ -218,22 +262,24 @@ async function buildRental(client: pg.Client, s: Scenario, key: Buffer): Promise
             legal_verified_by = $5
       WHERE code = $1`,
     [
-      s.brandCode,
-      s.taxCode,
+      brand.code,
+      brand.taxCode,
       encryptJson(key, {
         bankCode: 'VCB',
-        accountNumber: s.accountNumber,
-        accountHolder: s.accountHolder,
+        accountNumber: brand.accountNumber,
+        accountHolder: brand.accountHolder,
       }),
       PII_KEY_VERSION,
       SEED.superAdmin,
     ],
   );
+}
+
+async function buildRental(client: pg.Client, s: Scenario): Promise<void> {
   const rental = await insertRental(client, s);
   await insertOrders(client, rental);
   await installBottle(client, s, rental);
-  await insertPaidPayouts(client, rental.brandId, s.lastMonthPaid);
-  if (s.status === 'GRACE') await insertExpiryNotices(client, rental);
+  if (s.status === 'GRACE') await insertExpiryNotices(client, s, rental);
 }
 
 /** Phiên thanh toán đã trả và hóa đơn gói 3 tháng, chụp giá đúng công thức FR-SLT-33, FR-SLT-36. */
@@ -250,7 +296,7 @@ async function insertRental(client: pg.Client, s: Scenario): Promise<RentalConte
               now() + $5::interval AS ends_at,
               now() + $5::interval - pk.duration_months * interval '1 month' AS starts_at
          FROM machine_slots ms
-         JOIN machines m ON m.id = ms.machine_id AND m.serial_number = 'M002'
+         JOIN machines m ON m.id = ms.machine_id AND m.serial_number = $11
          JOIN brands b ON b.code = $2
          JOIN users u ON u.email = $3 AND u.brand_id = b.id
          JOIN fragrance_products p ON p.sku = $4 AND p.brand_id = b.id
@@ -275,7 +321,9 @@ async function insertRental(client: pg.Client, s: Scenario): Promise<RentalConte
               starts_at, ends_at,
               CASE WHEN $9 = 'GRACE' THEN ends_at + $10 * interval '24 hours' END,
               default_price, brand_admin_id, starts_at - interval '2 days',
-              'HD-' || to_char(c.paid_at AT TIME ZONE '${VN}', 'YYYYMMDD') || '-MAU' || lpad($1::text, 3, '0'),
+              -- MAU + số máy + số slot (M002 slot 1 → MAU201): không trùng giữa các máy.
+              'HD-' || to_char(c.paid_at AT TIME ZONE '${VN}', 'YYYYMMDD') || '-MAU'
+                    || right($11, 1) || lpad($1::text, 2, '0'),
               package_id, plan_id, duration_months, monthly_rent_price, discount_percent, monthly_price,
               coverage_percent, coverage_cap, rent, storage, rent + storage, c.paid_at, c.id,
               grace_fee_per_day
@@ -289,8 +337,8 @@ async function insertRental(client: pg.Client, s: Scenario): Promise<RentalConte
        FROM src, rental r`,
     [
       s.slotNumber,
-      s.brandCode,
-      s.brandAdminEmail,
+      s.brand.code,
+      s.brand.adminEmail,
       s.sku,
       s.endsIn,
       PACKAGE,
@@ -298,11 +346,14 @@ async function insertRental(client: pg.Client, s: Scenario): Promise<RentalConte
       SPEC_CONSTRAINTS.RENTAL_CHECKOUT_HOLD_MIN,
       s.status,
       SPEC_CONSTRAINTS.GRACE_PERIOD_DEFAULT_DAYS,
+      s.machineSerial,
     ],
   );
   const rental = rows[0];
   if (!rental) {
-    throw new Error(`Không tìm thấy slot ${s.slotNumber} của M002 hoặc dữ liệu seed cho ${s.sku}`);
+    throw new Error(
+      `Không tìm thấy slot ${s.slotNumber} của ${s.machineSerial} hoặc dữ liệu seed cho ${s.sku}`,
+    );
   }
   await client.query(
     `INSERT INTO payments (brand_id, rental_checkout_id, provider, provider_transaction_id, provider_reference,
@@ -354,7 +405,7 @@ async function insertOrders(client: pg.Client, r: RentalContext): Promise<void> 
      SELECT o.id, r.brand_id, r.id, 'BRAND', $2, r.slot_id, r.fragrance_product_id, $3, r.price_per_spray,
             r.currency, (CASE WHEN o.forfeited THEN 'FORFEITED' ELSE 'DISPENSED' END)::order_status,
             'ORD-' || to_char(o.at AT TIME ZONE '${VN}', 'YYYYMMDD') || '-MAU'
-                   || right(r.invoice_number, 1) || lpad(o.n::text, 4, '0'),
+                   || right(r.invoice_number, 3) || lpad(o.n::text, 4, '0'),
             'sample-' || o.id, o.at + ${SPEC_CONSTRAINTS.ORDER_PAYMENT_TTL_SEC} * interval '1 second',
             o.at + interval '20 seconds', CASE WHEN NOT o.forfeited THEN ${done} END,
             CASE WHEN o.forfeited THEN 'PRESS_TIMEOUT' END, o.at, ${done}
@@ -431,13 +482,13 @@ async function installBottle(client: pg.Client, s: Scenario, r: RentalContext): 
                                     authenticity_document_url, authenticity_document_type,
                                     authenticity_submitted_by, authenticity_submitted_at,
                                     authenticity_verified_by, authenticity_verified_at)
-     SELECT r.brand_id, r.fragrance_product_id, 'LOT-' || $2 || '-M002', r.starts_at - interval '1 day',
+     SELECT r.brand_id, r.fragrance_product_id, 'LOT-' || $2 || '-' || $6, r.starts_at - interval '1 day',
             now() + interval '18 months', 2, $3, 'APPROVED', 'https://example.com/docs/coo-mau.pdf',
             'CERTIFICATE_OF_ORIGIN', $4, r.starts_at - interval '20 hours', $5,
             r.starts_at - interval '10 hours'
        FROM slot_rentals r WHERE r.id = $1
      RETURNING id`,
-    [r.rentalId, s.sku, SEED.inventoryStaff, r.brandAdminId, SEED.superAdmin],
+    [r.rentalId, s.sku, SEED.inventoryStaff, r.brandAdminId, SEED.superAdmin, s.machineSerial],
   );
   const batchId = batch.rows[0]!.id;
   // ADR-0061: chai PLATFORM tạo trực tiếp khi tiếp nhận lô brand tự chiết (decant_session_id = NULL).
@@ -445,13 +496,13 @@ async function installBottle(client: pg.Client, s: Scenario, r: RentalContext): 
     `INSERT INTO bottles (brand_id, batch_id, fragrance_product_id, identifier, kind, status,
                           initial_volume_ml, current_estimated_ml, opened_at, installed_at, expires_at,
                           seal_code)
-     SELECT r.brand_id, $2, r.fragrance_product_id, $3 || '-M002-P001', 'PLATFORM', 'INSTALLED', $4,
+     SELECT r.brand_id, $2, r.fragrance_product_id, $3 || '-' || $6 || '-P001', 'PLATFORM', 'INSTALLED', $4,
             $4 - ms.calibrated_dosage_ml
                  * (SELECT count(*) FROM orders o WHERE o.slot_rental_id = r.id AND o.status = 'DISPENSED'),
             r.starts_at, r.starts_at, now() + interval '18 months', $5
        FROM slot_rentals r JOIN machine_slots ms ON ms.id = r.slot_id WHERE r.id = $1
      RETURNING id`,
-    [r.rentalId, batchId, s.sku, volume, sealCode],
+    [r.rentalId, batchId, s.sku, volume, sealCode, s.machineSerial],
   );
   await client.query(
     `UPDATE machine_slots ms
@@ -488,11 +539,7 @@ async function seedEmptyBottleIssues(client: pg.Client): Promise<void> {
  * Các kỳ cũ đã chuyển khoản xong. Kỳ tháng trước của thương hiệu còn chờ chi trả thì KHÔNG tạo ở đây: job
  * refreshPayouts tự cộng đơn, chốt CONFIRMED và gửi thông báo khi API khởi động (FR-SLT-52).
  */
-async function insertPaidPayouts(
-  client: pg.Client,
-  brandId: string,
-  lastMonthPaid: boolean,
-): Promise<void> {
+async function insertPaidPayouts(client: pg.Client, brand: BrandSetup): Promise<void> {
   await client.query(
     `INSERT INTO brand_payouts (brand_id, period_month, status, order_count, amount, confirmed_at, paid_at,
                                 paid_by, transfer_reference)
@@ -502,20 +549,25 @@ async function insertPaidPayouts(
        FROM (SELECT brand_id, month, count(*) AS orders, sum(amount) AS amount,
                     (month + interval '1 month') AT TIME ZONE '${VN}' AS closed_at
                FROM (SELECT o.*, date_trunc('month', o.paid_at AT TIME ZONE '${VN}')::date AS month
-                       FROM orders o WHERE o.brand_id = $1 AND o.status IN ('DISPENSED', 'FORFEITED')) o
+                       FROM orders o JOIN brands b ON b.id = o.brand_id
+                      WHERE b.code = $1 AND o.status IN ('DISPENSED', 'FORFEITED')) o
               GROUP BY brand_id, month) p
       WHERE month < date_trunc('month', now() AT TIME ZONE '${VN}') - $3 * interval '1 month'`,
-    [brandId, SEED.superAdmin, lastMonthPaid ? 0 : 1],
+    [brand.code, SEED.superAdmin, brand.lastMonthPaid ? 0 : 1],
   );
 }
 
 /** Nhắc hạn T-7, T-3 và báo vào ân hạn, đúng mốc đã qua. Job không gửi bù cho hóa đơn đã ở GRACE. */
-async function insertExpiryNotices(client: pg.Client, r: RentalContext): Promise<void> {
+async function insertExpiryNotices(
+  client: pg.Client,
+  s: Scenario,
+  r: RentalContext,
+): Promise<void> {
   const DAY = 24 * 60 * 60 * 1000;
   const vnDate = (d: Date) => d.toLocaleDateString('vi-VN', { timeZone: VN });
   const expiring = {
     expiryDate: vnDate(r.endsAt),
-    invoices: `${r.invoiceNumber} [Máy: ${r.machineName}, Slot #2, SP: ${r.productName}]`,
+    invoices: `${r.invoiceNumber} [Máy: ${r.machineName}, Slot #${s.slotNumber}, SP: ${r.productName}]`,
     actionLinks: `Hóa đơn ${r.invoiceNumber}: Gia hạn hoặc báo không gia hạn tại /rentals/${r.rentalId}`,
   };
   const grace = {
@@ -561,11 +613,20 @@ const CHECK_INTERVAL_MS = 5_000;
 /** Mỗi dòng một điều kiện của kịch bản; điều kiện do job làm thì chờ tới khi đạt hoặc hết giờ. */
 const CHECKS: readonly (readonly [label: string, sql: string])[] = [
   [
-    'M001: 5 slot trống, mở cho thuê, không hóa đơn, không chai',
-    `SELECT count(*) = 5 AND bool_and(s.status = 'AVAILABLE' AND s.active_bottle_id IS NULL
+    'M001 slot 1–2: hai thương hiệu đang thuê (ACTIVE), đã lắp chai',
+    `SELECT count(DISTINCT r.brand_id) = 2 AND count(*) = 2 AS ok
+       FROM slot_rentals r JOIN machine_slots s ON s.id = r.slot_id
+       JOIN machines m ON m.id = s.machine_id
+      WHERE m.serial_number = 'M001' AND s.slot_number IN (1, 2) AND r.status = 'ACTIVE'
+        AND r.fragrance_product_id IS NOT NULL AND s.active_bottle_id IS NOT NULL`,
+  ],
+  [
+    'M001 slot 3–5: trống, mở cho thuê, không hóa đơn, không chai',
+    `SELECT count(*) = 3 AND bool_and(s.status = 'AVAILABLE' AND s.active_bottle_id IS NULL
             AND s.monthly_rent_price IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM slot_rentals r WHERE r.slot_id = s.id)) AS ok
-       FROM machine_slots s JOIN machines m ON m.id = s.machine_id WHERE m.serial_number = 'M001'`,
+       FROM machine_slots s JOIN machines m ON m.id = s.machine_id
+      WHERE m.serial_number = 'M001' AND s.slot_number IN (3, 4, 5)`,
   ],
   [
     'M002 slot 1: hợp đồng sắp hết hạn (EXPIRING)',

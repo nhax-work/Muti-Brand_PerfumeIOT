@@ -17,7 +17,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useMemo, useState } from 'react';
 import { RequireRole } from '@/app/guards/RequireRole';
-import { errorMessage } from '@/shared/api';
+import { ApiRequestError, errorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
 import { formatDateTime } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
@@ -50,8 +50,8 @@ const STATUS_TAGS: Record<UserStatus, { color: string; label: MessageKey }> = {
   DISABLED: { color: 'default', label: 'ui.userDisabled' },
 };
 
-/** Vai trò Super Admin được tạo qua màn hình này — tài khoản Super Admin mới không tạo từ giao diện. */
-const CREATABLE_ROLES: readonly RoleCode[] = ['OPERATIONS_STAFF', 'INVENTORY_STAFF', 'BRAND_ADMIN'];
+/** Chỉ tạo nhân sự vận hành và nhân sự kho — Super Admin và Brand Admin không tạo từ giao diện này. */
+const CREATABLE_ROLES: readonly RoleCode[] = ['OPERATIONS_STAFF', 'INVENTORY_STAFF'];
 
 /**
  * Tài khoản trên nền tảng (FR-USR-01 ÷ 05). Mật khẩu tạm chỉ xuất hiện đúng một lần trong phản hồi
@@ -85,15 +85,25 @@ export default function UsersPage() {
     if (!v) return;
     try {
       const created = await create.mutateAsync({
-        email: v.email,
-        fullName: v.fullName,
+        email: v.email.trim(),
+        fullName: v.fullName.trim(),
         role: v.role,
-        ...(v.role === 'BRAND_ADMIN' ? { brandId: v.brandId } : {}),
       });
       setCreating(false);
       setSecret({ email: created.email, password: created.temporaryPassword });
     } catch (error) {
-      message.error(errorMessage(error, t));
+      const msg = errorMessage(error, t);
+      const rawFields = error instanceof ApiRequestError ? error.body?.details?.fields : undefined;
+      if (rawFields && typeof rawFields === 'object') {
+        const fields = rawFields as Record<string, unknown>;
+        if (fields.email) {
+          form.setFields([{ name: 'email', errors: [msg] }]);
+        }
+        if (fields.brandId) {
+          form.setFields([{ name: 'brandId', errors: [msg] }]);
+        }
+      }
+      message.error(msg);
     }
   };
 
@@ -243,7 +253,7 @@ export default function UsersPage() {
           onCancel={() => setCreating(false)}
           destroyOnHidden
         >
-          <Form form={form} layout="vertical" initialValues={{ role: 'BRAND_ADMIN' }}>
+          <Form form={form} layout="vertical" initialValues={{ role: 'OPERATIONS_STAFF' }}>
             <Form.Item
               name="fullName"
               label={t('ui.userFullName')}
@@ -266,28 +276,14 @@ export default function UsersPage() {
                 options={CREATABLE_ROLES.map((r) => ({ value: r, label: t(ROLE_LABELS[r]) }))}
               />
             </Form.Item>
-            {/* Brand Admin bắt buộc gắn thương hiệu (FR-AUTH-05). Đọc vai trò qua `dependencies`,
-                không qua useWatch: useWatch chưa thấy giá trị khởi tạo ở lần dựng đầu, ô thương hiệu
-                ẩn đi và tài khoản Brand Admin bị gửi đi không có thương hiệu. */}
-            <Form.Item noStyle dependencies={['role']}>
-              {({ getFieldValue }) =>
-                getFieldValue('role') === 'BRAND_ADMIN' && (
-                  <Form.Item
-                    name="brandId"
-                    label={t('ui.userBrand')}
-                    rules={[{ required: true, message: t('validation.required') }]}
-                  >
-                    <Select showSearch optionFilterProp="label" options={brandOptions} />
-                  </Form.Item>
-                )
-              }
-            </Form.Item>
           </Form>
         </Modal>
 
         <Modal
           open={secret !== null}
           title={t('ui.userTempPasswordTitle')}
+          mask={{ closable: false }}
+          keyboard={false}
           onCancel={() => setSecret(null)}
           footer={
             <Button type="primary" onClick={() => setSecret(null)}>
