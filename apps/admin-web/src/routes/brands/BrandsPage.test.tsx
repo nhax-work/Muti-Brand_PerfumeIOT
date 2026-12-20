@@ -145,7 +145,8 @@ describe('BrandsPage (FR-BND-01 ÷ 03, 07, FR-BND-10)', () => {
     expect(mockOverviewSlots).toHaveBeenCalledWith('b-1');
     expect(within(dialog).getByText('hello@aurore.vn')).toBeTruthy();
     expect(within(dialog).getByText('0901234567')).toBeTruthy();
-    expect(within(dialog).getByText('Máy Vincom Đồng Khởi #1 · #3')).toBeTruthy();
+    expect(within(dialog).getByText('Máy Vincom Đồng Khởi #1')).toBeTruthy();
+    expect(within(dialog).getByText('#3')).toBeTruthy();
     expect(within(dialog).getByText('GIO')).toBeTruthy();
   });
 

@@ -140,7 +140,7 @@ describe('MachineDetailPage (FR-MCH-09)', () => {
   it('test_FR_MCH_09_rented_slot_shows_real_brand_and_product', () => {
     renderScreen(<MachineDetailPage />);
 
-    expect(screen.getByText('Maison Aurore')).toBeTruthy();
+    expect(screen.getByText('Thương hiệu: Maison Aurore')).toBeTruthy();
     expect(screen.getAllByText(/Aurore Nocturne/).length).toBeGreaterThan(0);
   });
 
@@ -159,7 +159,7 @@ describe('MachineDetailPage (FR-MCH-09)', () => {
     productItems = [];
     renderScreen(<MachineDetailPage />);
 
-    expect(screen.queryByText('Maison Aurore')).toBeNull();
+    expect(screen.queryByText('Thương hiệu: Maison Aurore')).toBeNull();
     expect(screen.queryByText(/Aurore Nocturne/)).toBeNull();
   });
 });

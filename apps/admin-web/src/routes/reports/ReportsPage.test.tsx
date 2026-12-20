@@ -191,8 +191,9 @@ describe('ReportsPage (FR-RPT-16)', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: /expand row|mở rộng/i })[0]!);
     expect(mockOverviewSlots).toHaveBeenCalledWith('b-1');
-    expect(screen.getByText('Kiosk Crescent · #3')).toBeTruthy();
-    expect(screen.getByText('4,5 ml · 37 lượt')).toBeTruthy();
+    const slotRow = screen.getByText('#3').closest('tr')!;
+    expect(within(slotRow).getByText('Kiosk Crescent')).toBeTruthy();
+    expect(within(slotRow).getByText('4,5 ml · 37 lượt')).toBeTruthy();
   });
 
   it('test_FR_RPT_16_brand_admin_sees_own_brand_opened', () => {
