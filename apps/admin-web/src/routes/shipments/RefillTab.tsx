@@ -424,6 +424,19 @@ export function RefillTab({
           {record.sameDecanterAndInstaller && (
             <Tag color="orange">{t('ui.sameDecanterAndInstaller')}</Tag>
           )}
+          {/* FR-INV-43 (ADR-0062 mục 2): công tắc bình lúc đóng phiếu. */}
+          {record.bottlePresenceAtClose === 'PRESENT' && (
+            <Tag color="green">
+              {t(
+                record.bottleSwapObserved
+                  ? 'ui.refillBottleSwapObserved'
+                  : 'ui.refillBottlePresentAtClose',
+              )}
+            </Tag>
+          )}
+          {record.bottlePresenceAtClose === 'UNKNOWN' && (
+            <Tag color="orange">{t('ui.refillBottleUnconfirmed')}</Tag>
+          )}
         </Space>
       ),
     },

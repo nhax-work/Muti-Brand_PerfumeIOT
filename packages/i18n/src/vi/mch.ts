@@ -35,6 +35,10 @@ export const mch = {
   machineDisabledCannotEnableSlot: 'Máy chứa slot đã bị vô hiệu hóa, không bật slot được',
   slotOccupied: 'Slot đang có hóa đơn thuê, không xóa được',
   slotChangedConcurrently: 'Slot vừa được thay đổi bởi thao tác khác, vui lòng tải lại và thử lại',
+  // FR-MCH-21 (ADR-0062 mục 1): mở khóa slot bị rút bình bằng mã tem
+  bottleCheckAbsent: 'Máy vẫn báo slot không có bình. Cắm lại bình rồi thử lại',
+  bottleCheckNoBottle: 'Slot không có chai đang lắp — mở phiếu nạp để lắp chai',
+  bottleCheckSealInvalid: 'Mã tem không khớp chai đang lắp ở slot này',
   drainingDirectSetForbidden:
     'Không đặt thẳng chế độ "đang dừng bán chờ bảo trì" được. Hãy chọn Bảo trì để hệ thống tự chuyển',
   reasonRequired: 'Lý do là bắt buộc khi ép bảo trì khẩn cấp',

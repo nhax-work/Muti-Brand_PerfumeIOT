@@ -4,6 +4,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MqttClientAdapter } from '../../apps/api/src/adapters/mqtt/index.js';
 import { AlrService } from '../../apps/api/src/modules/alr/index.js';
+import { BottleCheckService } from '../../apps/api/src/modules/mch/index.js';
 import { IotMqttGateway } from '../../apps/api/src/modules/iot/iot.mqtt.js';
 import {
   IotService,
@@ -40,6 +41,7 @@ beforeAll(async () => {
     config,
     app.get(AlrService),
     new DoorAccessStore({ now: () => now }),
+    app.get(BottleCheckService),
   );
   const adapter = app.get(MqttClientAdapter);
   vi.spyOn(adapter, 'subscribe').mockImplementation((pattern, _qos, handle) => {

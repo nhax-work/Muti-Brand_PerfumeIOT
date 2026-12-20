@@ -100,6 +100,39 @@ export function useMqttMonitor(machineId: string, live = true) {
   });
 }
 
+export type SlotReconciliation = components['schemas']['SlotReconciliation'];
+
+/** FR-IOT-16: đối chiếu chai hệ thống ghi với công tắc bình, làm mới theo nhịp telemetry. */
+export function useSlotReconciliation(machineId: string) {
+  return useQuery({
+    queryKey: ['slot-reconciliation', machineId],
+    refetchInterval: 15000,
+    refetchIntervalInBackground: false,
+    queryFn: () =>
+      unwrap(
+        api.GET('/machines/{id}/slot-reconciliation', { params: { path: { id: machineId } } }),
+      ),
+  });
+}
+
+/** FR-MCH-21: nhập lại mã tem của chai đang lắp để mở khóa slot bị rút bình (ADR-0062 mục 1). */
+export function useConfirmSlotBottle(machineId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slotId, sealCode }: { slotId: string; sealCode: string }) =>
+      unwrap(
+        api.POST('/slots/{id}/bottle-check', {
+          params: { path: { id: slotId } },
+          body: { sealCode },
+        }),
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['slot-reconciliation', machineId] });
+      void queryClient.invalidateQueries({ queryKey: ['machine-slots'] });
+    },
+  });
+}
+
 export function useDoorAccess(machineId: string) {
   return useQuery({
     queryKey: ['door-access', machineId],

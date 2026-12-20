@@ -1,4 +1,5 @@
 export { MchModule } from './mch.module.js';
+export { BottleCheckService, type BottleReport } from './bottle-check.service.js';
 export {
   MachineModeService,
   type MaintenanceTicketRef,

@@ -33,6 +33,8 @@ export interface ArmableOrder {
   readonly slotNumber: number;
   /** `null` khi slot chưa hiệu chuẩn (FR-MCH-06). */
   readonly dosageMl: string | null;
+  /** Slot bị khóa vì bình bị rút sau khi khách trả tiền (FR-MCH-21, ADR-0062). */
+  readonly bottleCheckRequired: boolean;
 }
 
 export interface NewCommand {
@@ -171,7 +173,13 @@ export class DspQueries {
       .selectFrom('orders as o')
       .innerJoin('machines as m', 'm.id', 'o.machine_id')
       .innerJoin('machine_slots as ms', 'ms.id', 'o.slot_id')
-      .select(['o.id', 'm.serial_number', 'ms.slot_number', 'ms.calibrated_dosage_ml'])
+      .select([
+        'o.id',
+        'm.serial_number',
+        'ms.slot_number',
+        'ms.calibrated_dosage_ml',
+        'ms.bottle_check_required_at',
+      ])
       .distinctOn('o.machine_id')
       .where('o.status', '=', 'PAID')
       // FR-ORD-43: khách đã chạm "Tôi đã sẵn sàng", hoặc đã quá READY_CONFIRM_MAX_SEC kể từ lúc trả tiền.
@@ -202,6 +210,7 @@ export class DspQueries {
       machineSerial: r.serial_number,
       slotNumber: r.slot_number,
       dosageMl: r.calibrated_dosage_ml,
+      bottleCheckRequired: r.bottle_check_required_at !== null,
     }));
   }
 

@@ -193,6 +193,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-MCH-17 | Hệ thống phải chuyển slot sang UNAVAILABLE ngay khi bất kỳ điều kiện tại FR-MCH-16 không còn thỏa | BR-002, BR-005 | M |
 | FR-MCH-18 | Hệ thống phải tự chuyển slot sang MAINTENANCE khi `CONSECUTIVE_FAIL_ALERT` lệnh xịt khách hàng liên tiếp trên slot kết thúc bằng FAILED, UNKNOWN hoặc REJECTED với mã khác `PRESS_TIMEOUT` và `CMD_DUPLICATE`; slot chỉ bán lại khi Operations Staff bật lại (FR-MCH-12) (ADR-0015) | BR-002, BR-006 | M |
 | FR-MCH-20 | Hệ thống phải cho Platform Super Admin ghi nhãn camera an ninh gắn với mỗi máy | BR-004 | S |
+| FR-MCH-21 | Hệ thống phải dừng bán riêng slot đang có chai khi thiết bị báo bình bị rút mà slot không có phiếu nạp đang mở, và chỉ mở bán lại khi đóng phiếu nạp của slot hoặc khi Platform Super Admin/Operations Staff nhập lại đúng mã tem của chai đang lắp lúc thiết bị không báo slot trống (ADR-0062) | BR-005, BR-010 | M |
 
 ## A6. FR-SLT — Hóa đơn thuê slot
 
@@ -358,6 +359,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-INV-39 | Hệ thống phải cho Brand Admin yêu cầu trích hình một phiếu nạp của thương hiệu mình trong `CAMERA_FOOTAGE_REQUEST_MAX_DAYS` ngày, và thông báo kết quả: đã đính hình hoặc không có hình kèm lý do | BR-005, BR-012 | M |
 | FR-INV-40 | Hệ thống phải cho Inventory Staff mở nguyên chai gốc của một lô, rót hết sang chai nền tảng (mỗi chai tối đa `PLATFORM_BOTTLE_MAX_ML` ml), ghi phiếu chiết kèm ảnh chai gốc còn niêm phong, và in tem niêm phong cho từng chai nền tảng (ADR-0038) | BR-005, BR-008 | M |
 | FR-INV-41 | Hệ thống phải chỉ cho lắp vào slot chai nền tảng, và yêu cầu nhân viên nhập đúng mã tem niêm phong trên nắp chai và xác nhận tem còn nguyên vẹn khi đóng phiếu nạp (ADR-0038) | BR-005, BR-008 | M |
+| FR-INV-43 | Hệ thống phải từ chối đóng phiếu nạp khi công tắc bình của slot báo không có bình, và lưu trên phiếu trạng thái công tắc lúc đóng cùng việc có thấy bình được rút ra rồi cắm lại trong lúc phiếu mở; công tắc chưa xác định thì vẫn cho đóng và ghi rõ máy không xác nhận được bình (ADR-0062) | BR-005, BR-008 | M |
 
 ## A10. FR-RFQ — Yêu cầu bổ sung nước hoa
 
@@ -475,6 +477,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-IOT-13 | Thiết bị phải hiển thị trạng thái tạm ngưng trên kiosk khi không liên lạc được với hệ thống | BR-001, BR-010 | M |
 | FR-IOT-14 | Hệ thống phải lưu lịch sử dữ liệu telemetry để phục vụ báo cáo và phân tích | BR-007 | S |
 | FR-IOT-15 | Hệ thống phải hỗ trợ cập nhật firmware từ xa có xác minh chữ ký | BR-004 | W |
+| FR-IOT-16 | Hệ thống phải cho tài khoản nền tảng đối chiếu theo từng slot chai hệ thống ghi với trạng thái bình máy báo, kèm số lượt và số ml đã xịt của chai đang lắp, tách lượt khách và lượt thử (ADR-0062) | BR-005, BR-008 | M |
 
 ## A14. FR-ALR — Cảnh báo
 
@@ -497,6 +500,7 @@ Các FR trong nhóm DSP và IOT có chủ ngữ "Thiết bị phải…" là **r
 | FR-ALR-15 | Hệ thống phải gửi cảnh báo vận hành qua kênh ngoài như email hoặc Zalo cho người chịu trách nhiệm (phần thông báo về tiền và hàng tách sang FR-ALR-16) | BR-006 | W |
 | FR-ALR-16 | Hệ thống phải gửi email cho Brand Admin, và lưu trạng thái gửi làm bằng chứng, các thông báo: thanh toán thuê slot thành công, hóa đơn bắt đầu hiệu lực, sắp hết hạn, vào ân hạn, sắp thanh lý, đã thanh lý, hàng trả về sẵn sàng và kỳ chi trả doanh thu (ADR-0013) | BR-009, BR-013 | M |
 | FR-ALR-18 | Hệ thống phải sinh cảnh báo ngay khi thiết bị báo cửa mở mà máy không ở chế độ MAINTENANCE, không có phiếu nạp đang mở và không có phiếu bảo trì đang xử lý (ADR-0038) | BR-006, BR-010 | M |
+| FR-ALR-19 | Hệ thống phải sinh cảnh báo mức HIGH, báo nền tảng và thương hiệu của đúng slot, mỗi lần thiết bị báo bình bị rút khỏi slot đang có chai mà không có phiếu nạp mở, trừ khi máy ở chế độ MAINTENANCE hoặc có phiếu bảo trì đang xử lý (ADR-0062) | BR-006, BR-010 | M |
 
 ## A15. FR-MNT — Bảo trì
 
@@ -710,10 +714,10 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 
 | Ưu tiên | Số FR |
 |---|---|
-| **M — Must** (phạm vi MVP 13 tuần) | 317 |
+| **M — Must** (phạm vi MVP 13 tuần) | 321 |
 | **S — Should** (làm nếu còn thời gian sau tuần 9) | 22 |
 | **W — Won't** (chuyển sang Future Work) | 3 |
-| **Tổng FR** (không tính mức X) | **342** |
+| **Tổng FR** (không tính mức X) | **346** |
 | **X — Bãi bỏ** (giữ số hiệu, không tính) | 9 |
 | **Tổng NFR** | **52** |
 
@@ -726,12 +730,12 @@ Hệ quả: tổng số vai trò trên nền tảng giảm còn 4 (Platform Supe
 | AUTH | 12 | RFQ | 12 |
 | BND | 14 | ORD | 43 |
 | USR | 7 | DSP | 27 |
-| PRD | 6 | IOT | 15 |
-| MCH | 18 | ALR | 17 |
+| PRD | 6 | IOT | 16 |
+| MCH | 19 | ALR | 18 |
 | SLT | 50 | MNT | 20 |
 | EXP | 28 | RPT | 16 |
 | REV | 7 | AUD | 11 |
-| INV | 33 | | |
+| INV | 34 | | |
 
 **Ghi chú bổ sung (2026-09-15).** FR-MCH-15÷17, FR-SLT-19÷29 và FR-INV-22÷28 được thêm để lấp các khoảng trống nghiệp vụ: (1) luồng Brand Admin tự yêu cầu thuê slot và trigger kích hoạt hóa đơn DRAFT→ACTIVE (FR-SLT-19÷26), (2) hành động gán/đổi sản phẩm cho slot như một chức năng tường minh thay vì ràng buộc ngầm định (FR-SLT-27÷29), (3) định nghĩa tường minh điều kiện AVAILABLE/UNAVAILABLE của slot, hợp nhất các ràng buộc rải rác ở FR-SLT-11 và FR-INV-12 (FR-MCH-15÷17), và (4) luồng Brand Admin khai báo và Inventory Staff đối soát lô hàng gửi đến kho nền tảng theo quyết định nghiệp vụ #1 (FR-INV-22÷28).
 
@@ -929,3 +933,13 @@ không có migration.
 
 Cùng ngày áp ADR-0062 mục 7: danh sách hóa đơn và thẻ slot hiện máy, số slot, ngày bắt đầu, ngày kết thúc và
 số ngày còn lại. Chỉ đổi giao diện; không thêm FR, ngưỡng, mã lỗi hay contract.
+
+Cùng ngày áp ADR-0062 mục 3: đối chiếu theo slot chai hệ thống ghi với công tắc bình máy báo. Thêm FR-IOT-16
+và viết AC. Thống kê: M +1; dòng IOT trong bảng phân bố sửa thành 16. Không thêm ngưỡng hay mã lỗi (dùng lại
+`MACHINE_OFFLINE_SEC`). Contract thêm `GET /machines/{id}/slot-reconciliation`, không có migration.
+
+Ngày 2026-12-20 áp ADR-0062 mục 1, 2: công tắc bình khóa slot khi bình bị rút và làm bằng chứng lúc đóng phiếu
+nạp. Thêm FR-MCH-21, FR-ALR-19, FR-INV-43 và viết AC. Thống kê: M +3; MCH, ALR, INV mỗi dòng +1. Thêm mã lỗi
+`BOTTLE_NOT_DETECTED`; không thêm ngưỡng (dùng lại `MACHINE_OFFLINE_SEC`). Contract: migration
+`1797753600000_adr-0062-khoa-slot-khi-rut-binh.sql` (`machine_slots.bottle_check_required_at`,
+`refill_sessions.bottle_presence_at_close`, `bottle_swap_observed`), endpoint `POST /slots/{id}/bottle-check`.

@@ -40,6 +40,7 @@ import { MachineModeModal } from './components/MachineModeModal';
 import { MachineLocationModal } from './components/MachineLocationModal';
 import { PeriodicMaintenanceCard } from './components/PeriodicMaintenanceCard';
 import { SlotCard } from './components/SlotCard';
+import { SlotReconciliationCard } from './components/SlotReconciliationCard';
 import { SlotConfigModal } from './components/SlotConfigModal';
 import { StatusHistoryCard } from './components/StatusHistoryCard';
 import { TelemetryCard } from './components/TelemetryCard';
@@ -444,6 +445,9 @@ export default function MachineDetailPage() {
               </div>
             )}
           </PageCard>
+        )}
+        {section === 'slots' && slots && slots.length > 0 && (
+          <SlotReconciliationCard machineId={machine.id} canOperate={canPushConfig} />
         )}
 
         {section === 'connection' && (

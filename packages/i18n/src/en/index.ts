@@ -148,6 +148,10 @@ export const en: SameKeysAs<typeof vi> = {
     machineDisabledCannotEnableSlot:
       'The machine hosting this slot is disabled, so the slot cannot be enabled',
     slotOccupied: 'The slot has an active rental and cannot be removed',
+    bottleCheckAbsent:
+      'The machine still reports no bottle in this slot. Put the bottle back and try again',
+    bottleCheckNoBottle: 'This slot has no bottle installed — open a refill session to install one',
+    bottleCheckSealInvalid: 'The seal code does not match the bottle installed in this slot',
     slotChangedConcurrently:
       'The slot was changed by another operation, please reload and try again',
     drainingDirectSetForbidden:
@@ -177,6 +181,9 @@ export const en: SameKeysAs<typeof vi> = {
       'The device reported the door open while the machine had no open refill session, no maintenance ticket in progress and was not in maintenance mode. Check the camera and the stock in the machine.',
     actuatorFaultTitle: 'Dispensing actuator fault at slot {slot}',
     actuatorFaultContent: 'The device reported a fault in the dispensing actuator of slot {slot}.',
+    bottleRemovedTitle: 'Bottle removed from slot {slot}',
+    bottleRemovedContent:
+      'The bottle switch reported no bottle in slot {slot} while the slot had a bottle installed and no open refill session. The slot has stopped selling until a refill session is closed or the bottle seal code is entered again.',
     alertAssignedSubject: 'An alert has been assigned to you: {title}',
     alertAssignedContent:
       'You have been assigned a {severity} alert at machine {machine}: {title}.',
@@ -215,6 +222,7 @@ export const en: SameKeysAs<typeof vi> = {
     SLOT_EMPTY: 'Slot empty',
     DOOR_OPEN_UNAUTHORIZED: 'Machine door opened without authorization',
     DOOR_OPEN_TOO_LONG: 'Machine door open too long',
+    BOTTLE_REMOVED: 'Bottle removed from slot',
   },
 
   notificationStatus: {
@@ -1075,6 +1083,29 @@ export const en: SameKeysAs<typeof vi> = {
     mqttBottlePresent: 'Present',
     mqttBottleAbsent: 'Absent',
     mqttBottleUnknown: 'Unknown',
+    slotReconciliationTitle: 'Bottle check',
+    slotReconciliationLead:
+      'Compares the bottle the system has on record with what the bottle switch reports. The switch only knows a bottle is there, not which one: the right bottle still relies on the seal code and photo. Dispensed ml is estimated as sprays × calibrated dose.',
+    slotReconciliationSystem: 'System record',
+    slotReconciliationReported: 'Machine reports',
+    slotReconciliationResult: 'Result',
+    slotReconciliationMatch: 'Match',
+    slotReconciliationMismatch: 'Mismatch',
+    slotReconciliationUnknown: 'Unknown',
+    slotReconciliationNoBottle: 'No bottle',
+    slotReconciliationCustomer: 'Customer sprays',
+    slotReconciliationTest: 'Test sprays',
+    slotReconciliationSprays: '{count} sprays · {ml} ml',
+    slotReconciliationRemaining: 'Remaining',
+    slotReconciliationEmpty: 'This machine has no slots',
+    slotBottleCheckLocked: 'Locked: bottle removed',
+    slotBottleCheckSince: 'Since {time}',
+    slotBottleCheckConfirm: 'Enter seal code again',
+    slotBottleCheckModalTitle: 'Unlock slot #{slot}',
+    slotBottleCheckModalHint:
+      'Check the installed bottle, then enter the seal code printed on it. The slot unlocks only when the machine no longer reports it empty. Closing a refill session for the slot also unlocks it.',
+    slotBottleCheckSealCode: 'Seal code',
+    slotBottleCheckDone: 'Slot unlocked',
     mqttHint:
       'Refreshes every 5 seconds. Publishing to the broker does not prove the ESP received configuration or executed a command.',
     mqttLive: 'Auto refresh',
@@ -2193,6 +2224,9 @@ export const en: SameKeysAs<typeof vi> = {
       'If the seal is torn or shows VOID, do not install — report the bottle damaged.',
     sealIntactRequired: 'Confirm the seal is intact',
     sameDecanterAndInstaller: 'Same decanter and installer',
+    refillBottlePresentAtClose: 'Machine saw the bottle at close',
+    refillBottleSwapObserved: 'Machine saw the bottle removed and reinserted',
+    refillBottleUnconfirmed: 'Machine could not confirm the bottle',
     expectedShipDate: 'Expected Ship Date',
     discrepancyNotes: 'Discrepancy Notes',
     authenticityStatusLabel: 'Authenticity Status',
@@ -3639,6 +3673,8 @@ export const en: SameKeysAs<typeof vi> = {
     bottleNotDecanted:
       'This is an original brand bottle — decant it into a sealed platform bottle before installing',
     sealCodeInvalid: 'The seal code does not match the selected bottle — do not install it',
+    bottleNotDetected:
+      'The machine reports no bottle in this slot. Insert the bottle, then close the session',
     sealCodeDuplicate: 'Duplicate seal codes are not allowed',
     sealCodeTaken: 'This seal code is already assigned to another bottle',
     sealCodeNotDeclared: 'Seal code {code} does not belong to this declaration',

@@ -955,6 +955,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/slots/{id}/bottle-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhập lại mã tem để mở khóa slot bị rút bình
+         * @description FR-MCH-21 (ADR-0062 mục 1): Platform Super Admin hoặc Operations Staff (quyền machine.operate) nhập lại mã tem của chai đang lắp để gỡ khóa slot. Chỉ nhận khi công tắc bình không báo ABSENT — báo ABSENT trả BOTTLE_NOT_DETECTED; mã tem sai trả SEAL_CODE_INVALID; slot không có chai đang lắp trả SLOT_UNAVAILABLE. Slot không bị khóa thì trả nguyên slot, không ghi gì. Ghi nhật ký mch.slot.bottle_check_confirmed.
+         */
+        post: operations["confirmSlotBottle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/machine-sales-stops": {
         parameters: {
             query?: never;
@@ -2804,7 +2826,7 @@ export interface paths {
         put?: never;
         /**
          * Đóng phiếu nạp
-         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07). ADR-0056: bắt buộc multipart kèm ít nhất một ảnh chứng minh đã nạp.
+         * @description FR-INV-13, FR-INV-14, FR-INV-31: ghi nhận chai cũ và chai mới; lượng còn lại của chai cũ là ước tính `currentEstimatedMl` lúc tháo (ADR-0019); checklist phải hoàn tất trước khi đóng. Đóng phiếu thì khôi phục giám sát cảnh báo cửa mở cho slot đó. Chai không thuộc thương hiệu thuê slot trả BOTTLE_NOT_OWNED (FR-INV-06); chai quá hạn trả BOTTLE_EXPIRED (FR-INV-08); chai lệch sản phẩm cấu hình cho slot trả PRODUCT_MISMATCH (FR-INV-07); slot đã có chai hoạt động trả SLOT_HAS_ACTIVE_BOTTLE (FR-MCH-07). Chai gốc chưa chiết trả BOTTLE_NOT_DECANTED; mã tem sai trả SEAL_CODE_INVALID (FR-INV-41, ADR-0038). Chai thuộc lô chưa duyệt giấy tờ chính hãng trả BATCH_NOT_APPROVED (FR-INV-35); chai không ở IN_STOCK trả BOTTLE_NOT_IN_STOCK; phiếu không ở STARTED trả REFILL_SESSION_NOT_OPEN (ADR-0017). Yêu cầu bổ sung liên kết chuyển COMPLETED (FR-RFQ-09). Ghi nhật ký (FR-AUD-07). ADR-0056: bắt buộc multipart kèm ít nhất một ảnh chứng minh đã nạp. FR-INV-43 (ADR-0062): công tắc bình báo ABSENT trả BOTTLE_NOT_DETECTED; PRESENT hoặc UNKNOWN thì đóng và lưu bottlePresenceAtClose, bottleSwapObserved. Đóng phiếu gỡ khóa slot của FR-MCH-21.
          */
         post: operations["closeRefillSession"];
         delete?: never;
@@ -4222,6 +4244,28 @@ export interface paths {
          * @description FR-IOT-04, FR-IOT-14, FR-MNT-08: lịch sử số đo cảm biến phục vụ chẩn đoán và báo cáo.
          */
         get: operations["listSensorReadings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/machines/{id}/slot-reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Đối chiếu bình theo slot
+         * @description FR-IOT-16 (ADR-0062 mục 3): với từng slot, đặt cạnh nhau điều hệ thống ghi (có chai đang lắp hay không) và điều máy báo qua công tắc bình (ADR-0060), kèm số lượt và số ml đã xịt của chai đang lắp. Trạng thái máy báo chỉ tính khi máy ONLINE và bản tin nhận không quá MACHINE_OFFLINE_SEC, cùng quy tắc với cấu hình kiosk; nếu không là UNKNOWN. Chỉ tài khoản có machine.view.
+         */
+        get: operations["getSlotReconciliation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5727,6 +5771,15 @@ export interface components {
             monthlyRentPrice?: components["schemas"]["Money"] | null;
             /** @description Phí lưu kho mỗi ngày khi hóa đơn của slot ở GRACE (FR-SLT-32, ADR-0037). */
             graceFeePerDay?: components["schemas"]["Money"];
+            /**
+             * Format: date-time
+             * @description Lúc máy báo bình bị rút khỏi slot đang có chai (FR-MCH-21, ADR-0062). Khác null thì slot bị khóa, không nhận đơn mới, tới khi đóng phiếu nạp của slot hoặc nhập lại mã tem (confirmSlotBottle).
+             */
+            bottleCheckRequiredAt?: string | null;
+        };
+        /** @description Mã tem của chai đang lắp, nhập lại để mở khóa slot sau khi bình bị rút (FR-MCH-21, ADR-0062). Dấu gạch, khoảng trắng và chữ hoa/thường được bỏ qua như lúc lắp chai (FR-INV-41). */
+        SlotBottleCheck: {
+            sealCode: string;
         };
         /** @description Hiệu chuẩn liều lượng, thời gian bơm và ngưỡng cảnh báo của slot (FR-MCH-06, ADR-0045). Đổi thời gian yêu cầu máy không có đơn/lệnh xịt đang hiệu lực; cấu hình có hiệu lực khi thiết bị nhận bản mới. */
         SlotConfigUpdate: {
@@ -7158,6 +7211,13 @@ export interface components {
             decantedBy?: string | null;
             /** @description true khi người chiết chai và người lắp chai là một (performedBy = decantedBy). Không bị chặn, chỉ để kiểm tra ngẫu nhiên ưu tiên (ADR-0038 mục 5.4, 8). */
             sameDecanterAndInstaller?: boolean;
+            /**
+             * @description Công tắc bình lúc đóng phiếu (FR-INV-43, ADR-0062). UNKNOWN = máy không xác nhận được bình, phiếu chỉ dựa vào mã tem và ảnh. Null khi phiếu chưa đóng hoặc đóng trước ADR-0062.
+             * @enum {string|null}
+             */
+            bottlePresenceAtClose?: "PRESENT" | "UNKNOWN" | null;
+            /** @description true khi trong lúc phiếu mở máy đã báo ABSENT rồi sau đó báo PRESENT — bằng chứng đã rút và cắm lại bình (FR-INV-43). Null cùng lúc với bottlePresenceAtClose. */
+            bottleSwapObserved?: boolean | null;
         };
         /**
          * @description ADR-0026. FIRST_INSTALL: hóa đơn đã thanh toán, chưa lắp chai đầu tiên. REFILL_REQUEST: slot có yêu cầu bổ sung đang mở (FR-RFQ). LOW_STOCK: slot đang bán sắp hết hoặc không còn chai mà chưa có yêu cầu bổ sung.
@@ -8033,6 +8093,53 @@ export interface components {
             occurredAt: string;
             /** Format: date-time */
             receivedAt: string;
+        };
+        /** @description Một slot trong bảng đối chiếu (FR-IOT-16). Công tắc chỉ biết có bình, không biết đúng bình: đúng bình vẫn dựa vào mã tem và ảnh của phiếu nạp. */
+        SlotReconciliation: {
+            /** Format: uuid */
+            slotId: string;
+            slotNumber: number;
+            /** @description Hệ thống ghi slot đang có chai lắp (machine_slots.active_bottle_id). */
+            systemHasBottle: boolean;
+            /** @description Chai đang lắp theo hệ thống; null khi không có. */
+            bottle: {
+                /** Format: uuid */
+                bottleId: string;
+                identifier: string;
+                productName: string | null;
+                /** Format: date-time */
+                installedAt: string | null;
+                initialVolumeMl: number;
+            } | null;
+            /**
+             * @description Máy báo qua công tắc bình. UNKNOWN khi máy không ONLINE, bản tin cũ hơn MACHINE_OFFLINE_SEC, chưa có bản tin, hoặc máy tự báo UNKNOWN (chưa bật công tắc, đang chống dội, đọc lỗi).
+             * @enum {string}
+             */
+            reportedPresence: "PRESENT" | "ABSENT" | "UNKNOWN";
+            /**
+             * Format: date-time
+             * @description Thời điểm máy đo của bản tin gần nhất, kể cả khi đã quá cũ.
+             */
+            reportedAt: string | null;
+            /**
+             * @description MATCH khi hệ thống có chai và máy báo PRESENT, hoặc không có chai và máy báo ABSENT. UNKNOWN khi máy báo UNKNOWN. Còn lại là MISMATCH.
+             * @enum {string}
+             */
+            result: "MATCH" | "MISMATCH" | "UNKNOWN";
+            /** @description Lượt xịt khách thành công trên slot kể từ lúc lắp chai đang lắp. */
+            customerDispenseCount: number;
+            /** @description Lượt thử của nhân viên (DIAGNOSTIC) thành công trong cùng khoảng. */
+            testDispenseCount: number;
+            /** @description Ước tính = số lượt × liều hiệu chuẩn hiện tại của slot. Máy không cân chai (ADR-0019) và không lưu liều của từng lượt. */
+            customerDispensedMl: number;
+            testDispensedMl: number;
+            /** @description Lượng còn lại ước tính của chai đang lắp; null khi không có chai. */
+            remainingMl: number | null;
+            /**
+             * Format: date-time
+             * @description Slot đang bị khóa vì bình bị rút (FR-MCH-21, ADR-0062 mục 1); null khi không khóa. Không bắt buộc để bản API cũ vẫn khớp.
+             */
+            bottleCheckRequiredAt?: string | null;
         };
         SensorReading: {
             /** Format: uuid */
@@ -9966,6 +10073,36 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    confirmSlotBottle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotBottleCheck"];
+            };
+        };
+        responses: {
+            /** @description Slot sau khi gỡ khóa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineSlot"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listMachineSalesStops: {
@@ -14792,6 +14929,30 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getSlotReconciliation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["idPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mỗi slot một dòng, theo số slot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotReconciliation"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     pushMachineConfig: {

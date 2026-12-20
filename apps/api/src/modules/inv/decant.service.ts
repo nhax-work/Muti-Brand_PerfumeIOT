@@ -33,7 +33,7 @@ import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { DecantQueries, type CancelledBottle, type DecantSessionRecord } from './decant.queries.js';
 import { isInventoryStaff } from './inv.service.js';
-import { formatSealCode, generateSealCode } from './seal-code.js';
+import { formatSealCode, generateSealCode } from '../../shared/format/seal-code.js';
 
 export type DecantSession = Schema<'DecantSession'>;
 export type DecantSealLabel = Schema<'DecantSealLabel'>;

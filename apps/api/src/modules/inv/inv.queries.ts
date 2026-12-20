@@ -11,6 +11,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { sql, type ExpressionBuilder, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
+import {
+  bottleSwapObserved,
+  currentBottlePresence,
+  type BottlePresenceState,
+} from '../../shared/device/bottle-presence.js';
 import type {
   BatchAuthenticityStatus,
   BottleKind,
@@ -155,6 +160,10 @@ export interface RefillSessionRecord {
   readonly notes: string | null;
   readonly startedAt: Date;
   readonly completedAt: Date | null;
+  /** Công tắc bình lúc đóng phiếu (FR-INV-43); null khi chưa đóng hoặc đóng trước ADR-0062. */
+  readonly bottlePresenceAtClose?: 'PRESENT' | 'UNKNOWN' | null;
+  /** Đã thấy ABSENT rồi PRESENT trong lúc phiếu mở (FR-INV-43). */
+  readonly bottleSwapObserved?: boolean | null;
 }
 
 /** Phiếu nạp kèm thông tin hiển thị: số slot, thương hiệu, sản phẩm cần lắp (ADR-0026). */
@@ -1751,6 +1760,8 @@ export class InvQueries {
       readonly notes: string | null;
       readonly completedAt: Date;
       readonly completionPhotoUrls: readonly string[];
+      readonly bottlePresenceAtClose: 'PRESENT' | 'UNKNOWN';
+      readonly bottleSwapObserved: boolean;
     },
     tx: Executor,
   ): Promise<void> {
@@ -1764,9 +1775,26 @@ export class InvQueries {
         notes: data.notes,
         completed_at: data.completedAt,
         completion_photo_urls: JSON.stringify(data.completionPhotoUrls),
+        bottle_presence_at_close: data.bottlePresenceAtClose,
+        bottle_swap_observed: data.bottleSwapObserved,
       })
       .where('id', '=', id)
       .execute();
+  }
+
+  /**
+   * FR-INV-43 (ADR-0062 mục 2): công tắc bình của slot lúc đóng phiếu, và máy có báo ABSENT rồi PRESENT
+   * trong lúc phiếu mở hay không.
+   */
+  async bottleEvidence(
+    slotId: string,
+    window: { readonly since: Date; readonly now: Date; readonly maxAgeMs: number },
+    tx: Executor,
+  ): Promise<{ presence: BottlePresenceState; swapObserved: boolean }> {
+    return {
+      presence: await currentBottlePresence(tx, slotId, window.now, window.maxAgeMs),
+      swapObserved: await bottleSwapObserved(tx, slotId, window.since, window.now),
+    };
   }
 
   /** Slot nhận chai mới; lượng còn lại ước tính lấy theo chai (FR-INV-09). */
@@ -1782,6 +1810,8 @@ export class InvQueries {
       .set({
         active_bottle_id: bottle.id,
         estimated_remaining_ml: bottle.currentEstimatedMl,
+        // FR-MCH-21: đóng phiếu nạp là một cách gỡ khóa slot bị rút bình (ADR-0062 mục 1, 2).
+        bottle_check_required_at: null,
         // Slot chưa hiệu chuẩn thì chưa quy được ra số lượt — giữ nguyên tới lúc hiệu chuẩn (FR-MCH-06).
         ...(dosage && dosage > 0 ? { estimated_remaining_sprays: Math.floor(ml / dosage) } : {}),
       })
@@ -2180,6 +2210,8 @@ function toRefillSession(r: {
   notes: string | null;
   started_at: Date;
   completed_at: Date | null;
+  bottle_presence_at_close?: string | null;
+  bottle_swap_observed?: boolean | null;
 }): RefillSessionRecord {
   return {
     id: r.id,
@@ -2195,5 +2227,7 @@ function toRefillSession(r: {
     notes: r.notes,
     startedAt: r.started_at,
     completedAt: r.completed_at,
+    bottlePresenceAtClose: (r.bottle_presence_at_close ?? null) as 'PRESENT' | 'UNKNOWN' | null,
+    bottleSwapObserved: r.bottle_swap_observed ?? null,
   };
 }

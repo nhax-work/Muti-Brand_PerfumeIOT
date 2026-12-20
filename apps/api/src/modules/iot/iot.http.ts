@@ -23,6 +23,8 @@ import { IotQueries, type TelemetryFilter } from './iot.queries.js';
 import { IotService } from './iot.service.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { buildMqttMonitor } from './iot.monitor.js';
+import { CLOCK, type Clock } from '../../shared/clock.js';
+import { buildSlotReconciliation } from './slot-reconciliation.js';
 
 const MACHINE_VIEW = 'machine.view';
 const MACHINE_OPERATE = 'machine.operate';
@@ -59,6 +61,7 @@ export class IotController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(IotService) private readonly iot: IotService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   @Get(':id/mqtt-monitor')
@@ -74,6 +77,20 @@ export class IotController {
         this.config.constraint('MACHINE_UNSTABLE_MISSED'),
       this.config.constraint('MACHINE_OFFLINE_SEC'),
     );
+  }
+
+  /** FR-IOT-16 (ADR-0062 mục 3): đối chiếu chai hệ thống ghi với công tắc bình máy báo, theo slot. */
+  @Get(':id/slot-reconciliation')
+  @RequirePermissions(MACHINE_VIEW)
+  async slotReconciliation(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
+    const { id } = parseBody(IdParam, params);
+    const data = await this.queries.slotReconciliation(id);
+    if (!data) throw notFoundFor(actor);
+    return buildSlotReconciliation(data.rows, {
+      online: data.online,
+      now: this.clock.now(),
+      maxAgeMs: this.config.constraint('MACHINE_OFFLINE_SEC') * 1000,
+    });
   }
 
   /** FR-IOT-04, FR-IOT-14, FR-MNT-08 */

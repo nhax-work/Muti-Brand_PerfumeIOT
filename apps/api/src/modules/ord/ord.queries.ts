@@ -92,6 +92,8 @@ export interface SlotOfferRecord {
   readonly productDeletedAt: Date | null;
   /** `null` khi slot chưa hiệu chuẩn (FR-MCH-06) — lệnh xịt không có liều để gửi. */
   readonly calibratedDosageMl: string | null;
+  /** Khác null khi slot bị khóa vì bình bị rút (FR-MCH-21, ADR-0062). */
+  readonly bottleCheckRequiredAt?: Date | null;
 }
 
 /** Hóa đơn đang chiếm dụng một slot và đã gắn sản phẩm — đích ghi sự kiện tương tác kiosk. */
@@ -288,6 +290,7 @@ export class OrdQueries {
         'fp.status as product_status',
         'fp.deleted_at as product_deleted_at',
         'ms.calibrated_dosage_ml',
+        'ms.bottle_check_required_at',
       ])
       .where('ms.machine_id', '=', machineId)
       .orderBy('ms.slot_number');
@@ -317,6 +320,7 @@ export class OrdQueries {
       productStatus: r.product_status,
       productDeletedAt: r.product_deleted_at,
       calibratedDosageMl: r.calibrated_dosage_ml,
+      bottleCheckRequiredAt: r.bottle_check_required_at,
     }));
   }
 

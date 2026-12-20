@@ -22,6 +22,10 @@ export const alr = {
   // FR-ALR-05 (ADR-0038 mục 1.2): thiết bị báo lỗi cơ cấu
   actuatorFaultTitle: 'Lỗi cơ cấu xịt tại slot {slot}',
   actuatorFaultContent: 'Thiết bị báo cơ cấu xịt của slot {slot} đang lỗi.',
+  // FR-ALR-19 (ADR-0062 mục 1): bình bị rút khỏi slot đang có chai, ngoài phiếu nạp
+  bottleRemovedTitle: 'Bình bị rút khỏi slot {slot}',
+  bottleRemovedContent:
+    'Công tắc bình báo slot {slot} không còn bình trong khi slot đang có chai và không có phiếu nạp mở. Slot đã dừng bán tới khi đóng phiếu nạp hoặc nhập lại mã tem của chai.',
   // ADR-0029: phân công cảnh báo
   alertAssignedSubject: 'Bạn được giao xử lý cảnh báo: {title}',
   alertAssignedContent: 'Bạn được giao cảnh báo mức {severity} tại máy {machine}: {title}.',
@@ -63,6 +67,7 @@ export const alertType = {
   SLOT_EMPTY: 'Slot hết hàng',
   DOOR_OPEN_UNAUTHORIZED: 'Cửa máy mở trái phép',
   DOOR_OPEN_TOO_LONG: 'Cửa máy mở quá lâu',
+  BOTTLE_REMOVED: 'Bình bị rút khỏi slot',
 } as const;
 
 export const notificationStatus = {

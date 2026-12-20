@@ -88,7 +88,7 @@ function toMachineDto(r: MachineRecord): MachineDto {
   };
 }
 
-function toSlotDto(r: MachineSlotRecord): MachineSlotDto {
+export function toSlotDto(r: MachineSlotRecord): MachineSlotDto {
   return {
     id: r.id,
     adminEnabled: r.adminEnabled ?? true,
@@ -104,6 +104,7 @@ function toSlotDto(r: MachineSlotRecord): MachineSlotDto {
     currentRentalId: r.currentRentalId,
     monthlyRentPrice: r.monthlyRentPrice,
     graceFeePerDay: r.graceFeePerDay,
+    bottleCheckRequiredAt: r.bottleCheckRequiredAt?.toISOString() ?? null,
   };
 }
 

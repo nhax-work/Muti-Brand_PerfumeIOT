@@ -58,7 +58,11 @@ import {
   type ShipmentRecord,
 } from './inv.queries.js';
 import { buildRefillWorklist, type RefillWorkItem } from './refill-worklist.js';
-import { formatSealCode, generateSealCode, normalizeSealCode } from './seal-code.js';
+import {
+  formatSealCode,
+  generateSealCode,
+  normalizeSealCode,
+} from '../../shared/format/seal-code.js';
 
 export function isInventoryStaff(actor?: AuthenticatedUser): boolean {
   return (
@@ -1188,6 +1192,20 @@ export class InvService {
       if (bottle.sealCode === null || normalizeSealCode(input.sealCode) !== bottle.sealCode) {
         throw new AppError('SEAL_CODE_INVALID', 'inv.sealCodeInvalid');
       }
+      // FR-INV-43 (ADR-0062 mục 2): máy báo không có bình thì chưa lắp xong. UNKNOWN (chưa đấu công tắc,
+      // máy mất kết nối) vẫn cho đóng bằng mã tem và ảnh, phiếu ghi lại để người xem biết.
+      const { presence: bottlePresence, swapObserved: bottleSwap } =
+        await this.queries.bottleEvidence(
+          slot.id,
+          {
+            since: session.startedAt,
+            now,
+            maxAgeMs: this.config.constraint('MACHINE_OFFLINE_SEC') * 1000,
+          },
+          tx,
+        );
+      if (bottlePresence === 'ABSENT')
+        throw new AppError('BOTTLE_NOT_DETECTED', 'inv.bottleNotDetected');
 
       const oldBottleId = slot.activeBottleId;
       const oldBottle =
@@ -1207,6 +1225,8 @@ export class InvService {
           notes: input.notes?.trim() || null,
           completedAt: now,
           completionPhotoUrls,
+          bottlePresenceAtClose: bottlePresence,
+          bottleSwapObserved: bottleSwap,
         },
         tx,
       );
@@ -1291,6 +1311,8 @@ export class InvService {
             rentalId: rental.id,
             machineTestConfirmed: true,
             completionPhotoCount: completionPhotoUrls.length,
+            bottlePresenceAtClose: bottlePresence,
+            bottleSwapObserved: bottleSwap,
           },
         },
         tx,
@@ -1801,6 +1823,8 @@ export function toRefillDto(r: RefillSessionRecord | RefillSessionView): RefillS
     notes: r.notes,
     startedAt: r.startedAt.toISOString(),
     completedAt: iso(r.completedAt),
+    bottlePresenceAtClose: r.bottlePresenceAtClose ?? null,
+    bottleSwapObserved: r.bottleSwapObserved ?? null,
   };
 }
 
