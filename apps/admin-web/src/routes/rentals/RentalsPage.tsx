@@ -10,7 +10,7 @@ import { useNameLookups } from '@/shared/lookups';
 import { useI18n } from '@/shared/i18n';
 import { useSlotRentals, type RentalInvoiceStage, type SlotRental } from './api';
 import { formatDate, formatVnd } from '@/shared/format';
-import { Page, PageCard, PageHead } from '@/shared/ui';
+import { Page, PageCard, PageHead, TwoLine } from '@/shared/ui';
 import { RentalTermLabel } from './RentalTermLabel';
 import { STAGE_TAGS } from './stage-tags';
 
@@ -46,7 +46,7 @@ export default function RentalsPage() {
       title: t('ui.invoiceNumber'),
       dataIndex: 'invoiceNumber',
       key: 'invoiceNumber',
-      width: 210,
+      width: 200,
       // Super Admin xem mọi thương hiệu: tên thương hiệu nằm dưới số hóa đơn thay vì một cột riêng,
       // để bảng vừa khung 1280px.
       render: (invoiceNumber: string | null, record) => (
@@ -66,16 +66,24 @@ export default function RentalsPage() {
       title: t('ui.rentalMachineSlot'),
       dataIndex: 'slotId',
       key: 'slot',
-      render: (slotId: string) => <Text className="text-nowrap">{slotLabel(slotId)}</Text>,
+      width: 200,
+      // Tên máy ở dòng trên (được xuống dòng), "Slot #N" ở dòng dưới: một dòng `nowrap` thì tên máy dài
+      // tràn sang cột Giai đoạn vì bảng cuộn ngang chia bề rộng cột cố định.
+      render: (slotId: string) => {
+        const label = slotLabel(slotId);
+        const cut = label.lastIndexOf(' · ');
+        return cut < 0 ? label : <TwoLine main={label.slice(0, cut)} sub={label.slice(cut + 3)} />;
+      },
     },
     {
       title: t('ui.rentalStage'),
       dataIndex: 'stage',
       key: 'stage',
+      width: 170,
       render: (stage: RentalInvoiceStage, record) => {
         const config = STAGE_TAGS[stage] || { color: 'default', labelKey: stage };
         return (
-          <Space>
+          <Space wrap size={4}>
             <Tag color={config.color}>{t(config.labelKey as never)}</Tag>
             {record.nonRenewalRequestedAt && <Tag color="orange">{t('ui.nonRenewingTag')}</Tag>}
           </Space>
@@ -86,6 +94,7 @@ export default function RentalsPage() {
       title: t('ui.totalFee'),
       dataIndex: 'totalAmount',
       key: 'totalAmount',
+      width: 140,
       align: 'right',
       render: (amount: string | null) => (
         <Text strong className="text-nowrap">
@@ -96,6 +105,7 @@ export default function RentalsPage() {
     {
       title: t('ui.rentalPeriod'),
       key: 'period',
+      width: 190,
       // Ngày bắt đầu, ngày kết thúc và số ngày còn lại (ADR-0062 mục 7). Chờ nạp hàng thì chưa có
       // ngày: kỳ thuê tính từ lúc lắp chai (FR-SLT-24).
       render: (_, record) => (
@@ -115,6 +125,7 @@ export default function RentalsPage() {
       title: t('ui.pricePerSpray'),
       dataIndex: 'pricePerSpray',
       key: 'pricePerSpray',
+      width: 120,
       align: 'right',
       render: (price: string | null) => (
         <Text className="text-nowrap">{price ? formatVnd(price) : '—'}</Text>
@@ -196,7 +207,9 @@ export default function RentalsPage() {
             columns={columns}
             dataSource={rentals}
             loading={isLoading}
-            scroll={{ x: 1080 }}
+            // Bằng tổng bề rộng các cột: màn rộng hơn thì chia thêm, hẹp hơn thì cuộn ngang, không cột nào
+            // bị ép nhỏ hơn nội dung rồi tràn sang cột bên cạnh.
+            scroll={{ x: 1160 }}
             pagination={{
               current: page,
               pageSize,
