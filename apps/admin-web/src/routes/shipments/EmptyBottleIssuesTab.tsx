@@ -52,6 +52,8 @@ import {
 import { DecantGuideIllustrations } from './DecantGuideIllustrations';
 import { ShipmentEvidenceGallery } from './ShipmentEvidence';
 import { PhotoPicker } from './ShipmentPhotos';
+import { BottleSealSheet, BoxSealSheet } from './SealPrint';
+import { usePrintRoot } from './usePrintRoot';
 
 export function EmptyBottleIssuesTab({
   canRequest,
@@ -108,6 +110,10 @@ export function EmptyBottleIssuesTab({
   const [confirming, setConfirming] = useState<EmptyBottleIssue | null>(null);
   const [confirmForm] = Form.useForm<{ receivedQuantity: number; discrepancyNotes?: string }>();
   const receivedQty = Form.useWatch('receivedQuantity', confirmForm);
+  const issuedQtyInput = Form.useWatch('issuedQuantity', issueForm);
+  const issuingPrint = usePrintRoot();
+  const boxSealPrint = usePrintRoot();
+  const guidePrint = usePrintRoot();
 
   const handleCreate = async () => {
     const values = await createForm.validateFields().catch(() => null);
@@ -591,24 +597,24 @@ export function EmptyBottleIssuesTab({
               textAlign: 'center',
             }}
           >
-            <div className="seal-labels-print">
-              <div className="seal-label" style={{ textAlign: 'center' }}>
-                <Typography.Text type="secondary">
-                  {t('ui.boxSealCode')} · {issuing.brandName} ·{' '}
-                  {issuing.suggestedQuantity ?? issuing.requestedQuantity} chai rỗng
-                </Typography.Text>
-                <Typography.Text code strong className="seal-label-code">
-                  {issuing.boxSealCode}
-                </Typography.Text>
-              </div>
-            </div>
+            <BoxSealSheet
+              printRef={issuingPrint.ref}
+              seal={{
+                code: issuing.boxSealCode,
+                issueId: issuing.id,
+                brandName: issuing.brandName ?? '',
+                shippingAddress: issuing.shippingAddress,
+                quantity: issuedQtyInput ?? issuing.suggestedQuantity ?? issuing.requestedQuantity,
+                plannedVolumeMl: issuing.plannedVolumeMl,
+              }}
+            />
             <div style={{ marginTop: 10 }}>
               <Button
                 type="primary"
                 icon={<PrinterOutlined />}
                 onClick={() => {
                   setBoxSealPrinted(true);
-                  window.print();
+                  issuingPrint.print();
                 }}
               >
                 {t('ui.printBoxSeal')}
@@ -683,7 +689,7 @@ export function EmptyBottleIssuesTab({
         title={t('ui.boxSealCode')}
         open={boxSealIssue !== null}
         onCancel={() => setBoxSealIssue(null)}
-        width={420}
+        width={640}
         footer={[
           <Button key="close" onClick={() => setBoxSealIssue(null)}>
             {t('ui.close')}
@@ -692,24 +698,25 @@ export function EmptyBottleIssuesTab({
             key="print"
             type="primary"
             icon={<PrinterOutlined />}
-            onClick={() => window.print()}
+            onClick={boxSealPrint.print}
           >
             {t('ui.printBoxSeal')}
           </Button>,
         ]}
       >
-        {boxSealIssue && (
-          <div className="seal-labels-print">
-            <div className="seal-label" style={{ textAlign: 'center' }}>
-              <Typography.Text type="secondary">
-                {t('ui.boxSealCode')} · {boxSealIssue.brandName} ·{' '}
-                {boxSealIssue.issuedQuantity ?? boxSealIssue.requestedQuantity} chai rỗng
-              </Typography.Text>
-              <Typography.Text code strong className="seal-label-code">
-                {boxSealIssue.boxSealCode}
-              </Typography.Text>
-            </div>
-          </div>
+        {boxSealIssue?.boxSealCode && (
+          <BoxSealSheet
+            printRef={boxSealPrint.ref}
+            seal={{
+              code: boxSealIssue.boxSealCode,
+              issueId: boxSealIssue.id,
+              issuedAt: boxSealIssue.issuedAt,
+              brandName: boxSealIssue.brandName ?? '',
+              shippingAddress: boxSealIssue.shippingAddress,
+              quantity: boxSealIssue.issuedQuantity ?? boxSealIssue.requestedQuantity,
+              plannedVolumeMl: boxSealIssue.plannedVolumeMl,
+            }}
+          />
         )}
       </Modal>
 
@@ -722,12 +729,7 @@ export function EmptyBottleIssuesTab({
           <Button key="close" onClick={() => setGuideIssue(null)}>
             {t('ui.close')}
           </Button>,
-          <Button
-            key="print"
-            type="primary"
-            icon={<PrinterOutlined />}
-            onClick={() => window.print()}
-          >
+          <Button key="print" type="primary" icon={<PrinterOutlined />} onClick={guidePrint.print}>
             {t('ui.printSealLabels')}
           </Button>,
         ]}
@@ -739,18 +741,20 @@ export function EmptyBottleIssuesTab({
               <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
                 {t('ui.sealCodesColumn')} ({guideIssue.sealCodes?.length ?? 0})
               </Typography.Text>
-              <div className="seal-labels-print">
-                {(guideIssue.sealCodes ?? []).map((code, idx) => (
-                  <div key={code} className="seal-label" style={{ textAlign: 'center' }}>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      #{idx + 1} · {guideIssue.brandName}
-                    </Typography.Text>
-                    <Typography.Text code strong className="seal-label-code">
-                      {code}
-                    </Typography.Text>
-                  </div>
-                ))}
-              </div>
+              <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
+                {t('ui.sealSheetHint')}
+              </Typography.Paragraph>
+              <BottleSealSheet
+                printRef={guidePrint.ref}
+                seals={(guideIssue.sealCodes ?? []).map((code, idx, all) => ({
+                  code,
+                  no: idx + 1,
+                  total: all.length,
+                  brandName: guideIssue.brandName ?? '',
+                  issueId: guideIssue.id,
+                  receivedAt: guideIssue.receivedAt,
+                }))}
+              />
             </div>
           </Space>
         )}
