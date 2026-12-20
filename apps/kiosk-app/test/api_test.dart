@@ -68,12 +68,12 @@ void main() {
       expect(catalog.outOfService, isFalse);
 
       mode = 'MAINTENANCE';
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(catalog.outOfService, isTrue);
 
       mode = 'NORMAL';
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(catalog.outOfService, isFalse);
       catalog.dispose();
@@ -81,9 +81,56 @@ void main() {
   );
 
   test('tạo đơn vẫn được chờ lâu hơn một chu kỳ hỏi danh mục', () {
+    expect(KioskConfig.catalogPoll, const Duration(seconds: 2));
     expect(KioskConfig.requestTimeout, const Duration(seconds: 30));
     expect(KioskConfig.busyRetry, const Duration(seconds: 30));
   });
+
+  testWidgets(
+    'test_FR_IOT_13_catalog_receives_connection_changes_every_two_seconds',
+    (tester) async {
+      var status = 'ONLINE';
+      var requests = 0;
+      final catalog = CatalogController(
+        KioskApi(
+          testConfig(),
+          client: MockClient((_) async {
+            requests++;
+            return http.Response(
+              jsonEncode({
+                'machineSerial': 'M001',
+                'machineStatus': status,
+                'operatingMode': 'NORMAL',
+                'items': <Object>[],
+              }),
+              200,
+            );
+          }),
+        ),
+      )..start();
+      await tester.pump();
+      expect(requests, 1);
+      status = 'UNSTABLE';
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(requests, 1);
+      expect(catalog.data!.machineStatus, 'ONLINE');
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(requests, 2);
+      expect(catalog.data!.machineStatus, 'UNSTABLE');
+      status = 'OFFLINE';
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(catalog.outOfService, isTrue);
+      expect(catalog.isFreshFor('M001'), isFalse);
+      status = 'ONLINE';
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(catalog.outOfService, isFalse);
+      expect(catalog.data!.machineStatus, 'ONLINE');
+      catalog.dispose();
+    },
+  );
 
   testWidgets('test_FR_ORD_08_slow_payment_response_outlives_demo_heartbeat', (
     tester,

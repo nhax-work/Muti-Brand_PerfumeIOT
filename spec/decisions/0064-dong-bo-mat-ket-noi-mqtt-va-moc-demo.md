@@ -66,3 +66,7 @@ thanh toán 8 giây và test web đổi heartbeat giả lập xác nhận hai ng
 Sinh lại catalog Flutter sau khi cập nhật nhãn nhật ký; contract test kiểm cả hai ngôn ngữ.
 Test danh sách sự kiện kiểm thứ tự thời gian và mức tăng một bản ghi, thay vì mặc định sự kiện
 gửi bù luôn đứng trước sự kiện Wi-Fi mới do backend ghi.
+
+Theo yêu cầu đồng bộ thời gian nhận trạng thái trên kiosk, giảm `KIOSK_CATALOG_POLL_SEC` từ 5
+xuống 2 giây cho cả web và Flutter. Test timer kiểm mốc 1.999/2.000 giây và nhận lần lượt trạng thái
+`ONLINE → UNSTABLE → OFFLINE → ONLINE` từ backend; timeout API và thử lại máy bận vẫn 30 giây.

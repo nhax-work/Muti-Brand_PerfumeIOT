@@ -16,5 +16,6 @@ it('test_FR_ORD_08_35_payment_timeout_and_busy_retry_are_independent_of_heartbea
   const { config } = await import('./index');
   expect(config.requestTimeoutMs).toBe(30_000);
   expect(config.busyRetryMs).toBe(30_000);
+  expect(config.catalogPollMs).toBe(2_000);
   expect(config.requestTimeoutMs).toBeGreaterThan(config.catalogPollMs);
 });
