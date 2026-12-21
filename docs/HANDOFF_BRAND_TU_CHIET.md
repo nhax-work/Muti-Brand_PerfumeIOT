@@ -2,6 +2,10 @@
 
 > Tài liệu giao việc cho AI/dev code. Đọc `AGENTS.md` và `spec/PROJECT.md` trước. Ngôn ngữ trao đổi và
 > tài liệu: tiếng Việt. Commit theo Conventional Commits.
+>
+> **Đã đổi 2026-12-21 (ADR-0061 mục 3):** bỏ "tiếp nhận mù". Kho thấy mã tem đã khai trên khai báo gửi hàng; mã không
+> có trong khai báo không bị từ chối mà thành `DISCREPANCY` bắt buộc ghi chú. Các mục R5, R6 và test
+> `test_FR_INV_24_seal_code_not_declared` dưới đây là bản giao việc cũ, xem ADR-0061 để biết luật hiện hành.
 
 ## 1. Bối cảnh và mục tiêu
 

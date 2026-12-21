@@ -326,9 +326,9 @@
 - AC2: Cho người dùng không phải Inventory Staff, Khi xác nhận tiếp nhận, Thì hệ thống từ chối với `FORBIDDEN_SCOPE`.
 - AC3: Cho khai báo đã ở trạng thái `RECEIVED` hoặc `CANCELLED`, Khi xác nhận tiếp nhận lần nữa, Thì hệ thống từ chối thao tác.
 - AC4 (Dung tích thực nhận, ADR-0038 mục 4.2): Cho số thực nhận lớn hơn 0, Khi xác nhận tiếp nhận mà thiếu dung tích ghi trên nhãn chai thực nhận, Thì hệ thống từ chối với `VALIDATION_ERROR` (`inv.receivedVolumeRequired`) và không đổi khai báo. Nhận 0 chai thì không cần dung tích.
-- AC5 (Tiếp nhận mù & đối chiếu mã tem, ADR-0061): Inventory Staff không xem được `sealCodes` trên hệ thống (chỉ thấy ở chai vật lý). Khi tiếp nhận khai báo mới (`seal_codes` khác rỗng), `receivedSealCodes` phải đủ `receivedQuantity` mã, không trùng nhau, và mọi mã sau chuẩn hóa phải thuộc danh sách mã hệ thống đã sinh cho khai báo đó; sai trả `VALIDATION_ERROR`.
+- AC5 (Đối chiếu mã tem, ADR-0061 mục 3 cập nhật 2026-12-21): Inventory Staff thấy `sealCodes` đã khai để đối chiếu với chai vật lý. Khi tiếp nhận khai báo mới (`seal_codes` khác rỗng), `receivedSealCodes` phải đủ `receivedQuantity` mã và không trùng nhau, sai trả `VALIDATION_ERROR`. Mã sau chuẩn hóa không thuộc danh sách đã khai thì khai báo thành `DISCREPANCY`, bắt buộc ghi chú (`inv.discrepancyNotesRequired`); chai tạo ra mang đúng mã kho đọc được. Khai báo đã nhận trả `receivedSealCodes`, `receivedBottleVolumesMl`.
 
-**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`, `test_FR_INV_24_received_volume_required`, `test_FR_INV_24_inventory_cannot_see_seals`, `test_FR_INV_24_seal_code_not_declared`
+**Kiểm tra:** `test_FR_INV_24_reconcile_shipment`, `test_FR_INV_24_received_volume_required`, `test_FR_INV_24_inventory_sees_declared_seals`, `test_FR_INV_24_undeclared_seal_is_discrepancy`
 
 ## FR-INV-25 — Ghi chú bắt buộc khi lệch số lượng hoặc dung tích
 
