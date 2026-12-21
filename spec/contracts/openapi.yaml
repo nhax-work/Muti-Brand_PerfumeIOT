@@ -3815,6 +3815,12 @@ components:
           type: string
           description: Nội dung mã QR thanh toán ứng với paymentReference (FR-ORD-08).
         qrImageUrl: { type: [string, 'null'] }
+        claimToken:
+          type: [string, 'null']
+          description: >-
+            Mã khiếu nại của đơn, trả sẵn lúc tạo đơn (FR-ORD-28, ADR-0012). Kiosk giữ lại để mất kết
+            nối ở màn QR vẫn hiện được QR sự cố ngay. Chưa xét điều kiện: lúc khách gửi phiếu máy chủ
+            mới kiểm đơn có được hoàn tiền không. Null khi máy chủ chưa cấu hình khiếu nại.
     OrderStatusView:
       type: object
       required: [orderId, status, revenueOwner]

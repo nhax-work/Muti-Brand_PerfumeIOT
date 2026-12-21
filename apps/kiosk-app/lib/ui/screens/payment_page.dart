@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/i18n.dart';
 import '../../flow/order_flow.dart';
 import '../theme.dart';
+import '../widgets/offline_incident.dart';
 
 /// Chỉ trong chừng này giây cuối khối đồng hồ mới đổi màu nhấn — trước đó để yên cho khách quét.
 const _qrUrgentSec = 60;
@@ -28,6 +29,11 @@ class PaymentPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (flow.machineBusy) return MachineBusyPage(flow: flow);
+    // Mất kết nối: không để khách quét tiếp mã thanh toán mà kiosk không theo dõi được — hiện QR sự cố
+    // ngay thay vì chờ hết ORDER_PAYMENT_TTL_SEC.
+    if (flow.offlineIncident) {
+      return OfflineIncident(flow: flow, slot: item.slotNumber, paid: false);
+    }
 
     final i18n = context.i18n;
     final short = K.isShort(context);
