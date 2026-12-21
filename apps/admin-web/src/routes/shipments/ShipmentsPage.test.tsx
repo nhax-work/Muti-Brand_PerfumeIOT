@@ -553,10 +553,55 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     );
   }
 
+  const DEFAULT_SEALS = [
+    'SEAL1-AAAAA',
+    'SEAL2-BBBBB',
+    'SEAL3-CCCCC',
+    'SEAL4-DDDDD',
+    'SEAL5-EEEEE',
+    'SEAL6-FFFFF',
+    'SEAL7-GGGGG',
+    'SEAL8-HHHHH',
+  ];
+
+  function seedEmptyIssue(count = 8) {
+    mockEmptyIssues = [
+      {
+        id: 'issue-default',
+        sealCodes: DEFAULT_SEALS.slice(0, count),
+        plannedVolumeMl: count * 100,
+        createdAt: '2026-12-21T02:00:00Z',
+        receivedAt: '2026-12-21T02:00:00Z',
+      },
+    ];
+  }
+
+  async function pickSealCode(dialog: HTMLElement, bottleNo: number, code: string) {
+    const combobox = within(dialog).getByRole('combobox', { name: `Mã tem chai ${bottleNo}` });
+    fireEvent.mouseDown(combobox);
+    const opt = await waitFor(() => {
+      const dropdowns = [...document.querySelectorAll('.ant-select-dropdown')].filter(
+        (el) => !el.classList.contains('ant-select-dropdown-hidden'),
+      );
+      const latest = dropdowns.at(-1);
+      const item = latest
+        ? [...latest.querySelectorAll('.ant-select-item-option')].find(
+            (o) => o.textContent?.trim() === code,
+          )
+        : undefined;
+      if (item) return item as HTMLElement;
+      throw new Error(`Option ${code} not found`);
+    });
+    fireEvent.click(opt);
+  }
+
   /** Điền phần số liệu của pop-up khai báo (sản phẩm đã chọn sẵn qua `?product=`). */
   async function fillNumbers(dialog: HTMLElement) {
     fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '8' } });
     await fillAllVolumes(dialog, '100');
+    for (let i = 0; i < 8; i++) {
+      await pickSealCode(dialog, i + 1, DEFAULT_SEALS[i]!);
+    }
     pickExpiry(dialog);
   }
 
@@ -574,8 +619,21 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
   }
 
+  it('test_FR_INV_22_declare_blocked_without_empty_bottle_seals — brand mới chưa nhận chai rỗng thì hiện cảnh báo và khóa nút Khai báo', async () => {
+    mockUser = BRAND_ADMIN;
+    mockEmptyIssues = [];
+    renderAt('/shipments?declare=1&product=prod-1');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Chưa có mã tem chai rỗng để khai báo gửi hàng')).toBeTruthy();
+    const submitBtn = within(dialog).getByText('Khai báo').closest('button')!;
+    expect(submitBtn.disabled).toBe(true);
+    fireEvent.click(submitBtn);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
   it('test_FR_INV_22_declare_allows_upload_photos_after_sealing', async () => {
     mockUser = BRAND_ADMIN;
+    seedEmptyIssue(8);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Ảnh lô hàng trước khi đóng gói')).toBeTruthy();
@@ -587,6 +645,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
 
   it('test_FR_INV_22_declare_uploads_photos_after_creating_declaration', async () => {
     mockUser = BRAND_ADMIN;
+    seedEmptyIssue(8);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     await fillNumbers(dialog);
@@ -621,21 +680,28 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
 
   it('cho phép khai báo tổng dung tích dưới 500 ml (ví dụ 1 chai × 200 ml)', async () => {
     mockUser = BRAND_ADMIN;
+    seedEmptyIssue(1);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '1' } });
     await fillAllVolumes(dialog, '200');
+    await pickSealCode(dialog, 1, DEFAULT_SEALS[0]!);
     pickExpiry(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ declaredQuantity: 1, declaredBottleVolumesMl: [200] }),
+        expect.objectContaining({
+          declaredQuantity: 1,
+          declaredBottleVolumesMl: [200],
+          sealCodes: [DEFAULT_SEALS[0]],
+        }),
       ),
     );
   });
 
   it('test_FR_INV_22_bottle_volume_limit — dung tích chai nhập tay từ 100 ml đến 500 ml', async () => {
     mockUser = BRAND_ADMIN;
+    seedEmptyIssue(2);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '2' } });
@@ -660,6 +726,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
 
   it('test_FR_INV_22_declare_requires_expiry — thiếu hạn sử dụng thì không gửi', async () => {
     mockUser = BRAND_ADMIN;
+    seedEmptyIssue(2);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     const item = within(dialog).getByLabelText('Hạn sử dụng').closest('.ant-form-item')!;
@@ -734,6 +801,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
         createdAt: '2026-10-20T09:00:00Z',
       } as Bottle,
     ];
+    seedEmptyIssue(8);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Kho vẫn còn hàng của sản phẩm này')).toBeTruthy();
@@ -759,6 +827,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
 
   it('test_FR_INV_22_per_bottle_volumes_paste — dán danh sách điền dung tích từng chai theo thứ tự', async () => {
     mockUser = BRAND_ADMIN;
+    seedEmptyIssue(3);
     renderAt('/shipments?declare=1&product=prod-1');
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getAllByRole('spinbutton')[0]!, { target: { value: '3' } });
@@ -769,11 +838,18 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     });
     fireEvent.click(within(dialog).getByText('Điền theo danh sách'));
     expect(within(dialog).getByText('Đã khai 3/3 chai · tổng 1.220 ml')).toBeTruthy();
+    for (let i = 0; i < 3; i++) {
+      await pickSealCode(dialog, i + 1, DEFAULT_SEALS[i]!);
+    }
     pickExpiry(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     await waitFor(() =>
       expect(mockCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ declaredQuantity: 3, declaredBottleVolumesMl: [500, 470, 250] }),
+        expect.objectContaining({
+          declaredQuantity: 3,
+          declaredBottleVolumesMl: [500, 470, 250],
+          sealCodes: DEFAULT_SEALS.slice(0, 3),
+        }),
       ),
     );
   });
@@ -1009,7 +1085,7 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
   it('test_FR_INV_24_staff_rejects_shipment_with_reason — kho từ chối khai báo kèm lý do bắt buộc', async () => {
     renderScreen(<ShipmentsPage />);
     openTab(/Khai báo gửi hàng/);
-    fireEvent.click(buttonsLabelled('Từ chối')[0]!);
+    await clickRowAction('Aurore Matinale', 'Từ chối');
     const dialog = await screen.findByRole('dialog', { name: 'Từ chối khai báo gửi hàng' });
     fireEvent.click(
       within(dialog)

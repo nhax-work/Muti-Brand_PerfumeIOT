@@ -427,25 +427,33 @@ export function ShipmentsTab({
           volume !== receiving.declaredBottleVolumeMl));
   const receiveBatchNumber = Form.useWatch('batchNumber', receiveForm);
 
+  const hasSealableIssues = sealableIssues.length > 0;
   const submitDeclare = async (values: DeclareValues) => {
     let declared: ShipmentDeclaration;
     const chosenIssue = values.emptyBottleIssueId
       ? sealableIssues.find((i) => i.id === values.emptyBottleIssueId)
       : undefined;
+    const seals = selectedSealCodes
+      .slice(0, values.declaredQuantity)
+      .filter((code): code is string => Boolean(code));
+    if (
+      !chosenIssue?.sealCodes?.length ||
+      seals.length !== values.declaredQuantity ||
+      new Set(seals).size !== seals.length
+    ) {
+      void message.error(
+        hasSealableIssues ? t('ui.bottleSealSelectMissing') : t('ui.emptyIssueRequiredForShipment'),
+      );
+      return;
+    }
     try {
       declared = await create.mutateAsync({
         fragranceProductId: values.fragranceProductId,
         declaredQuantity: values.declaredQuantity,
         // ADR-0065 mục 8: luôn gửi dung tích từng chai, cùng thứ tự mã tem.
         declaredBottleVolumesMl: values.bottleVolumes.map(Number),
-        ...(chosenIssue?.sealCodes?.length
-          ? {
-              emptyBottleIssueId: chosenIssue.id,
-              sealCodes: selectedSealCodes
-                .slice(0, values.declaredQuantity)
-                .filter((code): code is string => Boolean(code)),
-            }
-          : {}),
+        emptyBottleIssueId: chosenIssue.id,
+        sealCodes: seals,
         ...(values.expectedShipDate
           ? { expectedShipDate: values.expectedShipDate.format('YYYY-MM-DD') }
           : {}),
@@ -550,18 +558,17 @@ export function ShipmentsTab({
       title: t('ui.invProduct'),
       dataIndex: 'productName',
       key: 'productName',
-      width: 160,
-      ...(canReceive ? { fixed: 'left' as const } : {}),
+      width: 150,
     },
     {
       title: t('ui.invStatus'),
       dataIndex: 'status',
       key: 'status',
-      width: 210,
+      width: 220,
       render: (status: ShipmentStatus, record: ShipmentDeclaration) => {
         const missing = status === 'DECLARED' && !hasAllPhotoKinds(record);
         return (
-          <Space direction="vertical" size={4}>
+          <Space orientation="vertical" size={4}>
             <Tag color={STATUS_TAGS[status].color} icon={STATUS_TAGS[status].icon}>
               {t(`shipmentStatus.${status}` as MessageKey)}
             </Tag>
@@ -579,14 +586,14 @@ export function ShipmentsTab({
       title: t('ui.declaredQuantity'),
       dataIndex: 'declaredQuantity',
       key: 'declaredQuantity',
-      width: canReceive ? 170 : 130,
+      width: 150,
       align: 'right',
     },
     {
       title: t('ui.receivedQuantity'),
       dataIndex: 'receivedQuantity',
       key: 'receivedQuantity',
-      width: canReceive ? 170 : 130,
+      width: 150,
       align: 'right',
       render: (value: number | null) => value ?? '—',
     },
@@ -594,13 +601,13 @@ export function ShipmentsTab({
       title: t('ui.bottleVolume'),
       dataIndex: 'declaredBottleVolumeMl',
       key: 'declaredBottleVolumeMl',
-      width: 145,
+      width: 140,
       align: 'right',
       // Khai → thực nhận khi kho ghi dung tích khác (ADR-0038 mục 4.2). Khai từng chai thì hiện khoảng
       // dung tích và tổng; chai nào lệch xem ở ghi chú sai lệch (ADR-0065 mục 8).
       render: (declared: number, record: ShipmentDeclaration) =>
         record.declaredBottleVolumesMl?.length ? (
-          <Space direction="vertical" size={0}>
+          <Space orientation="vertical" size={0} className="text-nowrap">
             <Typography.Text>{volumeRange(record.declaredBottleVolumesMl)}</Typography.Text>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {t('ui.bottleVolumesSum', {
@@ -623,7 +630,7 @@ export function ShipmentsTab({
       title: t('ui.expectedShipDate'),
       dataIndex: 'expectedShipDate',
       key: 'expectedShipDate',
-      width: 145,
+      width: 135,
       className: 'text-nowrap',
       render: (value: string | null) => formatDate(value),
     },
@@ -631,14 +638,14 @@ export function ShipmentsTab({
       title: t('ui.bottleExpiresAt'),
       dataIndex: 'expiryDate',
       key: 'expiryDate',
-      width: 125,
+      width: 115,
       className: 'text-nowrap',
       render: (value: string | null) => formatDate(value),
     },
     {
       title: t('ui.actions'),
       key: 'actions',
-      width: canReceive ? 390 : 240,
+      width: canReceive ? 210 : 175,
       render: (_: unknown, record: ShipmentDeclaration) => {
         const missing = record.status === 'DECLARED' && !hasAllPhotoKinds(record);
         const viewDetail: RowAction = {
@@ -667,43 +674,43 @@ export function ShipmentsTab({
           );
         }
         return (
-          <Space size={6} wrap>
-            <RowActions
-              primary={{
-                key: 'receive',
-                label: t('ui.receiveShipment'),
-                icon: <AuditOutlined />,
+          <RowActions
+            primary={{
+              key: 'receive',
+              label: t('ui.receiveShipment'),
+              icon: <AuditOutlined />,
+              onClick: () => {
+                setReceiving(record);
+                setReceivedSealDraft(
+                  resizeReceivedEntries([], record.declaredQuantity, record.sealCodes),
+                );
+                receiveForm.resetFields();
+                const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
+                receiveForm.setFieldsValue({
+                  receivedQuantity: record.declaredQuantity,
+                  receivedBottleVolumeMl: record.declaredBottleVolumeMl,
+                  batchNumber: `LOT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+                  ...(declExpiresAt
+                    ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
+                    : {}),
+                });
+              },
+            }}
+            actions={[
+              viewDetail,
+              photos,
+              {
+                key: 'reject',
+                label: t('ui.rejectShipment'),
+                icon: <CloseCircleOutlined />,
+                danger: true,
                 onClick: () => {
-                  setReceiving(record);
-                  setReceivedSealDraft(
-                    resizeReceivedEntries([], record.declaredQuantity, record.sealCodes),
-                  );
-                  receiveForm.resetFields();
-                  const declExpiresAt = (record as { expiresAt?: string | null }).expiresAt;
-                  receiveForm.setFieldsValue({
-                    receivedQuantity: record.declaredQuantity,
-                    receivedBottleVolumeMl: record.declaredBottleVolumeMl,
-                    batchNumber: `LOT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
-                    ...(declExpiresAt
-                      ? { expiresAt: dayjs(declExpiresAt) as unknown as PickedDate }
-                      : {}),
-                  });
+                  setRejecting(record);
+                  rejectForm.resetFields();
                 },
-              }}
-              actions={[viewDetail, photos]}
-            />
-            <Button
-              size="small"
-              danger
-              icon={<CloseCircleOutlined />}
-              onClick={() => {
-                setRejecting(record);
-                rejectForm.resetFields();
-              }}
-            >
-              {t('ui.rejectShipment')}
-            </Button>
-          </Space>
+              },
+            ]}
+          />
         );
       },
     },
@@ -727,8 +734,7 @@ export function ShipmentsTab({
           rowKey="id"
           loading={shipments.isLoading}
           pagination={{ pageSize: 10 }}
-          tableLayout="fixed"
-          {...(canReceive ? { scroll: { x: 1515 } } : {})}
+          scroll={{ x: 'max-content' }}
         />
       </PageCard>
 
@@ -737,6 +743,7 @@ export function ShipmentsTab({
         open={declareOpen}
         onOk={handleDeclare}
         okText={t('ui.declareShipmentSubmit')}
+        okButtonProps={{ disabled: !hasSealableIssues }}
         cancelText={t('ui.cancel')}
         confirmLoading={create.isPending || addPhoto.isPending}
         onCancel={() => setDeclareOpen(false)}
@@ -744,6 +751,15 @@ export function ShipmentsTab({
         centered
         destroyOnHidden
       >
+        {!hasSealableIssues && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={t('ui.emptyIssueMissingTitle')}
+            description={t('ui.emptyIssueMissingDesc')}
+          />
+        )}
         {initialDeclare?.returnTo && (
           <Alert
             type="info"
@@ -786,15 +802,15 @@ export function ShipmentsTab({
                 />
               </Form.Item>
               <Row gutter={12}>
-                {sealableIssues.length > 0 && (
+                {hasSealableIssues && (
                   <Col xs={24} sm={16}>
                     <Form.Item
                       name="emptyBottleIssueId"
                       label={t('ui.emptyIssueSelectForShipment')}
+                      rules={[{ required: true, message: t('ui.emptyIssueRequiredForShipment') }]}
                     >
                       <Select
-                        allowClear
-                        onChange={(issueId: string | undefined) => applyEmptyIssueToForm(issueId)}
+                        onChange={(issueId: string) => applyEmptyIssueToForm(issueId)}
                         options={sealableIssues.map((i) => ({
                           value: i.id,
                           label: `${formatDate(i.receivedAt ?? i.createdAt)} · ${i.sealCodes!.length} tem${i.plannedVolumeMl ? ` (${i.plannedVolumeMl} ml)` : ''}`,
@@ -873,14 +889,15 @@ export function ShipmentsTab({
                             ),
                           );
                         }
-                        if (selectedIssueSeals.length > 0) {
-                          const seals = selectedSealCodes.slice(0, volumes.length);
-                          if (seals.length !== volumes.length || seals.some((s) => !s)) {
-                            return Promise.reject(new Error(t('ui.bottleSealSelectMissing')));
-                          }
-                          if (new Set(seals).size !== seals.length) {
-                            return Promise.reject(new Error(t('inv.sealCodeDuplicate')));
-                          }
+                        if (!hasSealableIssues || selectedIssueSeals.length === 0) {
+                          return Promise.reject(new Error(t('ui.emptyIssueRequiredForShipment')));
+                        }
+                        const seals = selectedSealCodes.slice(0, volumes.length);
+                        if (seals.length !== volumes.length || seals.some((s) => !s)) {
+                          return Promise.reject(new Error(t('ui.bottleSealSelectMissing')));
+                        }
+                        if (new Set(seals).size !== seals.length) {
+                          return Promise.reject(new Error(t('inv.sealCodeDuplicate')));
                         }
                         return Promise.resolve();
                       },
