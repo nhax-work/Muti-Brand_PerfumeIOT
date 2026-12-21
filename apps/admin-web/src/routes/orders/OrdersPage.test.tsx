@@ -43,6 +43,7 @@ const reviewQuery = vi.fn();
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
   useOrder: () => ({ data: undefined }),
+  useOrderTraceNetwork: () => ({ data: { history: [], events: [] } }),
   useOrders: () => ({
     data: { items: [ORDER], meta: { page: 1, pageSize: 20, total: 1 } },
     isLoading: false,
@@ -140,8 +141,10 @@ describe('OrdersPage (FR-ORD-18, 19, 22)', () => {
     expect(reviewQuery).toHaveBeenCalledWith(true);
 
     fireEvent.click(screen.getAllByText('Chi tiết')[0]!);
-    expect(await screen.findByText(/đã trả tiền nhưng không nhận được lượt xịt/)).toBeTruthy();
-    expect(screen.getByText(/Hệ thống · Chờ lượt quá lâu/)).toBeTruthy();
+    expect(
+      (await screen.findAllByText('Chưa đủ bằng chứng kết luận — cần kiểm tra')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText(/Hệ thống · QUEUE_TIMEOUT/)).toBeTruthy();
     expect(screen.getByText('Doanh thu của')).toBeTruthy();
     // FR-DSP-20: ngăn chi tiết hiện lệnh xịt của đơn và trạng thái của lệnh.
     expect(screen.getByText('cmd_test_unknown')).toBeTruthy();

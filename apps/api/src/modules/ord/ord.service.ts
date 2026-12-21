@@ -1118,6 +1118,7 @@ export function toOrderDto(order: OrderRecord): Order {
     paymentReference: order.paymentReference,
     expiresAt: order.expiresAt.toISOString(),
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
+    readyConfirmedAt: order.readyConfirmedAt?.toISOString() ?? null,
     dispensedAt: order.dispensedAt ? order.dispensedAt.toISOString() : null,
     failureCode: order.failureCode,
     needsManualReview: order.needsManualReview,

@@ -1,6 +1,5 @@
-import { ApartmentOutlined, RightOutlined, WarningOutlined } from '@ant-design/icons';
+import { ApartmentOutlined, RightOutlined } from '@ant-design/icons';
 import {
-  Alert,
   Badge,
   Button,
   DatePicker,
@@ -9,7 +8,6 @@ import {
   Input,
   Select,
   Table,
-  Tag,
   Timeline,
   Typography,
 } from 'antd';
@@ -33,6 +31,7 @@ import {
   useOrders,
 } from './api';
 import { OrderDispenseCommand } from './OrderDispenseCommand';
+import { OrderDiagnosticAlert, OrderStatus as OrderStatusDisplay } from './OrderDiagnostic';
 import { OrderTraceDrawer } from './OrderTraceDrawer';
 
 const STATUS_TAG_COLOR: Record<OrderStatus, string> = {
@@ -108,21 +107,7 @@ export default function OrdersPage() {
       title: t('ui.pricingStatus'),
       dataIndex: 'status',
       key: 'status',
-      render: (s: OrderStatus, o) => (
-        <span className="status-reason">
-          <Tag color={STATUS_TAG_COLOR[s]}>{t(ORDER_STATUS_LABEL[s])}</Tag>
-          {(o.failureCode || o.needsManualReview) && (
-            <span className="two-line-sub">
-              {o.needsManualReview && (
-                <Typography.Text type="warning">
-                  <WarningOutlined />{' '}
-                </Typography.Text>
-              )}
-              {o.failureCode && codeLabel(t, 'orderCode', o.failureCode)}
-            </span>
-          )}
-        </span>
-      ),
+      render: (s: OrderStatus, o) => <OrderStatusDisplay order={o} color={STATUS_TAG_COLOR[s]} />,
     },
     {
       title: t('ui.createdAt'),
@@ -195,7 +180,7 @@ export default function OrdersPage() {
           />
         )}
         {section === 'review' ? (
-          <PageCard lead={t('ui.orderReviewHint')}>
+          <PageCard lead={t('ui.orderReviewEvidenceHint')}>
             {table(review, reviewPage, setReviewPage)}
           </PageCard>
         ) : (
@@ -306,11 +291,9 @@ function OrderDrawer({
         <Typography.Text copyable className="detail-code">
           {order.paymentReference}
         </Typography.Text>
-        <Tag color={STATUS_TAG_COLOR[order.status]}>{t(ORDER_STATUS_LABEL[order.status])}</Tag>
+        <OrderStatusDisplay order={order} color={STATUS_TAG_COLOR[order.status]} />
       </div>
-      {order.needsManualReview && (
-        <Alert type="warning" showIcon style={{ marginTop: 14 }} title={t('ui.orderNeedsReview')} />
-      )}
+      <OrderDiagnosticAlert order={order} />
       <div className="detail-top detail-product">
         <TwoLine main={order.productNameSnapshot} sub={t('ui.mySlotsProduct')} />
         <span className="detail-amount">{formatVnd(order.amount)}</span>
@@ -325,9 +308,9 @@ function OrderDrawer({
           color: h.toStatus === 'FAILED' ? 'red' : h.toStatus === 'DISPENSED' ? 'green' : 'gray',
           content: (
             <TwoLine
-              main={t(ORDER_STATUS_LABEL[h.toStatus])}
+              main={t('ui.orderRecordedStatus', { status: t(ORDER_STATUS_LABEL[h.toStatus]) })}
               sub={`${formatDateTime(h.occurredAt)} · ${codeLabel(t, 'actorType', h.actorType)}${
-                h.reason ? ` · ${codeLabel(t, 'orderCode', h.reason)}` : ''
+                h.reason ? ` · ${h.reason}` : ''
               }`}
             />
           ),
@@ -355,7 +338,7 @@ function OrderDrawer({
                 {
                   key: 'failure',
                   label: t('ui.orderFailureCode'),
-                  children: codeLabel(t, 'orderCode', order.failureCode),
+                  children: order.failureCode,
                 },
               ]
             : []),

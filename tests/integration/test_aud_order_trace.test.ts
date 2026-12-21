@@ -22,7 +22,7 @@ import {
 } from './helpers/seed-isolation.js';
 
 interface Trace {
-  order: { id: string; status: string; slotRentalId: string };
+  order: { id: string; status: string; slotRentalId: string; readyConfirmedAt?: string | null };
   slotRental: { id: string; brandId: string };
   statusHistory: { fromStatus: string | null; toStatus: string; occurredAt: string }[];
   payments: { id: string; orderId: string; status: string; amount: string }[];
@@ -105,6 +105,7 @@ describe('Truy vết đơn hàng (FR-AUD-11)', () => {
     const trace = res.json<Trace>();
 
     expect(trace.order).toMatchObject({ id: dispensedOrderId, status: 'DISPENSED' });
+    expect(trace.order.readyConfirmedAt).toEqual(expect.any(String));
     expect(trace.slotRental).toMatchObject({ id: fx.rentals[0], brandId: fx.brandA });
 
     expect(trace.payments).toHaveLength(1);

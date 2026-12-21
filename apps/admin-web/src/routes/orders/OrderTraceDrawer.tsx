@@ -4,6 +4,8 @@ import { codeLabel } from '@/shared/codes';
 import { formatDateTime, formatVnd } from '@/shared/format';
 import { useI18n } from '@/shared/i18n';
 import { type OrderTrace, useOrderTrace } from './api';
+import { OrderTraceTimeline } from './OrderTraceTimeline';
+import { TraceDiagnosticAlert } from './OrderDiagnostic';
 
 type Payment = OrderTrace['payments'][number];
 type Adjustment = NonNullable<OrderTrace['inventoryAdjustments']>[number];
@@ -30,9 +32,8 @@ export function OrderTraceDrawer({
       {trace.isLoading && <Typography.Text type="secondary">…</Typography.Text>}
       {data && (
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
-          {data.order.needsManualReview && (
-            <Alert type="warning" showIcon title={t('ui.orderNeedsReview')} />
-          )}
+          <TraceDiagnosticAlert trace={data} />
+          <OrderTraceTimeline trace={data} />
           <Descriptions column={1} size="small" bordered title={t('ui.orderTraceRental')}>
             <Descriptions.Item label={t('ui.compensationInvoice')}>
               {data.slotRental?.invoiceNumber ?? data.order.slotRentalId}

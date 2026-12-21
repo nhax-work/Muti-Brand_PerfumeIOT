@@ -77,6 +77,14 @@ export function formatDateTime(
   return date === '—' ? date : `${date} ${formatTime(value, options)}`;
 }
 
+/** Mốc truy vết cần cả giây và mili giây để phân biệt các bản tin trong cùng một giây. */
+export function formatPreciseDateTime(value: string): string {
+  const date = toDate(value);
+  return date
+    ? `${formatDateTime(date, { seconds: true })}.${String(date.getMilliseconds()).padStart(3, '0')}`
+    : '—';
+}
+
 /**
  * Khoảng thời gian đã qua, trả khóa i18n kèm số để màn hình tự dịch ("5 phút trước"). Mốc ở tương lai
  * (đồng hồ máy người dùng chạy chậm) coi như vừa xong.
