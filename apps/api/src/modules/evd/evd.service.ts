@@ -27,7 +27,7 @@ import { AppError, invalidField } from '../../shared/errors/index.js';
 import { formatVnDateTime } from '../../shared/format/index.js';
 import type { RequestOrigin } from '../../shared/http/request-origin.js';
 import { PerMinuteRateLimiter } from '../../shared/http/rate-limiter.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import { resolveMachineScope, type BrandScope } from '../../shared/scoping/index.js';
 import type { Kysely } from 'kysely';
 import type { DB } from '../../shared/db/index.js';
 import { machineStaffOf } from '../../shared/db/machine-staff.js';
@@ -511,6 +511,7 @@ export class EvdService {
     const { items, total } = await this.queries.listFootageRequests({
       ...filter,
       brandId: scope.kind === 'BRAND' ? scope.brandId : undefined,
+      machineScope: resolveMachineScope(actor),
     });
     return { items: items.map((r) => this.footageDto(r)), total };
   }
@@ -675,7 +676,10 @@ export class EvdService {
     }
   }
 
-  /** ADR-0066 mục 2: báo người được giao; chưa giao ai thì báo mọi người xử lý được. */
+  /**
+   * ADR-0066 mục 2: báo người được giao. Chưa giao ai (máy chưa có người vận hành phụ trách, hoặc người phụ trách là
+   * người của sự việc) thì chỉ Super Admin được báo (ADR-0070 mục 5).
+   */
   private async notifyFootageHandlers(
     tx: Kysely<DB>,
     assignedTo: string | null,
@@ -685,7 +689,7 @@ export class EvdService {
       await this.alr.notifyUsers(tx, notification, [assignedTo]);
       return;
     }
-    await this.alr.notifyPermissionHolders(tx, notification, MACHINE_OPERATE);
+    await this.alr.notifyPermissionHolders(tx, notification, MACHINE_OPERATE, { machineId: null });
   }
 
   private async requireClaim(id: string) {

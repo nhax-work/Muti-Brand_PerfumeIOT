@@ -6,9 +6,10 @@
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
   RequireAnyPermission,
   RequirePermissions,
@@ -85,8 +86,12 @@ export class RptController {
    */
   @Get('platform-dashboard')
   @RequirePermissions(REPORT_PLATFORM)
-  getPlatformDashboard(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
-    return this.reports.getPlatformDashboard(scope, parseBody(PeriodQuery, query));
+  getPlatformDashboard(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() query: unknown,
+  ) {
+    return this.reports.getPlatformDashboard(scope, parseBody(PeriodQuery, query), machineScope);
   }
 
   /**
@@ -95,9 +100,18 @@ export class RptController {
    */
   @Get('orders-timeseries')
   @RequireAnyPermission(REPORT_BRAND, REPORT_PLATFORM)
-  getOrdersTimeseries(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
+  getOrdersTimeseries(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() query: unknown,
+  ) {
     const q = parseBody(TimeseriesQuery, query);
-    return this.reports.getOrdersTimeseries(scope, { from: q.from, to: q.to }, q.granularity);
+    return this.reports.getOrdersTimeseries(
+      scope,
+      { from: q.from, to: q.to },
+      q.granularity,
+      machineScope,
+    );
   }
 
   /**
@@ -107,9 +121,13 @@ export class RptController {
    */
   @Get('inventory')
   @RequireAnyPermission(REPORT_BRAND, REPORT_PLATFORM, INVENTORY_MANAGE)
-  getInventoryReport(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
+  getInventoryReport(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() query: unknown,
+  ) {
     const q = parseBody(InventoryReportQuery, query);
-    return this.reports.getInventoryReport(scope, q);
+    return this.reports.getInventoryReport(scope, q, machineScope);
   }
 
   /**
@@ -139,8 +157,12 @@ export class RptController {
   /** FR-RPT-16 (ADR-0062 mục 6): tổng quan theo thương hiệu, Brand Admin chỉ thấy thương hiệu mình. */
   @Get('brand-overview')
   @RequireAnyPermission(REPORT_BRAND, REPORT_PLATFORM)
-  getBrandOverview(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
-    return this.reports.getBrandOverview(scope, parseBody(PeriodQuery, query));
+  getBrandOverview(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() query: unknown,
+  ) {
+    return this.reports.getBrandOverview(scope, parseBody(PeriodQuery, query), machineScope);
   }
 
   /** FR-RPT-16 AC5: từng slot của một thương hiệu. */
@@ -148,6 +170,7 @@ export class RptController {
   @RequireAnyPermission(REPORT_BRAND, REPORT_PLATFORM)
   getBrandOverviewSlots(
     @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
     @Param('brandId') brandId: string,
     @Query() query: unknown,
   ) {
@@ -155,6 +178,7 @@ export class RptController {
       scope,
       parseBody(IdParam, brandId),
       parseBody(PeriodQuery, query),
+      machineScope,
     );
   }
 
@@ -171,8 +195,12 @@ export class RptController {
    */
   @Get('machine-uptime')
   @RequirePermissions(REPORT_PLATFORM)
-  getMachineUptime(@CurrentBrandScope() scope: BrandScope, @Query() query: unknown) {
-    return this.reports.getMachineUptime(scope, parseBody(MachineUptimeQuery, query));
+  getMachineUptime(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() query: unknown,
+  ) {
+    return this.reports.getMachineUptime(scope, parseBody(MachineUptimeQuery, query), machineScope);
   }
 
   /** FR-SLT-47, FR-RPT-15: doanh thu bán gói — chỉ Super Admin (`revenue.manage`). */

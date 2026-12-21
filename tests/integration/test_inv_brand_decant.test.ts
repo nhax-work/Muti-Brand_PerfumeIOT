@@ -220,7 +220,7 @@ describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh te
     expect(new Set(decl.sealCodes).size).toBe(3);
   });
 
-  it('test_FR_INV_24_inventory_cannot_see_seals & test_FR_INV_24_seal_code_not_declared', async () => {
+  it('test_FR_INV_24_inventory_sees_declared_seals & test_FR_INV_24_undeclared_seal_is_discrepancy', async () => {
     const productA = fx.products[0]!;
     const createRes = await brandA('POST', '/shipment-declarations', {
       payload: {
@@ -232,32 +232,53 @@ describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh te
     });
     const decl = createRes.json<{ id: string; sealCodes: string[] }>();
 
-    // Inventory Staff gọi GET /shipment-declarations -> sealCodes phải là null
+    // Kho thấy mã tem đã khai để đối chiếu khi tiếp nhận, như Brand Admin.
     const staffList = await staff('GET', '/shipment-declarations?page=1&pageSize=50');
     expect(staffList.statusCode).toBe(200);
     const staffFound = staffList
       .json<{ items: { id: string; sealCodes: string[] | null }[] }>()
       .items.find((i) => i.id === decl.id);
     expect(staffFound).toBeDefined();
-    expect(staffFound!.sealCodes).toBeNull();
+    expect(staffFound!.sealCodes).toEqual(decl.sealCodes);
 
-    // Brand Admin gọi GET /shipment-declarations -> vẫn thấy sealCodes của mình
     const brandList = await brandA('GET', '/shipment-declarations?page=1&pageSize=50');
     const brandFound = brandList
       .json<{ items: { id: string; sealCodes: string[] | null }[] }>()
       .items.find((i) => i.id === decl.id);
     expect(brandFound!.sealCodes).toEqual(decl.sealCodes);
 
-    // Nhập mã tem lạ khi tiếp nhận -> bị từ chối
-    const wrongSeal = await staff('POST', `/shipment-declarations/${decl.id}/receive`, {
+    // Mã tem không có trong khai báo là sai lệch: thiếu ghi chú thì bị từ chối.
+    const wrongSeals = [decl.sealCodes[0], 'ZZZZZ-ZZZZZ'];
+    const noNotes = await staff('POST', `/shipment-declarations/${decl.id}/receive`, {
       payload: {
         receivedQuantity: 2,
         receivedBottleVolumeMl: 300,
         batchNumber: 'LOT-WRONG-SEAL',
-        receivedSealCodes: [decl.sealCodes[0], 'ZZZZZ-ZZZZZ'],
+        receivedSealCodes: wrongSeals,
       },
     });
-    expect(wrongSeal.statusCode).toBe(400);
+    expect(noNotes.statusCode).toBe(400);
+    expect(noNotes.json()).toMatchObject({
+      details: {
+        fields: [{ path: 'discrepancyNotes', messageKey: 'inv.discrepancyNotesRequired' }],
+      },
+    });
+
+    // Có ghi chú và ảnh bằng chứng thì ghi nhận DISCREPANCY, lưu đúng mã tem đọc được.
+    await uploadShipmentEvidence(app, staffToken, decl.id, await imageEvidence());
+    const accepted = await staff('POST', `/shipment-declarations/${decl.id}/receive`, {
+      payload: {
+        receivedQuantity: 2,
+        receivedBottleVolumeMl: 300,
+        batchNumber: 'LOT-WRONG-SEAL',
+        discrepancyNotes: 'Chai thứ hai mang tem khác khai báo',
+        receivedSealCodes: wrongSeals,
+      },
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(
+      accepted.json<{ declaration: { status: string; receivedSealCodes: string[] } }>().declaration,
+    ).toMatchObject({ status: 'DISCREPANCY', receivedSealCodes: wrongSeals });
   });
 
   it('test_FR_INV_25_broken_seal_discrepancy & test_FR_INV_26_creates_platform_bottles', async () => {
@@ -360,10 +381,10 @@ describe('ADR-0061: Cấp chai rỗng, Brand tự chiết & hệ thống sinh te
     expect(decl.declaredBottleVolumeMl).toBe(500);
     expect(decl.sealCodes).toHaveLength(3);
 
-    // Kho không thấy mã tem nhưng thấy danh sách dung tích.
+    // Kho thấy cả mã tem lẫn dung tích từng chai.
     const staffFound = (await staff('GET', '/shipment-declarations?page=1&pageSize=100'))
-      .json<{ items: { declaredBottleVolumesMl: number[]; sealCodes: string[] | null }[] }>()
-      .items.find((i) => i.sealCodes === null && i.declaredBottleVolumesMl.length === 3);
+      .json<{ items: { id: string; declaredBottleVolumesMl: number[] }[] }>()
+      .items.find((i) => i.id === ok.json<{ id: string }>().id);
     expect(staffFound?.declaredBottleVolumesMl).toEqual([500, 480, 250]);
   });
 

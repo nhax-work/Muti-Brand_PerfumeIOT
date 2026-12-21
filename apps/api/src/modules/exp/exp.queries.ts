@@ -6,7 +6,13 @@ import type { BottleReturnMethod, BottleStatus } from '../../shared/db/types.gen
 import { MEDIA_STORAGE, type MediaStorage } from '../../adapters/media/index.js';
 import { SPEC_CONSTRAINTS } from '../../shared/config/constraints.generated.js';
 import { relocationPending } from '../../shared/rentals/index.js';
-import { brandNotHeld, type BrandHoldPeriod } from '../../shared/scoping/index.js';
+import {
+  brandNotHeld,
+  MACHINE_OF,
+  machineScopedById,
+  type BrandHoldPeriod,
+  type MachineScope,
+} from '../../shared/scoping/index.js';
 
 export type BottleReturnDto = components['schemas']['BottleReturn'];
 export type BottleDto = components['schemas']['Bottle'];
@@ -16,6 +22,8 @@ export interface BottleReturnFilters {
   readonly open?: boolean;
   readonly page?: number;
   readonly pageSize?: number;
+  /** Nhân viên kho chỉ thấy phiếu trả hàng của máy mình phụ trách (ADR-0070). */
+  readonly machineScope?: MachineScope;
 }
 
 /** Ghi trong transaction của service để thông báo và audit cùng số phận với nghiệp vụ. */
@@ -146,7 +154,10 @@ const HAS_PENDING_REPORT = sql<boolean>`exists (
 @Injectable()
 export class ExpQueries {
   /** Chỉ lộ dữ liệu cần cho kho trả hàng, không lộ giá thuê hay nội dung hợp đồng. */
-  async listReturnCandidates(filters: { page: number; pageSize: number; q?: string }, now: Date) {
+  async listReturnCandidates(
+    filters: { page: number; pageSize: number; q?: string; machineScope?: MachineScope },
+    now: Date,
+  ) {
     type CandidateRow = {
       id: string;
       invoice_number: string | null;
@@ -198,6 +209,7 @@ export class ExpQueries {
          WHERE r.status IN ('ACTIVE', 'EXPIRING', 'GRACE', 'TERMINATED')
            AND (r.ends_at <= ${now} OR r.non_renewal_requested_at IS NOT NULL OR r.status = 'TERMINATED')
            AND stock.bottles IS NOT NULL
+           AND ${machineScopedById(filters.machineScope ?? { kind: 'UNRESTRICTED' }, 'm.id')}
            AND (${filters.q ?? ''} = '' OR concat_ws(' ', r.id::text, r.invoice_number,
                  br.name, m.display_name, m.serial_number) ILIKE ${'%' + (filters.q ?? '') + '%'})
       ), paged AS (
@@ -253,6 +265,15 @@ export class ExpQueries {
       .orderBy('bottle_returns.created_at', 'desc')
       .limit(pageSize)
       .offset(offset);
+
+    if (filters.machineScope) {
+      const inScope = machineScopedById(
+        filters.machineScope,
+        MACHINE_OF.bottleReturn('bottle_returns'),
+      );
+      countQuery = countQuery.where(inScope);
+      selectQuery = selectQuery.where(inScope);
+    }
 
     if (filters.brandId) {
       countQuery = countQuery.where('brand_id', '=', filters.brandId);

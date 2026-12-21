@@ -2,10 +2,12 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
+  Col,
   Empty,
   Image,
   Modal,
   Popconfirm,
+  Row,
   Space,
   Typography,
   Upload,
@@ -84,59 +86,72 @@ export function ShipmentPhotoGallery({
   photos,
   onDelete,
   deletingId,
+  columns = 1,
 }: {
   photos: readonly ShipmentPhoto[];
   onDelete?: (photo: ShipmentPhoto) => void;
   deletingId?: string;
+  columns?: 1 | 2;
 }) {
   const { t } = useI18n();
   const kindText = usePhotoKindText();
-  return (
-    <Image.PreviewGroup>
-      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-        {PHOTO_KINDS.map((kind) => {
-          const ofKind = photos.filter((p) => p.kind === kind);
-          return (
-            <div key={kind}>
-              <Typography.Text strong>{kindText.label(kind)}</Typography.Text>
-              <div className="shipment-photo-row">
-                {ofKind.length === 0 ? (
-                  <Typography.Text type="secondary">{t('ui.shipmentPhotosNone')}</Typography.Text>
-                ) : (
-                  ofKind.map((photo) => (
-                    <div key={photo.id} className="shipment-photo-item">
-                      <Image
-                        src={photo.url}
-                        alt={kindText.label(kind)}
-                        width={96}
-                        height={96}
-                        className="shipment-photo-image"
-                      />
-                      {onDelete && (
-                        <Popconfirm
-                          title={t('ui.productImageRemove')}
-                          okText={t('ui.productImageRemove')}
-                          cancelText={t('ui.cancel')}
-                          onConfirm={() => onDelete(photo)}
-                        >
-                          <Button
-                            size="small"
-                            type="text"
-                            danger
-                            icon={<DeleteOutlined />}
-                            loading={deletingId === photo.id}
-                            aria-label={t('ui.productImageRemove')}
-                          />
-                        </Popconfirm>
-                      )}
-                    </div>
-                  ))
+  const renderSection = (kind: ShipmentPhotoKind) => {
+    const ofKind = photos.filter((p) => p.kind === kind);
+    return (
+      <div key={kind}>
+        <Typography.Text strong>{kindText.label(kind)}</Typography.Text>
+        <div className="shipment-photo-row">
+          {ofKind.length === 0 ? (
+            <Typography.Text type="secondary">{t('ui.shipmentPhotosNone')}</Typography.Text>
+          ) : (
+            ofKind.map((photo) => (
+              <div key={photo.id} className="shipment-photo-item">
+                <Image
+                  src={photo.url}
+                  alt={kindText.label(kind)}
+                  width={96}
+                  height={96}
+                  className="shipment-photo-image"
+                />
+                {onDelete && (
+                  <Popconfirm
+                    title={t('ui.productImageRemove')}
+                    okText={t('ui.productImageRemove')}
+                    cancelText={t('ui.cancel')}
+                    onConfirm={() => onDelete(photo)}
+                  >
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      loading={deletingId === photo.id}
+                      aria-label={t('ui.productImageRemove')}
+                    />
+                  </Popconfirm>
                 )}
               </div>
-            </div>
-          );
-        })}
-      </Space>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <Image.PreviewGroup>
+      {columns === 2 ? (
+        <Row gutter={[16, 12]}>
+          {PHOTO_KINDS.map((kind) => (
+            <Col key={kind} xs={24} sm={12}>
+              {renderSection(kind)}
+            </Col>
+          ))}
+        </Row>
+      ) : (
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+          {PHOTO_KINDS.map(renderSection)}
+        </Space>
+      )}
     </Image.PreviewGroup>
   );
 }

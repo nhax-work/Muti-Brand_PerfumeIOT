@@ -20,7 +20,7 @@ import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import type { DB } from '../../shared/db/index.js';
 import type { AlertSeverity } from '../../shared/db/types.generated.js';
 import { AppError } from '../../shared/errors/index.js';
-import { hasPermission } from '../../shared/scoping/index.js';
+import { hasPermission, resolveMachineScope } from '../../shared/scoping/index.js';
 import type { AuthenticatedUser, BrandSignupListener } from '../auth/index.js';
 import {
   AlrQueries,
@@ -31,6 +31,7 @@ import {
   type NotificationChannel,
   type NotificationFilter,
   type NotificationRecord,
+  type NotificationTarget,
   type NotificationViewer,
   type QueuedNotification,
   type UserNotification,
@@ -143,14 +144,23 @@ export class AlrService implements BrandSignupListener {
    * Thông báo trong ứng dụng cho mọi tài khoản nền tảng ACTIVE có quyền `permission` — những người
    * xử lý được việc vừa phát sinh (duyệt giấy tờ, xác minh pháp nhân…), trong `tx` của người gọi.
    *
+   * `target` (ADR-0070): việc gắn một máy thì chỉ Super Admin và người phụ trách máy đó được báo (`machineId`
+   * null là việc không gắn máy nào: chỉ Super Admin); việc kho của một thương hiệu thì chỉ Super Admin và nhân viên
+   * kho có thương hiệu đó trong phạm vi.
+   *
    * @returns số người nhận
    */
   async notifyPermissionHolders(
     tx: Executor,
     notification: UserNotification,
     permission: string,
+    target?: NotificationTarget,
   ): Promise<number> {
-    const recipients = await this.queries.activePlatformUserIdsWithPermission(permission, tx);
+    const recipients = await this.queries.activePlatformUserIdsWithPermission(
+      permission,
+      tx,
+      target,
+    );
     await this.queries.insertInAppForUsers(notification, recipients, tx);
     return recipients.length;
   }
@@ -335,7 +345,10 @@ export class AlrService implements BrandSignupListener {
     filter: AlertFilter,
   ): Promise<{ items: Alert[]; total: number }> {
     const { viewer, isOperator } = alertViewerOf(actor);
-    const { items, total } = await this.queries.listAlerts(viewer, filter);
+    const { items, total } = await this.queries.listAlerts(viewer, {
+      ...filter,
+      machineScope: resolveMachineScope(actor),
+    });
     const dtos = await Promise.all(
       items.map((r) => toAlertDto(r, isOperator, this.queries, this.queries.database)),
     );

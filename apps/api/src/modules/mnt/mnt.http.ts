@@ -8,7 +8,14 @@ import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { readImageFile } from '../../shared/http/multipart.js';
 import { parseBody } from '../../shared/http/validation.js';
-import { CurrentUser, RequirePermissions, type AuthenticatedUser } from '../auth/index.js';
+import type { MachineScope } from '../../shared/scoping/index.js';
+import {
+  CurrentMachineScope,
+  CurrentUser,
+  InMachineScope,
+  RequirePermissions,
+  type AuthenticatedUser,
+} from '../auth/index.js';
 import {
   MAINTENANCE_HANDLE,
   MntService,
@@ -104,14 +111,15 @@ export class MntController {
   /** FR-MNT-03, FR-MNT-04, FR-MNT-14: Danh sách phiếu bảo trì. */
   @Get()
   @RequirePermissions(MAINTENANCE_HANDLE)
-  listTickets(@Query() query: unknown) {
+  listTickets(@CurrentMachineScope() scope: MachineScope, @Query() query: unknown) {
     const filter = parseBody(ListTicketsQuery, query);
-    return this.mnt.listTickets(filter);
+    return this.mnt.listTickets({ ...filter, scope });
   }
 
   /** FR-MNT-01, FR-MNT-03: Tạo phiếu bảo trì thủ công. */
   @Post()
   @RequirePermissions(MAINTENANCE_HANDLE)
+  @InMachineScope('machine', 'machineId', 'body')
   createTicket(@CurrentUser() actor: AuthenticatedUser, @Body() body: unknown) {
     const input = parseBody(CreateTicketBody, body) as MaintenanceTicketCreate;
     return this.mnt.createTicket(actor, input);
@@ -119,6 +127,7 @@ export class MntController {
 
   /** FR-MNT-14: Chi tiết phiếu bảo trì. */
   @Get(':id')
+  @InMachineScope('maintenanceTicket')
   @RequirePermissions(MAINTENANCE_HANDLE)
   getTicket(@Param('id') id: string) {
     return this.mnt.getTicket(parseBody(IdParam, id));
@@ -126,6 +135,7 @@ export class MntController {
 
   /** FR-MNT-02: Phân công phiếu bảo trì. */
   @Post(':id/assign')
+  @InMachineScope('maintenanceTicket')
   // openapi.yaml trả 200 — NestJS mặc định 201 cho POST.
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)
@@ -141,6 +151,7 @@ export class MntController {
 
   /** FR-MNT-05 (ADR-0037): mở phiếu tại máy — máy NORMAL vào bảo trì qua DRAINING. */
   @Post(':id/start')
+  @InMachineScope('maintenanceTicket')
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)
   startTicket(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) {
@@ -149,6 +160,7 @@ export class MntController {
 
   /** FR-MNT-20 (ADR-0038 mục 2): gửi bảo hành — phiếu chờ nhà cung cấp. */
   @Post(':id/warranty')
+  @InMachineScope('maintenanceTicket')
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)
   sendToWarranty(
@@ -163,6 +175,7 @@ export class MntController {
 
   /** FR-MNT-10, FR-MNT-13: Ghi kết quả xử lý phiếu bảo trì. */
   @Post(':id/resolve')
+  @InMachineScope('maintenanceTicket')
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)
   resolveTicket(
@@ -177,6 +190,7 @@ export class MntController {
 
   /** FR-MNT-11, FR-MNT-12: Hoàn thành checklist kiểm tra sau bảo trì. */
   @Post(':id/post-test')
+  @InMachineScope('maintenanceTicket')
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)
   submitPostTest(
@@ -191,6 +205,7 @@ export class MntController {
 
   /** Tải lên ảnh bằng chứng hoàn thành/xử lý bảo trì (multipart field `file`). */
   @Post(':id/evidence')
+  @InMachineScope('maintenanceTicket')
   @HttpCode(200)
   @RequirePermissions(MAINTENANCE_HANDLE)
   async uploadEvidence(
@@ -210,6 +225,7 @@ export class MntController {
 
   /** FR-MNT-14: Nhật ký hoạt động của phiếu. */
   @Get(':id/activities')
+  @InMachineScope('maintenanceTicket')
   @RequirePermissions(MAINTENANCE_HANDLE)
   listActivities(@Param('id') id: string) {
     return this.mnt.listActivities(parseBody(IdParam, id));

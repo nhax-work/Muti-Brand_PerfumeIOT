@@ -9,7 +9,12 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../../shared/http/validation.js';
-import { CurrentUser, RequirePermissions, type AuthenticatedUser } from '../auth/index.js';
+import {
+  CurrentUser,
+  InMachineScope,
+  RequirePermissions,
+  type AuthenticatedUser,
+} from '../auth/index.js';
 import { ALERT_HANDLE, AlrService } from './alr.service.js';
 
 const IdParam = z.object({ id: z.string().uuid() });
@@ -54,6 +59,7 @@ export class AlertsController {
 
   /** FR-ALR-12 */
   @Get(':id')
+  @InMachineScope('alert')
   get(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     const { id } = parseBody(IdParam, params);
     return this.alr.getAlert(actor, id);
@@ -61,6 +67,7 @@ export class AlertsController {
 
   /** FR-ALR-11, FR-ALR-12 */
   @Post(':id/acknowledge')
+  @InMachineScope('alert')
   @HttpCode(200)
   @RequirePermissions(ALERT_HANDLE)
   acknowledge(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
@@ -70,6 +77,7 @@ export class AlertsController {
 
   /** FR-ALR-11 */
   @Post(':id/assign')
+  @InMachineScope('alert')
   @HttpCode(200)
   @RequirePermissions(ALERT_HANDLE)
   assign(
@@ -84,6 +92,7 @@ export class AlertsController {
 
   /** FR-ALR-11, FR-ALR-12 */
   @Post(':id/resolve')
+  @InMachineScope('alert')
   @HttpCode(200)
   @RequirePermissions(ALERT_HANDLE)
   resolve(
@@ -98,6 +107,7 @@ export class AlertsController {
 
   /** FR-ALR-08, FR-ALR-11 */
   @Post(':id/close')
+  @InMachineScope('alert')
   @HttpCode(200)
   @RequirePermissions(ALERT_HANDLE)
   close(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {

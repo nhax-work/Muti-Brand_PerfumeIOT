@@ -291,26 +291,26 @@ trên slot đó trước khi mình thuê hay sau khi hóa đơn kết thúc.
 
 ---
 
-## FR-AUTH-12 — Giới hạn phạm vi Operations Staff theo địa điểm hoặc máy
-* **Statement:** Hệ thống phải cho phép giới hạn phạm vi của Operations Staff theo danh sách địa điểm hoặc máy của nền tảng được phân công.
-* **Traces:** BR-004 · **Priority:** S
+## FR-AUTH-12 — Giới hạn nhân sự nền tảng theo máy phụ trách
+* **Statement:** Hệ thống phải giới hạn Operations Staff và Inventory Staff chỉ xem và thao tác trên máy mình phụ trách (người phụ trách máy, FR-MCH-22), kể cả hàng trong kho dành cho các máy đó.
+* **Traces:** BR-004 · **Priority:** S · ADR-0070 (thay cách giới hạn theo `user_roles.scope_type` của bản đầu)
 * **Acceptance criteria:**
-  * **AC1:** Given Operations Staff `U` được gán vai trò với `scope_type = LOCATION` và `scope_id` là địa điểm `L`,  
-    When `U` truy vấn danh sách máy,  
-    Then kết quả chỉ chứa máy thuộc `L`.
-  * **AC2:** Given `U` có `scope_type = MACHINE` và `scope_id = M`,  
-    When `U` truy cập dữ liệu chẩn đoán của một máy khác,  
-    Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE`.
-  * **AC3 (Không giới hạn):** Given `U` có `scope_type = PLATFORM`,  
-    When truy vấn,  
-    Then `U` thấy toàn bộ máy của nền tảng.
-  * **AC4 (Ràng buộc dữ liệu):** Given `scope_type` là `LOCATION` hoặc `MACHINE`,  
-    When lưu bản ghi `user_roles`,  
-    Then `scope_id` bắt buộc khác NULL; với `PLATFORM` và `BRAND` thì `scope_id` là NULL.
-* **Test:** chưa có — ưu tiên S. Cơ chế suy phạm vi LOCATION/MACHINE đã có trong `principal.loader.ts`, chưa module nào áp dụng
-
-> **Ưu tiên S** — hiện thực sau tuần 9 nếu còn thời gian (`docs/FR_NFR_SCENTSTATION.md` Phần D).
-> Cột `user_roles.scope_type` và `scope_id` đã có sẵn trong lược đồ nên không cần migration khi làm.
+  * **AC1 (Danh sách):** Given Operations Staff `U` phụ trách máy `M1` nhưng không phụ trách `M2`,
+    When `U` truy vấn danh sách máy, phiếu bảo trì, cảnh báo, đơn hàng hay khiếu nại hoàn tiền,
+    Then kết quả chỉ chứa bản ghi của `M1`.
+  * **AC2 (Chi tiết và thao tác):** Given `U` như AC1,
+    When `U` xem chi tiết, đổi chế độ, mở khóa slot, chạy lượt xịt chẩn đoán hay xử lý một bản ghi của `M2`,
+    Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE` và không đổi gì.
+  * **AC3 (Kho):** Given Inventory Staff `K` phụ trách `M1`, thương hiệu `A` có hóa đơn đang chiếm dụng slot trên `M1`, thương hiệu `B` chỉ thuê trên `M2`,
+    When `K` xem khai báo gửi hàng, lô, chai, phiếu chai rỗng, phiếu nạp hay yêu cầu bổ sung,
+    Then `K` thấy phần của `A` và không thấy phần của `B`; tiếp nhận khai báo của `B` trả 403 `FORBIDDEN_SCOPE`.
+  * **AC4 (Máy chưa có người phụ trách):** Given máy `M3` chưa có người vận hành phụ trách,
+    When phát sinh phiếu bảo trì trên `M3`,
+    Then phiếu không giao ai, chỉ Platform Super Admin được báo, và không Operations Staff nào thấy phiếu.
+  * **AC5 (Không giới hạn):** Given Platform Super Admin,
+    When truy vấn,
+    Then thấy toàn bộ máy của nền tảng. Brand Admin vẫn theo phạm vi thương hiệu (FR-AUTH-07).
+* **Test:** `tests/integration/test_adr0070_machine_scope.test.ts` — các test `test_FR_AUTH_12_*`
 
 ---
 

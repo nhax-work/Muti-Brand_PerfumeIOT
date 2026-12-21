@@ -47,7 +47,7 @@ function user(overrides: Partial<AuthenticatedUser> = {}): AuthenticatedUser {
 
 function guardFor(loaded: AuthenticatedUser): AccessGuard {
   const loader = { load: async () => loaded } as unknown as PrincipalLoader;
-  return new AccessGuard(new Reflector(), tokens, loader);
+  return new AccessGuard(new Reflector(), tokens, loader, {} as never);
 }
 
 /** Một "endpoint" giả: hàm xử lý và lớp controller, mỗi thứ có thể mang metadata. */

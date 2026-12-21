@@ -35,6 +35,7 @@ import type { BrandScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
   CurrentUser,
+  InMachineScope,
   Public,
   RequirePermissions,
   type AuthenticatedUser,
@@ -97,17 +98,20 @@ export class ClaimEvidenceController {
   ) {}
 
   @Get(':id/evidence-window')
+  @InMachineScope('refundClaim')
   window(@Param() params: unknown) {
     return this.evd.claimWindow(parseBody(IdParam, params).id);
   }
 
   @Get(':id/evidence')
+  @InMachineScope('refundClaim')
   list(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     return this.evd.listClaimEvidence(actor, parseBody(IdParam, params).id);
   }
 
   /** FR-ORD-38. */
   @Post(':id/evidence')
+  @InMachineScope('refundClaim')
   async add(
     @CurrentUser() actor: AuthenticatedUser,
     @Param() params: unknown,
@@ -129,6 +133,7 @@ export class RefillEvidenceController {
   ) {}
 
   @Get(':id/evidence-window')
+  @InMachineScope('refillSession')
   @RequirePermissions(MACHINE_OPERATE)
   window(@Param() params: unknown) {
     return this.evd.refillWindow(parseBody(IdParam, params).id);
@@ -136,6 +141,7 @@ export class RefillEvidenceController {
 
   /** FR-INV-38: nhân sự nền tảng có machine.operate, hoặc Brand Admin của phiếu. */
   @Get(':id/evidence')
+  @InMachineScope('refillSession')
   list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -146,6 +152,7 @@ export class RefillEvidenceController {
 
   /** FR-INV-38. */
   @Post(':id/evidence')
+  @InMachineScope('refillSession')
   @RequirePermissions(MACHINE_OPERATE)
   async add(
     @CurrentUser() actor: AuthenticatedUser,
@@ -161,6 +168,7 @@ export class RefillEvidenceController {
 
   /** FR-INV-39. */
   @Post(':id/footage-requests')
+  @InMachineScope('refillSession')
   @RequirePermissions('refill.request')
   createFootageRequest(
     @CurrentUser() actor: AuthenticatedUser,
@@ -194,6 +202,7 @@ export class FootageRequestsController {
   }
 
   @Post(':id/resolve')
+  @InMachineScope('footageRequest')
   @HttpCode(200)
   @RequirePermissions(MACHINE_OPERATE)
   resolve(
@@ -212,6 +221,7 @@ export class EvidenceController {
 
   /** ADR-0032 mục 8 — quyền kiểm trong service: chỉ người đã tải. */
   @Post(':id/remove')
+  @InMachineScope('cameraEvidence')
   @HttpCode(200)
   remove(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
     const { id } = parseBody(IdParam, params);
@@ -243,6 +253,7 @@ export class BottleEventEvidenceController {
 
   /** Nhân sự nền tảng có machine.operate, hoặc Brand Admin của slot lúc xảy ra. */
   @Get(':id/evidence-window')
+  @InMachineScope('bottleEvent')
   window(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -252,6 +263,7 @@ export class BottleEventEvidenceController {
   }
 
   @Get(':id/evidence')
+  @InMachineScope('bottleEvent')
   list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -261,6 +273,7 @@ export class BottleEventEvidenceController {
   }
 
   @Post(':id/evidence')
+  @InMachineScope('bottleEvent')
   @RequirePermissions(MACHINE_OPERATE)
   async add(
     @CurrentUser() actor: AuthenticatedUser,

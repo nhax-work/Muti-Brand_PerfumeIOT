@@ -18,7 +18,7 @@ import { CLOCK, type Clock } from '../../shared/clock.js';
 import { APP_CONFIG, SPEC_CONSTRAINTS, type AppConfig } from '../../shared/config/index.js';
 import type { EmptyBottleIssueStatus } from '../../shared/db/types.generated.js';
 import { AppError, invalidField } from '../../shared/errors/index.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { EmptyBottleQueries } from './empty-bottle.queries.js';
@@ -46,6 +46,7 @@ export class EmptyBottleService {
     filter: {
       readonly page: number;
       readonly pageSize: number;
+      readonly machineScope?: MachineScope | undefined;
       readonly status?: EmptyBottleIssueStatus | undefined;
     },
     actor?: AuthenticatedUser,
@@ -118,7 +119,7 @@ export class EmptyBottleService {
             referenceId: issueId,
             at: now,
           },
-          await this.invQueries.findActiveInventoryStaff(tx),
+          await this.invQueries.findActiveInventoryStaff(tx, scope.brandId),
         );
         await this.audit.log(
           {
@@ -495,7 +496,7 @@ export class EmptyBottleService {
         },
         tx,
       );
-      const staffIds = await this.invQueries.findActiveInventoryStaff(tx);
+      const staffIds = await this.invQueries.findActiveInventoryStaff(tx, record.brandId);
       const subject = discrepancy
         ? translate(DEFAULT_LOCALE, 'inv.emptyIssueDiscrepancySubject', { brand: record.brandName })
         : translate(DEFAULT_LOCALE, 'inv.emptyIssueReceivedSubject', { brand: record.brandName });

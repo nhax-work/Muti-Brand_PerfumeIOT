@@ -8,9 +8,14 @@
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DoorAccessStore } from '../../shared/device/door-access.js';
-import { sql, type Kysely, type Transaction } from 'kysely';
+import { sql, type Kysely, type SqlBool, type Transaction } from 'kysely';
 import { alertStaffRole, machineStaffOf } from '../../shared/db/machine-staff.js';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
+import {
+  machineScopedById,
+  OCCUPYING_RENTAL_STATUSES,
+  type MachineScope,
+} from '../../shared/scoping/index.js';
 import type {
   AlertSeverity,
   AlertStatus,
@@ -56,6 +61,8 @@ export interface AlertFilter {
   readonly machineId?: string | undefined;
   readonly severity?: AlertSeverity | undefined;
   readonly status?: AlertStatus | undefined;
+  /** Nhân sự chỉ thấy cảnh báo của máy mình phụ trách (ADR-0070). */
+  readonly machineScope?: MachineScope | undefined;
 }
 
 export interface NotificationRecord {
@@ -448,6 +455,8 @@ export class AlrQueries {
       );
     }
 
+    if (filter.machineScope)
+      base = base.where(machineScopedById(filter.machineScope, 'a.machine_id'));
     if (filter.machineId) base = base.where('a.machine_id', '=', filter.machineId);
     if (filter.severity) base = base.where('a.severity', '=', filter.severity);
     if (filter.status) base = base.where('a.status', '=', filter.status);
@@ -827,12 +836,15 @@ export class AlrQueries {
   async activePlatformUserIdsWithPermission(
     permission: string,
     executor: Executor,
+    target?: NotificationTarget,
   ): Promise<string[]> {
-    const rows = await executor
+    let query = executor
       .selectFrom('users as u')
       .select('u.id')
       .where('u.status', '=', 'ACTIVE')
-      .where('u.brand_id', 'is', null)
+      .where('u.brand_id', 'is', null);
+    if (target) query = query.where(inNotificationTarget(target));
+    const rows = await query
       .where((eb) =>
         eb.exists(
           eb
@@ -1286,4 +1298,32 @@ function toAlertRecord(r: {
     resolution: r.resolution,
     createdAt: r.created_at,
   };
+}
+
+/**
+ * Người nhận của việc gắn máy hoặc gắn hàng kho của một thương hiệu (ADR-0070 mục 5). `machineId` null: việc không
+ * gắn máy nào, chỉ Super Admin.
+ */
+export type NotificationTarget =
+  { readonly machineId: string | null } | { readonly inventoryBrandId: string };
+
+/** Super Admin, hoặc nhân sự mà `target` nằm trong phạm vi máy của họ (cùng quy tắc `machine-scope.ts`). */
+function inNotificationTarget(target: NotificationTarget) {
+  const superAdmin = sql<SqlBool>`exists (
+    select 1 from user_roles ur_sa join roles r_sa on r_sa.id = ur_sa.role_id
+     where ur_sa.user_id = u.id and r_sa.code = 'PLATFORM_SUPER_ADMIN')`;
+  if ('machineId' in target) {
+    if (target.machineId === null) return superAdmin;
+    return sql<SqlBool>`(${superAdmin} or exists (
+      select 1 from machines m_nt
+       where m_nt.id = ${target.machineId}
+         and (m_nt.operations_staff_id = u.id or m_nt.inventory_staff_id = u.id)))`;
+  }
+  return sql<SqlBool>`(${superAdmin} or exists (
+    select 1 from slot_rentals sr_nt
+      join machine_slots s_nt on s_nt.id = sr_nt.slot_id
+      join machines m_nt on m_nt.id = s_nt.machine_id
+     where sr_nt.brand_id = ${target.inventoryBrandId}
+       and sr_nt.status = any(${sql.val(OCCUPYING_RENTAL_STATUSES)}::slot_rental_status[])
+       and m_nt.inventory_staff_id = u.id))`;
 }

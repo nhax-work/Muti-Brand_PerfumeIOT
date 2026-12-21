@@ -24,7 +24,7 @@ Dùng cho mọi module. Thêm ngày 2026-09-18 khi dựng module xác thực —
 | `INVALID_CREDENTIALS` | 401 | Sai email hoặc mật khẩu |
 | `ACCOUNT_LOCKED` | 423 | Quá số lần đăng nhập sai |
 | `TOKEN_EXPIRED` | 401 | Access token hết hạn |
-| `FORBIDDEN_SCOPE` | 403 | Ngoài phạm vi slot của thương hiệu |
+| `FORBIDDEN_SCOPE` | 403 | Ngoài phạm vi slot của thương hiệu, hoặc ngoài máy nhân sự phụ trách (ADR-0070) |
 | `REAUTH_REQUIRED` | 403 | Thao tác nhạy cảm cần xác thực lại |
 
 ## Tệp ảnh
