@@ -42,6 +42,7 @@ class OrderFlowController extends ChangeNotifier {
   late final Timer _ticker;
   Timer? _pollTimer;
   Timer? _busyRetryTimer;
+  Timer? _lostCreateRetryTimer;
   Timer? _settledTimer;
   bool _disposed = false;
 
@@ -50,6 +51,14 @@ class OrderFlowController extends ChangeNotifier {
   bool _paying = false;
   bool confirmingCancel = false;
   String _idempotencyKey = newUuid();
+
+  /// Lời tạo đơn gần nhất không có câu trả lời (mạng rớt, quá hạn, lỗi 5xx): máy chủ có thể đã tạo đơn
+  /// mà kiosk không biết. Thử lại phải dùng đúng khóa cũ — máy chủ trả lại đơn đó (không tính vào
+  /// ORDER_RATE_LIMIT_PER_MIN) thay vì báo MACHINE_BUSY vì chính đơn mồ côi của mình.
+  bool _createUncertain = false;
+
+  /// Slot của lời tạo đơn chưa rõ kết quả — để rời màn vẫn tìm và hủy được đơn mồ côi.
+  String? _uncertainSlotId;
 
   OrderCreated? created;
   bool _createPending = false;
@@ -167,14 +176,18 @@ class OrderFlowController extends ChangeNotifier {
 
   void retryCreate() {
     createError = null;
-    _idempotencyKey = newUuid();
+    // Máy chủ đã trả lời từ chối thì lần sau là ý định mới; chưa trả lời thì giữ khóa (xem
+    // [_createUncertain]).
+    if (!_createUncertain) _idempotencyKey = newUuid();
     _busyRetryTimer?.cancel();
+    _lostCreateRetryTimer?.cancel();
     _maybeCreate();
     _notify();
   }
 
   /// Bỏ đơn đang hiện (nếu có). Khách chọn lại là đơn mới, khóa idempotency mới.
   void discard() {
+    _releaseUncertainCreate();
     _generation++;
     _paying = false;
     confirmingCancel = false;
@@ -196,6 +209,7 @@ class OrderFlowController extends ChangeNotifier {
     _idempotencyKey = newUuid();
     _pollTimer?.cancel();
     _busyRetryTimer?.cancel();
+    _lostCreateRetryTimer?.cancel();
     _settledTimer?.cancel();
     _session.activeOrder = null;
     unawaited(_pending.forget());
@@ -312,6 +326,8 @@ class OrderFlowController extends ChangeNotifier {
           (result) {
             if (_disposed || gen != _generation) return;
             _createPending = false;
+            _createUncertain = false;
+            _uncertainSlotId = null;
             created = result;
             _lastContact = _clock();
             _session.activeOrder = ActiveOrder(
@@ -326,13 +342,46 @@ class OrderFlowController extends ChangeNotifier {
             if (_disposed || gen != _generation) return;
             _createPending = false;
             createError = e;
-            if (isMachineBusy(e)) {
+            _createUncertain = _isLostResponse(e);
+            _uncertainSlotId = _createUncertain ? it.slotId : null;
+            if (_createUncertain) {
+              // Tự hỏi lại bằng đúng khóa cũ: mạng về là lấy được đơn (hoặc tạo lần đầu) mà khách
+              // không phải bấm "Thử lại".
+              _lostCreateRetryTimer?.cancel();
+              _lostCreateRetryTimer = Timer(
+                KioskConfig.connectionLostAfter,
+                retryCreate,
+              );
+            } else if (isMachineBusy(e)) {
               _busyRetryTimer?.cancel();
               _busyRetryTimer = Timer(KioskConfig.busyRetry, retryCreate);
             }
             _notify();
           },
         );
+  }
+
+  /// Không có câu trả lời từ máy chủ — khác với máy chủ trả lời từ chối (4xx).
+  static bool _isLostResponse(Object e) =>
+      e is! ApiRequestError || e.status == 0 || e.status >= 500;
+
+  /// Khách rời màn khi lời tạo đơn chưa rõ kết quả: gửi lại đúng khóa để lấy đơn (nếu máy chủ đã tạo)
+  /// rồi hủy, để đơn mồ côi không giữ máy ở MACHINE_BUSY tới hết ORDER_PAYMENT_TTL_SEC. Nếu lời đầu
+  /// chưa tới máy chủ thì lần gửi này tạo đơn mới và hủy ngay — đổi một đơn hủy lấy máy không bị chặn.
+  void _releaseUncertainCreate() {
+    final slotId = _uncertainSlotId;
+    if (!_createUncertain || created != null || slotId == null) return;
+    _createUncertain = false;
+    _uncertainSlotId = null;
+    final api = _api;
+    api
+        .createOrder(
+          slotId: slotId,
+          kioskSessionId: _session.kioskSessionId,
+          idempotencyKey: _idempotencyKey,
+        )
+        .then((orphan) => api.cancelOrder(orphan.order.id))
+        .catchError((_) {});
   }
 
   void _startPolling() {
@@ -470,6 +519,7 @@ class OrderFlowController extends ChangeNotifier {
     _ticker.cancel();
     _pollTimer?.cancel();
     _busyRetryTimer?.cancel();
+    _lostCreateRetryTimer?.cancel();
     _settledTimer?.cancel();
     super.dispose();
   }

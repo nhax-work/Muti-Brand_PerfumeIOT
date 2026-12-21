@@ -256,6 +256,150 @@ void main() {
     });
   }
 
+  /// Máy chủ giả ghi lại từng lời tạo đơn (khóa idempotency) và lời hủy. [createReply] quyết câu trả
+  /// lời cho lần tạo thứ n (đếm từ 0); trả `null` = mạng rớt sau khi máy chủ đã nhận.
+  MockClient recordingServer({
+    required List<String> keys,
+    required List<String> cancelled,
+    required http.Response? Function(int n) createReply,
+  }) => MockClient((req) async {
+    final path = req.url.path;
+    if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
+      final n = keys.length;
+      keys.add(req.headers['Idempotency-Key']!);
+      final res = createReply(n);
+      if (res == null) throw http.ClientException('offline');
+      return res;
+    }
+    if (path.endsWith('/cancel')) {
+      cancelled.add(path.split('/').reversed.elementAt(1));
+      return http.Response('{}', 200);
+    }
+    if (path.endsWith('/status')) {
+      return http.Response(
+        jsonEncode({'orderId': 'order-1', 'status': 'PENDING_PAYMENT'}),
+        200,
+      );
+    }
+    return http.Response('{}', 200);
+  });
+
+  OrderFlowController startFlow(
+    WidgetTester tester,
+    MockClient client,
+    List<ExitTarget> exits,
+  ) {
+    final s = testServices(i18n, client: client);
+    final flow = OrderFlowController(
+      api: s.api,
+      session: s.session,
+      pendingOrders: s.pendingOrders,
+      onExit: exits.add,
+      clock: tester.binding.clock.now,
+    );
+    flow.item = chanel;
+    flow.startPayment();
+    return flow;
+  }
+
+  testWidgets(
+    'test_FR_ORD_08_lost_create_response_recovers_order — mạng rớt sau khi máy chủ đã tạo đơn: tự hỏi lại bằng đúng khóa cũ và hiện mã QR, không tạo đơn mới',
+    (tester) async {
+      final keys = <String>[];
+      final cancelled = <String>[];
+      final flow = startFlow(
+        tester,
+        recordingServer(
+          keys: keys,
+          cancelled: cancelled,
+          createReply: (n) =>
+              n == 0 ? null : http.Response(jsonEncode(createdJson()), 200),
+        ),
+        [],
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(flow.createFailed, isTrue);
+      expect(flow.created, isNull);
+
+      await tester.pump(KioskConfig.connectionLostAfter);
+      await tester.pump();
+      expect(keys, hasLength(2));
+      expect(keys[1], keys[0]);
+      expect(flow.created?.order.id, 'order-1');
+      expect(flow.createFailed, isFalse);
+      expect(cancelled, isEmpty);
+      flow.dispose();
+    },
+  );
+
+  testWidgets(
+    'test_FR_ORD_35_rejected_create_uses_new_key — máy chủ đã trả lời từ chối thì thử lại là ý định mới, khóa mới',
+    (tester) async {
+      final keys = <String>[];
+      final flow = startFlow(
+        tester,
+        recordingServer(
+          keys: keys,
+          cancelled: [],
+          createReply: (n) => n == 0
+              ? http.Response(
+                  jsonEncode({'code': 'RATE_LIMITED', 'message': 'limit'}),
+                  429,
+                )
+              : http.Response(jsonEncode(createdJson()), 201),
+        ),
+        [],
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(flow.createFailed, isTrue);
+      // Lỗi có câu trả lời thì không tự thử lại.
+      await tester.pump(KioskConfig.connectionLostAfter);
+      expect(keys, hasLength(1));
+
+      flow.retryCreate();
+      await tester.pump();
+      expect(keys, hasLength(2));
+      expect(keys[1], isNot(keys[0]));
+      flow.dispose();
+    },
+  );
+
+  testWidgets(
+    'test_FR_ORD_33_leave_after_lost_create_cancels_orphan — rời màn khi lời tạo đơn chưa rõ kết quả: lấy lại đơn bằng khóa cũ rồi hủy, để máy không bị chặn',
+    (tester) async {
+      final keys = <String>[];
+      final cancelled = <String>[];
+      final exits = <ExitTarget>[];
+      final flow = startFlow(
+        tester,
+        recordingServer(
+          keys: keys,
+          cancelled: cancelled,
+          createReply: (n) =>
+              n == 0 ? null : http.Response(jsonEncode(createdJson()), 200),
+        ),
+        exits,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(flow.createFailed, isTrue);
+
+      flow.requestCancel();
+      await tester.pump();
+      await tester.pump();
+      expect(exits, [ExitTarget.catalog]);
+      expect(keys, hasLength(2));
+      expect(keys[1], keys[0]);
+      expect(cancelled, ['order-1']);
+      // Rời rồi thì không tự tạo đơn nữa.
+      await tester.pump(KioskConfig.connectionLostAfter * 2);
+      expect(keys, hasLength(2));
+      flow.dispose();
+    },
+  );
+
   testWidgets(
     'test_FR_ORD_28_offline_keeps_lit_button — mất mạng lúc đèn nút còn hạn thì giữ màn bấm; quá hạn mới hiện QR sự cố; rời màn không chờ lời hủy',
     (tester) async {
