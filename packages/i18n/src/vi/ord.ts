@@ -19,7 +19,8 @@ export const ord = {
   amountMismatch: 'Số tiền thanh toán không khớp với đơn',
   // Phiếu khiếu nại hoàn tiền (ADR-0012)
   claimNotFound: 'Không tìm thấy khiếu nại. Vui lòng quét lại mã QR trên máy.',
-  orderNotClaimable: 'Đơn này không thuộc trường hợp được hoàn tiền.',
+  orderNotClaimable:
+    'Đơn này chưa hoặc không thuộc trường hợp được hoàn tiền. Nếu máy vừa báo sự cố, vui lòng gửi lại sau 1 phút.',
   claimAlreadyOpen: 'Đơn này đã được gửi khiếu nại. Chúng tôi sẽ liên hệ bạn sớm.',
   claimNotAssigned: 'Chỉ nhân viên được phân công cho phiếu này mới thực hiện được thao tác',
   claimClosed: 'Phiếu khiếu nại đã đóng',

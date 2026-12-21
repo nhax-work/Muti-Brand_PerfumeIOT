@@ -26,6 +26,14 @@ export const kiosk = {
   outOfServiceContact: 'Cần hỗ trợ? Liên hệ {contact}.',
   connectionLost: 'Mất kết nối với hệ thống, đang thử lại…',
   connectionLostOrder: 'Mất kết nối với hệ thống, đang thử lại… Mã đơn của bạn: {reference}',
+  // Mất kết nối khi khách đang có đơn: hiện QR sự cố ngay, không chờ mạng về (FR-ORD-28).
+  offlineTitle: 'Mất kết nối với hệ thống',
+  offlineUnpaidHint:
+    'Nếu bạn chưa chuyển khoản, vui lòng chưa chuyển lúc này. Máy sẽ tự tiếp tục khi có kết nối lại.',
+  offlinePaidHint:
+    'Nếu bạn đã chuyển khoản: khi đèn nút số {slot} sáng, hãy bấm để nhận hương. Nếu đèn không sáng, quét mã bên cạnh để yêu cầu hoàn tiền.',
+  offlineAfterPayHint:
+    'Khi đèn nút số {slot} sáng, hãy bấm để nhận hương. Nếu đèn không sáng, quét mã bên cạnh để yêu cầu hoàn tiền.',
   catalogTitle: 'Danh mục nước hoa',
   catalogSubtitle: 'Khám phá các mùi hương cao cấp và chạm để trải nghiệm',
   allBrands: 'Tất cả',

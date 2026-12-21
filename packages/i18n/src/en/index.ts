@@ -870,7 +870,8 @@ export const en: SameKeysAs<typeof vi> = {
     paymentReferenceUnknown: 'No payment matches this reference',
     amountMismatch: 'The paid amount does not match the order',
     claimNotFound: 'Claim not found. Please scan the QR code on the machine again.',
-    orderNotClaimable: 'This order is not eligible for a refund.',
+    orderNotClaimable:
+      'This order is not (or not yet) eligible for a refund. If the machine has just reported a problem, please try again in a minute.',
     claimAlreadyOpen:
       'A claim has already been submitted for this order. We will contact you soon.',
     claimNotAssigned: 'Only the staff member assigned to this claim can perform this action',
@@ -3668,6 +3669,13 @@ export const en: SameKeysAs<typeof vi> = {
     outOfServiceContact: 'Need help? Contact {contact}.',
     connectionLost: 'Lost connection to the system, retrying…',
     connectionLostOrder: 'Lost connection to the system, retrying… Your order code: {reference}',
+    offlineTitle: 'Lost connection to the system',
+    offlineUnpaidHint:
+      'If you have not transferred yet, please do not transfer now. The machine will continue once the connection is back.',
+    offlinePaidHint:
+      'If you have already transferred: when button {slot} lights up, press it to receive your fragrance. If it does not light up, scan the code beside to request a refund.',
+    offlineAfterPayHint:
+      'When button {slot} lights up, press it to receive your fragrance. If it does not light up, scan the code beside to request a refund.',
     catalogTitle: 'Fragrance Collection',
     catalogSubtitle: 'Discover premium fragrances and tap to experience',
     allBrands: 'All Brands',
