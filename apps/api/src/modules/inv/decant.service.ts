@@ -28,7 +28,7 @@ import { AuditService } from '../../shared/audit/index.js';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { DecantQueries, type CancelledBottle, type DecantSessionRecord } from './decant.queries.js';
@@ -73,7 +73,12 @@ export class DecantService {
 
   async list(
     scope: BrandScope,
-    filter: { readonly page: number; readonly pageSize: number; readonly batchId?: string },
+    filter: {
+      readonly page: number;
+      readonly pageSize: number;
+      readonly batchId?: string;
+      readonly machineScope?: MachineScope | undefined;
+    },
     actor?: AuthenticatedUser,
   ): Promise<{ items: DecantSession[]; total: number }> {
     const { items, total } = await this.queries.listSessions(scope, filter);

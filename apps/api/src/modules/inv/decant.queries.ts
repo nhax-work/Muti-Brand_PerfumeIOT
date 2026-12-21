@@ -14,7 +14,12 @@ import type {
   BottleStatus,
   RevenueOwnerType,
 } from '../../shared/db/types.generated.js';
-import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
+import {
+  brandScopedByColumn,
+  machineScopedBrand,
+  type BrandScope,
+  type MachineScope,
+} from '../../shared/scoping/index.js';
 
 type Executor = Kysely<DB>;
 
@@ -429,17 +434,24 @@ export class DecantQueries {
 
   async listSessions(
     scope: BrandScope,
-    filter: { readonly page: number; readonly pageSize: number; readonly batchId?: string },
+    filter: {
+      readonly page: number;
+      readonly pageSize: number;
+      readonly batchId?: string;
+      readonly machineScope?: MachineScope | undefined;
+    },
   ): Promise<{ items: DecantSessionRecord[]; total: number }> {
     let base = this.db
       .selectFrom('decant_sessions as ds')
-      .where(brandScopedByColumn(scope, 'ds.brand_id'));
+      .where(brandScopedByColumn(scope, 'ds.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? { kind: 'UNRESTRICTED' }, 'ds.brand_id'));
     if (filter.batchId) base = base.where('ds.batch_id', '=', filter.batchId);
     const { total } = await base
       .select((eb) => eb.fn.countAll<string>().as('total'))
       .executeTakeFirstOrThrow();
     const rows = await this.sessionQuery(this.db)
       .where(brandScopedByColumn(scope, 'ds.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? { kind: 'UNRESTRICTED' }, 'ds.brand_id'))
       .$if(filter.batchId !== undefined, (qb) => qb.where('ds.batch_id', '=', filter.batchId!))
       .orderBy('ds.created_at', 'desc')
       .orderBy('ds.id', 'desc')

@@ -62,10 +62,11 @@ beforeAll(async () => {
     [machine3, 'M3'],
   ]) {
     await client.query(
+      // ADR-0070: nhân viên kho phụ trách cả máy mới để lắp chai ở đó.
       `INSERT INTO machines (id, location_id, serial_number, display_name, status, operating_mode,
-                             simulator_enabled)
-       VALUES ($1, $2, $3, $4, 'ONLINE', 'NORMAL', true)`,
-      [id, fx.locationId, `${name}-${fx.runId}`, `Máy ${name} ${fx.runId}`],
+                             simulator_enabled, inventory_staff_id)
+       VALUES ($1, $2, $3, $4, 'ONLINE', 'NORMAL', true, $5)`,
+      [id, fx.locationId, `${name}-${fx.runId}`, `Máy ${name} ${fx.runId}`, staff.userId],
     );
   }
   for (const [i, id] of [...slots2, slot3].entries()) {

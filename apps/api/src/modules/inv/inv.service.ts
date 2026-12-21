@@ -43,7 +43,7 @@ import type {
 } from '../../shared/db/types.generated.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
 import { endOfVnDay, vnDateString } from '../../shared/format/index.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { RfqService } from '../rfq/index.js';
@@ -186,6 +186,7 @@ export class InvService {
     filter: {
       readonly page: number;
       readonly pageSize: number;
+      readonly machineScope?: MachineScope | undefined;
       readonly status?: ShipmentDeclarationStatus | undefined;
     },
     actor?: AuthenticatedUser,
@@ -314,7 +315,7 @@ export class InvService {
           referenceId: shipmentId,
           at: now,
         },
-        await this.queries.findActiveInventoryStaff(tx),
+        await this.queries.findActiveInventoryStaff(tx, scope.brandId),
       );
       await this.audit.log(
         {
@@ -390,9 +391,11 @@ export class InvService {
         throw invalidField('batchNumber', 'inv.bottleIdentifierTooLong');
       }
 
-      // ADR-0061: khai báo mới (có sealCodes) bắt buộc đối chiếu mã tem đọc từ chai vật lý.
+      // ADR-0061: khai báo mới (có sealCodes) đối chiếu mã tem đọc từ chai vật lý.
+      // Nếu thủ kho sửa khác mã đã khai báo, cho phép ghi nhận nhưng đánh dấu sai lệch để bắt buộc ghi chú và lưu lịch sử.
       const isBrandDecantFlow = shipment.sealCodes.length > 0;
       let normalizedReceivedSeals: string[] = [];
+      let sealMismatch = false;
       if (isBrandDecantFlow) {
         const rawSeals = input.receivedSealCodes ?? [];
         if (rawSeals.length !== input.receivedQuantity) {
@@ -401,7 +404,7 @@ export class InvService {
             quantity: input.receivedQuantity,
           });
         }
-        const declaredSet = new Set(shipment.sealCodes);
+        const declaredSet = new Set(shipment.sealCodes.map(normalizeSealCode));
         const seen = new Set<string>();
         normalizedReceivedSeals = rawSeals.map((raw) => {
           const norm = normalizeSealCode(raw);
@@ -409,7 +412,7 @@ export class InvService {
             throw invalidField('receivedSealCodes', 'inv.sealCodeDuplicate');
           }
           if (!declaredSet.has(norm)) {
-            throw invalidField('receivedSealCodes', 'inv.sealCodeNotDeclared', { code: raw });
+            sealMismatch = true;
           }
           seen.add(norm);
           return norm;
@@ -420,7 +423,10 @@ export class InvService {
       let bottleVolumesMl: number[] = normalizedReceivedSeals.map(() => Number(receivedVolumeMl));
       if (perBottleFlow) {
         const declaredOf = new Map(
-          shipment.sealCodes.map((code, i) => [code, shipment.declaredBottleVolumesMl[i]!]),
+          shipment.sealCodes.map((code, i) => [
+            normalizeSealCode(code),
+            shipment.declaredBottleVolumesMl[i]!,
+          ]),
         );
         const labels = input.receivedBottleVolumesMl ?? [];
         if (labels.length > 0 && labels.length !== normalizedReceivedSeals.length) {
@@ -434,16 +440,26 @@ export class InvService {
           if (label !== null && !(Number.isFinite(label) && label > 0)) {
             throw invalidField('receivedBottleVolumesMl', 'inv.receivedVolumeRequired');
           }
-          return label ?? declaredOf.get(code)!;
+          return (
+            label ??
+            declaredOf.get(code) ??
+            shipment.declaredBottleVolumesMl[i] ??
+            Number(shipment.declaredBottleVolumeMl)
+          );
         });
-        volumeMismatch = normalizedReceivedSeals.some(
-          (code, i) => !sameVolume(bottleVolumesMl[i]!, declaredOf.get(code)!),
-        );
+        volumeMismatch = normalizedReceivedSeals.some((code, i) => {
+          const expected =
+            declaredOf.get(code) ??
+            shipment.declaredBottleVolumesMl[i] ??
+            Number(shipment.declaredBottleVolumeMl);
+          return !sameVolume(bottleVolumesMl[i]!, expected);
+        });
         // Cột dung tích chung giữ chai lớn nhất, như cột dung tích khai.
         receivedVolumeMl = bottleVolumesMl.length > 0 ? Math.max(...bottleVolumesMl) : null;
       }
-      const discrepancy = input.receivedQuantity !== shipment.declaredQuantity || volumeMismatch;
-      // Lệch dung tích chỉ biết sau khi đối chiếu mã tem với khai báo.
+      const discrepancy =
+        input.receivedQuantity !== shipment.declaredQuantity || volumeMismatch || sealMismatch;
+      // Lệch số lượng, dung tích hoặc mã tem đều bắt buộc ghi chú.
       if (discrepancy && !notes) {
         throw invalidField('discrepancyNotes', 'inv.discrepancyNotesRequired');
       }
@@ -528,11 +544,17 @@ export class InvService {
           targetType: 'ShipmentDeclaration',
           targetId: shipment.id,
           severity: discrepancy ? 'WARNING' : 'INFO',
-          before: { status: shipment.status },
+          before: {
+            status: shipment.status,
+            ...(isBrandDecantFlow ? { sealCodes: shipment.sealCodes.map(formatSealCode) } : {}),
+          },
           after: {
             status: discrepancy ? 'DISCREPANCY' : 'RECEIVED',
             receivedQuantity: input.receivedQuantity,
             receivedBottleVolumeMl: receivedVolumeMl,
+            ...(isBrandDecantFlow
+              ? { receivedSealCodes: normalizedReceivedSeals.map(formatSealCode), sealMismatch }
+              : {}),
             batchId: createdBatchId,
             bottlesCreated,
           },
@@ -643,6 +665,7 @@ export class InvService {
     filter: {
       readonly page: number;
       readonly pageSize: number;
+      readonly machineScope?: MachineScope | undefined;
       readonly fragranceProductId?: string | undefined;
       readonly authenticityStatus?: BatchAuthenticityStatus | undefined;
     },
@@ -835,6 +858,7 @@ export class InvService {
     filter: {
       readonly page: number;
       readonly pageSize: number;
+      readonly machineScope?: MachineScope | undefined;
       readonly status?: BottleStatus | undefined;
       readonly batchId?: string | undefined;
       readonly fragranceProductId?: string | undefined;
@@ -1088,8 +1112,10 @@ export class InvService {
   // -----------------------------------------------------------------------------------
 
   /** ADR-0026: việc cần nạp, tính từ hóa đơn, yêu cầu bổ sung và tồn kho — không có bảng riêng. */
-  async refillWorklist(scope: BrandScope): Promise<RefillWorkItem[]> {
-    return buildRefillWorklist(await this.queries.refillWorklist(scope, this.clock.now()));
+  async refillWorklist(scope: BrandScope, machineScope?: MachineScope): Promise<RefillWorkItem[]> {
+    return buildRefillWorklist(
+      await this.queries.refillWorklist(scope, this.clock.now(), machineScope),
+    );
   }
 
   async listRefillSessions(
@@ -1097,6 +1123,7 @@ export class InvService {
     filter: {
       readonly page: number;
       readonly pageSize: number;
+      readonly machineScope?: MachineScope | undefined;
       readonly machineId?: string | undefined;
       readonly status?: RefillStatus | undefined;
     },
@@ -1784,7 +1811,7 @@ function sameVolume(a: number | string, b: number | string): boolean {
 }
 
 export function toShipmentDto(r: ShipmentRecord, actor?: AuthenticatedUser): ShipmentDeclaration {
-  const showSeals = actor !== undefined && !isInventoryStaff(actor);
+  const showSeals = actor !== undefined;
   return {
     id: r.id,
     brandId: r.brandId,
@@ -1807,6 +1834,14 @@ export function toShipmentDto(r: ShipmentRecord, actor?: AuthenticatedUser): Shi
     resultingBatchId: r.resultingBatchId,
     createdAt: r.createdAt.toISOString(),
     sealCodes: showSeals ? r.sealCodes.map(formatSealCode) : null,
+    ...(showSeals && r.receivedBottles.length > 0
+      ? {
+          receivedSealCodes: r.receivedBottles.map((b) =>
+            b.sealCode ? formatSealCode(b.sealCode) : null,
+          ),
+          receivedBottleVolumesMl: r.receivedBottles.map((b) => Number(b.volumeMl)),
+        }
+      : {}),
     photos: r.photos.map((p) => ({
       id: p.id,
       kind: p.kind,

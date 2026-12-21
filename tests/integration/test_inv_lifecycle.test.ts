@@ -90,7 +90,10 @@ beforeAll(async () => {
   client = await openRawClient();
   fx = await seedIsolationFixture(client);
   useTestSigningKey();
-  staffManageOnly = await seedPlatformStaff(client, fx, 'INVENTORY_STAFF', ['inventory.manage']);
+  // ADR-0070: người dùng chính (staffFullInv) phụ trách máy fixture.
+  staffManageOnly = await seedPlatformStaff(client, fx, 'INVENTORY_STAFF', ['inventory.manage'], {
+    ownMachine: false,
+  });
   staffFullInv = await seedPlatformStaff(client, fx, 'INVENTORY_STAFF', [
     'inventory.manage',
     'inventory.adjust',

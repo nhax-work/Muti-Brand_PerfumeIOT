@@ -206,7 +206,7 @@ const tokens = new TokenService('bnd-test-secret', 3600, 300);
 
 function guardForUser(loaded: AuthenticatedUser): AccessGuard {
   const loader = { load: async () => loaded } as unknown as PrincipalLoader;
-  return new AccessGuard(new Reflector(), tokens, loader);
+  return new AccessGuard(new Reflector(), tokens, loader, {} as never);
 }
 
 function executionContextFor(

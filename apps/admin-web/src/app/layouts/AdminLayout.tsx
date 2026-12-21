@@ -33,6 +33,7 @@ import { CONTENT_THEME, SIDER_THEME } from '../theme';
 import { BrandOnboardingTour } from '../onboarding/BrandOnboardingTour';
 import { EmailVerificationBanner } from './EmailVerificationBanner';
 import { NotificationBell } from './NotificationBell';
+import { NoMachineBanner } from './NoMachineBanner';
 import { SalesStopBanner } from './SalesStopBanner';
 import { isOnboardingDone, markOnboardingDone } from '../onboarding/onboarding-storage';
 
@@ -351,6 +352,7 @@ export function AdminLayout() {
             {!(pathname === '/' && user?.permissions.includes('report.platform')) && (
               <SalesStopBanner />
             )}
+            <NoMachineBanner />
           </div>
 
           {/* NỘI DUNG CUỘN CHUỘT (BODY) */}

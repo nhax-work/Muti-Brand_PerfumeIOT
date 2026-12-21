@@ -42,6 +42,7 @@ class OrderFlowController extends ChangeNotifier {
   late final Timer _ticker;
   Timer? _pollTimer;
   Timer? _busyRetryTimer;
+  Timer? _lostCreateRetryTimer;
   Timer? _settledTimer;
   bool _disposed = false;
 
@@ -50,6 +51,14 @@ class OrderFlowController extends ChangeNotifier {
   bool _paying = false;
   bool confirmingCancel = false;
   String _idempotencyKey = newUuid();
+
+  /// Lời tạo đơn gần nhất không có câu trả lời (mạng rớt, quá hạn, lỗi 5xx): máy chủ có thể đã tạo đơn
+  /// mà kiosk không biết. Thử lại phải dùng đúng khóa cũ — máy chủ trả lại đơn đó (không tính vào
+  /// ORDER_RATE_LIMIT_PER_MIN) thay vì báo MACHINE_BUSY vì chính đơn mồ côi của mình.
+  bool _createUncertain = false;
+
+  /// Slot của lời tạo đơn chưa rõ kết quả — để rời màn vẫn tìm và hủy được đơn mồ côi.
+  String? _uncertainSlotId;
 
   OrderCreated? created;
   bool _createPending = false;
@@ -69,6 +78,14 @@ class OrderFlowController extends ChangeNotifier {
   DateTime? _paidSince;
   late DateTime _now;
   bool _timeoutCancelled = false;
+
+  /// Đã hiện màn sự cố mất kết nối khi đơn còn chờ thanh toán: khách đã được dặn đừng chuyển khoản
+  /// và có thể đã rời đi, nên mạng về thì kiosk hủy đơn rồi về màn chờ — không quay lại mã QR cũ.
+  bool _abandoned = false;
+  bool _abandonCancelPending = false;
+
+  /// Máy chủ từ chối hủy vì tiền đã/đang về: không gửi hủy nữa, chờ lần hỏi kế đưa sang luồng xịt.
+  bool _abandonRefused = false;
   CheckoutPhase? _settledPhase;
 
   /// Thế hệ của đơn đang hiện: đổi mỗi lần bỏ đơn, để kết quả trả về muộn của đơn cũ bị bỏ qua.
@@ -124,6 +141,10 @@ class OrderFlowController extends ChangeNotifier {
   /// chờ) bằng QR sự cố ngay, không chờ mạng về hay hết ORDER_PAYMENT_TTL_SEC (FR-ORD-28, FR-IOT-13).
   /// Trừ lúc đèn nút đang sáng và còn hạn bấm — máy có thể vẫn nhận lệnh dù kiosk mất mạng.
   bool get offlineIncident {
+    // Mạng đã về nhưng đơn bỏ dở chưa hủy xong: giữ màn sự cố, không hiện lại mã QR cũ.
+    if (_abandoned && created != null && phase == CheckoutPhase.paying) {
+      return true;
+    }
     if (!connectionLost) return false;
     if (phase != CheckoutPhase.press) return true;
     final left = secondsUntil(view?.pressDeadline, _now);
@@ -155,14 +176,18 @@ class OrderFlowController extends ChangeNotifier {
 
   void retryCreate() {
     createError = null;
-    _idempotencyKey = newUuid();
+    // Máy chủ đã trả lời từ chối thì lần sau là ý định mới; chưa trả lời thì giữ khóa (xem
+    // [_createUncertain]).
+    if (!_createUncertain) _idempotencyKey = newUuid();
     _busyRetryTimer?.cancel();
+    _lostCreateRetryTimer?.cancel();
     _maybeCreate();
     _notify();
   }
 
   /// Bỏ đơn đang hiện (nếu có). Khách chọn lại là đơn mới, khóa idempotency mới.
   void discard() {
+    _releaseUncertainCreate();
     _generation++;
     _paying = false;
     confirmingCancel = false;
@@ -177,10 +202,14 @@ class OrderFlowController extends ChangeNotifier {
     _lastContact = null;
     _paidSince = null;
     _timeoutCancelled = false;
+    _abandoned = false;
+    _abandonCancelPending = false;
+    _abandonRefused = false;
     _settledPhase = null;
     _idempotencyKey = newUuid();
     _pollTimer?.cancel();
     _busyRetryTimer?.cancel();
+    _lostCreateRetryTimer?.cancel();
     _settledTimer?.cancel();
     _session.activeOrder = null;
     unawaited(_pending.forget());
@@ -297,6 +326,8 @@ class OrderFlowController extends ChangeNotifier {
           (result) {
             if (_disposed || gen != _generation) return;
             _createPending = false;
+            _createUncertain = false;
+            _uncertainSlotId = null;
             created = result;
             _lastContact = _clock();
             _session.activeOrder = ActiveOrder(
@@ -311,13 +342,46 @@ class OrderFlowController extends ChangeNotifier {
             if (_disposed || gen != _generation) return;
             _createPending = false;
             createError = e;
-            if (isMachineBusy(e)) {
+            _createUncertain = _isLostResponse(e);
+            _uncertainSlotId = _createUncertain ? it.slotId : null;
+            if (_createUncertain) {
+              // Tự hỏi lại bằng đúng khóa cũ: mạng về là lấy được đơn (hoặc tạo lần đầu) mà khách
+              // không phải bấm "Thử lại".
+              _lostCreateRetryTimer?.cancel();
+              _lostCreateRetryTimer = Timer(
+                KioskConfig.connectionLostAfter,
+                retryCreate,
+              );
+            } else if (isMachineBusy(e)) {
               _busyRetryTimer?.cancel();
               _busyRetryTimer = Timer(KioskConfig.busyRetry, retryCreate);
             }
             _notify();
           },
         );
+  }
+
+  /// Không có câu trả lời từ máy chủ — khác với máy chủ trả lời từ chối (4xx).
+  static bool _isLostResponse(Object e) =>
+      e is! ApiRequestError || e.status == 0 || e.status >= 500;
+
+  /// Khách rời màn khi lời tạo đơn chưa rõ kết quả: gửi lại đúng khóa để lấy đơn (nếu máy chủ đã tạo)
+  /// rồi hủy, để đơn mồ côi không giữ máy ở MACHINE_BUSY tới hết ORDER_PAYMENT_TTL_SEC. Nếu lời đầu
+  /// chưa tới máy chủ thì lần gửi này tạo đơn mới và hủy ngay — đổi một đơn hủy lấy máy không bị chặn.
+  void _releaseUncertainCreate() {
+    final slotId = _uncertainSlotId;
+    if (!_createUncertain || created != null || slotId == null) return;
+    _createUncertain = false;
+    _uncertainSlotId = null;
+    final api = _api;
+    api
+        .createOrder(
+          slotId: slotId,
+          kioskSessionId: _session.kioskSessionId,
+          idempotencyKey: _idempotencyKey,
+        )
+        .then((orphan) => api.cancelOrder(orphan.order.id))
+        .catchError((_) {});
   }
 
   void _startPolling() {
@@ -370,6 +434,41 @@ class OrderFlowController extends ChangeNotifier {
     if (phase != CheckoutPhase.paying) unawaited(_pending.forget());
     _afterStateChange();
     _notify();
+    _resolveAbandoned();
+  }
+
+  /// Mạng về sau màn sự cố (xem [_abandoned]): đơn còn chờ thanh toán thì hủy rồi về màn chờ; máy chủ
+  /// đã cho hết hạn thì về ngay; khách đã trả tiền trong lúc mất mạng thì đi tiếp luồng xịt.
+  void _resolveAbandoned() {
+    final order = created;
+    if (!_abandoned || order == null) return;
+    final p = phase;
+    if (p == CheckoutPhase.expired) {
+      exit(ExitTarget.home);
+      return;
+    }
+    if (p != CheckoutPhase.paying) {
+      _abandoned = false;
+      _notify();
+      return;
+    }
+    if (_abandonCancelPending || _abandonRefused) return;
+    _abandonCancelPending = true;
+    final gen = _generation;
+    _api
+        .cancelOrder(order.order.id)
+        .then(
+          (_) {
+            if (_disposed || gen != _generation) return;
+            exit(ExitTarget.home);
+          },
+          onError: (Object e) {
+            if (_disposed || gen != _generation) return;
+            _abandonCancelPending = false;
+            // Lỗi mạng thì lần hỏi kế thử hủy lại.
+            if (isNotCancellable(e)) _abandonRefused = true;
+          },
+        );
   }
 
   void _tick() {
@@ -380,6 +479,9 @@ class OrderFlowController extends ChangeNotifier {
 
   void _afterStateChange() {
     final order = created;
+    if (order != null && connectionLost && phase == CheckoutPhase.paying) {
+      _abandoned = true;
+    }
     // Mã hết hạn mà máy chủ chưa báo: hủy đơn một lần (FR-ORD-16, 33).
     if (order != null &&
         paymentOpen &&
@@ -417,6 +519,7 @@ class OrderFlowController extends ChangeNotifier {
     _ticker.cancel();
     _pollTimer?.cancel();
     _busyRetryTimer?.cancel();
+    _lostCreateRetryTimer?.cancel();
     _settledTimer?.cancel();
     super.dispose();
   }

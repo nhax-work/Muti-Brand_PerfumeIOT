@@ -390,6 +390,7 @@ export class RelocationService {
         at,
       },
       INVENTORY_MANAGE,
+      { machineId: relocation.machineId },
     );
   }
 

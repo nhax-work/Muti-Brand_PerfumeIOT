@@ -74,6 +74,11 @@ beforeAll(async () => {
     `INSERT INTO user_roles (id, user_id, role_id, scope_type) VALUES ($1, $2, $3, 'PLATFORM')`,
     [randomUUID(), opsUserId, opsRoleId],
   );
+  // ADR-0070: nhân viên vận hành chỉ thấy máy mình phụ trách.
+  await client.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
+    opsUserId,
+    fx.machineId,
+  ]);
   opsToken = (await login(app, opsEmail, TEST_PASSWORD)).accessToken;
 }, 60_000);
 
@@ -100,6 +105,10 @@ afterAll(async () => {
   await client.query(`DELETE FROM user_roles WHERE user_id = $1`, [opsUserId]);
   // Phiếu mới và phân công báo cho Ops (người có order.refund) — xóa trước khi xóa tài khoản.
   await client.query(`DELETE FROM notifications WHERE recipient_user_id = $1`, [opsUserId]);
+  await client.query(
+    `UPDATE machines SET operations_staff_id = NULL WHERE operations_staff_id = $1`,
+    [opsUserId],
+  );
   await client.query(`DELETE FROM users WHERE id = $1`, [opsUserId]);
   await client.query(`DELETE FROM role_permissions WHERE role_id = $1`, [opsRoleId]);
   await client.query(`DELETE FROM roles WHERE id = $1`, [opsRoleId]);
@@ -128,6 +137,24 @@ async function kioskStatus(orderId: string) {
   const res = await app.inject({ method: 'GET', url: `/api/v1/kiosk/orders/${orderId}/status` });
   expect(res.statusCode, res.body).toBe(200);
   return res.json<{ status: string; claimToken: string | null }>();
+}
+
+/**
+ * Phiếu tự giao cho người phụ trách máy (ADR-0066). Test cần phiếu chưa giao thì gửi lúc máy chưa có người
+ * phụ trách, rồi trả lại để ops vẫn xem được máy (ADR-0070).
+ */
+async function unowned<T>(submit: () => Promise<T>): Promise<T> {
+  await client.query(`UPDATE machines SET operations_staff_id = NULL WHERE id = $1`, [
+    fx.machineId,
+  ]);
+  try {
+    return await submit();
+  } finally {
+    await client.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
+      opsUserId,
+      fx.machineId,
+    ]);
+  }
 }
 
 function submitClaim(orderId: string, overrides: Record<string, unknown> = {}, ip = '10.0.0.1') {
@@ -361,7 +388,7 @@ describe('Phiếu khiếu nại — kiosk và khách (FR-ORD-28, FR-ORD-29)', ()
 describe('Phiếu khiếu nại — Operations Staff (FR-ORD-20, FR-ORD-30)', () => {
   it('test_FR_ORD_30_only_assigned_staff_views_refund_account', async () => {
     const order = await failedPaidOrder();
-    const claim = await openClaim(order.id, '10.0.6.1');
+    const claim = await unowned(() => openClaim(order.id, '10.0.6.1'));
 
     // Danh sách và chi tiết không bao giờ chứa tài khoản.
     const list = await asOps('GET', '/refund-claims?status=OPEN&pageSize=200');
@@ -450,7 +477,7 @@ describe('Phiếu khiếu nại — Operations Staff (FR-ORD-20, FR-ORD-30)', ()
 
   it('test_FR_ORD_20_reject_claim_requires_assignee_and_reason', async () => {
     const order = await failedPaidOrder();
-    const claim = await openClaim(order.id, '10.0.8.1');
+    const claim = await unowned(() => openClaim(order.id, '10.0.8.1'));
 
     const notAssigned = await asOps('POST', `/refund-claims/${claim.id}/reject`, {
       reason: 'Trùng',
@@ -619,7 +646,7 @@ describe('Khách theo dõi phiếu khiếu nại (ADR-0031, FR-ORD-36, FR-ORD-37
 
   it('test_FR_ORD_36_track_claim_progress_by_code_without_personal_data', async () => {
     const order = await failedPaidOrder();
-    const claim = (await submitClaim(order.id, {}, '10.1.1.1')).json<{
+    const claim = (await unowned(async () => submitClaim(order.id, {}, '10.1.1.1'))).json<{
       id: string;
       code: string;
     }>();
@@ -836,9 +863,8 @@ describe('Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)', () =
     const order = await failedPaidOrder();
 
     // Có đơn khớp hay không, khách nhận cùng một dạng câu trả lời, không có mã đơn.
-    const matched = await submitManual(
-      { contact, transferContent: order.paymentReference },
-      '10.2.1.1',
+    const matched = await unowned(async () =>
+      submitManual({ contact, transferContent: order.paymentReference }, '10.2.1.1'),
     );
     const unmatched = await submitManual({ transferContent: 'khong khop don nao' }, '10.2.1.2');
     expect(matched.statusCode, matched.body).toBe(201);
@@ -856,7 +882,8 @@ describe('Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)', () =
       amount: '42000.0000',
     });
 
-    // Phiếu chưa có đơn và chưa thuộc thương hiệu nào; người có order.refund được báo.
+    // Phiếu chưa có đơn và chưa thuộc thương hiệu nào. Gửi lúc máy chưa có người phụ trách nên chỉ Super
+    // Admin được báo (ADR-0070 mục 5).
     const listed = await asOps('GET', `/refund-claims/${receipt.id}`);
     expect(listed.json()).toMatchObject({
       source: 'MANUAL_FORM',
@@ -866,7 +893,7 @@ describe('Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)', () =
     const notice = await client.query<{ content: string; brand_id: string | null }>(
       `SELECT content, brand_id FROM notifications
         WHERE type = 'REFUND_CLAIM_SUBMITTED' AND reference_id = $1 AND recipient_user_id = $2`,
-      [receipt.id, opsUserId],
+      [receipt.id, fx.superAdminId],
     );
     expect(notice.rows[0]!.content).toContain('không có mã QR sự cố');
     expect(notice.rows[0]!.brand_id).toBeNull();
@@ -992,7 +1019,7 @@ describe('Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)', () =
   it('test_FR_ORD_42_link_order_then_refund', async () => {
     const order = await failedPaidOrder();
     // Khách khai sai số tiền — tiền hoàn phải theo đơn.
-    const claim = await openManual({ amount: '999000' }, '10.2.6.1');
+    const claim = await unowned(() => openManual({ amount: '999000' }, '10.2.6.1'));
 
     const notAssigned = await linkOrder(claim.id, order.id);
     expect(notAssigned.statusCode).toBe(403);

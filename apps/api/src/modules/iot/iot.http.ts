@@ -13,6 +13,7 @@ import { invalidField, notFoundFor } from '../../shared/errors/index.js';
 import { parseBody } from '../../shared/http/validation.js';
 import {
   CurrentUser,
+  InMachineScope,
   RequirePermissions,
   RequireReauth,
   type AuthenticatedUser,
@@ -65,6 +66,7 @@ export class IotController {
   ) {}
 
   @Get(':id/mqtt-monitor')
+  @InMachineScope('machine')
   @RequirePermissions(MACHINE_VIEW)
   async mqttMonitor(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     const { id } = parseBody(IdParam, params);
@@ -81,6 +83,7 @@ export class IotController {
 
   /** FR-IOT-16 (ADR-0062 mục 3): đối chiếu chai hệ thống ghi với công tắc bình máy báo, theo slot. */
   @Get(':id/slot-reconciliation')
+  @InMachineScope('machine')
   @RequirePermissions(MACHINE_VIEW)
   async slotReconciliation(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     const { id } = parseBody(IdParam, params);
@@ -95,6 +98,7 @@ export class IotController {
 
   /** FR-IOT-04, FR-IOT-14, FR-MNT-08 */
   @Get(':id/sensor-readings')
+  @InMachineScope('machine')
   @RequirePermissions(MACHINE_VIEW)
   async sensorReadings(
     @CurrentUser() actor: AuthenticatedUser,
@@ -111,6 +115,7 @@ export class IotController {
 
   /** FR-IOT-05, FR-MNT-08 */
   @Get(':id/device-events')
+  @InMachineScope('machine')
   @RequirePermissions(MACHINE_VIEW)
   async deviceEvents(
     @CurrentUser() actor: AuthenticatedUser,
@@ -127,6 +132,7 @@ export class IotController {
 
   /** FR-IOT-06: tăng configurationVersion và publish ngay bản tin `config` (retain). */
   @Post(':id/config/push')
+  @InMachineScope('machine')
   @HttpCode(202)
   @RequirePermissions(MACHINE_OPERATE)
   @RequireReauth()
@@ -147,6 +153,7 @@ export class IotController {
   }
 
   @Get(':id/door-access')
+  @InMachineScope('machine')
   @RequirePermissions(MACHINE_VIEW)
   async doorAccess(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     const { id } = parseBody(IdParam, params);
@@ -156,6 +163,7 @@ export class IotController {
   }
 
   @Post(':id/door-access')
+  @InMachineScope('machine')
   @HttpCode(202)
   @RequirePermissions(MACHINE_OPERATE)
   @RequireReauth()

@@ -11,7 +11,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
 import { CLOCK, type Clock } from '../../shared/clock.js';
 import { AppError, invalidField, notFoundFor } from '../../shared/errors/index.js';
-import type { BrandScope, Principal } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope, Principal } from '../../shared/scoping/index.js';
 import {
   availabilityPercent,
   splitUptime,
@@ -146,9 +146,13 @@ export class RptService {
    * FR-RPT-16 (ADR-0062 mục 6): mỗi thương hiệu một dòng. Tài khoản nền tảng thấy mọi thương hiệu,
    * Brand Admin chỉ thấy thương hiệu mình (FR-RPT-10).
    */
-  async getBrandOverview(scope: BrandScope, period: ReportPeriod): Promise<BrandOverviewDto[]> {
+  async getBrandOverview(
+    scope: BrandScope,
+    period: ReportPeriod,
+    machineScope?: MachineScope,
+  ): Promise<BrandOverviewDto[]> {
     assertPeriod(period);
-    const rows = await this.queries.brandOverview(scope, period);
+    const rows = await this.queries.brandOverview(scope, period, machineScope);
     return rows.map((row) => ({
       ...row,
       machines: [...row.machines],
@@ -166,6 +170,7 @@ export class RptService {
     scope: BrandScope,
     brandId: string,
     period: ReportPeriod,
+    machineScope?: MachineScope,
   ): Promise<BrandOverviewSlotDto[]> {
     if (scope.kind === 'BRAND' && scope.brandId !== brandId) {
       throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
@@ -174,7 +179,7 @@ export class RptService {
     if (!(await this.queries.brandExists(brandId))) {
       throw new AppError('NOT_FOUND', 'common.notFound');
     }
-    const rows = await this.queries.brandOverviewSlots(scope, brandId, period);
+    const rows = await this.queries.brandOverviewSlots(scope, brandId, period, machineScope);
     return rows.map((row) => ({
       slotRentalId: row.slotRentalId,
       invoiceNumber: row.invoiceNumber,
@@ -248,14 +253,14 @@ export class RptService {
   /**
    * FR-RPT-01, FR-RPT-03, FR-RPT-04, FR-RPT-15: Dashboard nền tảng (chỉ Platform Super Admin).
    */
-  async getPlatformDashboard(scope: BrandScope, period: ReportPeriod) {
+  async getPlatformDashboard(scope: BrandScope, period: ReportPeriod, machineScope?: MachineScope) {
     if (scope.kind !== 'UNRESTRICTED') {
       throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
     }
     if (period.from && period.to && period.from >= period.to) {
       throw invalidField('to', 'validation.periodEndBeforeStart');
     }
-    return this.queries.platformDashboard(period);
+    return this.queries.platformDashboard(period, machineScope);
   }
 
   /**
@@ -272,6 +277,7 @@ export class RptService {
       readonly to?: Date | undefined;
       readonly locationId?: string | undefined;
     },
+    machineScope?: MachineScope,
   ): Promise<MachineUptimeReportDto> {
     if (scope.kind !== 'UNRESTRICTED') {
       throw new AppError('FORBIDDEN_SCOPE', 'common.outOfScope');
@@ -282,7 +288,7 @@ export class RptService {
     if (from >= requestedTo) throw invalidField('to', 'validation.periodEndBeforeStart');
     const to = requestedTo > now ? now : requestedTo;
 
-    const machines = await this.queries.uptimeMachines(from, to, filter.locationId);
+    const machines = await this.queries.uptimeMachines(from, to, filter.locationId, machineScope);
     const ids = machines.map((m) => m.machineId);
     const [connections, modes, changes, alerts, tickets] = await Promise.all([
       this.queries.uptimeStateAt(ids, from, 'connection'),
@@ -347,11 +353,12 @@ export class RptService {
     scope: BrandScope,
     period: ReportPeriod,
     granularity: 'DAY' | 'WEEK' | 'MONTH' = 'DAY',
+    machineScope?: MachineScope,
   ) {
     if (period.from && period.to && period.from >= period.to) {
       throw invalidField('to', 'validation.periodEndBeforeStart');
     }
-    return this.queries.ordersTimeseries(scope, period, granularity);
+    return this.queries.ordersTimeseries(scope, period, granularity, machineScope);
   }
 
   /**
@@ -360,7 +367,11 @@ export class RptService {
   async getInventoryReport(
     scope: BrandScope,
     filter: { lowStockOnly?: boolean; machineId?: string; fragranceProductId?: string },
+    machineScope?: MachineScope,
   ) {
-    return this.queries.inventoryReport(scope, filter);
+    return this.queries.inventoryReport(scope, {
+      ...filter,
+      ...(machineScope ? { machineScope } : {}),
+    });
   }
 }

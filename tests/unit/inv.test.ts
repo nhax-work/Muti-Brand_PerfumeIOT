@@ -157,6 +157,7 @@ class FakeInvQueries {
       resultingBatchId: null,
       createdAt: new Date('2026-10-19T10:00:00Z'),
       photos: [],
+      receivedBottles: [],
     });
     return id;
   }

@@ -172,6 +172,234 @@ void main() {
     },
   );
 
+  for (final (name, reconnect, cancelReply, expectExit, expectCancels) in [
+    (
+      'đơn còn chờ thanh toán → hủy đơn rồi về màn chờ',
+      <String, Object?>{'status': 'PENDING_PAYMENT'},
+      http.Response('{}', 200),
+      true,
+      1,
+    ),
+    (
+      'máy chủ đã cho hết hạn → về màn chờ ngay, không hủy lại',
+      <String, Object?>{'status': 'EXPIRED'},
+      http.Response('{}', 200),
+      true,
+      0,
+    ),
+    (
+      'tiền đã về trong lúc mất mạng → máy chủ từ chối hủy, ở lại chờ luồng xịt',
+      <String, Object?>{'status': 'PENDING_PAYMENT'},
+      http.Response(
+        jsonEncode({'code': 'ORDER_NOT_CANCELLABLE', 'message': 'paid'}),
+        409,
+      ),
+      false,
+      1,
+    ),
+  ]) {
+    testWidgets('test_FR_ORD_33_offline_abandon_on_reconnect — $name', (
+      tester,
+    ) async {
+      Map<String, Object?>? body = {'status': 'PENDING_PAYMENT'};
+      var cancels = 0;
+      var online = true;
+      final exits = <ExitTarget>[];
+      final s = testServices(
+        i18n,
+        client: _server(
+          () => body,
+          cancel: () {
+            if (!online) return null;
+            cancels++;
+            return cancelReply;
+          },
+        ),
+      );
+      final flow = OrderFlowController(
+        api: s.api,
+        session: s.session,
+        pendingOrders: s.pendingOrders,
+        onExit: exits.add,
+        clock: tester.binding.clock.now,
+      );
+      flow.item = chanel;
+      flow.startPayment();
+      await tester.pump();
+      await tester.pump(KioskConfig.orderStatusPoll);
+
+      body = null;
+      online = false;
+      await tester.pump(KioskConfig.connectionLostAfter);
+      await tester.pump(const Duration(seconds: 1));
+      expect(flow.offlineIncident, isTrue);
+
+      body = reconnect;
+      online = true;
+      await tester.pump(KioskConfig.orderStatusPoll);
+      await tester.pump();
+      await tester.pump();
+      expect(cancels, expectCancels);
+      expect(exits, expectExit ? [ExitTarget.home] : isEmpty);
+      if (!expectExit) {
+        // Không quay lại mã QR cũ; lần hỏi kế thấy đã trả tiền thì sang luồng xịt.
+        expect(flow.offlineIncident, isTrue);
+        await tester.pump(KioskConfig.orderStatusPoll);
+        expect(cancels, 1);
+        body = {'status': 'PAID'};
+        await tester.pump(KioskConfig.orderStatusPoll);
+        await tester.pump();
+        expect(flow.offlineIncident, isFalse);
+        expect(flow.isPostPayment, isTrue);
+      }
+      flow.dispose();
+    });
+  }
+
+  /// Máy chủ giả ghi lại từng lời tạo đơn (khóa idempotency) và lời hủy. [createReply] quyết câu trả
+  /// lời cho lần tạo thứ n (đếm từ 0); trả `null` = mạng rớt sau khi máy chủ đã nhận.
+  MockClient recordingServer({
+    required List<String> keys,
+    required List<String> cancelled,
+    required http.Response? Function(int n) createReply,
+  }) => MockClient((req) async {
+    final path = req.url.path;
+    if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
+      final n = keys.length;
+      keys.add(req.headers['Idempotency-Key']!);
+      final res = createReply(n);
+      if (res == null) throw http.ClientException('offline');
+      return res;
+    }
+    if (path.endsWith('/cancel')) {
+      cancelled.add(path.split('/').reversed.elementAt(1));
+      return http.Response('{}', 200);
+    }
+    if (path.endsWith('/status')) {
+      return http.Response(
+        jsonEncode({'orderId': 'order-1', 'status': 'PENDING_PAYMENT'}),
+        200,
+      );
+    }
+    return http.Response('{}', 200);
+  });
+
+  OrderFlowController startFlow(
+    WidgetTester tester,
+    MockClient client,
+    List<ExitTarget> exits,
+  ) {
+    final s = testServices(i18n, client: client);
+    final flow = OrderFlowController(
+      api: s.api,
+      session: s.session,
+      pendingOrders: s.pendingOrders,
+      onExit: exits.add,
+      clock: tester.binding.clock.now,
+    );
+    flow.item = chanel;
+    flow.startPayment();
+    return flow;
+  }
+
+  testWidgets(
+    'test_FR_ORD_08_lost_create_response_recovers_order — mạng rớt sau khi máy chủ đã tạo đơn: tự hỏi lại bằng đúng khóa cũ và hiện mã QR, không tạo đơn mới',
+    (tester) async {
+      final keys = <String>[];
+      final cancelled = <String>[];
+      final flow = startFlow(
+        tester,
+        recordingServer(
+          keys: keys,
+          cancelled: cancelled,
+          createReply: (n) =>
+              n == 0 ? null : http.Response(jsonEncode(createdJson()), 200),
+        ),
+        [],
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(flow.createFailed, isTrue);
+      expect(flow.created, isNull);
+
+      await tester.pump(KioskConfig.connectionLostAfter);
+      await tester.pump();
+      expect(keys, hasLength(2));
+      expect(keys[1], keys[0]);
+      expect(flow.created?.order.id, 'order-1');
+      expect(flow.createFailed, isFalse);
+      expect(cancelled, isEmpty);
+      flow.dispose();
+    },
+  );
+
+  testWidgets(
+    'test_FR_ORD_35_rejected_create_uses_new_key — máy chủ đã trả lời từ chối thì thử lại là ý định mới, khóa mới',
+    (tester) async {
+      final keys = <String>[];
+      final flow = startFlow(
+        tester,
+        recordingServer(
+          keys: keys,
+          cancelled: [],
+          createReply: (n) => n == 0
+              ? http.Response(
+                  jsonEncode({'code': 'RATE_LIMITED', 'message': 'limit'}),
+                  429,
+                )
+              : http.Response(jsonEncode(createdJson()), 201),
+        ),
+        [],
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(flow.createFailed, isTrue);
+      // Lỗi có câu trả lời thì không tự thử lại.
+      await tester.pump(KioskConfig.connectionLostAfter);
+      expect(keys, hasLength(1));
+
+      flow.retryCreate();
+      await tester.pump();
+      expect(keys, hasLength(2));
+      expect(keys[1], isNot(keys[0]));
+      flow.dispose();
+    },
+  );
+
+  testWidgets(
+    'test_FR_ORD_33_leave_after_lost_create_cancels_orphan — rời màn khi lời tạo đơn chưa rõ kết quả: lấy lại đơn bằng khóa cũ rồi hủy, để máy không bị chặn',
+    (tester) async {
+      final keys = <String>[];
+      final cancelled = <String>[];
+      final exits = <ExitTarget>[];
+      final flow = startFlow(
+        tester,
+        recordingServer(
+          keys: keys,
+          cancelled: cancelled,
+          createReply: (n) =>
+              n == 0 ? null : http.Response(jsonEncode(createdJson()), 200),
+        ),
+        exits,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(flow.createFailed, isTrue);
+
+      flow.requestCancel();
+      await tester.pump();
+      await tester.pump();
+      expect(exits, [ExitTarget.catalog]);
+      expect(keys, hasLength(2));
+      expect(keys[1], keys[0]);
+      expect(cancelled, ['order-1']);
+      // Rời rồi thì không tự tạo đơn nữa.
+      await tester.pump(KioskConfig.connectionLostAfter * 2);
+      expect(keys, hasLength(2));
+      flow.dispose();
+    },
+  );
+
   testWidgets(
     'test_FR_ORD_28_offline_keeps_lit_button — mất mạng lúc đèn nút còn hạn thì giữ màn bấm; quá hạn mới hiện QR sự cố; rời màn không chờ lời hủy',
     (tester) async {
@@ -498,17 +726,25 @@ void main() {
   });
 }
 
-/// Máy chủ giả: trạng thái đơn do [status] trả về lúc hỏi; `null` = mất mạng.
-MockClient _server(Map<String, Object?>? Function() status) =>
-    MockClient((req) async {
-      final path = req.url.path;
-      if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
-        return http.Response(jsonEncode(createdJson()), 201);
-      }
-      if (path.endsWith('/status')) {
-        final body = status();
-        if (body == null) throw http.ClientException('offline');
-        return http.Response(jsonEncode({'orderId': 'order-1', ...body}), 200);
-      }
-      return http.Response('{}', 200);
-    });
+/// Máy chủ giả: trạng thái đơn do [status] trả về lúc hỏi; `null` = mất mạng. [cancel] trả lời lệnh
+/// hủy đơn (mặc định 200); trả `null` = mất mạng.
+MockClient _server(
+  Map<String, Object?>? Function() status, {
+  http.Response? Function()? cancel,
+}) => MockClient((req) async {
+  final path = req.url.path;
+  if (req.method == 'POST' && path.endsWith('/cancel') && cancel != null) {
+    final res = cancel();
+    if (res == null) throw http.ClientException('offline');
+    return res;
+  }
+  if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
+    return http.Response(jsonEncode(createdJson()), 201);
+  }
+  if (path.endsWith('/status')) {
+    final body = status();
+    if (body == null) throw http.ClientException('offline');
+    return http.Response(jsonEncode({'orderId': 'order-1', ...body}), 200);
+  }
+  return http.Response('{}', 200);
+});

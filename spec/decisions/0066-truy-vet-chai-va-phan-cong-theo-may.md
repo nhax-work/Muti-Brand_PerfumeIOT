@@ -29,7 +29,7 @@ Mỗi máy có một nhân viên vận hành phụ trách (`machines.operations_
 - `PUT /machines/{id}/periodic-maintenance` thôi nhận `staffId` làm người phụ trách riêng: gửi kèm thì đi đúng đường
   của `PUT /machines/{id}/staff` cho vai trò vận hành. `Machine.periodicMaintenanceStaffId` giữ lại, cùng giá trị với
   `operationsStaffId`, để client cũ đọc được.
-- Người phụ trách không giới hạn quyền: ai có quyền vẫn thao tác được trên máy. Người phụ trách là người được giao
+- ~~Người phụ trách không giới hạn quyền~~ (thay bởi ADR-0070: nhân sự chỉ xem, thao tác trên máy mình phụ trách). Người phụ trách là người được giao
   việc và nhận thông báo.
 
 ### 2. Tự phân công, bỏ phân công thủ công
@@ -50,7 +50,8 @@ Việc phát sinh trên máy tự giao cho người phụ trách đúng vai trò
   AuditLog của lần đổi liệt kê mọi việc đã chuyển.
 - Người được tự giao nhận thông báo (`MAINTENANCE_TICKET_ASSIGNED`, `ALERT_ASSIGNED`, `REFUND_CLAIM_ASSIGNED`,
   yêu cầu trích hình). Cảnh báo vẫn báo thương hiệu như trước.
-- Máy chưa có người phụ trách thì việc chưa giao ai và mọi người có quyền đều được báo, như trước.
+- Máy chưa có người phụ trách thì việc chưa giao ai và ~~mọi người có quyền đều được báo~~ chỉ Platform Super Admin được
+  báo (ADR-0070 mục 5).
 - Bỏ phân công thủ công trên web. Các endpoint `POST /maintenance-tickets/{id}/assign`, `/alerts/{id}/assign`,
   `/refund-claims/{id}/assign` chỉ còn cho **tự nhận** việc chưa giao ai (app nhân viên đã nộp dùng nút này). Giao cho
   người khác trả 403 `FORBIDDEN_SCOPE`; nhận việc đã có người khác trả 409 `ALREADY_ASSIGNED`. Tự nhận không tự báo

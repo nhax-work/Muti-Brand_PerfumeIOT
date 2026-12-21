@@ -126,6 +126,12 @@ function call(
 }
 
 /** Phiếu khiếu nại của đơn đã trả tiền mà xịt thất bại, đã giao cho `ops`. */
+const setOperationsOwner = (userId: string | null) =>
+  client.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
+    userId,
+    fx.machineId,
+  ]);
+
 async function openClaim(assign = true): Promise<{ id: string; code: string; orderId: string }> {
   const order = await flow.paidOrder(0);
   await client.query(
@@ -133,6 +139,9 @@ async function openClaim(assign = true): Promise<{ id: string; code: string; ord
       WHERE id = $1`,
     [order.id],
   );
+  // Phiếu tự giao cho người phụ trách máy (ADR-0066). Cần phiếu chưa giao thì tạm bỏ người phụ trách lúc
+  // khách gửi, rồi trả lại để ops vẫn xem được máy (ADR-0070).
+  if (!assign) await setOperationsOwner(null);
   const res = await app.inject({
     method: 'POST',
     url: '/api/v1/public/refund-claims',
@@ -149,6 +158,7 @@ async function openClaim(assign = true): Promise<{ id: string; code: string; ord
       consent: true,
     },
   });
+  if (!assign) await setOperationsOwner(ops.userId);
   expect(res.statusCode, res.body).toBe(201);
   const claim = res.json<{ id: string; code: string }>();
   if (assign) {

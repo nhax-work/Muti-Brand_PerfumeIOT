@@ -15,6 +15,7 @@ import { originOf } from '../../../shared/http/request-origin.js';
 import { parseBody } from '../../../shared/http/validation.js';
 import {
   CurrentUser,
+  InMachineScope,
   Public,
   RequirePermissions,
   RequireReauth,
@@ -122,11 +123,13 @@ export class RefundClaimsController {
   }
 
   @Get(':id')
+  @InMachineScope('refundClaim')
   get(@Param() params: unknown) {
     return this.claims.get(parseBody(IdParam, params).id);
   }
 
   @Post(':id/assign')
+  @InMachineScope('refundClaim')
   @HttpCode(200)
   assign(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
     const { id } = parseBody(IdParam, params);
@@ -135,12 +138,15 @@ export class RefundClaimsController {
 
   /** FR-ORD-42. */
   @Get(':id/declaration')
+  @InMachineScope('refundClaim')
   declaration(@Param() params: unknown) {
     return this.claims.declaration(parseBody(IdParam, params).id);
   }
 
   /** FR-ORD-42. */
   @Post(':id/link-order')
+  @InMachineScope('refundClaim')
+  @InMachineScope('order', 'orderId', 'body')
   @HttpCode(200)
   linkOrder(
     @CurrentUser() actor: AuthenticatedUser,
@@ -153,6 +159,7 @@ export class RefundClaimsController {
 
   /** FR-ORD-30. */
   @Get(':id/refund-account')
+  @InMachineScope('refundClaim')
   @RequireReauth()
   account(
     @CurrentUser() actor: AuthenticatedUser,
@@ -164,6 +171,7 @@ export class RefundClaimsController {
 
   /** FR-ORD-20. */
   @Post(':id/refund')
+  @InMachineScope('refundClaim')
   @HttpCode(200)
   @RequireReauth()
   refund(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
@@ -172,6 +180,7 @@ export class RefundClaimsController {
   }
 
   @Post(':id/reject')
+  @InMachineScope('refundClaim')
   @HttpCode(200)
   reject(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
     const { id } = parseBody(IdParam, params);

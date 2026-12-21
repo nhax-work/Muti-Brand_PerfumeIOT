@@ -288,13 +288,23 @@ describe('Người phụ trách máy (FR-MCH-22)', () => {
     });
     expect(toOther.statusCode).toBe(403);
     expect(toOther.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    // Phiếu sinh lúc máy chưa có người; giao máy cho ops thì ops tự nhận được (ADR-0070).
+    await raw.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
+      ops.userId,
+      fx.machineId,
+    ]);
     const mine = await asOps('POST', `/maintenance-tickets/${id}/assign`, {
       payload: { assignedTo: ops.userId },
     });
     expect(mine.statusCode, mine.body).toBe(200);
+    // Người không phụ trách máy không thấy phiếu (ADR-0070); phiếu đã có người thì không nhận đè.
     const asOps2 = asUser(app, (await login(app, ops2.email, TEST_PASSWORD)).accessToken);
-    const taken = await asOps2('POST', `/maintenance-tickets/${id}/assign`, {
+    const outside = await asOps2('POST', `/maintenance-tickets/${id}/assign`, {
       payload: { assignedTo: ops2.userId },
+    });
+    expect(outside.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    const taken = await asSuper('POST', `/maintenance-tickets/${id}/assign`, {
+      payload: { assignedTo: fx.superAdminId },
     });
     expect(taken.statusCode).toBe(409);
     expect(taken.json()).toMatchObject({ code: 'ALREADY_ASSIGNED' });
@@ -323,6 +333,7 @@ describe('Nhật ký chai (FR-MCH-23)', () => {
   });
 
   it('test_FR_MCH_23_unlock_requires_photo_and_records_event', async () => {
+    await setStaff({ operationsStaffId: ops.userId });
     await report(1, 'PRESENT');
     await report(1, 'ABSENT');
     await report(1, 'PRESENT');
@@ -359,14 +370,15 @@ describe('Nhật ký chai (FR-MCH-23)', () => {
 
   it('test_FR_MCH_23_repair_removal_attributed_and_self_confirm_flagged', async () => {
     await setStaff({ operationsStaffId: ops2.userId });
-    const ticketId = await startRepair(ops.userId);
+    // Người sửa là Super Admin: ops không phụ trách máy thì không mở khóa được (ADR-0070).
+    const ticketId = await startRepair(fx.superAdminId);
     await report(1, 'PRESENT');
     await report(1, 'ABSENT');
     await report(1, 'PRESENT');
     const removed = (await events()).find((e) => e.kind === 'REMOVED');
     expect(removed).toMatchObject({
       attribution: 'MAINTENANCE_TICKET',
-      responsible_user_id: ops.userId,
+      responsible_user_id: fx.superAdminId,
     });
     // Đang sửa: không cảnh báo BOTTLE_REMOVED nhưng thương hiệu vẫn được báo.
     const alerts = await raw.query(
@@ -378,7 +390,7 @@ describe('Nhật ký chai (FR-MCH-23)', () => {
     expect(await footageFor(removed!.id)).toEqual([]);
 
     // Người vừa rút tự mở khóa: được, nhưng gắn cờ, ghi WARNING và tự tạo yêu cầu trích hình.
-    const ok = await unlock();
+    const ok = await unlock(asSuper);
     expect(ok.statusCode, ok.body).toBe(200);
     const unlocked = (await events()).find((e) => e.kind === 'UNLOCKED');
     expect(unlocked?.self_confirmed).toBe(true);

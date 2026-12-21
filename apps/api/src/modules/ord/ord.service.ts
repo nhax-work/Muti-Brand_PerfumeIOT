@@ -20,7 +20,7 @@ import type { KioskInteractionType, RevenueOwnerType } from '../../shared/db/typ
 import { AppError, notFoundFor } from '../../shared/errors/index.js';
 import { formatAmount } from '../../shared/format/index.js';
 import { PerMinuteRateLimiter } from '../../shared/http/rate-limiter.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { canCreateDispenseCommand, canTransition } from './order-status.js';
@@ -639,6 +639,7 @@ export class OrdService {
         at: this.clock.now(),
       },
       ORDER_REFUND,
+      { machineId: order.machineId },
     );
   }
 
@@ -904,8 +905,9 @@ export class OrdService {
   async listNeedingReview(
     scope: BrandScope,
     page: { readonly page: number; readonly pageSize: number },
+    machineScope?: MachineScope,
   ): Promise<{ items: Order[]; total: number }> {
-    const { items, total } = await this.queries.listNeedingReview(scope, page);
+    const { items, total } = await this.queries.listNeedingReview(scope, page, machineScope);
     return { items: items.map(toOrderDto), total };
   }
 

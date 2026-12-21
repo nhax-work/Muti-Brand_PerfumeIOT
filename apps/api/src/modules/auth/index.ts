@@ -11,6 +11,8 @@ export {
   RequireReauth,
   CurrentUser,
   CurrentBrandScope,
+  CurrentMachineScope,
+  InMachineScope,
 } from './decorators.js';
 export { hashPassword, generateTemporaryPassword } from './password.js';
 export {

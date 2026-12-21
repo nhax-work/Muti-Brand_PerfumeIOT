@@ -140,6 +140,8 @@ describe('ADR-0029 — thông báo phân công cho nhân sự nền tảng', () 
       [`SELF_ASSIGN:${fx.runId}`],
     );
     const alertId = alert.rows[0]!.id;
+    // Cảnh báo sinh lúc máy chưa có người; giao máy sau thì người phụ trách mới tự nhận (ADR-0070).
+    await setOperationsOwner(staff.userId);
 
     const res = await asStaff('POST', `/alerts/${alertId}/assign`, {
       payload: { assignedTo: staff.userId },

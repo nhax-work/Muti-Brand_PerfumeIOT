@@ -11,6 +11,7 @@ export const auth = {
   sessionExpired: 'Phiên đăng nhập không còn hiệu lực',
   mustChangePassword: 'Phải đổi mật khẩu tạm trước khi dùng hệ thống',
   missingPermission: 'Tài khoản không có quyền thực hiện thao tác này',
+  machineOutOfScope: 'Bạn không phụ trách máy này',
   reauthRequired: 'Thao tác này cần xác thực lại mật khẩu',
   invalidCredentials: 'Sai email hoặc mật khẩu',
   accountLocked: 'Tài khoản đang bị khóa tạm thời',
