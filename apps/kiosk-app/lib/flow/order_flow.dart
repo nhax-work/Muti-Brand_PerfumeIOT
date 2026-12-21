@@ -69,6 +69,14 @@ class OrderFlowController extends ChangeNotifier {
   DateTime? _paidSince;
   late DateTime _now;
   bool _timeoutCancelled = false;
+
+  /// Đã hiện màn sự cố mất kết nối khi đơn còn chờ thanh toán: khách đã được dặn đừng chuyển khoản
+  /// và có thể đã rời đi, nên mạng về thì kiosk hủy đơn rồi về màn chờ — không quay lại mã QR cũ.
+  bool _abandoned = false;
+  bool _abandonCancelPending = false;
+
+  /// Máy chủ từ chối hủy vì tiền đã/đang về: không gửi hủy nữa, chờ lần hỏi kế đưa sang luồng xịt.
+  bool _abandonRefused = false;
   CheckoutPhase? _settledPhase;
 
   /// Thế hệ của đơn đang hiện: đổi mỗi lần bỏ đơn, để kết quả trả về muộn của đơn cũ bị bỏ qua.
@@ -124,6 +132,10 @@ class OrderFlowController extends ChangeNotifier {
   /// chờ) bằng QR sự cố ngay, không chờ mạng về hay hết ORDER_PAYMENT_TTL_SEC (FR-ORD-28, FR-IOT-13).
   /// Trừ lúc đèn nút đang sáng và còn hạn bấm — máy có thể vẫn nhận lệnh dù kiosk mất mạng.
   bool get offlineIncident {
+    // Mạng đã về nhưng đơn bỏ dở chưa hủy xong: giữ màn sự cố, không hiện lại mã QR cũ.
+    if (_abandoned && created != null && phase == CheckoutPhase.paying) {
+      return true;
+    }
     if (!connectionLost) return false;
     if (phase != CheckoutPhase.press) return true;
     final left = secondsUntil(view?.pressDeadline, _now);
@@ -177,6 +189,9 @@ class OrderFlowController extends ChangeNotifier {
     _lastContact = null;
     _paidSince = null;
     _timeoutCancelled = false;
+    _abandoned = false;
+    _abandonCancelPending = false;
+    _abandonRefused = false;
     _settledPhase = null;
     _idempotencyKey = newUuid();
     _pollTimer?.cancel();
@@ -370,6 +385,41 @@ class OrderFlowController extends ChangeNotifier {
     if (phase != CheckoutPhase.paying) unawaited(_pending.forget());
     _afterStateChange();
     _notify();
+    _resolveAbandoned();
+  }
+
+  /// Mạng về sau màn sự cố (xem [_abandoned]): đơn còn chờ thanh toán thì hủy rồi về màn chờ; máy chủ
+  /// đã cho hết hạn thì về ngay; khách đã trả tiền trong lúc mất mạng thì đi tiếp luồng xịt.
+  void _resolveAbandoned() {
+    final order = created;
+    if (!_abandoned || order == null) return;
+    final p = phase;
+    if (p == CheckoutPhase.expired) {
+      exit(ExitTarget.home);
+      return;
+    }
+    if (p != CheckoutPhase.paying) {
+      _abandoned = false;
+      _notify();
+      return;
+    }
+    if (_abandonCancelPending || _abandonRefused) return;
+    _abandonCancelPending = true;
+    final gen = _generation;
+    _api
+        .cancelOrder(order.order.id)
+        .then(
+          (_) {
+            if (_disposed || gen != _generation) return;
+            exit(ExitTarget.home);
+          },
+          onError: (Object e) {
+            if (_disposed || gen != _generation) return;
+            _abandonCancelPending = false;
+            // Lỗi mạng thì lần hỏi kế thử hủy lại.
+            if (isNotCancellable(e)) _abandonRefused = true;
+          },
+        );
   }
 
   void _tick() {
@@ -380,6 +430,9 @@ class OrderFlowController extends ChangeNotifier {
 
   void _afterStateChange() {
     final order = created;
+    if (order != null && connectionLost && phase == CheckoutPhase.paying) {
+      _abandoned = true;
+    }
     // Mã hết hạn mà máy chủ chưa báo: hủy đơn một lần (FR-ORD-16, 33).
     if (order != null &&
         paymentOpen &&

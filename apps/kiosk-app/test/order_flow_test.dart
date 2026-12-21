@@ -172,6 +172,90 @@ void main() {
     },
   );
 
+  for (final (name, reconnect, cancelReply, expectExit, expectCancels) in [
+    (
+      'đơn còn chờ thanh toán → hủy đơn rồi về màn chờ',
+      <String, Object?>{'status': 'PENDING_PAYMENT'},
+      http.Response('{}', 200),
+      true,
+      1,
+    ),
+    (
+      'máy chủ đã cho hết hạn → về màn chờ ngay, không hủy lại',
+      <String, Object?>{'status': 'EXPIRED'},
+      http.Response('{}', 200),
+      true,
+      0,
+    ),
+    (
+      'tiền đã về trong lúc mất mạng → máy chủ từ chối hủy, ở lại chờ luồng xịt',
+      <String, Object?>{'status': 'PENDING_PAYMENT'},
+      http.Response(
+        jsonEncode({'code': 'ORDER_NOT_CANCELLABLE', 'message': 'paid'}),
+        409,
+      ),
+      false,
+      1,
+    ),
+  ]) {
+    testWidgets('test_FR_ORD_33_offline_abandon_on_reconnect — $name', (
+      tester,
+    ) async {
+      Map<String, Object?>? body = {'status': 'PENDING_PAYMENT'};
+      var cancels = 0;
+      var online = true;
+      final exits = <ExitTarget>[];
+      final s = testServices(
+        i18n,
+        client: _server(
+          () => body,
+          cancel: () {
+            if (!online) return null;
+            cancels++;
+            return cancelReply;
+          },
+        ),
+      );
+      final flow = OrderFlowController(
+        api: s.api,
+        session: s.session,
+        pendingOrders: s.pendingOrders,
+        onExit: exits.add,
+        clock: tester.binding.clock.now,
+      );
+      flow.item = chanel;
+      flow.startPayment();
+      await tester.pump();
+      await tester.pump(KioskConfig.orderStatusPoll);
+
+      body = null;
+      online = false;
+      await tester.pump(KioskConfig.connectionLostAfter);
+      await tester.pump(const Duration(seconds: 1));
+      expect(flow.offlineIncident, isTrue);
+
+      body = reconnect;
+      online = true;
+      await tester.pump(KioskConfig.orderStatusPoll);
+      await tester.pump();
+      await tester.pump();
+      expect(cancels, expectCancels);
+      expect(exits, expectExit ? [ExitTarget.home] : isEmpty);
+      if (!expectExit) {
+        // Không quay lại mã QR cũ; lần hỏi kế thấy đã trả tiền thì sang luồng xịt.
+        expect(flow.offlineIncident, isTrue);
+        await tester.pump(KioskConfig.orderStatusPoll);
+        expect(cancels, 1);
+        body = {'status': 'PAID'};
+        await tester.pump(KioskConfig.orderStatusPoll);
+        await tester.pump();
+        expect(flow.offlineIncident, isFalse);
+        expect(flow.isPostPayment, isTrue);
+      }
+      flow.dispose();
+    });
+  }
+
   testWidgets(
     'test_FR_ORD_28_offline_keeps_lit_button — mất mạng lúc đèn nút còn hạn thì giữ màn bấm; quá hạn mới hiện QR sự cố; rời màn không chờ lời hủy',
     (tester) async {
@@ -498,17 +582,25 @@ void main() {
   });
 }
 
-/// Máy chủ giả: trạng thái đơn do [status] trả về lúc hỏi; `null` = mất mạng.
-MockClient _server(Map<String, Object?>? Function() status) =>
-    MockClient((req) async {
-      final path = req.url.path;
-      if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
-        return http.Response(jsonEncode(createdJson()), 201);
-      }
-      if (path.endsWith('/status')) {
-        final body = status();
-        if (body == null) throw http.ClientException('offline');
-        return http.Response(jsonEncode({'orderId': 'order-1', ...body}), 200);
-      }
-      return http.Response('{}', 200);
-    });
+/// Máy chủ giả: trạng thái đơn do [status] trả về lúc hỏi; `null` = mất mạng. [cancel] trả lời lệnh
+/// hủy đơn (mặc định 200); trả `null` = mất mạng.
+MockClient _server(
+  Map<String, Object?>? Function() status, {
+  http.Response? Function()? cancel,
+}) => MockClient((req) async {
+  final path = req.url.path;
+  if (req.method == 'POST' && path.endsWith('/cancel') && cancel != null) {
+    final res = cancel();
+    if (res == null) throw http.ClientException('offline');
+    return res;
+  }
+  if (req.method == 'POST' && path.endsWith('/kiosk/orders')) {
+    return http.Response(jsonEncode(createdJson()), 201);
+  }
+  if (path.endsWith('/status')) {
+    final body = status();
+    if (body == null) throw http.ClientException('offline');
+    return http.Response(jsonEncode({'orderId': 'order-1', ...body}), 200);
+  }
+  return http.Response('{}', 200);
+});
