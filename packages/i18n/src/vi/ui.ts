@@ -1386,8 +1386,8 @@ export const ui = {
   suggestedBottlesHint: 'Tương đương gợi ý cấp {count} chai (tối đa {max} ml/chai).',
   warehouseSuggestedIssueHint:
     'Thương hiệu dự kiến gửi {volume} ml → Hệ thống gợi ý xuất {count} chai ({max} ml/chai).',
-  sealIntactLabel: 'Tem còn nguyên vẹn, không có chữ VOID',
-  sealIntactHelp: 'Tem rách hoặc hiện VOID thì không lắp — báo hư hỏng chai.',
+  sealIntactLabel: 'Tem còn nguyên vẹn',
+  sealIntactHelp: 'Tem rách thì không lắp — báo hư hỏng chai.',
   sealIntactRequired: 'Phải xác nhận tem còn nguyên vẹn',
   sameDecanterAndInstaller: 'Cùng người chiết và lắp',
   // FR-INV-43 (ADR-0062 mục 2): công tắc bình lúc đóng phiếu nạp

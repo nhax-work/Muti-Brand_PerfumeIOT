@@ -282,12 +282,17 @@ function BrandSelfOverview() {
 
   const columns: ColumnsType<BrandOverviewSlot> = [
     {
-      title: t('ui.rentalMachineSlot'),
+      title: t('ui.machine'),
+      key: 'machine',
+      width: 210,
+      render: (_, s) => <TwoLine main={s.machineDisplayName} sub={s.locationName} />,
+    },
+    {
+      title: t('ui.slot'),
       key: 'slot',
-      width: 230,
-      render: (_, s) => (
-        <TwoLine main={`${s.machineDisplayName} · #${s.slotNumber}`} sub={s.locationName} />
-      ),
+      align: 'center',
+      width: 72,
+      render: (_, s) => <Text>{`#${s.slotNumber}`}</Text>,
     },
     {
       title: t('ui.brandSelfSelling'),

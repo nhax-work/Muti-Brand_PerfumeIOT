@@ -24,7 +24,6 @@ import {
   ClockCircleOutlined,
   CloseCircleOutlined,
   CreditCardOutlined,
-  ExportOutlined,
   FileProtectOutlined,
   FileTextOutlined,
   QrcodeOutlined,
@@ -157,16 +156,6 @@ function CheckoutPendingItem({
   );
 }
 const { Countdown } = Statistic;
-
-function isValidHttpsUrl(url?: string | null): boolean {
-  if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 export default function CheckoutDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -618,44 +607,9 @@ export default function CheckoutDetailPage() {
               <Spin />
             )}
 
-            {(() => {
-              const displayReference = (() => {
-                if (!paymentIntent?.qrPayload)
-                  return paymentIntent?.paymentId?.slice(0, 8) ?? '...';
-                const parts = paymentIntent.qrPayload.split('|');
-                if (parts.length >= 2 && parts[1]?.startsWith('CHK-')) {
-                  return parts[1];
-                }
-                return paymentIntent.qrPayload.startsWith('CHK-')
-                  ? paymentIntent.qrPayload
-                  : paymentIntent.paymentId.slice(0, 8);
-              })();
-
-              return (
-                <Paragraph style={{ marginTop: 16 }}>
-                  <Text strong>{t('ui.paymentCode')}: </Text>
-                  <Text copyable code style={{ fontSize: 16, fontWeight: 'bold' }}>
-                    {displayReference}
-                  </Text>
-                </Paragraph>
-              );
-            })()}
-
-            {isValidHttpsUrl(paymentIntent?.checkoutUrl) && (
-              <div style={{ marginTop: 12, marginBottom: 12 }}>
-                <Button
-                  type="primary"
-                  icon={<ExportOutlined />}
-                  onClick={() => {
-                    window.open(paymentIntent!.checkoutUrl!, '_blank', 'noopener,noreferrer');
-                  }}
-                >
-                  {t('ui.openPayosCheckout')}
-                </Button>
-              </div>
-            )}
-
-            <Paragraph type="secondary">{t('ui.scanQrInstructions')}</Paragraph>
+            <Paragraph type="secondary" style={{ marginTop: 16 }}>
+              {t('ui.scanQrInstructions')}
+            </Paragraph>
 
             <div
               style={{

@@ -668,8 +668,7 @@ describe('CheckoutDetailPage Component (Task 5, FR-SLT-50)', () => {
     expect(screen.queryByText(/slot-available-1/)).toBeNull();
   });
 
-  it('hiển thị nút Mở trang thanh toán PayOS khi checkoutUrl là https hợp lệ, mở tab mới với noopener,noreferrer', async () => {
-    const windowOpenSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+  it('ẩn mã tham chiếu và nút Mở trang thanh toán PayOS trong hộp thoại QR thanh toán', async () => {
     mockAnnexData = {
       ...sampleAnnex,
       acceptance: {
@@ -696,51 +695,11 @@ describe('CheckoutDetailPage Component (Task 5, FR-SLT-50)', () => {
     fireEvent.click(payBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('Mở trang thanh toán PayOS')).toBeDefined();
-    });
-
-    const openPayosBtn = screen.getByText('Mở trang thanh toán PayOS').closest('button')!;
-    fireEvent.click(openPayosBtn);
-
-    expect(windowOpenSpy).toHaveBeenCalledWith(
-      'https://pay.payos.vn/web/test-checkout-123',
-      '_blank',
-      'noopener,noreferrer',
-    );
-    windowOpenSpy.mockRestore();
-  });
-
-  it('ẩn nút Mở trang thanh toán PayOS khi checkoutUrl là null (như mock gateway)', async () => {
-    mockAnnexData = {
-      ...sampleAnnex,
-      acceptance: {
-        id: 'acc-1',
-        acceptedAt: new Date().toISOString(),
-        contentHash: sampleAnnex.contentHash,
-      },
-    };
-    mockPayCheckoutFn.mockResolvedValue({
-      paymentId: 'pay-mock-1',
-      qrPayload: '000201010212VIETQR',
-      checkoutUrl: null,
-    });
-
-    render(
-      <TestWrapper initialEntries={['/rentals/checkouts/chk-pending-1']}>
-        <Routes>
-          <Route path="/rentals/checkouts/:id" element={<CheckoutDetailPage />} />
-        </Routes>
-      </TestWrapper>,
-    );
-
-    const payBtn = screen.getByText('Thanh toán ngay').closest('button')!;
-    fireEvent.click(payBtn);
-
-    await waitFor(() => {
       expect(screen.getByText('Mã QR thanh toán')).toBeDefined();
     });
 
     expect(screen.queryByText('Mở trang thanh toán PayOS')).toBeNull();
+    expect(screen.queryByText(/Mã tham chiếu/)).toBeNull();
   });
 
   it('tự động đóng modal và cảnh báo khi hết thời gian giữ chỗ (holdExpiresAt qua đồng hồ client)', async () => {

@@ -26,9 +26,16 @@ export function ProductPeriodsTable({ rentalId }: { rentalId: string }) {
   const columns: ColumnsType<SlotProductPeriod> = [
     { title: t('ui.mySlotsProduct'), dataIndex: 'productName', key: 'product' },
     {
+      title: t('ui.machine'),
+      dataIndex: 'machineDisplayName',
+      key: 'machine',
+    },
+    {
       title: t('ui.slot'),
       key: 'slot',
-      render: (_, p) => `${p.machineDisplayName} · #${p.slotNumber}`,
+      align: 'center',
+      width: 72,
+      render: (_, p) => `#${p.slotNumber}`,
     },
     {
       title: t('ui.productPeriodFrom'),

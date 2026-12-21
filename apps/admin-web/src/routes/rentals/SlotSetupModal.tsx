@@ -233,15 +233,25 @@ export function SlotSetupModal({
   function buildSteps(): StepView[] {
     const productId = assignedProductId;
     const installed = rental.stage !== 'AWAITING_STOCK';
+    // Mỗi slot mới thanh toán có tiến trình thiết lập riêng: không tái sử dụng phiếu chai rỗng,
+    // khai báo gửi hàng hay lô hàng được tạo trước thời điểm thanh toán/tạo hóa đơn của slot này.
+    const sinceIso = rental.paidAt ?? (rental as { createdAt?: string | null }).createdAt ?? null;
+    const sinceMs = sinceIso ? new Date(sinceIso).getTime() : null;
+    const isForThisRental = (createdAt?: string | null) =>
+      sinceMs === null || !createdAt || new Date(createdAt).getTime() >= sinceMs;
+
     const declarations = (shipments.data?.items ?? []).filter(
-      (d) => d.fragranceProductId === productId && d.status !== 'CANCELLED',
+      (d) =>
+        d.fragranceProductId === productId &&
+        d.status !== 'CANCELLED' &&
+        isForThisRental(d.createdAt),
     );
     const received = declarations.some(
       (d) => d.status === 'RECEIVED' || d.status === 'DISCREPANCY',
     );
     const declared = declarations.some((d) => d.status === 'DECLARED');
     const productBatches = (batches.data?.items ?? []).filter(
-      (b) => b.fragranceProductId === productId,
+      (b) => b.fragranceProductId === productId && isForThisRental(b.receivedAt),
     );
     const approved = productBatches.some((b) => b.authenticityStatus === 'APPROVED');
     const pending = productBatches.some((b) => b.authenticityStatus === 'PENDING');
@@ -266,7 +276,7 @@ export function SlotSetupModal({
     }
 
     const activeEmptyIssues = (emptyIssues.data?.items ?? []).filter(
-      (i) => i.status !== 'CANCELLED',
+      (i) => i.status !== 'CANCELLED' && isForThisRental(i.createdAt),
     );
     const emptyReceived =
       activeEmptyIssues.some((i) => i.status === 'RECEIVED' || i.status === 'DISCREPANCY') ||
