@@ -199,7 +199,7 @@ void main() {
 
       expect(
         find.text(
-          'Thanh toán xong, bấm nút số 1 trong 60 giây. Quá giờ không hoàn tiền.',
+          'Thanh toán xong, bấm nút số 1 trong 15 giây. Quá giờ không hoàn tiền.',
         ),
         findsOneWidget,
       );
