@@ -212,6 +212,7 @@ bool wifiTestSession = false;
 bool testControlPaused = false;
 int activeSlot = -1;
 unsigned long armedAtMs = 0;
+bool commandConnectionInterrupted = false;
 unsigned long pumpStartedAtMs = 0;
 unsigned long lastStoppedAtMs = 0;
 bool resting = false;
@@ -560,6 +561,8 @@ void rejectCommand(const String& token, const char* reason) {
   JsonDocument doc;
   commonFields(doc);
   doc["command_token"] = token; doc["stage"] = "REJECT"; doc["failure_code"] = reason;
+  if (String(reason) == "PRESS_TIMEOUT" && token == commandToken)
+    doc["connection_interrupted"] = commandConnectionInterrupted;
   if (!queueMessage("command/result", doc)) Serial.println("ERROR: could not persist rejection");
   Serial.printf("Command rejected: %s\n", reason);
 }
@@ -655,6 +658,7 @@ void acceptCommand(JsonDocument& doc) {
     storageReady = false; rejectCommand(token, "ACTUATOR_FAULT"); return;
   }
   commandToken = token;
+  commandConnectionInterrupted = false;
   activeSlot = slot;
   state = DeviceState::WAITING;
   armedAtMs = millis();
@@ -1572,7 +1576,7 @@ void publishHealth() {
   if (millis() - lastHeartbeat >= heartbeatMs) {
     JsonDocument doc;
     commonFields(doc);
-    doc["firmware_version"] = "scentstation-fp2-service-test-10";
+    doc["firmware_version"] = "scentstation-fp2-service-test-11";
     doc["configuration_version"] = configurationVersion;
     doc["operating_mode"] = operatingMode;
     doc["uptime_sec"] = millis() / 1000;
@@ -1827,6 +1831,9 @@ void loop() {
     return;
   }
   if (resting && millis() - lastStoppedAtMs >= RESTART_GAP_MS) resting = false;
+  // Ghi nhớ cả gián đoạn ngắn đã nối lại; outbox không được biến mất mạng thành lỗi của khách.
+  if (state == DeviceState::WAITING && (WiFi.status() != WL_CONNECTED || !mqtt.connected()))
+    commandConnectionInterrupted = true;
   handleTestSerial();
   // Scan only with idle local TEST ownership; keep driver service and STOP live.
   // Skip network commands and physical actuation until this asynchronous job ends.

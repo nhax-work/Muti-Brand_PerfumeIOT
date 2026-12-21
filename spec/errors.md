@@ -97,7 +97,7 @@ Thêm ngày 2026-10-14 theo ADR-0013.
 | `ACTUATOR_FAULT` | Cơ cấu không phản hồi |
 | `HARD_TIMEOUT` | Vượt `ACTUATOR_MAX_MS`, đã cắt nguồn |
 | `NO_CURRENT` | Không phát hiện dòng qua cơ cấu |
-| `PRESS_TIMEOUT` | Thiết bị từ chối: khách không bấm nút trong `DISPENSE_PRESS_WINDOW_SEC`, đã tắt đèn — đơn chuyển `FORFEITED`, không hoàn tiền (FR-DSP-24, ADR-0007) |
+| `PRESS_TIMEOUT` | Thiết bị từ chối: khách không bấm nút trong `DISPENSE_PRESS_WINDOW_SEC`, đã tắt đèn — chỉ chuyển `FORFEITED` khi đã ACK và MQTT ổn định; gián đoạn hoặc UNKNOWN thì giữ kiểm tra thủ công (FR-DSP-24, ADR-0068) |
 
 ## Tồn kho
 
