@@ -11,7 +11,8 @@
 import { randomUUID, type KeyObject } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CLOCK, type Clock } from '../../apps/api/src/shared/clock.js';
 import { DspService, type DeviceResultInput } from '../../apps/api/src/modules/dsp/index.js';
 import { SPEC_CONSTRAINTS } from '../../apps/api/src/shared/config/constraints.generated.js';
 import { createCommandVerifier } from '../../scripts/lib/command-verifier.js';
@@ -31,6 +32,7 @@ let dsp: DspService;
 let publicKey: KeyObject;
 let flow: ReturnType<typeof kioskFlow>;
 
+const ACK_TIMEOUT_SEC = SPEC_CONSTRAINTS.DISPENSE_ACK_TIMEOUT_SEC;
 const TTL_SEC = SPEC_CONSTRAINTS.DISPENSE_CMD_TTL_SEC;
 const PRESS_WINDOW_SEC = SPEC_CONSTRAINTS.DISPENSE_PRESS_WINDOW_SEC;
 const RESULT_TIMEOUT_SEC = SPEC_CONSTRAINTS.DISPENSE_RESULT_TIMEOUT_SEC;
@@ -407,16 +409,62 @@ describe('DSP — kết quả từ thiết bị (mqtt.md §6)', () => {
 // -------------------------------------------------------------------------------------
 
 describe('DSP — lệnh quá hạn (FR-DSP-18, FR-DSP-19)', () => {
+  it.each(['CREATED', 'SENT', 'ACKNOWLEDGED'] as const)(
+    'demo boundary %s — trước hạn 1 ms chưa cảnh báo, đúng hạn xử lý một lần',
+    async (status) => {
+      const order = await flow.paidOrder(0);
+      await dsp.armQueuedOrders();
+      const command = await flow.commandOf(order.id);
+      const token = command.command_token;
+      if (status !== 'CREATED') {
+        const outgoing = (await dsp.listOutgoing()).find((m) => m.payload.command_token === token)!;
+        await dsp.markSent(outgoing);
+      }
+      if (status === 'ACKNOWLEDGED') await deliver(report(token, 'ACK'));
+      const anchor = new Date();
+      const seconds =
+        status === 'CREATED'
+          ? TTL_SEC
+          : status === 'SENT'
+            ? ACK_TIMEOUT_SEC
+            : PRESS_WINDOW_SEC + RESULT_TIMEOUT_SEC;
+      const column =
+        status === 'CREATED' ? 'expires_at' : status === 'SENT' ? 'sent_at' : 'acknowledged_at';
+      const timestamp = status === 'CREATED' ? new Date(anchor.getTime() + seconds * 1000) : anchor;
+      // Tên cột chỉ lấy từ ba nhánh cố định phía trên, không nhận đầu vào người dùng.
+      await client.query(`UPDATE dispense_commands SET ${column} = $2 WHERE command_token = $1`, [
+        token,
+        timestamp,
+      ]);
+      const now = vi.spyOn(app.get<Clock>(CLOCK), 'now');
+      try {
+        now.mockReturnValue(new Date(anchor.getTime() + seconds * 1000 - 1));
+        await dsp.sweepTimeouts();
+        expect((await flow.commandOf(order.id)).status).toBe(status);
+        expect((await flow.orderRow(order.id))?.needs_manual_review).toBe(false);
+        now.mockReturnValue(new Date(anchor.getTime() + seconds * 1000));
+        await dsp.sweepTimeouts();
+        expect((await flow.commandOf(order.id)).status).toBe(
+          status === 'CREATED' ? 'EXPIRED' : 'UNKNOWN',
+        );
+        expect((await flow.orderRow(order.id))?.needs_manual_review).toBe(true);
+        expect(await dsp.sweepTimeouts()).toBe(0);
+      } finally {
+        now.mockRestore();
+      }
+    },
+  );
+
   it('test_FR_DSP_18_sent_without_ack_becomes_unknown', async () => {
     const order = await flow.paidOrder(0);
     const token = await armAndSend(order.id);
 
     // Còn trong hạn chờ ACK: chưa đụng tới.
-    await setCommandTimes(token, { sentAgoSec: RESULT_TIMEOUT_SEC - 5 });
+    await setCommandTimes(token, { sentAgoSec: ACK_TIMEOUT_SEC - 5 });
     await dsp.sweepTimeouts();
     expect((await flow.commandOf(order.id)).status).toBe('SENT');
 
-    await setCommandTimes(token, { sentAgoSec: RESULT_TIMEOUT_SEC + 1 });
+    await setCommandTimes(token, { sentAgoSec: ACK_TIMEOUT_SEC + 1 });
     await dsp.sweepTimeouts();
     expect((await flow.commandOf(order.id)).status).toBe('UNKNOWN');
     // Không suy ra DISPENSED từ timeout; đơn vào kiểm tra thủ công.
@@ -448,7 +496,7 @@ describe('DSP — lệnh quá hạn (FR-DSP-18, FR-DSP-19)', () => {
   it('test_FR_DSP_19_unknown_command_never_triggers_new_command', async () => {
     const order = await flow.paidOrder(0);
     const token = await armAndSend(order.id);
-    await setCommandTimes(token, { sentAgoSec: RESULT_TIMEOUT_SEC + 1 });
+    await setCommandTimes(token, { sentAgoSec: ACK_TIMEOUT_SEC + 1 });
     await dsp.sweepTimeouts();
 
     // Lệnh UNKNOWN không còn hiệu lực nên máy nhận đơn khác...

@@ -37,7 +37,7 @@ let flow: ReturnType<typeof kioskFlow>;
 
 const QUEUE_MAX_SEC = SPEC_CONSTRAINTS.PAID_QUEUE_MAX_SEC;
 const FAIL_THRESHOLD = SPEC_CONSTRAINTS.CONSECUTIVE_FAIL_ALERT;
-const RESULT_TIMEOUT_SEC = SPEC_CONSTRAINTS.DISPENSE_RESULT_TIMEOUT_SEC;
+const ACK_TIMEOUT_SEC = SPEC_CONSTRAINTS.DISPENSE_ACK_TIMEOUT_SEC;
 
 beforeAll(async () => {
   client = await openRawClient();
@@ -148,7 +148,7 @@ const failWith = {
     await client.query(
       `UPDATE dispense_commands SET sent_at = now() - make_interval(secs => $2)
         WHERE command_token = $1`,
-      [token, RESULT_TIMEOUT_SEC + 1],
+      [token, ACK_TIMEOUT_SEC + 1],
     );
     await dsp.sweepTimeouts();
   },
@@ -249,9 +249,52 @@ describe('FR-ORD-35 — mỗi máy một đơn chờ thanh toán', () => {
 // -------------------------------------------------------------------------------------
 
 describe('FR-ORD-34 — đơn đã trả tiền chờ lượt quá PAID_QUEUE_MAX_SEC', () => {
-  async function setPaidAgo(orderId: string, seconds: number): Promise<void> {
+  it('test_FR_ORD_34_ready_window_precedes_queue_timeout — không bấm vẫn đủ thời gian sẵn sàng và chờ lượt', async () => {
+    const order = await flow.createOrder(0);
+    await flow.pay(order);
+    const readySec = SPEC_CONSTRAINTS.READY_CONFIRM_MAX_SEC;
+    const age = readySec + QUEUE_MAX_SEC - 2;
     await client.query(
       `UPDATE orders SET paid_at = now() - make_interval(secs => $2) WHERE id = $1`,
+      [order.id, age],
+    );
+    await dsp.failQueueTimeouts();
+    const before = await app.inject({
+      method: 'GET',
+      url: `/api/v1/kiosk/orders/${order.id}/status`,
+    });
+    expect(before.json()).toMatchObject({ status: 'PAID', readyDeadline: null });
+    expect((await flow.orderRow(order.id))?.needs_manual_review).toBe(false);
+    await client.query(
+      `UPDATE orders SET paid_at = now() - make_interval(secs => $2) WHERE id = $1`,
+      [order.id, readySec + QUEUE_MAX_SEC + 1],
+    );
+    const after = await app.inject({
+      method: 'GET',
+      url: `/api/v1/kiosk/orders/${order.id}/status`,
+    });
+    expect(after.json()).toMatchObject({ status: 'FAILED', failureCode: 'QUEUE_TIMEOUT' });
+    expect((await flow.orderRow(order.id))?.needs_manual_review).toBe(true);
+  });
+
+  it('test_FR_ORD_34_late_ready_does_not_reset_queue — xác nhận muộn không gia hạn chờ lượt', async () => {
+    const order = await flow.paidOrder(0);
+    await client.query(
+      `UPDATE orders SET paid_at = now() - make_interval(secs => $2),
+                         ready_confirmed_at = now() - interval '1 second' WHERE id = $1`,
+      [order.id, SPEC_CONSTRAINTS.READY_CONFIRM_MAX_SEC + QUEUE_MAX_SEC + 1],
+    );
+    await dsp.failQueueTimeouts();
+    expect(await flow.orderRow(order.id)).toMatchObject({
+      status: 'FAILED',
+      failure_code: 'QUEUE_TIMEOUT',
+    });
+  });
+
+  async function setPaidAgo(orderId: string, seconds: number): Promise<void> {
+    await client.query(
+      `UPDATE orders SET paid_at = now() - make_interval(secs => $2),
+           ready_confirmed_at = now() - make_interval(secs => $2) WHERE id = $1`,
       [orderId, seconds],
     );
   }
@@ -260,7 +303,7 @@ describe('FR-ORD-34 — đơn đã trả tiền chờ lượt quá PAID_QUEUE_MA
     const waiting = await flow.paidOrder(0);
     const fresh = await flow.paidOrder(2);
     await setPaidAgo(waiting.id, QUEUE_MAX_SEC + 1);
-    await setPaidAgo(fresh.id, QUEUE_MAX_SEC - 30);
+    await setPaidAgo(fresh.id, QUEUE_MAX_SEC - 5);
 
     expect(await dsp.failQueueTimeouts()).toBe(1);
 
@@ -293,7 +336,7 @@ describe('FR-ORD-34 — đơn đã trả tiền chờ lượt quá PAID_QUEUE_MA
 
   it('test_FR_ORD_34_catch_up_after_downtime — đơn lỡ trong lúc hệ thống ngừng vẫn bị xử lý', async () => {
     const stuck = await flow.paidOrder(0);
-    // Scheduler ngừng một giờ: không có nhịp nào chạy đúng mốc 180 giây.
+    // Scheduler ngừng một giờ: không có nhịp nào chạy đúng hạn chờ lượt.
     await setPaidAgo(stuck.id, 3600);
 
     await dsp.failQueueTimeouts();

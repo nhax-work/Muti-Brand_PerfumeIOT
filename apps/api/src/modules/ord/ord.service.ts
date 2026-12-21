@@ -24,6 +24,7 @@ import type { BrandScope } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
 import { canCreateDispenseCommand, canTransition } from './order-status.js';
+import { queueWaitStartedAt } from './order-queue.js';
 import {
   OrdQueries,
   type OrderRecord,
@@ -286,7 +287,8 @@ export class OrdService {
 
     if (order.status === 'PAID') {
       const queueTimeoutMs = this.config.constraint('PAID_QUEUE_MAX_SEC') * 1000;
-      if (order.paidAt && this.clock.now().getTime() - order.paidAt.getTime() >= queueTimeoutMs) {
+      const queueStart = queueWaitStartedAt(order, this.config.constraint('READY_CONFIRM_MAX_SEC'));
+      if (queueStart && this.clock.now().getTime() - queueStart.getTime() >= queueTimeoutMs) {
         const timedOutOrderId = order.id;
         await this.queries.transaction(async (tx) => {
           await this.failBeforeDispense(tx, timedOutOrderId, 'QUEUE_TIMEOUT');

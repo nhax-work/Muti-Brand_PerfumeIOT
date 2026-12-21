@@ -1,6 +1,12 @@
 import type { components } from '@scentstation/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap } from '@/shared/api';
+import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
+
+const LIVE_OPTIONS = {
+  refetchInterval: SPEC_CONSTRAINTS.ORDER_MONITOR_POLL_SEC * 1000,
+  refetchIntervalInBackground: false,
+} as const;
 
 export type Order = components['schemas']['Order'];
 export type OrderStatus = components['schemas']['OrderStatus'];
@@ -22,6 +28,7 @@ export interface OrderSearch {
  */
 export function useOrders(search: OrderSearch) {
   return useQuery({
+    ...LIVE_OPTIONS,
     queryKey: ['orders', search],
     queryFn: () => unwrap(api.GET('/orders', { params: { query: search } })),
   });
@@ -30,6 +37,7 @@ export function useOrders(search: OrderSearch) {
 /** Một đơn theo id — mở từ thông báo khi đơn không nằm trong trang danh sách đang xem. */
 export function useOrder(id: string | null) {
   return useQuery({
+    ...LIVE_OPTIONS,
     queryKey: ['orders', id],
     queryFn: () => unwrap(api.GET('/orders/{id}', { params: { path: { id: id! } } })),
     enabled: id !== null,
@@ -39,6 +47,7 @@ export function useOrder(id: string | null) {
 /** Đơn đã trả tiền mà lượt xịt thất bại hoặc không xác định, cũ nhất trước (FR-ORD-19). */
 export function useManualReviewOrders(page: number, enabled: boolean) {
   return useQuery({
+    ...LIVE_OPTIONS,
     queryKey: ['orders', 'manual-review', page],
     queryFn: () =>
       unwrap(api.GET('/orders/manual-review', { params: { query: { page, pageSize: 20 } } })),
@@ -49,6 +58,7 @@ export function useManualReviewOrders(page: number, enabled: boolean) {
 /** Lịch sử chuyển trạng thái kèm lý do (FR-ORD-18). */
 export function useOrderHistory(orderId: string | undefined) {
   return useQuery({
+    ...LIVE_OPTIONS,
     queryKey: ['orders', orderId, 'history'],
     queryFn: () => unwrap(api.GET('/orders/{id}/history', { params: { path: { id: orderId! } } })),
     enabled: Boolean(orderId),
@@ -58,6 +68,7 @@ export function useOrderHistory(orderId: string | undefined) {
 /** Truy vết đầu-cuối một đơn (FR-AUD-11) — chỉ người có `audit.read`. */
 export function useOrderTrace(orderId: string | undefined) {
   return useQuery({
+    ...LIVE_OPTIONS,
     queryKey: ['orders', orderId, 'trace'],
     queryFn: () =>
       unwrap(
@@ -74,6 +85,7 @@ export function useOrderTrace(orderId: string | undefined) {
  */
 export function useOrderDispenseCommand(orderId: string | undefined) {
   return useQuery({
+    ...LIVE_OPTIONS,
     queryKey: ['orders', orderId, 'dispense-command'],
     queryFn: () =>
       unwrap(api.GET('/orders/{id}/dispense-command', { params: { path: { id: orderId! } } })),

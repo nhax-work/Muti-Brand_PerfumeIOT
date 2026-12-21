@@ -279,7 +279,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Thanh toán 35\.000/ }));
     expect(
-      screen.getByText('Thanh toán xong, bấm nút số 1 trong 60 giây. Quá giờ không hoàn tiền.'),
+      screen.getByText('Thanh toán xong, bấm nút số 1 trong 15 giây. Quá giờ không hoàn tiền.'),
     ).toBeTruthy();
   });
 
@@ -368,7 +368,7 @@ describe('CatalogScreen (FR-ORD-01, FR-ORD-03)', () => {
     expect(screen.getByText('Mã QR hết hạn sau')).toBeTruthy();
     // Màn tối giản: chỉ một phương thức (ADR-0016), không liệt kê ví khác, không hiện mã đơn cho khách.
     expect(screen.queryByText(/MOMO|ZALOPAY|VNPAY|NAPAS/)).toBeNull();
-    expect(screen.getByText(/bấm nút số 1 trong 60 giây/)).toBeTruthy();
+    expect(screen.getByText(/bấm nút số 1 trong 15 giây/)).toBeTruthy();
     expect(screen.queryByText('Mã thanh toán:', { exact: false })).toBeNull();
   });
 

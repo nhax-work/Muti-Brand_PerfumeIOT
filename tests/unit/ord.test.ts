@@ -12,6 +12,10 @@ import type { Kysely } from 'kysely';
 import { describe, expect, it } from 'vitest';
 import type { AuditEntry } from '../../apps/api/src/shared/audit/index.js';
 import type { DB } from '../../apps/api/src/shared/db/index.js';
+import {
+  SPEC_CONSTRAINTS,
+  type ConstraintName,
+} from '../../apps/api/src/shared/config/constraints.generated.js';
 import type { OrderStatus } from '../../apps/api/src/shared/db/types.generated.js';
 import { AppError } from '../../apps/api/src/shared/errors/index.js';
 import {
@@ -507,8 +511,7 @@ describe('ORD — ADR-0015: MACHINE_BUSY và QUEUE_TIMEOUT', () => {
 
     const fakeAudit = { log: async () => {} };
     const fakeConfig = {
-      constraint: (name: string) =>
-        name === 'PAID_QUEUE_MAX_SEC' ? 180 : name === 'DISPENSE_PRESS_WINDOW_SEC' ? 60 : 300,
+      constraint: (name: ConstraintName) => SPEC_CONSTRAINTS[name],
     };
 
     const service = new OrdService(

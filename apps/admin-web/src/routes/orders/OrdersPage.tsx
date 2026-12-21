@@ -90,8 +90,8 @@ export default function OrdersPage() {
   const listed = [...(orders.data?.items ?? []), ...(review.data?.items ?? [])].find(
     (o) => o.id === selectedId,
   );
-  const fetched = useOrder(listed ? null : selectedId);
-  const selected = listed ?? fetched.data ?? null;
+  const fetched = useOrder(selectedId);
+  const selected = fetched.data ?? listed ?? null;
 
   const columns: ColumnsType<Order> = [
     {

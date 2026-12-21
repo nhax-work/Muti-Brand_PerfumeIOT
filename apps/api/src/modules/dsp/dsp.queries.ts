@@ -370,15 +370,16 @@ export class DspQueries {
    * Lệnh quá hạn (spec/contracts/mqtt.md §6):
    *   - CREATED đã qua `expires_at` mà chưa publish được (broker mất kết nối) — thiết bị chắc chắn
    *     chưa nhận;
-   *   - SENT chưa ACK sau `resultTimeoutSec` kể từ lúc gửi;
+   *   - SENT chưa ACK sau `ackTimeoutSec` kể từ lúc gửi;
    *   - ACKNOWLEDGED chưa kết quả sau `pressWindowSec + resultTimeoutSec` kể từ ACK.
    */
   async listStaleCommands(
     now: Date,
+    ackTimeoutSec: number,
     resultTimeoutSec: number,
     pressWindowSec: number,
   ): Promise<StaleCommand[]> {
-    const sentBefore = new Date(now.getTime() - resultTimeoutSec * 1000);
+    const sentBefore = new Date(now.getTime() - ackTimeoutSec * 1000);
     const ackedBefore = new Date(now.getTime() - (pressWindowSec + resultTimeoutSec) * 1000);
     const rows = await this.db
       .selectFrom('dispense_commands')
@@ -422,13 +423,23 @@ export class DspQueries {
   // Dừng bán an toàn (ADR-0015)
   // -----------------------------------------------------------------------------------
 
-  /** FR-ORD-34: đơn PAID trả tiền từ trước `paidBefore` mà vẫn chưa có lệnh — cũ nhất trước. */
-  async listQueueTimedOutOrderIds(paidBefore: Date, limit: number): Promise<string[]> {
+  /** FR-ORD-34: chỉ tính thời gian chờ lượt sau khi sẵn sàng, không ăn vào thời gian xác nhận. */
+  async listQueueTimedOutOrderIds(
+    queueStartedBefore: Date,
+    readyWaitSec: number,
+    limit: number,
+  ): Promise<string[]> {
     const rows = await this.db
       .selectFrom('orders')
       .select('id')
       .where('status', '=', 'PAID')
-      .where('paid_at', '<=', paidBefore)
+      .where(
+        sql<Date>`LEAST(COALESCE(ready_confirmed_at, paid_at + ${readyWaitSec} * interval '1 second'),
+                        paid_at + ${readyWaitSec} * interval '1 second')`,
+        '<=',
+        queueStartedBefore,
+      )
+      .where('paid_at', 'is not', null)
       .orderBy('paid_at')
       .limit(limit)
       .execute();
