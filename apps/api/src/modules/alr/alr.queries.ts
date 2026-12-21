@@ -61,7 +61,7 @@ export interface AlertFilter {
   readonly machineId?: string | undefined;
   readonly severity?: AlertSeverity | undefined;
   readonly status?: AlertStatus | undefined;
-  /** Nhân sự chỉ thấy cảnh báo của máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy cảnh báo của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope | undefined;
 }
 
@@ -1301,7 +1301,7 @@ function toAlertRecord(r: {
 }
 
 /**
- * Người nhận của việc gắn máy hoặc gắn hàng kho của một thương hiệu (ADR-0068 mục 5). `machineId` null: việc không
+ * Người nhận của việc gắn máy hoặc gắn hàng kho của một thương hiệu (ADR-0070 mục 5). `machineId` null: việc không
  * gắn máy nào, chỉ Super Admin.
  */
 export type NotificationTarget =

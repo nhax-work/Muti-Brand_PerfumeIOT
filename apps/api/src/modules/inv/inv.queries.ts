@@ -283,7 +283,7 @@ export interface StockableRental {
 export interface PageFilter {
   readonly page: number;
   readonly pageSize: number;
-  /** Nhân viên kho chỉ thấy phần của máy mình phụ trách (ADR-0068). */
+  /** Nhân viên kho chỉ thấy phần của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope | undefined;
 }
 
@@ -1900,7 +1900,7 @@ export class InvQueries {
 
   /** Tài khoản ACTIVE mang vai trò Inventory Staff — nhận thông báo khai báo mới (FR-INV-28). */
   /**
-   * Người nhận việc kho của một thương hiệu (ADR-0068 mục 4, 5): nhân viên kho phụ trách máy có slot thương hiệu đang
+   * Người nhận việc kho của một thương hiệu (ADR-0070 mục 4, 5): nhân viên kho phụ trách máy có slot thương hiệu đang
    * thuê. Chưa có ai thì chỉ báo Super Admin.
    */
   async findActiveInventoryStaff(executor: Executor, brandId: string): Promise<string[]> {

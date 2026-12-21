@@ -22,7 +22,7 @@ export interface BottleReturnFilters {
   readonly open?: boolean;
   readonly page?: number;
   readonly pageSize?: number;
-  /** Nhân viên kho chỉ thấy phiếu trả hàng của máy mình phụ trách (ADR-0068). */
+  /** Nhân viên kho chỉ thấy phiếu trả hàng của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope;
 }
 

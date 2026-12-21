@@ -178,10 +178,10 @@
 **Tiêu chí xét tuyển**
 
 - AC1 (Đặt người): Cho Platform Super Admin, Khi đặt người vận hành là Operations Staff đang hoạt động và người kho là Inventory Staff đang hoạt động, cả hai đã có CCCD (FR-USR-08), Thì máy lưu hai người và ghi AuditLog `mch.machine.staff_updated`. Sai vai trò trả 400 `VALIDATION_ERROR`; chưa có CCCD trả 409 `IDENTITY_DOCUMENT_REQUIRED`; người khác Super Admin nhận 403. `null` là bỏ trống.
-- AC2 (Tự giao): Cho máy có người phụ trách, Khi phát sinh phiếu bảo trì (mọi nguồn), cảnh báo, phiếu khiếu nại hoàn tiền hoặc yêu cầu trích camera trên máy, Thì việc giao ngay cho người vận hành; riêng cảnh báo `LOW_STOCK`, `SLOT_EMPTY` giao cho người kho. Người được giao nhận thông báo. Máy chưa có người phụ trách thì việc chưa giao ai và chỉ Platform Super Admin được báo (ADR-0068 mục 5).
+- AC2 (Tự giao): Cho máy có người phụ trách, Khi phát sinh phiếu bảo trì (mọi nguồn), cảnh báo, phiếu khiếu nại hoàn tiền hoặc yêu cầu trích camera trên máy, Thì việc giao ngay cho người vận hành; riêng cảnh báo `LOW_STOCK`, `SLOT_EMPTY` giao cho người kho. Người được giao nhận thông báo. Máy chưa có người phụ trách thì việc chưa giao ai và chỉ Platform Super Admin được báo (ADR-0070 mục 5).
 - AC3 (Đổi người): Cho việc chưa xong của máy (phiếu `OPEN`, `ASSIGNED`, `REOPENED`, `WAITING_PART`; cảnh báo `OPEN`, `ACKNOWLEDGED`; khiếu nại `OPEN`; yêu cầu trích hình `OPEN`), Khi đổi người phụ trách, Thì việc chuyển sang người mới trong cùng transaction; phiếu đang làm (`IN_PROGRESS`, `POST_TEST`) giữ người đang làm. Mỗi phiếu chuyển có dòng nhật ký phiếu.
 - AC4 (Chỉ tự nhận): Khi gọi endpoint phân công với người khác chính mình, Thì 403 `FORBIDDEN_SCOPE`; tự nhận việc đã có người khác trả 409 `ALREADY_ASSIGNED`; tự nhận việc chưa có người thì được.
-- AC5 (Giới hạn theo máy, ADR-0068): Operations Staff, Inventory Staff chỉ xem và thao tác trên máy mình phụ trách; máy khác trả 403 `FORBIDDEN_SCOPE` (FR-AUTH-12). Platform Super Admin không bị giới hạn.
+- AC5 (Giới hạn theo máy, ADR-0070): Operations Staff, Inventory Staff chỉ xem và thao tác trên máy mình phụ trách; máy khác trả 403 `FORBIDDEN_SCOPE` (FR-AUTH-12). Platform Super Admin không bị giới hạn.
 
 **Kiểm tra:** `test_FR_MCH_22_*` (`tests/integration/test_adr0066_traceability.test.ts`, `apps/admin-web/src/routes/machines/MachineStaffCard.test.tsx`, `apps/admin-web/src/shared/lookups.test.tsx`)
 

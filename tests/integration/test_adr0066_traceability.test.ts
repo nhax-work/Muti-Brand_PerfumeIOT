@@ -288,7 +288,7 @@ describe('Người phụ trách máy (FR-MCH-22)', () => {
     });
     expect(toOther.statusCode).toBe(403);
     expect(toOther.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
-    // Phiếu sinh lúc máy chưa có người; giao máy cho ops thì ops tự nhận được (ADR-0068).
+    // Phiếu sinh lúc máy chưa có người; giao máy cho ops thì ops tự nhận được (ADR-0070).
     await raw.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
       ops.userId,
       fx.machineId,
@@ -297,7 +297,7 @@ describe('Người phụ trách máy (FR-MCH-22)', () => {
       payload: { assignedTo: ops.userId },
     });
     expect(mine.statusCode, mine.body).toBe(200);
-    // Người không phụ trách máy không thấy phiếu (ADR-0068); phiếu đã có người thì không nhận đè.
+    // Người không phụ trách máy không thấy phiếu (ADR-0070); phiếu đã có người thì không nhận đè.
     const asOps2 = asUser(app, (await login(app, ops2.email, TEST_PASSWORD)).accessToken);
     const outside = await asOps2('POST', `/maintenance-tickets/${id}/assign`, {
       payload: { assignedTo: ops2.userId },
@@ -370,7 +370,7 @@ describe('Nhật ký chai (FR-MCH-23)', () => {
 
   it('test_FR_MCH_23_repair_removal_attributed_and_self_confirm_flagged', async () => {
     await setStaff({ operationsStaffId: ops2.userId });
-    // Người sửa là Super Admin: ops không phụ trách máy thì không mở khóa được (ADR-0068).
+    // Người sửa là Super Admin: ops không phụ trách máy thì không mở khóa được (ADR-0070).
     const ticketId = await startRepair(fx.superAdminId);
     await report(1, 'PRESENT');
     await report(1, 'ABSENT');

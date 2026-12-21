@@ -278,7 +278,7 @@
 **Tiêu chí xét tuyển**
 
 - AC1: Cho máy đến hạn trong `PERIODIC_MAINTENANCE_REMIND_DAYS` ngày và chưa có phiếu định kỳ chưa xong, Khi job chạy, Thì hệ thống tạo phiếu, giao cho người phụ trách và nhắc người đó một lần cho mốc này.
-- AC2: Cho máy chưa gán người phụ trách, hoặc người phụ trách không còn xử lý được bảo trì, Khi job chạy, Thì phiếu chưa phân công và chỉ Platform Super Admin nhận nhắc nhở (ADR-0068 mục 5).
+- AC2: Cho máy chưa gán người phụ trách, hoặc người phụ trách không còn xử lý được bảo trì, Khi job chạy, Thì phiếu chưa phân công và chỉ Platform Super Admin nhận nhắc nhở (ADR-0070 mục 5).
 - AC3: Cho máy đã có phiếu định kỳ chưa xong ở bất kỳ trạng thái nào, hoặc nhiều job chạy song song, Khi job chạy, Thì không tạo thêm phiếu.
 - AC4: Cho máy DISABLED, Khi job chạy, Thì bỏ qua máy đó.
 

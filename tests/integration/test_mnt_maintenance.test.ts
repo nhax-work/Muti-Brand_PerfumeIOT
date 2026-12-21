@@ -81,7 +81,7 @@ afterEach(async () => {
             next_periodic_maintenance_at = now() + interval '30 days',
             last_periodic_maintenance_at = NULL, last_periodic_reminder_for = NULL
       WHERE id = $1`,
-    // ADR-0068: nhân viên vận hành chỉ thao tác trên máy mình phụ trách.
+    // ADR-0070: nhân viên vận hành chỉ thao tác trên máy mình phụ trách.
     [fx.machineId, opsStaff.userId],
   );
   // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
@@ -301,7 +301,7 @@ describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 m
     });
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json().details.messageKey).toBe('mnt.startRequired');
-    // Máy có người phụ trách nên phiếu tự giao cho họ (ADR-0066, ADR-0068).
+    // Máy có người phụ trách nên phiếu tự giao cho họ (ADR-0066, ADR-0070).
     expect((await ops('GET', `/maintenance-tickets/${id}`)).json().status).toBe('ASSIGNED');
     await start(id);
     expect((await ops('GET', `/maintenance-tickets/${id}`)).json().assignedTo).toBe(
@@ -459,7 +459,7 @@ describe('Tự tạo phiếu khi nhân viên tự chuyển máy sang bảo trì 
       fx.machineId,
       inventoryStaff.userId,
     ]);
-    // Người ép không phụ trách máy nữa nên dùng Super Admin (ADR-0068).
+    // Người ép không phụ trách máy nữa nên dùng Super Admin (ADR-0070).
     const superToken = (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken;
     const res = await superAdmin('PUT', `/machines/${fx.machineId}/mode`, {
       payload: { operatingMode: 'MAINTENANCE', force: true, reason: 'Chai vỡ' },
@@ -784,7 +784,7 @@ describe('Kiểm tra định kỳ (FR-MNT-18, FR-MNT-19)', () => {
     expect(denied.statusCode).toBe(403);
   });
 
-  it('test_FR_MNT_19_unassigned_machine — máy chưa gán nhân viên vẫn có phiếu, chỉ báo Super Admin (ADR-0068)', async () => {
+  it('test_FR_MNT_19_unassigned_machine — máy chưa gán nhân viên vẫn có phiếu, chỉ báo Super Admin (ADR-0070)', async () => {
     await client.query(`UPDATE machines SET operations_staff_id = NULL WHERE id = $1`, [
       fx.machineId,
     ]);

@@ -109,7 +109,7 @@ export interface ClaimListFilter {
   readonly assignedTo?: string | undefined;
   /** Mã khiếu nại đã chuẩn hóa (ADR-0031). */
   readonly publicCode?: string | undefined;
-  /** Nhân sự chỉ thấy phiếu của máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy phiếu của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope | undefined;
 }
 

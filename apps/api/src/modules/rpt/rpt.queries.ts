@@ -360,7 +360,7 @@ export class RptQueries {
     period: ReportPeriod,
     machineScope: MachineScope = { kind: 'UNRESTRICTED' },
   ): Promise<BrandOverviewRow[]> {
-    // ADR-0068: nhân sự chỉ thấy thương hiệu đang giữ slot trên máy mình, và số liệu của các máy đó.
+    // ADR-0070: nhân sự chỉ thấy thương hiệu đang giữ slot trên máy mình, và số liệu của các máy đó.
     const staffOnly = machineScope.kind === 'STAFF';
     const { rows } = await sql<{
       brand_id: string;
@@ -614,7 +614,7 @@ export class RptQueries {
     period: ReportPeriod,
     machineScope: MachineScope = { kind: 'UNRESTRICTED' },
   ) {
-    // ADR-0068: nhân sự chỉ thấy số liệu của máy mình phụ trách.
+    // ADR-0070: nhân sự chỉ thấy số liệu của máy mình phụ trách.
     const connRows = await this.db
       .selectFrom('machines')
       .where(machineScopedById(machineScope, 'machines.id'))

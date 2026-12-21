@@ -124,7 +124,7 @@ describe('Tạo phiếu bảo hành (FR-MNT-20)', () => {
     expect(res.statusCode, res.body).toBe(201);
     expect(res.json<TicketBody>()).toMatchObject({
       category: 'WARRANTY',
-      // Máy có người phụ trách nên phiếu tự giao (ADR-0066, ADR-0068).
+      // Máy có người phụ trách nên phiếu tự giao (ADR-0066, ADR-0070).
       status: 'ASSIGNED',
       warrantyProvider: PROVIDER,
     });

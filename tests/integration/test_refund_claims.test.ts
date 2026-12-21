@@ -74,7 +74,7 @@ beforeAll(async () => {
     `INSERT INTO user_roles (id, user_id, role_id, scope_type) VALUES ($1, $2, $3, 'PLATFORM')`,
     [randomUUID(), opsUserId, opsRoleId],
   );
-  // ADR-0068: nhân viên vận hành chỉ thấy máy mình phụ trách.
+  // ADR-0070: nhân viên vận hành chỉ thấy máy mình phụ trách.
   await client.query(`UPDATE machines SET operations_staff_id = $1 WHERE id = $2`, [
     opsUserId,
     fx.machineId,
@@ -141,7 +141,7 @@ async function kioskStatus(orderId: string) {
 
 /**
  * Phiếu tự giao cho người phụ trách máy (ADR-0066). Test cần phiếu chưa giao thì gửi lúc máy chưa có người
- * phụ trách, rồi trả lại để ops vẫn xem được máy (ADR-0068).
+ * phụ trách, rồi trả lại để ops vẫn xem được máy (ADR-0070).
  */
 async function unowned<T>(submit: () => Promise<T>): Promise<T> {
   await client.query(`UPDATE machines SET operations_staff_id = NULL WHERE id = $1`, [
@@ -883,7 +883,7 @@ describe('Khiếu nại không cần mã (ADR-0052, FR-ORD-41, FR-ORD-42)', () =
     });
 
     // Phiếu chưa có đơn và chưa thuộc thương hiệu nào. Gửi lúc máy chưa có người phụ trách nên chỉ Super
-    // Admin được báo (ADR-0068 mục 5).
+    // Admin được báo (ADR-0070 mục 5).
     const listed = await asOps('GET', `/refund-claims/${receipt.id}`);
     expect(listed.json()).toMatchObject({
       source: 'MANUAL_FORM',

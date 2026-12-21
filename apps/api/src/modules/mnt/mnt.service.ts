@@ -738,7 +738,7 @@ export class MntService {
     });
   }
 
-  /** Báo người phụ trách; chưa có ai phụ trách thì chỉ Super Admin (ADR-0068 mục 5). */
+  /** Báo người phụ trách; chưa có ai phụ trách thì chỉ Super Admin (ADR-0070 mục 5). */
   private async notifyHandlers(
     tx: Transaction<DB>,
     assigneeId: string | null,

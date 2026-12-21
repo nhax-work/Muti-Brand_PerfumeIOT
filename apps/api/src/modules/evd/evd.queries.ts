@@ -530,7 +530,7 @@ export class EvdQueries {
     status?: FootageRequestStatus | undefined;
     refillSessionId?: string | undefined;
     slotBottleEventId?: string | undefined;
-    /** Nhân sự chỉ thấy yêu cầu của máy mình phụ trách (ADR-0068). */
+    /** Nhân sự chỉ thấy yêu cầu của máy mình phụ trách (ADR-0070). */
     machineScope?: MachineScope | undefined;
   }): Promise<{ items: FootageRequestRecord[]; total: number }> {
     let base = this.db.selectFrom('footage_requests as fr');

@@ -368,7 +368,7 @@ async function seedLocationAndMachine(client: pg.Client): Promise<void> {
     [machM002, locLandmark, machM003, ID.location],
   );
 
-  // ADR-0068: nhân viên vận hành và nhân viên kho chỉ thấy máy mình phụ trách. Đặt hai tài khoản mẫu làm người
+  // ADR-0070: nhân viên vận hành và nhân viên kho chỉ thấy máy mình phụ trách. Đặt hai tài khoản mẫu làm người
   // phụ trách mọi máy mẫu, không thì đăng nhập vào sẽ không thấy gì. Chỉ đặt khi đang trống để không ghi đè
   // người phụ trách đã đổi tay trên môi trường dùng chung.
   await client.query(

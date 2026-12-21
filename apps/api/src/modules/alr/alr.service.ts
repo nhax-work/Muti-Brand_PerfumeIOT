@@ -144,7 +144,7 @@ export class AlrService implements BrandSignupListener {
    * Thông báo trong ứng dụng cho mọi tài khoản nền tảng ACTIVE có quyền `permission` — những người
    * xử lý được việc vừa phát sinh (duyệt giấy tờ, xác minh pháp nhân…), trong `tx` của người gọi.
    *
-   * `target` (ADR-0068): việc gắn một máy thì chỉ Super Admin và người phụ trách máy đó được báo (`machineId`
+   * `target` (ADR-0070): việc gắn một máy thì chỉ Super Admin và người phụ trách máy đó được báo (`machineId`
    * null là việc không gắn máy nào: chỉ Super Admin); việc kho của một thương hiệu thì chỉ Super Admin và nhân viên
    * kho có thương hiệu đó trong phạm vi.
    *

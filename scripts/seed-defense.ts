@@ -606,7 +606,7 @@ async function insertExpiryNotices(
 }
 
 /**
- * ADR-0068: nhân viên vận hành và nhân viên kho chỉ thấy máy mình phụ trách. Hai tài khoản mẫu của seed phụ trách
+ * ADR-0070: nhân viên vận hành và nhân viên kho chỉ thấy máy mình phụ trách. Hai tài khoản mẫu của seed phụ trách
  * mọi máy còn trống người, để hội đồng đăng nhập bằng tài khoản nhân viên vẫn thấy M001 và M002.
  */
 async function assignMachineStaff(client: pg.Client): Promise<void> {
@@ -629,7 +629,7 @@ const CHECK_INTERVAL_MS = 5_000;
 /** Mỗi dòng một điều kiện của kịch bản; điều kiện do job làm thì chờ tới khi đạt hoặc hết giờ. */
 const CHECKS: readonly (readonly [label: string, sql: string])[] = [
   [
-    'M001, M002: có nhân viên vận hành và nhân viên kho phụ trách (ADR-0068)',
+    'M001, M002: có nhân viên vận hành và nhân viên kho phụ trách (ADR-0070)',
     `SELECT count(*) = 2 AND bool_and(m.operations_staff_id IS NOT NULL
                                        AND m.inventory_staff_id IS NOT NULL) AS ok
        FROM machines m WHERE m.serial_number IN ('M001', 'M002')`,

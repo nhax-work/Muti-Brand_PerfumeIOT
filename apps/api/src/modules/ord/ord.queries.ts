@@ -141,7 +141,7 @@ export interface OrderSearchFilter {
   readonly fragranceProductId?: string | undefined;
   readonly paymentReference?: string | undefined;
   readonly status?: OrderStatus | undefined;
-  /** Nhân sự chỉ thấy đơn của máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy đơn của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope | undefined;
 }
 

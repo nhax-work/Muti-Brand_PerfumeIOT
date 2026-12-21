@@ -5,7 +5,7 @@ import { useAuth } from '@/shared/auth';
 import { useI18n } from '@/shared/i18n';
 
 /**
- * Nhân viên vận hành, nhân viên kho chỉ thấy máy mình phụ trách (ADR-0068, FR-AUTH-12). Chưa được giao máy nào thì
+ * Nhân viên vận hành, nhân viên kho chỉ thấy máy mình phụ trách (ADR-0070, FR-AUTH-12). Chưa được giao máy nào thì
  * mọi trang máy, bảo trì, cảnh báo, kho đều rỗng — banner nói rõ lý do thay vì để bảng trống không lời giải thích.
  */
 export function NoMachineBanner() {

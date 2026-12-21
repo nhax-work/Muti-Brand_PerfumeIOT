@@ -64,7 +64,7 @@ export interface TicketFilter {
   readonly machineId?: string;
   readonly status?: TicketStatus;
   readonly assignedTo?: string;
-  /** Nhân sự chỉ thấy phiếu của máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy phiếu của máy mình phụ trách (ADR-0070). */
   readonly scope?: MachineScope;
 }
 

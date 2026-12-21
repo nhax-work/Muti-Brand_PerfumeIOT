@@ -31,7 +31,7 @@ info:
     Đơn hàng có `revenueOwner = PLATFORM` (hàng đã thanh lý) **không** hiển thị cho Brand Admin
     (FR-REV-06, FR-EXP-20) — lọc theo `revenueOwner`, không phải chỉ theo `brandId`.
 
-    ## Giới hạn nhân sự theo máy phụ trách (ADR-0068, FR-AUTH-12)
+    ## Giới hạn nhân sự theo máy phụ trách (ADR-0070, FR-AUTH-12)
 
     Operations Staff chỉ thấy máy có `operationsStaffId` là mình, Inventory Staff chỉ thấy máy có
     `inventoryStaffId` là mình (FR-MCH-22); hàng trong kho chỉ của thương hiệu đang thuê slot trên các máy đó.

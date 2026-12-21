@@ -31,7 +31,7 @@ afterEach(() => {
   mockUser = { id: 'u-ops', roles: ['OPERATIONS_STAFF'], permissions: ['machine.view'] };
 });
 
-describe('NoMachineBanner (ADR-0068 mục 6, FR-AUTH-12)', () => {
+describe('NoMachineBanner (ADR-0070 mục 6, FR-AUTH-12)', () => {
   it('test_FR_AUTH_12_staff_without_machine_sees_notice', async () => {
     renderScreen(<NoMachineBanner />);
     expect(await screen.findByText(NOTICE)).toBeTruthy();

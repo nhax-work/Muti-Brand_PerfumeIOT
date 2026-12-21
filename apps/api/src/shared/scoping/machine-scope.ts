@@ -1,5 +1,5 @@
 /**
- * CHỐT CHẶN PHẠM VI MÁY CỦA NHÂN SỰ NỀN TẢNG — ADR-0068, FR-AUTH-12.
+ * CHỐT CHẶN PHẠM VI MÁY CỦA NHÂN SỰ NỀN TẢNG — ADR-0070, FR-AUTH-12.
  *
  * Operations Staff chỉ xem và thao tác trên máy có `machines.operations_staff_id` là mình, Inventory Staff trên máy
  * có `machines.inventory_staff_id` là mình (người phụ trách máy, ADR-0066 mục 1). Platform Super Admin không bị giới
@@ -10,7 +10,7 @@
  * qua `machineScopeCheck` (403 `FORBIDDEN_SCOPE`).
  *
  * Phạm vi theo người phụ trách HIỆN TẠI, không theo thời gian: đổi người thì người mới thấy toàn bộ lịch sử máy.
- * Máy chưa có người phụ trách vai trò nào thì chỉ Super Admin thấy phần đó (ADR-0068 mục 5).
+ * Máy chưa có người phụ trách vai trò nào thì chỉ Super Admin thấy phần đó (ADR-0070 mục 5).
  */
 
 import {
@@ -41,7 +41,7 @@ export type MachineScope =
 /**
  * Hàm DUY NHẤT quyết định phạm vi máy của một chủ thể.
  *
- * Khác `resolveBrandScope`, ở đây quyết định theo vai trò: ADR-0068 định nghĩa phạm vi bằng vai trò người phụ trách
+ * Khác `resolveBrandScope`, ở đây quyết định theo vai trò: ADR-0070 định nghĩa phạm vi bằng vai trò người phụ trách
  * (vận hành, kho). Tài khoản gắn thương hiệu không bị chốt này giới hạn (đã có phạm vi thương hiệu).
  */
 export function resolveMachineScope(principal: Principal): MachineScope {
@@ -106,7 +106,7 @@ export function machineScopedLocation(scope: MachineScope, locationRef: Ref): Ex
 }
 
 /**
- * Hàng trong kho (chưa nằm trong slot) của thương hiệu `brandRef` (ADR-0068 mục 4): thương hiệu có hóa đơn đang
+ * Hàng trong kho (chưa nằm trong slot) của thương hiệu `brandRef` (ADR-0070 mục 4): thương hiệu có hóa đơn đang
  * chiếm dụng trên một slot của máy chủ thể phụ trách.
  */
 export function machineScopedBrand(scope: MachineScope, brandRef: Ref): Expression<SqlBool> {
@@ -226,7 +226,7 @@ const KINDS = {
     table: 'bottles',
     cond: (s: MachineScope) => machineScopedBottle(s, 't.id', 't.brand_id'),
   },
-  /** Thương hiệu đích của một thao tác kho (tạo phiếu xuất chai rỗng thẳng, ADR-0068 mục 4). */
+  /** Thương hiệu đích của một thao tác kho (tạo phiếu xuất chai rỗng thẳng, ADR-0070 mục 4). */
   brand: { table: 'brands', cond: (s: MachineScope) => machineScopedBrand(s, 't.id') },
 } as const;
 

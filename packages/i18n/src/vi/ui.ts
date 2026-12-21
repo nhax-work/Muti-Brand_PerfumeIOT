@@ -1426,7 +1426,7 @@ export const ui = {
   salesStopRefillDetail: 'phiếu nạp slot {slotNumber} mở từ {time} bởi {name}',
   salesStopGoRefill: 'Xem phiếu nạp',
   salesStopGoMachine: 'Xử lý máy',
-  // ADR-0068 mục 6: nhân sự chưa phụ trách máy nào.
+  // ADR-0070 mục 6: nhân sự chưa phụ trách máy nào.
   noAssignedMachine: 'Bạn chưa được giao máy nào. Liên hệ quản trị viên.',
   notificationOpenTarget: 'Đến trang liên quan',
   cancelRefillSession: 'Hủy phiếu',

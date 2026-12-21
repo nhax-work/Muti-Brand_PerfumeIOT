@@ -1,4 +1,4 @@
-# ADR-0068 — Nhân viên vận hành và nhân viên kho chỉ xem, thao tác trên máy mình phụ trách
+# ADR-0070 — Nhân viên vận hành và nhân viên kho chỉ xem, thao tác trên máy mình phụ trách
 
 **Ngày:** 21/12/2026 · **Trạng thái:** đã duyệt 21/12/2026 · Theo yêu cầu của người dùng sau ADR-0066.
 

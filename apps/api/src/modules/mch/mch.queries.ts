@@ -55,7 +55,7 @@ export interface LocationFilter {
   readonly page: number;
   readonly pageSize: number;
   readonly status?: string | undefined;
-  /** Nhân sự chỉ thấy địa điểm có máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy địa điểm có máy mình phụ trách (ADR-0070). */
   readonly scope?: MachineScope | undefined;
 }
 
@@ -96,7 +96,7 @@ export interface MachineFilter {
   readonly locationId?: string | undefined;
   readonly status?: MachineConnectionStatus | undefined;
   readonly operatingMode?: MachineOperatingMode | undefined;
-  /** Nhân sự chỉ thấy máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy máy mình phụ trách (ADR-0070). */
   readonly scope?: MachineScope | undefined;
 }
 

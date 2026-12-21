@@ -493,7 +493,7 @@ export interface PlatformStaff {
  * Tài khoản nền tảng (Inventory Staff, Operations Staff…) cho test cần vai trò mà fixture không có.
  * Mật khẩu là `TEST_PASSWORD`, dùng lại băm của Super Admin fixture.
  *
- * ADR-0068: nhân sự chỉ thấy máy mình phụ trách, nên mặc định người đầu tiên của mỗi vai trò được đặt làm người
+ * ADR-0070: nhân sự chỉ thấy máy mình phụ trách, nên mặc định người đầu tiên của mỗi vai trò được đặt làm người
  * phụ trách máy fixture (nếu vai trò đó đang trống). Test cần máy chưa có người phụ trách thì truyền
  * `ownMachine: false`.
  */

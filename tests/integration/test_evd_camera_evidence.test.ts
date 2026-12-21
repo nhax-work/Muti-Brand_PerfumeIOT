@@ -140,7 +140,7 @@ async function openClaim(assign = true): Promise<{ id: string; code: string; ord
     [order.id],
   );
   // Phiếu tự giao cho người phụ trách máy (ADR-0066). Cần phiếu chưa giao thì tạm bỏ người phụ trách lúc
-  // khách gửi, rồi trả lại để ops vẫn xem được máy (ADR-0068).
+  // khách gửi, rồi trả lại để ops vẫn xem được máy (ADR-0070).
   if (!assign) await setOperationsOwner(null);
   const res = await app.inject({
     method: 'POST',

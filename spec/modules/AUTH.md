@@ -293,7 +293,7 @@ trên slot đó trước khi mình thuê hay sau khi hóa đơn kết thúc.
 
 ## FR-AUTH-12 — Giới hạn nhân sự nền tảng theo máy phụ trách
 * **Statement:** Hệ thống phải giới hạn Operations Staff và Inventory Staff chỉ xem và thao tác trên máy mình phụ trách (người phụ trách máy, FR-MCH-22), kể cả hàng trong kho dành cho các máy đó.
-* **Traces:** BR-004 · **Priority:** S · ADR-0068 (thay cách giới hạn theo `user_roles.scope_type` của bản đầu)
+* **Traces:** BR-004 · **Priority:** S · ADR-0070 (thay cách giới hạn theo `user_roles.scope_type` của bản đầu)
 * **Acceptance criteria:**
   * **AC1 (Danh sách):** Given Operations Staff `U` phụ trách máy `M1` nhưng không phụ trách `M2`,
     When `U` truy vấn danh sách máy, phiếu bảo trì, cảnh báo, đơn hàng hay khiếu nại hoàn tiền,
@@ -310,7 +310,7 @@ trên slot đó trước khi mình thuê hay sau khi hóa đơn kết thúc.
   * **AC5 (Không giới hạn):** Given Platform Super Admin,
     When truy vấn,
     Then thấy toàn bộ máy của nền tảng. Brand Admin vẫn theo phạm vi thương hiệu (FR-AUTH-07).
-* **Test:** `tests/integration/test_adr0068_machine_scope.test.ts` — các test `test_FR_AUTH_12_*`
+* **Test:** `tests/integration/test_adr0070_machine_scope.test.ts` — các test `test_FR_AUTH_12_*`
 
 ---
 

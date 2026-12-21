@@ -7,7 +7,7 @@
  *   2. Phân quyền — có đủ quyền mà @RequirePermissions đòi, và ít nhất một quyền mà
  *                   @RequireAnyPermission liệt kê (FR-AUTH-06, FR-AUTH-08)
  *   3. Xác thực lại — có X-Reauth-Token hợp lệ nếu endpoint gắn @RequireReauth (FR-AUTH-09)
- *   4. Phạm vi máy — bản ghi endpoint gắn @InMachineScope nằm trên máy người gọi phụ trách (ADR-0068,
+ *   4. Phạm vi máy — bản ghi endpoint gắn @InMachineScope nằm trên máy người gọi phụ trách (ADR-0070,
  *                   FR-AUTH-12). Danh sách thì lọc ở truy vấn qua `machineScoped*`, không ở đây.
  *
  * Gộp ba bước vào một guard thay vì ba guard riêng để thứ tự không phụ thuộc vào thứ tự đăng ký

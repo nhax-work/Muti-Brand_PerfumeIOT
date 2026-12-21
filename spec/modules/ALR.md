@@ -186,7 +186,7 @@
 
 Loại cảnh báo nghiêm trọng (ADR-0038 mục 1.1), cố định trong code: `CONSECUTIVE_DISPENSE_FAILURES` và `ACTUATOR_FAULT` tạo phiếu ngay; `MACHINE_OFFLINE` tạo phiếu khi máy vẫn `OFFLINE` sau `OFFLINE_TICKET_AFTER_MIN` phút.
 
-- AC1: Cho loại cảnh báo được cấu hình là nghiêm trọng, Khi cảnh báo loại đó được tạo, Thì hệ thống tự động tạo phiếu bảo trì liên quan: `source_alert_id` là cảnh báo đó, `category` là loại cảnh báo, ưu tiên `HIGH`, hạn xử lý sau `AUTO_TICKET_DUE_HOURS` giờ, giao cho nhân viên phụ trách kiểm tra định kỳ của máy (chưa có thì để `OPEN` và chỉ báo Platform Super Admin, ADR-0068 mục 5).
+- AC1: Cho loại cảnh báo được cấu hình là nghiêm trọng, Khi cảnh báo loại đó được tạo, Thì hệ thống tự động tạo phiếu bảo trì liên quan: `source_alert_id` là cảnh báo đó, `category` là loại cảnh báo, ưu tiên `HIGH`, hạn xử lý sau `AUTO_TICKET_DUE_HOURS` giờ, giao cho nhân viên phụ trách kiểm tra định kỳ của máy (chưa có thì để `OPEN` và chỉ báo Platform Super Admin, ADR-0070 mục 5).
 - AC2: Cho loại cảnh báo không được cấu hình là nghiêm trọng, Khi cảnh báo được tạo, Thì hệ thống không tự động tạo phiếu bảo trì theo điều kiện này.
 - AC3 (Một phiếu mỗi cảnh báo): Cho cảnh báo đã có phiếu, Khi cùng lỗi xảy ra lại và gộp vào cảnh báo đang mở, hoặc hai lần tạo chạy đồng thời, Thì hệ thống không tạo phiếu thứ hai; ràng buộc `uq_ticket_source_alert` ở CSDL bảo đảm điều này.
 - AC4 (Lỗi đang được xử lý): Cho máy còn phiếu chưa xong tạo từ cảnh báo cùng loại trên cùng slot, Khi cảnh báo mới cùng loại được tạo, Thì hệ thống không tạo thêm phiếu.
@@ -205,7 +205,7 @@ Loại cảnh báo nghiêm trọng (ADR-0038 mục 1.1), cố định trong code
 
 - AC1: Cho cảnh báo ở `OPEN`, `ACKNOWLEDGED` hoặc `IN_PROGRESS` quá `ALERT_ESCALATE_AFTER_HOURS` giờ tính từ `first_occurred_at`, Khi job chạy, Thì mức cảnh báo tăng một bậc và Platform Super Admin được báo, đúng một lần cho mỗi cảnh báo. Cảnh báo đã `CRITICAL` chỉ gửi thông báo.
 - AC2: Cho cảnh báo chưa vượt thời hạn hoặc đã xử lý, Khi job chạy, Thì mức cảnh báo không đổi.
-- AC3: Cho phiếu bảo trì quá `due_at` mà chưa xong, Khi job chạy, Thì hệ thống sinh cảnh báo `MAINTENANCE_OVERDUE` (một cảnh báo cho mỗi phiếu, không báo thương hiệu) và nhắc người phụ trách mỗi `MAINTENANCE_OVERDUE_REMIND_HOURS` giờ. Chưa có người phụ trách thì chỉ nhắc Platform Super Admin (ADR-0068 mục 5).
+- AC3: Cho phiếu bảo trì quá `due_at` mà chưa xong, Khi job chạy, Thì hệ thống sinh cảnh báo `MAINTENANCE_OVERDUE` (một cảnh báo cho mỗi phiếu, không báo thương hiệu) và nhắc người phụ trách mỗi `MAINTENANCE_OVERDUE_REMIND_HOURS` giờ. Chưa có người phụ trách thì chỉ nhắc Platform Super Admin (ADR-0070 mục 5).
 - AC4: Cho phiếu quá hạn, Khi phiếu đạt `PASS`, Thì cảnh báo của phiếu tự kết thúc.
 
 **Kiểm tra:** `test_FR_ALR_14_escalate_overdue`, `test_FR_ALR_14_overdue_ticket`, `test_FR_ALR_14_overdue_internal`

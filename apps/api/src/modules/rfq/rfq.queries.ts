@@ -60,7 +60,7 @@ export interface RefillRequestFilter {
   readonly page: number;
   readonly pageSize: number;
   readonly status?: RefillRequestStatus | undefined;
-  /** Nhân viên kho chỉ thấy yêu cầu trên slot của máy mình phụ trách (ADR-0068). */
+  /** Nhân viên kho chỉ thấy yêu cầu trên slot của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope | undefined;
 }
 

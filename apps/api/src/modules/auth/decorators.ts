@@ -94,7 +94,7 @@ export const CurrentBrandScope = createParamDecorator(
 );
 
 /**
- * Phạm vi máy của người dùng hiện tại (ADR-0068). Truyền xuống query và dùng các hàm `machineScoped*` trong
+ * Phạm vi máy của người dùng hiện tại (ADR-0070). Truyền xuống query và dùng các hàm `machineScoped*` trong
  * `shared/scoping` để lọc danh sách của nhân sự nền tảng theo máy mình phụ trách.
  */
 export const CurrentMachineScope = createParamDecorator(
@@ -116,7 +116,7 @@ export interface MachineScopedTarget {
 }
 
 /**
- * Bản ghi mà endpoint đọc hoặc thao tác phải nằm trên máy người gọi phụ trách (ADR-0068, FR-AUTH-12 AC2).
+ * Bản ghi mà endpoint đọc hoặc thao tác phải nằm trên máy người gọi phụ trách (ADR-0070, FR-AUTH-12 AC2).
  * Ngoài phạm vi trả 403 `FORBIDDEN_SCOPE`. Không có bản ghi thì để handler trả 404 như cũ.
  *
  *   @Get(':id') @InMachineScope('maintenanceTicket')

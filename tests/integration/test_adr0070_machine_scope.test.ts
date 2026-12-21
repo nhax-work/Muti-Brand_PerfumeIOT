@@ -1,5 +1,5 @@
 /**
- * ADR-0068 — nhân sự chỉ thấy máy mình phụ trách (FR-AUTH-12).
+ * ADR-0070 — nhân sự chỉ thấy máy mình phụ trách (FR-AUTH-12).
  *
  * - AC1: danh sách chỉ trả máy có `operations_staff_id` / `inventory_staff_id` là chính mình.
  * - AC2: mở hay thao tác máy khác trả 403 `FORBIDDEN_SCOPE` (`auth.machineOutOfScope`); bản ghi không có vẫn 404.
@@ -113,7 +113,7 @@ const bottleIds = async (as: ReturnType<typeof asUser>) => {
   return res.json<Page>().items.map((b) => b.id);
 };
 
-describe('Giới hạn nhân sự theo máy phụ trách (FR-AUTH-12, ADR-0068)', () => {
+describe('Giới hạn nhân sự theo máy phụ trách (FR-AUTH-12, ADR-0070)', () => {
   it('test_FR_AUTH_12_list_only_owned_machines — danh sách máy chỉ có máy mình phụ trách', async () => {
     const own = await machineIds(asOps);
     expect(own).toContain(fx.machineId);

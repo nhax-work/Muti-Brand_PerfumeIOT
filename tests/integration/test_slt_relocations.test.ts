@@ -62,7 +62,7 @@ beforeAll(async () => {
     [machine3, 'M3'],
   ]) {
     await client.query(
-      // ADR-0068: nhân viên kho phụ trách cả máy mới để lắp chai ở đó.
+      // ADR-0070: nhân viên kho phụ trách cả máy mới để lắp chai ở đó.
       `INSERT INTO machines (id, location_id, serial_number, display_name, status, operating_mode,
                              simulator_enabled, inventory_staff_id)
        VALUES ($1, $2, $3, $4, 'ONLINE', 'NORMAL', true, $5)`,

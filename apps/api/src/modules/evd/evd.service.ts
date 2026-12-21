@@ -678,7 +678,7 @@ export class EvdService {
 
   /**
    * ADR-0066 mục 2: báo người được giao. Chưa giao ai (máy chưa có người vận hành phụ trách, hoặc người phụ trách là
-   * người của sự việc) thì chỉ Super Admin được báo (ADR-0068 mục 5).
+   * người của sự việc) thì chỉ Super Admin được báo (ADR-0070 mục 5).
    */
   private async notifyFootageHandlers(
     tx: Kysely<DB>,

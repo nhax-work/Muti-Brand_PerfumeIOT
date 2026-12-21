@@ -136,7 +136,7 @@ export interface CommandSearchFilter {
   readonly machineId?: string | undefined;
   readonly commandType?: DispenseType | undefined;
   readonly status?: CommandStatus | undefined;
-  /** Nhân sự chỉ thấy lệnh của máy mình phụ trách (ADR-0068). */
+  /** Nhân sự chỉ thấy lệnh của máy mình phụ trách (ADR-0070). */
   readonly machineScope?: MachineScope | undefined;
 }
 
