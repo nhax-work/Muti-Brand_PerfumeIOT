@@ -2408,9 +2408,8 @@ export const en: SameKeysAs<typeof vi> = {
     suggestedBottlesHint: 'Suggested bottle count: {count} bottles (max {max} ml each).',
     warehouseSuggestedIssueHint:
       'Brand plans to send {volume} ml → Suggested issue: {count} bottles ({max} ml each).',
-    sealIntactLabel: 'The seal is intact, with no VOID mark',
-    sealIntactHelp:
-      'If the seal is torn or shows VOID, do not install — report the bottle damaged.',
+    sealIntactLabel: 'The seal is intact',
+    sealIntactHelp: 'If the seal is torn, do not install — report the bottle damaged.',
     sealIntactRequired: 'Confirm the seal is intact',
     sameDecanterAndInstaller: 'Same decanter and installer',
     refillBottlePresentAtClose: 'Machine saw the bottle at close',

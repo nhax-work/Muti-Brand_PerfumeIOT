@@ -278,4 +278,34 @@ describe('SlotSetupModal — khóa và xác nhận đổi sản phẩm (FR-SLT-2
     expect(screen.getByText(/Kho đã nhận hàng Aurore Matinale/)).toBeTruthy();
     expect(screen.queryByText(/Kho sẽ được báo/)).toBeNull();
   });
+
+  it('slot mới thanh toán: làm mới các bước cấu hình, không lấy phiếu chai rỗng/gửi hàng/lô cũ', async () => {
+    mockProducts = [product('p-1', 'cocvang')];
+    mockEmptyIssues = [{ id: 'ei-old', status: 'RECEIVED', createdAt: '2026-12-20T01:00:00Z' }];
+    mockShipments = [
+      {
+        id: 'd-old',
+        fragranceProductId: 'p-1',
+        status: 'RECEIVED',
+        createdAt: '2026-12-20T02:00:00Z',
+      },
+    ];
+    mockBatches = [
+      {
+        id: 'b-old',
+        fragranceProductId: 'p-1',
+        authenticityStatus: 'APPROVED',
+        receivedAt: '2026-12-20T03:00:00Z',
+      },
+    ];
+    const dialog = await renderModal({
+      ...baseRental,
+      fragranceProductId: 'p-1',
+      paidAt: '2026-12-21T08:00:00Z',
+    });
+
+    expect(within(dialog).getByRole('button', { name: 'Khai báo chai rỗng' })).toBeTruthy();
+    expect(within(dialog).queryByText('Đã nhận chai rỗng từ kho nền tảng.')).toBeNull();
+    expect(within(dialog).queryByText('Kho đã nhận hàng.')).toBeNull();
+  });
 });

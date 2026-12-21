@@ -436,7 +436,7 @@ describe('ShipmentsPage', () => {
     fireEvent.change(within(dialog).getByPlaceholderText('XXXXX-XXXXX'), {
       target: { value: 'ab3k7-9xq2m' },
     });
-    fireEvent.click(within(dialog).getByText('Tem còn nguyên vẹn, không có chữ VOID'));
+    fireEvent.click(within(dialog).getByText('Tem còn nguyên vẹn'));
     fireEvent.click(within(dialog).getByText('OK'));
     await waitFor(() =>
       expect(mockCloseRefill).toHaveBeenCalledWith(
@@ -476,7 +476,7 @@ describe('ShipmentsPage', () => {
     fireEvent.change(within(dialog).getByPlaceholderText('XXXXX-XXXXX'), {
       target: { value: 'ab3k7-9xq2m' },
     });
-    fireEvent.click(within(dialog).getByText('Tem còn nguyên vẹn, không có chữ VOID'));
+    fireEvent.click(within(dialog).getByText('Tem còn nguyên vẹn'));
     fireEvent.click(within(dialog).getByText('OK'));
     await waitFor(() =>
       expect(
