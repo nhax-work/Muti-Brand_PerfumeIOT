@@ -2321,8 +2321,7 @@ export const en: SameKeysAs<typeof vi> = {
     bottleSealSelectAria: 'Seal code for bottle {n}',
     bottleVolumesTotal: '{filled}/{count} bottles declared · total {total} ml',
     bottleVolumesMissing: 'Enter the volume of every bottle',
-    bottleVolumeMinInvalid:
-      'Each bottle volume must be at least {min} ml and at most {max} ml',
+    bottleVolumeMinInvalid: 'Each bottle volume must be at least {min} ml and at most {max} ml',
     bottleVolumesSum: 'total {total} ml',
     bottleVolumesReceiveSummary: '{list} (total {total} ml)',
     receivedSealCodesPerBottleHelp:

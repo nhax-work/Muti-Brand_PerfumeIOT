@@ -61,9 +61,7 @@ export function BottleVolumesField({
   }
   return (
     <Space orientation="vertical" size={10} style={{ width: '100%' }}>
-      {hasSealPicker && (
-        <Alert type="info" showIcon title={t('ui.bottleSealSelectNotice')} />
-      )}
+      {hasSealPicker && <Alert type="info" showIcon title={t('ui.bottleSealSelectNotice')} />}
       <Space wrap size={8}>
         <InputNumber
           aria-label={t('ui.bottleVolumesFillAll')}

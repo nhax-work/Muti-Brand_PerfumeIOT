@@ -646,18 +646,14 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
     pickExpiry(dialog);
     fireEvent.click(within(dialog).getByText('Khai báo'));
     expect(
-      await within(dialog).findByText(
-        'Dung tích mỗi chai phải ít nhất 100 ml và không quá 500 ml',
-      ),
+      await within(dialog).findByText('Dung tích mỗi chai phải ít nhất 100 ml và không quá 500 ml'),
     ).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();
 
     fireEvent.change(second, { target: { value: '600' } });
     fireEvent.click(within(dialog).getByText('Khai báo'));
     expect(
-      await within(dialog).findByText(
-        'Dung tích mỗi chai phải ít nhất 100 ml và không quá 500 ml',
-      ),
+      await within(dialog).findByText('Dung tích mỗi chai phải ít nhất 100 ml và không quá 500 ml'),
     ).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();
   });
@@ -899,9 +895,12 @@ describe('ShipmentsPage — ảnh khai báo gửi hàng (FR-INV-22, ADR-0024)', 
       expect(within(dialog).getByText('Đã chỉnh sửa đối soát (1 mục)')).toBeTruthy();
       expect(within(dialog).getByText('Chai 1 (mã tem): AB3K7-9XQ2M → XY9Z1-2AB3C')).toBeTruthy();
 
-      fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Thể tích chai (ml) Chai 2' }), {
-        target: { value: '240' },
-      });
+      fireEvent.change(
+        within(dialog).getByRole('spinbutton', { name: 'Thể tích chai (ml) Chai 2' }),
+        {
+          target: { value: '240' },
+        },
+      );
       expect(await within(dialog).findByText('Đã sửa từ 250 ml')).toBeTruthy();
       expect(within(dialog).getByText('Đã chỉnh sửa đối soát (2 mục)')).toBeTruthy();
       expect(within(dialog).getByText('Chai 2 (dung tích): 250 ml → 240 ml')).toBeTruthy();
