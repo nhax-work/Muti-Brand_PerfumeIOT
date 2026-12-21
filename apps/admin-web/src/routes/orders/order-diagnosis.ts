@@ -53,7 +53,14 @@ export function diagnoseOrder(
         ].includes(e.eventType),
     );
   const stable =
-    !unavailable && !!network && !interrupted && baseline?.toConnectionStatus === 'ONLINE';
+    !unavailable &&
+    !!network &&
+    !interrupted &&
+    baseline?.toConnectionStatus === 'ONLINE' &&
+    (!network.window ||
+      (Date.parse(network.window.from) <= from &&
+        (!Number.isFinite(to) ||
+          (network.window.to !== undefined && Date.parse(network.window.to) >= to))));
   const mqtt: MessageKey =
     unavailable || !network
       ? 'ui.orderMqttUnverified'
