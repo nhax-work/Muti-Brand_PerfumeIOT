@@ -15,13 +15,13 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 
-export const AGREEMENT_V2_VERSION = 'v2.2';
-const AGREEMENT_V2_ID = 'cccccccc-cccc-4ccc-8ccc-000000000004';
+export const AGREEMENT_V2_VERSION = 'v2.3';
+const AGREEMENT_V2_ID = 'cccccccc-cccc-4ccc-8ccc-000000000005';
 const AGREEMENT_V2_TITLE = 'Hợp đồng khung cung cấp dịch vụ ScentStation';
 
 export const AGREEMENT_V2_CONTENT = `HỢP ĐỒNG KHUNG CUNG CẤP DỊCH VỤ THUÊ SLOT MÁY TRẢI NGHIỆM NƯỚC HOA SCENTSTATION
 
-Phiên bản: v2.2
+Phiên bản: v2.3
 Áp dụng cho: Mọi thương hiệu thuê slot trên ScentStation.
 
 CHƯƠNG I. QUY ĐỊNH CHUNG
@@ -192,7 +192,7 @@ CHƯƠNG VI. DOANH THU VÀ KHÁCH HÀNG
 Điều 18. Khách hàng và khiếu nại
 1. Nền tảng tiếp nhận và xử lý khiếu nại của Khách qua mã QR sự cố trên kiosk, trong vòng 24 giờ. Thương hiệu không phải tham gia xử lý.
 2. Khách được hoàn tiền khi: đã trả tiền mà Máy báo xịt lỗi hoặc không rõ kết quả; tiền về sau khi đơn hết hạn; hoặc chuyển khoản thừa cho cùng một mã QR.
-3. Khách không được hoàn tiền khi: đã xịt thành công; không bấm nút trong 60 giây sau khi đèn sáng (điều này hiển thị cạnh mã QR trước khi Khách trả tiền); hoặc vì lý do nêu ở Điều 12 khoản 5 và khoản 6.
+3. Khách không được hoàn tiền khi: đã xịt thành công; không bấm nút trong 15 giây sau khi đèn sáng (điều này hiển thị cạnh mã QR trước khi Khách trả tiền); hoặc vì lý do nêu ở Điều 12 khoản 5 và khoản 6.
 4. Muốn từ chối một khiếu nại "không nhận được lượt xịt", Nền tảng phải có hình camera làm bằng chứng.
 5. Đơn được hoàn tiền không tính vào doanh thu của Thương hiệu.
 6. Máy xác nhận một lượt xịt qua tín hiệu nhận lệnh, nút bấm của Khách, kết quả thiết bị báo về và thời gian chạy bơm. Máy không có cảm biến đo tia xịt, nên khiếu nại "không ra nước hoa" được xử lý theo khoản 1 và khoản 4.

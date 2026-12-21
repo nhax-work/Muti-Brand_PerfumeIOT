@@ -275,7 +275,7 @@
 * **Statement:** Hệ thống phải đánh dấu đơn hàng cần kiểm tra thủ công khi thanh toán thành công nhưng lượt xịt thất bại, không xác định, bị thiết bị từ chối (kể cả trước khi đèn sáng) hoặc chờ lượt quá hạn (FR-ORD-34); trừ trường hợp khách không bấm nút trong thời gian chờ và trường hợp thiết bị từ chối một bản sao lệnh (`CMD_DUPLICATE`) (ADR-0011, ADR-0015).
 * **Traces:** BR-002, BR-006 · **Priority:** M
 * **Acceptance criteria:**
-  * **AC1 (Lỗi thiết bị hoặc timeout phản hồi):** Given đơn hàng `O` đã thanh toán (`PAID`), lệnh xịt được gửi đi nhưng thiết bị báo lỗi (`FAILED`) hoặc quá `DISPENSE_RESULT_TIMEOUT_SEC = 60` không có phản hồi (`UNKNOWN`),  
+  * **AC1 (Lỗi thiết bị hoặc timeout phản hồi):** Given đơn hàng `O` đã thanh toán (`PAID`), lệnh xịt được gửi đi nhưng thiết bị báo lỗi (`FAILED`) hoặc quá `DISPENSE_ACK_TIMEOUT_SEC` không có ACK hoặc quá cửa sổ bấm cộng `DISPENSE_RESULT_TIMEOUT_SEC` không có kết quả (`UNKNOWN`),
     When hệ thống xử lý kết quả,  
     Then đơn hàng `O` chuyển sang trạng thái `FAILED`, được đánh dấu cờ `needs_manual_review = TRUE` (hoặc chuyển `REFUND_PENDING`), và sinh cảnh báo Alert gửi đến Operations Staff.
   * **AC2 (Tuyệt đối không tự xịt lại):** Given đơn hàng rơi vào trạng thái xịt thất bại hoặc không xác định,  
@@ -532,11 +532,11 @@
 ---
 
 ## FR-ORD-34 — Hết hạn hàng đợi đơn đã thanh toán quá hạn tạo lệnh xịt
-* **Statement:** Hệ thống phải chuyển đơn đã thanh toán sang FAILED với mã `QUEUE_TIMEOUT` và đánh dấu kiểm tra thủ công khi quá `PAID_QUEUE_MAX_SEC` giây kể từ lúc thanh toán mà chưa tạo được lệnh xịt (ADR-0015).
+* **Statement:** Hệ thống phải chuyển đơn đã thanh toán sang FAILED với mã `QUEUE_TIMEOUT` và đánh dấu kiểm tra thủ công khi quá `PAID_QUEUE_MAX_SEC` giây kể từ lúc khách sẵn sàng (hoặc hết `READY_CONFIRM_MAX_SEC`, lấy mốc sớm hơn) mà chưa tạo được lệnh xịt (ADR-0067).
 * **Traces:** BR-002 · **Priority:** M · ADR-0015 mục 2
 * **Acceptance criteria:**
   * **AC1 (Hết hạn hàng đợi chờ xịt):** Given đơn hàng `O` ở trạng thái `PAID` trên máy `M` nhưng chưa được tạo lệnh xịt (chưa chuyển `DISPENSE_REQUESTED`),  
-    When thời gian kể từ `paid_at` vượt quá `PAID_QUEUE_MAX_SEC` (180 giây),  
+    When thời gian kể từ mốc sẵn sàng chạm `PAID_QUEUE_MAX_SEC` (20 giây),
     Then job định kỳ phát hiện và chuyển đơn `O` sang `FAILED`, lưu mã thất bại `failure_reason = 'QUEUE_TIMEOUT'`, đánh dấu `needs_manual_review = TRUE` để nhân viên rà soát hoàn tiền.
   * **AC2 (Bù sau downtime):** Given hệ thống hoặc background job bị gián đoạn hoạt động,  
     When dịch vụ khởi động lại,  
@@ -544,7 +544,7 @@
   * **AC3 (Hiển thị hỗ trợ tại Kiosk):** Given đơn hàng bị chuyển `FAILED` với mã `QUEUE_TIMEOUT`,  
     When Kiosk của máy `M` kiểm tra trạng thái đơn,  
     Then Kiosk hiển thị màn hình thông báo sự cố kèm mã QR dẫn tới trang gửi phiếu khiếu nại (FR-ORD-28).
-  * **AC4 (Tạo lệnh kịp thời):** Given đơn hàng đã tạo lệnh xịt thành công (`DISPENSE_REQUESTED`) trước khi chạm mốc 180 giây,  
+  * **AC4 (Tạo lệnh kịp thời):** Given đơn hàng đã tạo lệnh xịt thành công (`DISPENSE_REQUESTED`) trước khi chạm hạn chờ lượt,
     Then đơn không bị ảnh hưởng bởi job xử lý `QUEUE_TIMEOUT`.
 * **Test:** `test_FR_ORD_34_queue_timeout_expired_paid_orders`
 
@@ -692,5 +692,5 @@
     When kiosk gọi `POST /kiosk/orders/{id}/ready`,  
     Then trả 200 cùng trạng thái hiện tại và không đổi gì — không có mã lỗi riêng. CSDL chặn `ready_confirmed_at` trước `paid_at` (`chk_order_ready_after_paid`).
   * **AC5 (Sai máy):** Given số sê-ri không phải máy của đơn, hoặc đơn không tồn tại, Then trả 404 `NOT_FOUND`, như FR-ORD-33.
-* **Ghi chú:** `PAID_QUEUE_MAX_SEC` vẫn đo từ `paid_at`; `WEBHOOK_TO_ARMED_MAX_SEC` đo từ lúc sẵn sàng. Kiosk app bản cũ không có nút: khách chờ thêm `READY_CONFIRM_MAX_SEC` rồi nút mới sáng — cập nhật app trên máy cùng lúc với máy chủ.
+* **Ghi chú:** `PAID_QUEUE_MAX_SEC` đo từ `min(ready_confirmed_at, paid_at + READY_CONFIRM_MAX_SEC)`; chưa bấm thì lấy mốc tự sẵn sàng (ADR-0067); `WEBHOOK_TO_ARMED_MAX_SEC` đo từ lúc sẵn sàng. Kiosk app bản cũ không có nút: khách chờ thêm `READY_CONFIRM_MAX_SEC` rồi nút mới sáng — cập nhật app trên máy cùng lúc với máy chủ.
 * **Test:** `test_FR_ORD_43_paid_order_waits_for_ready_tap`, `test_FR_ORD_43_arms_without_tap_after_ready_window`, `test_FR_ORD_43_ready_before_payment_and_repeat_change_nothing`, `test_FR_ORD_43_ready_from_other_machine_not_found`, `test_FR_ORD_43_ready_tap_cannot_precede_payment_in_db`, `test_FR_ORD_43_paid_asks_ready_before_button_lights`, `test_FR_ORD_43_ready_countdown_ends_in_preparing`, `test_FR_ORD_43_ready_phase_while_server_waits`, `test_FR_ORD_43_ready_tap_lights_button`

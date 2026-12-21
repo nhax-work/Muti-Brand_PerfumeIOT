@@ -209,7 +209,7 @@ describe('DispenseFlow — ánh xạ trạng thái máy chủ sang màn (FR-ORD-
     advance(6_000);
     expect(screen.getByRole('heading', { name: 'Đang xác nhận kết quả với máy…' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toMatch(
-      /trong khoảng 60 giây\. Mã đơn của bạn: ORD-20261004-ABC123/,
+      /trong khoảng 15 giây\. Mã đơn của bạn: ORD-20261004-ABC123/,
     );
     expect(screen.queryByText('Đã hết thời gian bấm nút')).toBeNull();
     expect(goHome).not.toHaveBeenCalled();
@@ -230,7 +230,7 @@ describe('DispenseFlow — ánh xạ trạng thái máy chủ sang màn (FR-ORD-
     renderFlow(view({ status: 'FORFEITED', failureCode: 'PRESS_TIMEOUT' }));
 
     expect(screen.getByRole('heading', { name: 'Đã hết thời gian bấm nút' })).toBeTruthy();
-    expect(screen.getByText(/qua 60 giây để nhấn nút/)).toBeTruthy();
+    expect(screen.getByText(/qua 15 giây để nhấn nút/)).toBeTruthy();
     expect(screen.queryByText(/ORD-20261004-ABC123/)).toBeNull();
   });
 

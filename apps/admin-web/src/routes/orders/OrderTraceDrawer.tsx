@@ -30,6 +30,9 @@ export function OrderTraceDrawer({
       {trace.isLoading && <Typography.Text type="secondary">…</Typography.Text>}
       {data && (
         <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          {data.order.needsManualReview && (
+            <Alert type="warning" showIcon title={t('ui.orderNeedsReview')} />
+          )}
           <Descriptions column={1} size="small" bordered title={t('ui.orderTraceRental')}>
             <Descriptions.Item label={t('ui.compensationInvoice')}>
               {data.slotRental?.invoiceNumber ?? data.order.slotRentalId}

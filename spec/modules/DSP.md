@@ -30,10 +30,10 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
 ---
 
 ## FR-DSP-18 — Lệnh không có hồi âm thành UNKNOWN
-* **Statement:** Hệ thống phải chuyển lệnh xịt sang trạng thái UNKNOWN khi không nhận được xác nhận hoặc từ chối trong `DISPENSE_RESULT_TIMEOUT_SEC` kể từ lúc gửi, hoặc không nhận được kết quả hoặc từ chối trong `DISPENSE_PRESS_WINDOW_SEC` cộng `DISPENSE_RESULT_TIMEOUT_SEC` kể từ lúc xác nhận.
+* **Statement:** Hệ thống phải chuyển lệnh xịt sang trạng thái UNKNOWN khi không nhận được xác nhận hoặc từ chối trong `DISPENSE_ACK_TIMEOUT_SEC` kể từ lúc gửi, hoặc không nhận được kết quả hoặc từ chối trong `DISPENSE_PRESS_WINDOW_SEC` cộng `DISPENSE_RESULT_TIMEOUT_SEC` kể từ lúc xác nhận.
 * **Traces:** BR-002 · **Priority:** M
 * **Acceptance criteria:**
-  * **AC1 (Gửi mà không ACK):** Given lệnh ở `SENT` và quá `DISPENSE_RESULT_TIMEOUT_SEC` kể từ `sent_at` chưa có `ACK` hay `REJECT`,  
+  * **AC1 (Gửi mà không ACK):** Given lệnh ở `SENT` và quá `DISPENSE_ACK_TIMEOUT_SEC` kể từ `sent_at` chưa có `ACK` hay `REJECT`,
     When nhịp quét DSP chạy,  
     Then lệnh chuyển `UNKNOWN`; đơn của lệnh `CUSTOMER` giữ `DISPENSE_REQUESTED` và được gắn `needs_manual_review` (vào `GET /orders/manual-review`).
   * **AC2 (ACK mà không có kết quả):** Given lệnh ở `ACKNOWLEDGED` và quá `DISPENSE_PRESS_WINDOW_SEC` + `DISPENSE_RESULT_TIMEOUT_SEC` kể từ `acknowledged_at`,  

@@ -42,6 +42,7 @@ const ORDER = {
 const reviewQuery = vi.fn();
 vi.mock('./api', async () => ({
   ...(await vi.importActual<typeof import('./api')>('./api')),
+  useOrder: () => ({ data: undefined }),
   useOrders: () => ({
     data: { items: [ORDER], meta: { page: 1, pageSize: 20, total: 1 } },
     isLoading: false,

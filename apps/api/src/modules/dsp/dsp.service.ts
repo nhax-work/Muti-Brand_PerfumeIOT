@@ -413,6 +413,7 @@ export class DspService {
     const now = this.clock.now();
     const stale = await this.queries.listStaleCommands(
       now,
+      this.config.constraint('DISPENSE_ACK_TIMEOUT_SEC'),
       this.config.constraint('DISPENSE_RESULT_TIMEOUT_SEC'),
       this.config.constraint('DISPENSE_PRESS_WINDOW_SEC'),
     );
@@ -453,18 +454,22 @@ export class DspService {
   }
 
   /**
-   * FR-ORD-34 (ADR-0015 mục 2): đơn đã trả tiền chờ lượt quá PAID_QUEUE_MAX_SEC kể từ `paid_at` mà
+   * FR-ORD-34: đơn đã sẵn sàng chờ lượt quá PAID_QUEUE_MAX_SEC mà
    * chưa ghi được lệnh → FAILED `QUEUE_TIMEOUT` + kiểm tra thủ công; kiosk hiện màn sự cố kèm QR
-   * khiếu nại. Quét theo `paid_at <= now - hạn` nên bù được đơn lỡ trong lúc hệ thống ngừng chạy.
+   * khiếu nại. Quét theo mốc sẵn sàng nên bù được đơn lỡ trong lúc hệ thống ngừng chạy.
    *
    * @returns số đơn đã chuyển FAILED
    */
   async failQueueTimeouts(): Promise<number> {
     const now = this.clock.now();
-    const paidBefore = new Date(
+    const queueStartedBefore = new Date(
       now.getTime() - this.config.constraint('PAID_QUEUE_MAX_SEC') * 1000,
     );
-    const orderIds = await this.queries.listQueueTimedOutOrderIds(paidBefore, QUEUE_TIMEOUT_BATCH);
+    const orderIds = await this.queries.listQueueTimedOutOrderIds(
+      queueStartedBefore,
+      this.config.constraint('READY_CONFIRM_MAX_SEC'),
+      QUEUE_TIMEOUT_BATCH,
+    );
     let failed = 0;
     for (const orderId of orderIds) {
       // failBeforeDispense khóa đơn và chỉ đổi khi đơn còn PAID — vòng ghi lệnh vừa nhặt thì bỏ qua.

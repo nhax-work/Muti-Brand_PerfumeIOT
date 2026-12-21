@@ -383,7 +383,7 @@ toàn lúc bấm không đạt).
 | `stage = REJECT`, mã khác, **trước** `ACK` | `REJECTED` | `FAILED`, đặt `needs_manual_review` (FR-ORD-19, ADR-0015) — khách đã trả tiền dù đèn chưa sáng; lệnh **không** được gửi lại tự động (FR-DSP-19) |
 | `stage = RESULT`, `success = true` | `SUCCEEDED` | `DISPENSED` (FR-DSP-17) |
 | `stage = RESULT`, `success = false` | `FAILED` | `FAILED`, đặt `needs_manual_review` nếu đã thanh toán (FR-ORD-19) |
-| Không nhận `ACK`/`REJECT` trong `DISPENSE_RESULT_TIMEOUT_SEC` kể từ lúc gửi | `UNKNOWN` (FR-DSP-18) | đặt `needs_manual_review` |
+| Không nhận `ACK`/`REJECT` trong `DISPENSE_ACK_TIMEOUT_SEC` kể từ lúc gửi | `UNKNOWN` (FR-DSP-18) | đặt `needs_manual_review` |
 | Đã có `ACK`, không nhận `RESULT`/`REJECT` trong `DISPENSE_PRESS_WINDOW_SEC + DISPENSE_RESULT_TIMEOUT_SEC` kể từ `ACK` | `UNKNOWN` (FR-DSP-18) | đặt `needs_manual_review` — gồm cả trường hợp mất điện khi đèn đang sáng (FR-DSP-25) |
 
 Hai điều tuyệt đối không được làm:
@@ -578,7 +578,8 @@ Các ngưỡng giao dịch trong bảng dưới đọc từ cấu hình theo tê
 | `MACHINE_OFFLINE_SEC` | §2 ngưỡng `OFFLINE` khi không có tin di chúc (§2.1) |
 | `DISPENSE_CMD_TTL_SEC` | §5 `expires_at` — hạn để nhận lệnh và sáng đèn |
 | `DISPENSE_PRESS_WINDOW_SEC` | §5.2 thời gian chờ bấm, §7 `press_window_sec` |
-| `DISPENSE_RESULT_TIMEOUT_SEC` | §6 ngưỡng chuyển `UNKNOWN` (cộng sau mốc chờ tương ứng) |
+| `DISPENSE_ACK_TIMEOUT_SEC` | §6 chờ ACK trước khi chuyển `UNKNOWN` |
+| `DISPENSE_RESULT_TIMEOUT_SEC` | §6 chờ thêm kết quả sau cửa sổ bấm trước khi chuyển `UNKNOWN` |
 | `ACTUATOR_MAX_MS` | §5.2 hard timeout firmware |
 | `ACTUATOR_RUN_MS` | §7 `actuator_run_ms` mặc định |
 | `DEVICE_EVENT_BUFFER_MIN` | §4 dung lượng bộ đệm cục bộ |

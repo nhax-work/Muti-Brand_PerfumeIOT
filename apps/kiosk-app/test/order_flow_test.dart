@@ -47,6 +47,57 @@ void main() {
   });
 
   testWidgets(
+    'demo timing — giữ 30 giây sẵn sàng, đếm bấm 15 giây theo máy chủ rồi nhận sự cố qua poll',
+    (tester) async {
+      final started = tester.binding.clock.now();
+      final readyDeadline = started.add(const Duration(seconds: 30));
+      var body = <String, Object?>{
+        'status': 'PAID',
+        'readyDeadline': readyDeadline.toIso8601String(),
+      };
+      final s = testServices(i18n, client: _server(() => body));
+      final flow = OrderFlowController(
+        api: s.api,
+        session: s.session,
+        pendingOrders: s.pendingOrders,
+        onExit: (_) {},
+        clock: tester.binding.clock.now,
+      );
+      flow.item = chanel;
+      flow.startPayment();
+      await tester.pump();
+      await tester.pump();
+      expect(flow.phase, CheckoutPhase.ready);
+      await tester.pump(const Duration(seconds: 20));
+      expect(flow.phase, CheckoutPhase.ready);
+      expect(secondsUntil(flow.view?.readyDeadline, flow.now), 10);
+      body = {'status': 'PAID', 'readyDeadline': null};
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(flow.phase, isNot(CheckoutPhase.problem));
+      final pressDeadline = tester.binding.clock.now().add(
+        Duration(seconds: KioskConfig.pressWindowSec),
+      );
+      body = {
+        'status': 'DISPENSE_REQUESTED',
+        'dispenseStatus': 'ACKNOWLEDGED',
+        'pressDeadline': pressDeadline.toIso8601String(),
+      };
+      await tester.pump(KioskConfig.orderStatusPoll);
+      await tester.pump();
+      expect(KioskConfig.pressWindowSec, 15);
+      expect(KioskConfig.resultTimeoutSec, 15);
+      expect(flow.phase, CheckoutPhase.press);
+      expect(secondsUntil(flow.view?.pressDeadline, flow.now), 14);
+      body = {'status': 'DISPENSE_REQUESTED', 'dispenseStatus': 'UNKNOWN'};
+      await tester.pump(KioskConfig.orderStatusPoll);
+      await tester.pump();
+      expect(flow.phase, CheckoutPhase.problem);
+      flow.dispose();
+    },
+  );
+
+  testWidgets(
     'test_FR_ORD_28_unknown_result_shows_problem_then_late_result — máy mất mạng sau khi trả tiền: sang màn sự cố, kết quả về muộn vẫn đổi màn, không thì tự về màn chờ',
     (tester) async {
       var body = <String, Object?>{
