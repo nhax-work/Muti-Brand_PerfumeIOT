@@ -412,7 +412,7 @@ export function BottlesTab({
       ? raw.filter(
           (b) =>
             (b.installedSlotId != null && myMachineInfo.slotIds.has(b.installedSlotId)) ||
-            myMachineInfo.productIds.has(b.fragranceProductId),
+            (b.fragranceProductId != null && myMachineInfo.productIds.has(b.fragranceProductId)),
         )
       : raw;
     return filtered.sort((a, b) => {
