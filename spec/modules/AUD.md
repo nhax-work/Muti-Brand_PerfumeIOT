@@ -27,6 +27,9 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
   * **AC4 (Phân quyền):** Given người gọi không có quyền `audit.read` (Brand Admin, Operations Staff, Inventory Staff),  
     When truy vết,  
     Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE` — nhật ký kiểm toán chứa dữ liệu của nhiều thương hiệu trên cùng máy.
+  * **AC5 (Các mốc kèm MQTT, ADR-0071):** Given Super Admin đang mở truy vết một đơn,
+    When dữ liệu đơn hoặc lịch sử kết nối của máy thay đổi,
+    Then trục thời gian tự cập nhật theo nhịp `ORDER_MONITOR_POLL_SEC`, hiển thị từng mốc thực tế với nguồn, giây/mili giây và khoảng cách giữa các mốc; ACK/kết quả dùng giờ backend nhận, giờ ESP ghi riêng; các thay đổi MQTT trong khoảng phục vụ đơn có bằng chứng Last Will/heartbeat/Wi-Fi nếu được lưu và không bị lặp giữa lịch sử với sự kiện. Lỗi tải MQTT không che mốc đơn hàng; các bảng chi tiết truy vết vẫn giữ nguyên.
 * **Test:** `test_FR_AUD_11_order_trace`
 
 ---

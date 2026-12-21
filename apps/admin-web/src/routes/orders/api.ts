@@ -2,6 +2,12 @@ import type { components } from '@scentstation/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { api, unwrap } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
+import {
+  traceNetworkWindow,
+  type TraceNetwork,
+  type ConnectionHistory,
+  type TraceDeviceEvent,
+} from './order-trace-timeline';
 
 const LIVE_OPTIONS = {
   refetchInterval: SPEC_CONSTRAINTS.ORDER_MONITOR_POLL_SEC * 1000,
@@ -76,6 +82,66 @@ export function useOrderTrace(orderId: string | undefined) {
       ),
     enabled: Boolean(orderId),
     retry: false,
+  });
+}
+
+/** Ghép lịch sử lưu bền của đúng máy; đọc hết trang thay vì chỉ lấy các sự kiện gần đây. */
+export function useOrderTraceNetwork(
+  trace: Pick<OrderTrace, 'order' | 'statusHistory'> | undefined,
+) {
+  const window = trace ? traceNetworkWindow(trace) : undefined;
+  return useQuery({
+    ...LIVE_OPTIONS,
+    queryKey: ['orders', trace?.order.id, 'trace-network', window?.to],
+    enabled: Boolean(trace),
+    retry: false,
+    queryFn: async ({ signal }): Promise<TraceNetwork> => {
+      const id = trace!.order.machineId;
+      const history: ConnectionHistory[] = [];
+      const events: TraceDeviceEvent[] = [];
+      await Promise.all([
+        (async () => {
+          for (let page = 1; ; page++) {
+            const data = await unwrap(
+              api.GET('/machines/{id}/status-history', {
+                signal,
+                params: { path: { id }, query: { page, pageSize: 200 } },
+              }),
+            );
+            history.push(...data.items);
+            if (
+              page * data.meta.pageSize >= data.meta.total ||
+              data.items.some((h) => Date.parse(h.occurredAt) < Date.parse(window!.from))
+            )
+              break;
+          }
+        })(),
+        (async () => {
+          for (let page = 1; ; page++) {
+            const data = await unwrap(
+              api.GET('/machines/{id}/device-events', {
+                signal,
+                params: {
+                  path: { id },
+                  query: {
+                    page,
+                    pageSize: 200,
+                    from: window!.from,
+                    to: window?.to ? new Date(Date.parse(window.to) + 1).toISOString() : undefined,
+                  },
+                },
+              }),
+            );
+            events.push(...data.items);
+            if (page * data.meta.pageSize >= data.meta.total) break;
+          }
+        })(),
+      ]);
+      return {
+        history: [...new Map(history.map((h) => [h.id, h])).values()],
+        events: [...new Map(events.map((e) => [e.id, e])).values()],
+      };
+    },
   });
 }
 
