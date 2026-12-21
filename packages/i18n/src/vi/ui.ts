@@ -1861,6 +1861,7 @@ export const ui = {
   orderReviewEvidenceHint:
     'Đối chiếu trạng thái backend, phản hồi ESP và lịch sử MQTT trước khi kết luận kết quả phục vụ khách.',
   orderMqttUnverified: 'MQTT: chưa đối chiếu được dữ liệu kết nối.',
+  orderRefreshFailed: 'Chưa làm mới được dữ liệu. Đang hiển thị bằng chứng đã nhận gần nhất.',
   orderMqttInterrupted: 'MQTT: có bằng chứng gián đoạn trong lúc xử lý lệnh.',
   orderMqttContinuous: 'MQTT: đã đối chiếu lịch sử, không ghi nhận gián đoạn trong khoảng xử lý.',
   orderMqttInsufficient: 'MQTT: thiếu mốc kết nối ban đầu, chưa đủ căn cứ xác nhận ổn định.',

@@ -7,6 +7,8 @@ export type TraceDeviceEvent = components['schemas']['DeviceEvent'];
 export interface TraceNetwork {
   history: ConnectionHistory[];
   events: TraceDeviceEvent[];
+  /** Khoảng đã đọc thành công; không dùng dữ liệu trước khi đóng đơn để xác nhận cửa sổ bấm. */
+  window?: { from: string; to?: string };
 }
 export interface TraceMilestone {
   id: string;

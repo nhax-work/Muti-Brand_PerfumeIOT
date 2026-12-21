@@ -56,6 +56,15 @@ function online(): TraceNetwork {
   };
 }
 describe('Kết luận trên web phải đối chiếu MQTT', () => {
+  it('không lấy lịch sử đọc trước mốc đóng đơn để khẳng định hết cửa sổ bấm', () => {
+    const network = online();
+    network.window = { from: '2026-12-21T00:00:00Z' };
+    expect(diagnoseOrder(trace(), network).confirmed).toBe(false);
+    network.window.to = '2026-12-21T00:00:19Z';
+    expect(diagnoseOrder(trace(), network).confirmed).toBe(false);
+    network.window.to = '2026-12-21T00:00:20Z';
+    expect(diagnoseOrder(trace(), network).confirmed).toBe(true);
+  });
   it('không kết luận bỏ lượt khi thiếu dữ liệu MQTT hoặc tải lịch sử thất bại', () => {
     expect(diagnoseOrder(trace()).confirmed).toBe(false);
     expect(diagnoseOrder(trace(), { history: [], events: [] }).network).toBe(

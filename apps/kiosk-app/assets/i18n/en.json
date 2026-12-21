@@ -2398,6 +2398,7 @@
   "ui.traceTimelineTitle": "Order and MQTT timeline",
   "ui.orderReviewEvidenceHint": "Compare the backend state, ESP response and MQTT history before concluding the service outcome.",
   "ui.orderMqttUnverified": "MQTT: connection data could not be verified yet.",
+  "ui.orderRefreshFailed": "Could not refresh data. Showing the most recently received evidence.",
   "ui.orderMqttInterrupted": "MQTT: an interruption was recorded during command processing.",
   "ui.orderMqttContinuous": "MQTT: history checked; no interruption recorded during processing.",
   "ui.orderMqttInsufficient": "MQTT: the initial connection state is missing; continuity is unverified.",

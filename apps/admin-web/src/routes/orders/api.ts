@@ -90,13 +90,43 @@ export function useOrderTraceNetwork(
   trace: Pick<OrderTrace, 'order' | 'statusHistory'> | undefined,
 ) {
   const window = trace ? traceNetworkWindow(trace) : undefined;
+  // Kết thúc đơn đổi phạm vi đọc, không đổi danh tính lịch sử và xóa cache đang hiển thị.
+  const queryKey = [
+    'orders',
+    trace?.order.id,
+    'trace-network',
+    trace?.order.machineId,
+    window?.from,
+  ] as const;
   return useQuery({
     ...LIVE_OPTIONS,
-    queryKey: ['orders', trace?.order.id, 'trace-network', window?.to],
+    queryKey,
+    staleTime: LIVE_OPTIONS.refetchInterval,
     enabled: Boolean(trace),
     retry: false,
-    queryFn: async ({ signal }): Promise<TraceNetwork> => {
+    queryFn: async ({ signal, client }): Promise<TraceNetwork> => {
       const id = trace!.order.machineId;
+      const previous = client.getQueryData<TraceNetwork>(queryKey);
+      const cachedTrace = client.getQueryData<OrderTrace>(['orders', trace!.order.id, 'trace']);
+      const cachedHistory = client.getQueryData<OrderStatusHistoryEntry[]>([
+        'orders',
+        trace!.order.id,
+        'history',
+      ]);
+      const knownEnds = [
+        window?.to,
+        previous?.window?.to,
+        cachedTrace?.order.machineId === id && cachedTrace.order.createdAt === window!.from
+          ? traceNetworkWindow(cachedTrace).to
+          : undefined,
+        cachedHistory
+          ? traceNetworkWindow({ order: trace!.order, statusHistory: cachedHistory }).to
+          : undefined,
+      ]
+        .filter((at): at is string => at !== undefined)
+        .sort((a, b) => Date.parse(a) - Date.parse(b));
+      // Các nơi hiển thị cập nhật lệch nhịp; một nơi chưa nhận mốc kết thúc không mở lại khoảng đã đóng.
+      const requestWindow = { from: window!.from, to: knownEnds[0] };
       const history: ConnectionHistory[] = [];
       const events: TraceDeviceEvent[] = [];
       await Promise.all([
@@ -111,7 +141,10 @@ export function useOrderTraceNetwork(
             history.push(...data.items);
             if (
               page * data.meta.pageSize >= data.meta.total ||
-              data.items.some((h) => Date.parse(h.occurredAt) < Date.parse(window!.from))
+              data.items.some(
+                (h) =>
+                  h.toConnectionStatus && Date.parse(h.occurredAt) < Date.parse(requestWindow.from),
+              )
             )
               break;
           }
@@ -126,8 +159,10 @@ export function useOrderTraceNetwork(
                   query: {
                     page,
                     pageSize: 200,
-                    from: window!.from,
-                    to: window?.to ? new Date(Date.parse(window.to) + 1).toISOString() : undefined,
+                    from: requestWindow.from,
+                    to: requestWindow.to
+                      ? new Date(Date.parse(requestWindow.to) + 1).toISOString()
+                      : undefined,
                   },
                 },
               }),
@@ -138,6 +173,7 @@ export function useOrderTraceNetwork(
         })(),
       ]);
       return {
+        window: requestWindow,
         history: [...new Map(history.map((h) => [h.id, h])).values()],
         events: [...new Map(events.map((e) => [e.id, e])).values()],
       };

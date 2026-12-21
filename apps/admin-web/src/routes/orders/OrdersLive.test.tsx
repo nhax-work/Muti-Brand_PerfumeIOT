@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/shared/i18n';
 import { installDomStubs } from '@/test-utils';
 import OrdersPage from './OrdersPage';
-import { useOrderTrace, useOrderTraceNetwork } from './api';
+import { useOrder, useOrderTrace, useOrderTraceNetwork } from './api';
+import { OrderStatus, TraceDiagnosticAlert } from './OrderDiagnostic';
 import type { TraceNetwork } from './order-trace-timeline';
 
 const get = vi.hoisted(() => vi.fn());
@@ -47,6 +49,26 @@ async function tick() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1000);
   });
+}
+function mockCommand(command: Record<string, unknown>) {
+  const original = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => {
+    if (path === '/orders/{id}/dispense-command')
+      return { data: command, response: new Response(null, { status: 200 }) };
+    const result = await original(path, options);
+    if (path === '/audit-logs/order-trace/{orderId}')
+      return { ...result, data: { ...result.data, dispenseCommands: [command] } };
+    return result;
+  });
+}
+function DiagnosticProbe() {
+  const trace = useOrderTrace('o-1');
+  return trace.data ? (
+    <>
+      <OrderStatus order={trace.data.order} />
+      <TraceDiagnosticAlert trace={trace.data} />
+    </>
+  ) : null;
 }
 beforeAll(installDomStubs);
 beforeEach(() => {
@@ -119,6 +141,273 @@ afterEach(() => {
 });
 
 describe('Đơn hàng và truy vết tự cập nhật', () => {
+  it('lỗi tải lại MQTT không xóa bằng chứng mất mạng đã nhận và làm đổi nhãn qua lại', async () => {
+    order = { ...order, needsManualReview: true };
+    mockCommand({
+      id: 'c1',
+      commandToken: 'cmd-live',
+      status: 'UNKNOWN',
+      sentAt: '2026-12-20T00:00:01Z',
+      result: null,
+    });
+    network.history = [
+      {
+        id: 'loss',
+        source: 'SYSTEM',
+        toConnectionStatus: 'OFFLINE',
+        occurredAt: '2026-12-20T00:00:05Z',
+      },
+    ];
+    const original = get.getMockImplementation()!;
+    let fail = false;
+    get.mockImplementation((path: string, options: unknown) => {
+      if (fail && path.startsWith('/machines/'))
+        return Promise.reject(new Error('temporary refresh failure'));
+      return original(path, options);
+    });
+    mount(<DiagnosticProbe />);
+    await waitFor(() =>
+      expect(screen.getAllByText('Kết quả chưa xác định — có gián đoạn MQTT')).toHaveLength(2),
+    );
+    fail = true;
+    await tick();
+    await waitFor(() =>
+      expect(
+        clients[0]!
+          .getQueryCache()
+          .findAll({ predicate: (q) => q.queryKey[2] === 'trace-network' })
+          .some((q) => q.state.error),
+      ).toBe(true),
+    );
+    expect(screen.getAllByText('Kết quả chưa xác định — có gián đoạn MQTT')).toHaveLength(2);
+    expect(screen.getAllByText('MQTT: có bằng chứng gián đoạn trong lúc xử lý lệnh.')).toHaveLength(
+      2,
+    );
+    expect(screen.queryByText('Chưa đủ bằng chứng kết luận — cần kiểm tra')).toBeNull();
+    fail = false;
+    await tick();
+    expect(screen.getAllByText('Kết quả chưa xác định — có gián đoạn MQTT')).toHaveLength(2);
+    fail = true;
+    mockCommand({
+      id: 'c1',
+      commandToken: 'cmd-live',
+      status: 'SUCCEEDED',
+      result: { commandId: 'c1', success: true, receivedAt: '2026-12-20T00:00:22Z' },
+    });
+    await tick();
+    await waitFor(() =>
+      expect(screen.getAllByText('ESP xác nhận xịt thành công qua MQTT')).toHaveLength(2),
+    );
+  });
+  it('danh sách và truy vết dùng chung mốc kết thúc dù phản hồi lịch sử đang chậm hơn', async () => {
+    order = { ...order, status: 'FORFEITED', failureCode: 'PRESS_TIMEOUT' };
+    mockCommand({
+      id: 'c1',
+      commandToken: 'cmd-live',
+      status: 'REJECTED',
+      acknowledgedAt: '2026-12-20T00:00:01Z',
+      completedAt: '2026-12-20T00:00:20Z',
+      result: null,
+    });
+    network.history = [
+      {
+        id: 'online',
+        source: 'HEARTBEAT',
+        toConnectionStatus: 'ONLINE',
+        occurredAt: '2026-12-19T23:59:59Z',
+      },
+    ];
+    const original = get.getMockImplementation()!;
+    get.mockImplementation(async (path: string, options: unknown) => {
+      const result = await original(path, options);
+      return path === '/audit-logs/order-trace/{orderId}'
+        ? {
+            ...result,
+            data: {
+              ...result.data,
+              statusHistory: [
+                {
+                  id: 'end',
+                  toStatus: 'FORFEITED',
+                  actorType: 'DEVICE',
+                  occurredAt: '2026-12-20T00:00:20Z',
+                },
+              ],
+            },
+          }
+        : result;
+    });
+    function Trace() {
+      const trace = useOrderTrace('o-1');
+      return trace.data ? <TraceDiagnosticAlert trace={trace.data} /> : null;
+    }
+    function Probe() {
+      const data = useOrder('o-1');
+      const [showTrace, setShowTrace] = useState(false);
+      return (
+        <>
+          {data.data && <OrderStatus order={data.data} />}
+          <button onClick={() => setShowTrace(true)}>Open trace</button>
+          {showTrace && <Trace />}
+        </>
+      );
+    }
+    mount(<Probe />);
+    await waitFor(() =>
+      expect(
+        clients[0]!
+          .getQueryCache()
+          .findAll({ predicate: (q) => q.queryKey[2] === 'trace-network' })
+          .some((q) => q.state.data),
+      ).toBe(true),
+    );
+    fireEvent.click(screen.getByText('Open trace'));
+    await waitFor(() =>
+      expect(
+        clients[0]!.getQueryState<{ statusHistory: unknown[] }>(['orders', 'o-1', 'trace'])?.data
+          ?.statusHistory,
+      ).toHaveLength(1),
+    );
+    await tick();
+    await waitFor(() =>
+      expect(screen.getAllByText('Hết thời gian bấm nút, đã đối chiếu MQTT')).toHaveLength(2),
+    );
+    await tick();
+    expect(screen.getAllByText('Hết thời gian bấm nút, đã đối chiếu MQTT')).toHaveLength(2);
+  });
+  it('hết cửa sổ bấm đã đối chiếu xong không nhảy về chưa xác định khi lỗi làm mới MQTT', async () => {
+    order = { ...order, status: 'FORFEITED', failureCode: 'PRESS_TIMEOUT' };
+    mockCommand({
+      id: 'c1',
+      commandToken: 'cmd-live',
+      status: 'REJECTED',
+      acknowledgedAt: '2026-12-20T00:00:01Z',
+      completedAt: '2026-12-20T00:00:20Z',
+      result: null,
+    });
+    network.history = [
+      {
+        id: 'online',
+        source: 'HEARTBEAT',
+        toConnectionStatus: 'ONLINE',
+        occurredAt: '2026-12-19T23:59:59Z',
+      },
+    ];
+    const history = [
+      { id: 'end', toStatus: 'FORFEITED', actorType: 'DEVICE', occurredAt: '2026-12-20T00:00:20Z' },
+    ];
+    const original = get.getMockImplementation()!;
+    let fail = false;
+    get.mockImplementation(async (path: string, options: unknown) => {
+      if (fail && path.startsWith('/machines/')) throw new Error('temporary refresh failure');
+      if (path === '/orders/{id}/history')
+        return { data: history, response: new Response(null, { status: 200 }) };
+      const result = await original(path, options);
+      return path === '/audit-logs/order-trace/{orderId}'
+        ? { ...result, data: { ...result.data, statusHistory: history } }
+        : result;
+    });
+    mount(<DiagnosticProbe />);
+    await waitFor(() =>
+      expect(screen.getAllByText('Hết thời gian bấm nút, đã đối chiếu MQTT')).toHaveLength(2),
+    );
+    fail = true;
+    await tick();
+    await waitFor(() =>
+      expect(
+        clients[0]!
+          .getQueryCache()
+          .findAll({ predicate: (q) => q.queryKey[2] === 'trace-network' })
+          .some((q) => q.state.error),
+      ).toBe(true),
+    );
+    expect(screen.getAllByText('Hết thời gian bấm nút, đã đối chiếu MQTT')).toHaveLength(2);
+    expect(screen.queryByText('Chưa đủ bằng chứng kết luận — cần kiểm tra')).toBeNull();
+  });
+  it('404 khi tải lại không được biến lệnh đã gửi thành chưa từng gửi', async () => {
+    order = { ...order, needsManualReview: true };
+    mockCommand({
+      id: 'c1',
+      commandToken: 'cmd-live',
+      status: 'UNKNOWN',
+      sentAt: '2026-12-20T00:00:01Z',
+      result: null,
+    });
+    mount(<DiagnosticProbe />);
+    await waitFor(() =>
+      expect(screen.getAllByText('Chưa đủ bằng chứng kết luận — cần kiểm tra')).toHaveLength(2),
+    );
+    const original = get.getMockImplementation()!;
+    get.mockImplementation((path: string, options: unknown) =>
+      path === '/orders/{id}/dispense-command'
+        ? Promise.resolve({
+            error: { code: 'NOT_FOUND', message: 'temporary missing response' },
+            response: new Response(null, { status: 404 }),
+          })
+        : original(path, options),
+    );
+    await tick();
+    await waitFor(() =>
+      expect(clients[0]!.getQueryState(['orders', 'o-1', 'dispense-command'])?.error).toBeTruthy(),
+    );
+    expect(screen.queryByText('Chưa có lệnh xịt được gửi tới ESP')).toBeNull();
+    expect(screen.getAllByText('Chưa đủ bằng chứng kết luận — cần kiểm tra')).toHaveLength(2);
+  });
+  it('chuyển sang đơn kết thúc không làm lịch sử MQTT biến mất lúc chờ tải lại', async () => {
+    network.history = [
+      {
+        id: 'loss',
+        source: 'SYSTEM',
+        toConnectionStatus: 'OFFLINE',
+        occurredAt: '2026-12-20T00:00:03Z',
+      },
+    ];
+    const original = get.getMockImplementation()!;
+    let ended = false;
+    const release: (() => void)[] = [];
+    get.mockImplementation(async (path: string, options: unknown) => {
+      if (ended && path.startsWith('/machines/'))
+        return new Promise((resolve) => release.push(() => resolve(original(path, options))));
+      const result = await original(path, options);
+      if (ended && path === '/audit-logs/order-trace/{orderId}')
+        return {
+          ...result,
+          data: {
+            ...result.data,
+            statusHistory: [
+              {
+                id: 'end',
+                toStatus: 'DISPENSED',
+                actorType: 'DEVICE',
+                occurredAt: '2026-12-20T00:00:05Z',
+              },
+            ],
+          },
+        };
+      return result;
+    });
+    function Probe() {
+      const trace = useOrderTrace('o-1');
+      const mqtt = useOrderTraceNetwork(trace.data);
+      return <span>{mqtt.data ? `history-${mqtt.data.history.length}` : 'loading-mqtt'}</span>;
+    }
+    mount(<Probe />);
+    await screen.findByText('history-1');
+    ended = true;
+    try {
+      await tick();
+      await waitFor(() =>
+        expect(
+          clients[0]!.getQueryState<{ statusHistory: unknown[] }>(['orders', 'o-1', 'trace'])?.data
+            ?.statusHistory,
+        ).toHaveLength(1),
+      );
+      expect(screen.queryByText('history-1')).toBeTruthy();
+    } finally {
+      ended = false;
+      await act(async () => release.forEach((done) => done()));
+    }
+  });
   it('test_FR_ORD_19_live_warning — cảnh báo trong danh sách và chi tiết tự hiện rồi tự gỡ', async () => {
     mount(<OrdersPage />);
     await screen.findByText('ORD-DEMO-LIVE');

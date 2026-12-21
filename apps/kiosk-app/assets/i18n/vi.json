@@ -2376,6 +2376,7 @@
   "ui.traceTimelineTitle": "Các mốc đơn hàng và kết nối MQTT",
   "ui.orderReviewEvidenceHint": "Đối chiếu trạng thái backend, phản hồi ESP và lịch sử MQTT trước khi kết luận kết quả phục vụ khách.",
   "ui.orderMqttUnverified": "MQTT: chưa đối chiếu được dữ liệu kết nối.",
+  "ui.orderRefreshFailed": "Chưa làm mới được dữ liệu. Đang hiển thị bằng chứng đã nhận gần nhất.",
   "ui.orderMqttInterrupted": "MQTT: có bằng chứng gián đoạn trong lúc xử lý lệnh.",
   "ui.orderMqttContinuous": "MQTT: đã đối chiếu lịch sử, không ghi nhận gián đoạn trong khoảng xử lý.",
   "ui.orderMqttInsufficient": "MQTT: thiếu mốc kết nối ban đầu, chưa đủ căn cứ xác nhận ổn định.",

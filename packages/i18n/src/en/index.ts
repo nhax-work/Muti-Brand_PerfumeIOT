@@ -2881,6 +2881,7 @@ export const en: SameKeysAs<typeof vi> = {
     orderReviewEvidenceHint:
       'Compare the backend state, ESP response and MQTT history before concluding the service outcome.',
     orderMqttUnverified: 'MQTT: connection data could not be verified yet.',
+    orderRefreshFailed: 'Could not refresh data. Showing the most recently received evidence.',
     orderMqttInterrupted: 'MQTT: an interruption was recorded during command processing.',
     orderMqttContinuous: 'MQTT: history checked; no interruption recorded during processing.',
     orderMqttInsufficient:

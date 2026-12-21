@@ -44,3 +44,11 @@ RESULT thật hoặc REJECT là bằng chứng ESP đã trả qua MQTT, kể c�
 vẫn dựa trên backend. Web giữ nguyên trạng thái/mã backend trong chi tiết để đối soát, không ghi
 đè dữ liệu hay sửa đơn cũ. Mã chưa đủ bằng chứng hiển thị nguyên mã thay vì dịch thành lời quy lỗi
 cho khách. Phạm vi bổ sung chỉ ở web; không đổi luồng kiosk hay firmware.
+
+## Ổn định khi tự cập nhật
+
+Lỗi HTTP trong một lần làm mới không xóa bằng chứng MQTT/lệnh đã nhận; web báo riêng rằng đang dùng
+dữ liệu gần nhất. Chỉ coi 404 là chưa có lệnh khi chưa từng tải được lệnh. Cache lịch sử gắn với đơn,
+máy và lúc tạo đơn; mốc kết thúc không tạo cache rỗng mới. Các nơi hiển thị lệch nhịp không mở lại
+khoảng MQTT đã đóng. Để xác nhận hết cửa sổ bấm, dữ liệu phải được đọc đủ tới mốc kết thúc lệnh;
+cache từ lúc đơn còn mở không đủ căn cứ. RESULT và trạng thái backend mới vẫn được cập nhật bình thường.

@@ -19,22 +19,37 @@ function useOrderDiagnostic(order: Order) {
   const command = useOrderDispenseCommand(needed ? order.id : undefined);
   const context = needed && history.data ? { order, statusHistory: history.data } : undefined;
   const network = useOrderTraceNetwork(context);
-  const absent = command.error instanceof ApiRequestError && command.error.code === 'NOT_FOUND';
-  return diagnoseOrder(
-    {
-      order,
-      statusHistory: history.data ?? [],
-      dispenseCommands: command.data ? [command.data] : [],
-    },
-    network.data,
-    !!network.error || !!history.error || (!!command.error && !absent),
-    absent,
+  const absent =
+    command.data === undefined &&
+    command.error instanceof ApiRequestError &&
+    command.error.code === 'NOT_FOUND';
+  const unavailable =
+    (!network.data && !!network.error) ||
+    (!history.data && !!history.error) ||
+    (!command.data && !!command.error && !absent);
+  const refreshFailed = Boolean(
+    (network.data && network.error) ||
+    (history.data && history.error) ||
+    (command.data && command.error),
   );
+  return {
+    refreshFailed,
+    diagnosis: diagnoseOrder(
+      {
+        order,
+        statusHistory: history.data ?? [],
+        dispenseCommands: command.data ? [command.data] : [],
+      },
+      network.data,
+      unavailable,
+      absent,
+    ),
+  };
 }
 
 export function OrderStatus({ order, color }: { order: Order; color?: string | undefined }) {
   const { t } = useI18n();
-  const diagnosis = useOrderDiagnostic(order);
+  const { diagnosis, refreshFailed } = useOrderDiagnostic(order);
   const needed = needsOrderDiagnosis(order);
   const showDiagnosis = needed && diagnosis.title !== 'ui.orderBackendOutcome';
   return (
@@ -53,7 +68,11 @@ export function OrderStatus({ order, color }: { order: Order; color?: string | u
         {t(showDiagnosis ? diagnosis.title : ORDER_STATUS_LABEL[order.status])}
       </Tag>
       {needed && (
-        <Typography.Text type="secondary" className="two-line-sub">
+        <Typography.Text
+          type="secondary"
+          className="two-line-sub"
+          title={refreshFailed ? t('ui.orderRefreshFailed') : undefined}
+        >
           <WarningOutlined /> {t(diagnosis.network)}
         </Typography.Text>
       )}
@@ -61,7 +80,15 @@ export function OrderStatus({ order, color }: { order: Order; color?: string | u
   );
 }
 
-function DiagnosticAlert({ order, diagnosis }: { order: Order; diagnosis: OrderDiagnosis }) {
+function DiagnosticAlert({
+  order,
+  diagnosis,
+  refreshFailed,
+}: {
+  order: Order;
+  diagnosis: OrderDiagnosis;
+  refreshFailed: boolean;
+}) {
   const { t } = useI18n();
   return (
     <Alert
@@ -72,6 +99,9 @@ function DiagnosticAlert({ order, diagnosis }: { order: Order; diagnosis: OrderD
       description={
         <>
           <div>{t(diagnosis.network)}</div>
+          {refreshFailed && (
+            <Typography.Text type="warning">{t('ui.orderRefreshFailed')}</Typography.Text>
+          )}
           <div>{t('ui.orderRecordedStatus', { status: t(ORDER_STATUS_LABEL[order.status]) })}</div>
           {order.failureCode && (
             <div>
@@ -89,9 +119,9 @@ function DiagnosticAlert({ order, diagnosis }: { order: Order; diagnosis: OrderD
 }
 
 export function OrderDiagnosticAlert({ order }: { order: Order }) {
-  const diagnosis = useOrderDiagnostic(order);
+  const { diagnosis, refreshFailed } = useOrderDiagnostic(order);
   return needsOrderDiagnosis(order) ? (
-    <DiagnosticAlert order={order} diagnosis={diagnosis} />
+    <DiagnosticAlert order={order} diagnosis={diagnosis} refreshFailed={refreshFailed} />
   ) : null;
 }
 
@@ -100,10 +130,14 @@ export function TraceDiagnosticAlert({ trace }: { trace: OrderTrace }) {
   const diagnosis = diagnoseOrder(
     trace,
     network.data,
-    !!network.error,
+    !network.data && !!network.error,
     trace.dispenseCommands.length === 0,
   );
   return needsOrderDiagnosis(trace.order) ? (
-    <DiagnosticAlert order={trace.order} diagnosis={diagnosis} />
+    <DiagnosticAlert
+      order={trace.order}
+      diagnosis={diagnosis}
+      refreshFailed={Boolean(network.data && network.error)}
+    />
   ) : null;
 }

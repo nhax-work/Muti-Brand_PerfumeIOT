@@ -33,7 +33,7 @@ export function OrderTraceTimeline({ trace }: { trace: OrderTrace }) {
         <Alert
           type="warning"
           showIcon
-          title={t('ui.traceMqttLoadFailed')}
+          title={t(network.data ? 'ui.orderRefreshFailed' : 'ui.traceMqttLoadFailed')}
           description={errorMessage(network.error, t)}
         />
       )}
