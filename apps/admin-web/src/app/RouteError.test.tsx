@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/shared/i18n';
@@ -40,7 +40,7 @@ describe('RouteError', () => {
     expect(
       await screen.findByText('Hệ thống vừa được cập nhật', undefined, { timeout: 5000 }),
     ).toBeTruthy();
-    expect(reload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
   });
 
   it('vừa tự tải lại mà vẫn lỗi: không lặp, hiện nút tải lại', async () => {
