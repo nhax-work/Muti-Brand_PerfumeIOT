@@ -253,15 +253,25 @@ class KioskOrder {
 
 /// `OrderCreated` — đơn mới kèm payload mã QR (FR-ORD-08).
 class OrderCreated {
-  const OrderCreated({required this.order, required this.qrPayload});
+  const OrderCreated({
+    required this.order,
+    required this.qrPayload,
+    this.claimToken,
+  });
 
   factory OrderCreated.fromJson(Map<String, dynamic> json) => OrderCreated(
     order: KioskOrder.fromJson(json['order'] as Map<String, dynamic>),
     qrPayload: json['qrPayload'] as String,
+    claimToken: json['claimToken'] as String?,
   );
 
   final KioskOrder order;
   final String qrPayload;
+
+  /// Mã khiếu nại máy chủ trả sẵn lúc tạo đơn (FR-ORD-28). Kiosk giữ lại để mất kết nối vẫn hiện
+  /// được QR sự cố ngay; máy chủ kiểm điều kiện hoàn tiền lúc khách gửi phiếu. `null` khi máy chủ
+  /// chưa cấu hình khiếu nại hoặc là bản cũ.
+  final String? claimToken;
 }
 
 /// `OrderStatusView` — kiosk poll trạng thái đơn (FR-ORD-11).

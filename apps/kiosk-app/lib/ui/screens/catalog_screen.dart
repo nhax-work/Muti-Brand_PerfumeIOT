@@ -133,7 +133,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
         return Column(
           children: [
-            if (flow.connectionLost)
+            // Màn sự cố mất kết nối đã nói đủ — không lặp lại dải báo.
+            if (flow.connectionLost && !flow.offlineIncident)
               _ConnectionLost(reference: flow.created!.order.paymentReference),
             Expanded(
               // Khóa cố định: dải báo hiện ra hay mất đi không dựng lại màn khách đang xem.

@@ -173,6 +173,48 @@ void main() {
   );
 
   testWidgets(
+    'test_FR_ORD_28_offline_keeps_lit_button — mất mạng lúc đèn nút còn hạn thì giữ màn bấm; quá hạn mới hiện QR sự cố; rời màn không chờ lời hủy',
+    (tester) async {
+      final deadline = tester.binding.clock.now().add(
+        const Duration(minutes: 1),
+      );
+      Map<String, Object?>? body = {
+        'status': 'DISPENSE_REQUESTED',
+        'dispenseStatus': 'ACKNOWLEDGED',
+        'pressDeadline': deadline.toUtc().toIso8601String(),
+      };
+      final exits = <ExitTarget>[];
+      final s = testServices(i18n, client: _server(() => body));
+      final flow = OrderFlowController(
+        api: s.api,
+        session: s.session,
+        pendingOrders: s.pendingOrders,
+        onExit: exits.add,
+        clock: tester.binding.clock.now,
+      );
+      flow.item = chanel;
+      flow.startPayment();
+      await tester.pump();
+      await tester.pump(KioskConfig.orderStatusPoll);
+      expect(flow.created?.claimToken, 'tok');
+
+      body = null;
+      await tester.pump(KioskConfig.connectionLostAfter);
+      await tester.pump(const Duration(seconds: 1));
+      expect(flow.connectionLost, isTrue);
+      expect(flow.offlineIncident, isFalse);
+
+      await tester.pump(const Duration(minutes: 1));
+      expect(flow.offlineIncident, isTrue);
+
+      flow.leaveOffline();
+      expect(exits, [ExitTarget.home]);
+      expect(flow.created, isNull);
+      flow.dispose();
+    },
+  );
+
+  testWidgets(
     'test_FR_ORD_28_claim_qr_on_unknown_result — màn sự cố hiện mã QR hoàn tiền và mã đơn khi máy không phản hồi',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 800);
@@ -216,20 +258,11 @@ void main() {
   for (final (size, (name, order, expected)) in [
     for (final size in const [Size(1280, 800), Size(1024, 600)])
       for (final c in [
-        ('màn mã QR', {'status': 'PENDING_PAYMENT'}, 'kiosk.scanToPay'),
+        // Đèn đang sáng: máy có thể vẫn nhận lệnh — giữ màn bấm nút, chỉ thêm dải báo.
         (
           'màn bấm nút',
           {'status': 'DISPENSE_REQUESTED', 'dispenseStatus': 'ACKNOWLEDGED'},
           null,
-        ),
-        (
-          'màn đang xác nhận',
-          {
-            'status': 'DISPENSE_REQUESTED',
-            'dispenseStatus': 'ACKNOWLEDGED',
-            'pressDeadline': '2020-01-01T00:00:00Z',
-          },
-          'kiosk.checkingResult',
         ),
       ])
         (size, c),
@@ -278,6 +311,85 @@ void main() {
         if (expected != null) {
           expect(find.textContaining(i18n.t(expected)), findsWidgets);
         }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final (size, (name, order, paid)) in [
+    for (final size in const [Size(1280, 800), Size(1024, 600)])
+      for (final c in [
+        ('màn mã QR', {'status': 'PENDING_PAYMENT'}, false),
+        ('màn đã nhận thanh toán', {'status': 'PAID'}, true),
+        (
+          'màn đang xác nhận',
+          {
+            'status': 'DISPENSE_REQUESTED',
+            'dispenseStatus': 'ACKNOWLEDGED',
+            'pressDeadline': '2020-01-01T00:00:00Z',
+          },
+          true,
+        ),
+      ])
+        (size, c),
+  ]) {
+    testWidgets(
+      'test_FR_ORD_28_offline_claim_qr — $name ở màn ${size.width.toInt()}×${size.height.toInt()}: mất kết nối thì hiện ngay QR sự cố từ mã nhận lúc tạo đơn, mạng về thì trở lại, không tràn',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        Map<String, Object?>? body = order;
+        var now = DateTime.now();
+        final s = testServices(
+          i18n,
+          client: _server(() => body),
+          claimPageUrl: 'https://admin.scentstation.test/claim',
+        );
+        s.catalog.data = const KioskCatalog(
+          machineSerial: 'M001',
+          machineStatus: 'ONLINE',
+          operatingMode: 'NORMAL',
+          items: [chanel],
+        );
+        await tester.pumpWidget(
+          harness(
+            s,
+            CatalogScreen(onHome: () {}, clock: () => now),
+            size: size,
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('Chanel No 5').first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.textContaining('Thanh toán').last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        final title = find.text(i18n.t('kiosk.offlineTitle'));
+        expect(title, findsNothing);
+
+        body = null;
+        now = now.add(KioskConfig.connectionLostAfter * 2);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(title, findsOneWidget);
+        // Mã QR thanh toán đã thay bằng QR sự cố — đúng một mã, dẫn tới trang khiếu nại của đơn.
+        final qr = tester.widget<QrImageView>(find.byType(QrImageView));
+        expect(qr.semanticsLabel, i18n.t('kiosk.claimQrTitle'));
+        expect(find.text(i18n.t('kiosk.scanToPay')), findsNothing);
+        expect(
+          find.text(i18n.t('kiosk.offlineUnpaidHint')),
+          paid ? findsNothing : findsOneWidget,
+        );
+        expect(find.textContaining('ORD-20261126-ABC123'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        body = order;
+        await tester.pump(KioskConfig.orderStatusPoll);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(title, findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

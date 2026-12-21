@@ -10,6 +10,7 @@ import '../../core/kiosk_audio.dart';
 import '../../flow/checkout_phase.dart';
 import '../../flow/order_flow.dart';
 import '../theme.dart';
+import '../widgets/offline_incident.dart';
 import 'press_screen.dart';
 
 /// Sau thanh toán (FR-ORD-11, 21, 26, 27, 28; ADR-0007): mỗi trạng thái máy chủ trả ứng với đúng một
@@ -94,6 +95,11 @@ class _DispenseFlowState extends State<DispenseFlow> {
     _announce(phase, s.audio);
 
     void goHome() => flow.exit(ExitTarget.home);
+
+    // Đã trả tiền mà mất kết nối: đưa đường khiếu nại ngay, không đứng ở màn chờ không có lối ra.
+    if (flow.offlineIncident) {
+      return OfflineIncident(flow: flow, slot: slotNo, paid: true);
+    }
 
     switch (shown) {
       case CheckoutPhase.press:
