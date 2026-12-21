@@ -25,14 +25,19 @@ type Group =
   | { kind: 'bullet'; items: Extract<AgreementBlock, { kind: 'bullet' }>[] }
   | Exclude<AgreementBlock, { kind: 'meta' | 'ordered' | 'bullet' }>;
 
-/** Dòng "Phiên bản: …" trong thông tin chung không hiện — mã phiên bản không cần cho người đọc. */
-const HIDDEN_META_RE = /^(phiên bản|version)$/iu;
+/** Các dòng thông tin kỹ thuật / mã UUID không cần hiển thị cho người dùng đọc. */
+const HIDDEN_META_RE =
+  /^(phiên bản|version|mã phiên thanh toán|mã thương hiệu|hợp đồng khung|checkout id|brand id|framework agreement)$/iu;
+
+/** Các gạch đầu dòng chứa UUID hệ thống trong phụ lục thuê slot. */
+const HIDDEN_BULLET_RE = /^(mã hóa đơn|mã slot|invoice id|slot id)\s*:/iu;
 
 /** Gom các dòng thông tin chung / mục danh sách liền nhau thành một khối. */
 function groupBlocks(blocks: AgreementBlock[]): Group[] {
   const groups: Group[] = [];
   for (const block of blocks) {
     if (block.kind === 'meta' && HIDDEN_META_RE.test(block.label)) continue;
+    if (block.kind === 'bullet' && HIDDEN_BULLET_RE.test(block.text)) continue;
     const last = groups[groups.length - 1];
     if (block.kind === 'meta' || block.kind === 'ordered' || block.kind === 'bullet') {
       if (last && last.kind === block.kind) {

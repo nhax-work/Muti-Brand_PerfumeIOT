@@ -482,9 +482,9 @@ describe('CheckoutDetailPage Component (Task 5, FR-SLT-50)', () => {
       </TestWrapper>,
     );
 
-    // Kiểm tra hiển thị nội dung và mã băm phụ lục
+    // Kiểm tra hiển thị nội dung phụ lục và ẩn mã băm kỹ thuật
     expect(screen.getByText('Phụ lục hợp đồng thuê slot')).toBeDefined();
-    expect(screen.getByText(sampleAnnex.contentHash)).toBeDefined();
+    expect(screen.queryByText(sampleAnnex.contentHash)).toBeNull();
     expect(screen.getByText(/Gói thuê: Gói 3 tháng/)).toBeDefined();
 
     // Nút xác nhận đồng ý bị disabled khi chưa tick checkbox
@@ -547,7 +547,7 @@ describe('CheckoutDetailPage Component (Task 5, FR-SLT-50)', () => {
     );
 
     // Alert đã đồng ý phụ lục xuất hiện
-    expect(screen.getByText('Đã đồng ý phụ lục')).toBeDefined();
+    expect(screen.getAllByText('Đã đồng ý phụ lục').length).toBeGreaterThan(0);
 
     // Nút Thanh toán ngay đã được kích hoạt
     const payBtn = screen.getByText('Thanh toán ngay').closest('button')!;

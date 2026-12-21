@@ -1220,6 +1220,9 @@ export const ui = {
   bottleKindAll: 'Tất cả loại chai',
   bottleKindFilter: 'Loại chai',
   bottleProductFilter: 'Lọc theo sản phẩm',
+  bottleMyMachineOnly: 'Kho của máy tôi',
+  bottleMyMachineCount: '{count} máy phụ trách',
+  bottleMyMachineEmpty: 'Chưa có sản phẩm nào gắn vào máy bạn phụ trách.',
   decantTab: 'Chiết chai',
   decantIntro:
     'Đổ nước hoa từ các chai gốc thương hiệu gửi sang chai nền tảng của ScentStation (mỗi chai tối đa 500 ml), rồi in tem dán lên chai nền tảng. Ví dụ: thương hiệu gửi 5 chai 100 ml → đổ cả 5 chai vào 1 chai nền tảng 500 ml → in 1 tem. Chỉ chai nền tảng mới được lắp lên máy.',
@@ -1337,6 +1340,10 @@ export const ui = {
   decantGuideStep3Desc: 'Chụp rõ chai đã dán tem, đóng gói chắc chắn và khai báo gửi về kho.',
   printSealsAndGuide: 'In tem & hướng dẫn',
   emptyIssueSelectForShipment: 'Phiếu nhận chai rỗng (dùng mã tem đã cấp)',
+  emptyIssueRequiredForShipment: 'Chọn phiếu nhận chai rỗng có mã tem để khai báo gửi hàng',
+  emptyIssueMissingTitle: 'Chưa có mã tem chai rỗng để khai báo gửi hàng',
+  emptyIssueMissingDesc:
+    'Thương hiệu chưa nhận chai rỗng hoặc không còn mã tem chưa dùng. Vui lòng yêu cầu và xác nhận nhận hàng ở mục Cấp chai rỗng trước khi khai báo gửi hàng.',
   expectedShipDateNotPast: 'Ngày gửi dự kiến phải từ hôm nay trở đi',
   boxSealCode: 'Tem dán thùng đóng gói',
   printBoxSeal: 'In tem thùng',
@@ -1427,7 +1434,8 @@ export const ui = {
   salesStopGoRefill: 'Xem phiếu nạp',
   salesStopGoMachine: 'Xử lý máy',
   // ADR-0070 mục 6: nhân sự chưa phụ trách máy nào.
-  noAssignedMachine: 'Bạn chưa được giao máy nào. Liên hệ quản trị viên.',
+  noAssignedMachine:
+    'Bạn chưa được giao máy nào. Trang Kho chỉ hiện hàng của thương hiệu chưa có người phụ trách. Liên hệ quản trị viên để được giao máy.',
   notificationOpenTarget: 'Đến trang liên quan',
   cancelRefillSession: 'Hủy phiếu',
   cancelRefillTitle: 'Hủy phiếu nạp',
@@ -2523,6 +2531,12 @@ export const ui = {
   checkoutItemTitle: 'Mục #{index} — {months} tháng',
   checkoutItemRent: 'Phí thuê: {amount}',
   checkoutItemStorage: 'Phí bảo quản: {amount}',
+  checkoutStatusAwaitingAnnex: 'Chờ đồng ý phụ lục',
+  checkoutStatusReadyToPay: 'Sẵn sàng thanh toán',
+  checkoutPayRequiresAnnexHint:
+    'Vui lòng tích chọn và xác nhận đồng ý phụ lục ở bên trái để mở nút thanh toán.',
+  checkoutDurationTag: '{months} tháng',
+  checkoutInvoiceCount: '{count} slot',
   editGracePeriodHint:
     'Cập nhật ngày kết thúc thời gian ân hạn cho slot #{slotNumber}. Ngày được chọn phải ở tương lai.',
   graceEndsAtCurrent: 'Hạn ân hạn hiện tại',

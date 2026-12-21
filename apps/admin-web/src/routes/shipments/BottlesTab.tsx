@@ -1,4 +1,4 @@
-import { ExperimentOutlined, PlusOutlined } from '@ant-design/icons';
+import { DesktopOutlined, ExperimentOutlined, PlusOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -35,6 +35,9 @@ import {
   useBrandProducts,
   useCreateInventoryAdjustment,
   useInventoryBatches,
+  useInventoryReport,
+  useMachinesForRefill,
+  useRefillWorklist,
   useRegisterBottle,
   useRemoveBottleFromSlot,
 } from './api';
@@ -91,10 +94,12 @@ export function BottlesTab({
   canManage,
   canAdjust,
   isPlatform,
+  canSeeMachines = false,
 }: {
   readonly canManage: boolean;
   readonly canAdjust: boolean;
   readonly isPlatform: boolean;
+  readonly canSeeMachines?: boolean;
 }) {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
@@ -102,10 +107,45 @@ export function BottlesTab({
   const [batchFilter, setBatchFilter] = useState<string | undefined>(undefined);
   const [kindFilter, setKindFilter] = useState<BottleKind | undefined>(undefined);
   const [productFilter, setProductFilter] = useState<string | undefined>(undefined);
+  const [myMachineOnly, setMyMachineOnly] = useState(false);
+
+  const canFilterMyMachines = isPlatform && canSeeMachines;
+  const assignedMachines = useMachinesForRefill(canFilterMyMachines);
+  const inventoryReport = useInventoryReport(undefined, canFilterMyMachines);
+  const worklist = useRefillWorklist(canFilterMyMachines);
+
+  const myMachineInfo = useMemo(() => {
+    const machines = assignedMachines.data?.items ?? [];
+    const machineIds = new Set(machines.map((m) => m.id));
+    const slotIds = new Set<string>();
+    const productIds = new Set<string>();
+    for (const item of inventoryReport.data ?? []) {
+      if (item.machineId && machineIds.has(item.machineId)) {
+        if (item.fragranceProductId) productIds.add(item.fragranceProductId);
+        if (item.slotId) slotIds.add(item.slotId);
+      }
+    }
+    for (const item of worklist.data?.items ?? []) {
+      if (machineIds.has(item.machineId)) {
+        if (item.fragranceProductId) productIds.add(item.fragranceProductId);
+        if (item.slotId) slotIds.add(item.slotId);
+      }
+    }
+    const label =
+      machines.length === 1
+        ? machines[0]!.displayName || machines[0]!.serialNumber
+        : t('ui.bottleMyMachineCount', { count: machines.length });
+    return { machineCount: machines.length, slotIds, productIds, label };
+  }, [assignedMachines.data?.items, inventoryReport.data, worklist.data?.items, t]);
 
   // Bộ lọc ngoài trạng thái — dùng chung cho danh sách và số đếm trên nút trạng thái.
   const scope = { batchId: batchFilter, kind: kindFilter, fragranceProductId: productFilter };
-  const bottles = useBottles({ page, pageSize: PAGE_SIZE, status: statusFilter, ...scope });
+  const bottles = useBottles({
+    page: myMachineOnly ? 1 : page,
+    pageSize: myMachineOnly ? 200 : PAGE_SIZE,
+    status: statusFilter,
+    ...scope,
+  });
   const statusCounts = useBottleStatusCounts(BOTTLE_STATUSES, scope);
   const countsReady = BOTTLE_STATUSES.every((status) => statusCounts[status] !== undefined);
   const totalCount = BOTTLE_STATUSES.reduce((sum, status) => sum + (statusCounts[status] ?? 0), 0);
@@ -361,7 +401,35 @@ export function BottlesTab({
   ];
 
   const hasFilters =
-    batchFilter !== undefined || kindFilter !== undefined || productFilter !== undefined;
+    myMachineOnly ||
+    batchFilter !== undefined ||
+    kindFilter !== undefined ||
+    productFilter !== undefined;
+
+  const displayedBottles = useMemo(() => {
+    const raw = bottles.data ? [...bottles.data.items] : [];
+    const filtered = myMachineOnly
+      ? raw.filter(
+          (b) =>
+            (b.installedSlotId != null && myMachineInfo.slotIds.has(b.installedSlotId)) ||
+            (b.fragranceProductId != null && myMachineInfo.productIds.has(b.fragranceProductId)),
+        )
+      : raw;
+    return filtered.sort((a, b) => {
+      const aEmpty = Number(a.currentEstimatedMl) <= 0 ? 1 : 0;
+      const bEmpty = Number(b.currentEstimatedMl) <= 0 ? 1 : 0;
+      return aEmpty - bEmpty;
+    });
+  }, [bottles.data, myMachineOnly, myMachineInfo]);
+
+  const productOptions = useMemo(() => {
+    const items = products.data?.items ?? [];
+    const visible = myMachineOnly ? items.filter((p) => myMachineInfo.productIds.has(p.id)) : items;
+    return visible.map((product) => ({
+      value: product.id,
+      label: isPlatform ? `${product.name} — ${brandName(product.brandId)}` : product.name,
+    }));
+  }, [products.data?.items, myMachineOnly, myMachineInfo.productIds, isPlatform, brandName]);
 
   const adjustmentDiff =
     adjusting !== null && typeof watchedAfterMl === 'number'
@@ -393,6 +461,23 @@ export function BottlesTab({
                 count: statusCounts[status] ?? '…',
               }))}
             />
+            {canFilterMyMachines && myMachineInfo.machineCount > 0 && (
+              <Button
+                type={myMachineOnly ? 'primary' : 'default'}
+                icon={<DesktopOutlined />}
+                onClick={() => {
+                  const next = !myMachineOnly;
+                  setMyMachineOnly(next);
+                  if (next && productFilter && !myMachineInfo.productIds.has(productFilter)) {
+                    setProductFilter(undefined);
+                  }
+                  setPage(1);
+                }}
+              >
+                {t('ui.bottleMyMachineOnly')}
+                {myMachineOnly ? ` · ${myMachineInfo.label}` : ''}
+              </Button>
+            )}
             <Select<BottleKind | 'ALL'>
               style={{ width: 180 }}
               aria-label={t('ui.bottleKindFilter')}
@@ -422,12 +507,7 @@ export function BottlesTab({
                 setProductFilter(value);
                 setPage(1);
               }}
-              options={(products.data?.items ?? []).map((product) => ({
-                value: product.id,
-                label: isPlatform
-                  ? `${product.name} — ${brandName(product.brandId)}`
-                  : product.name,
-              }))}
+              options={productOptions}
             />
             <Select
               allowClear
@@ -449,6 +529,7 @@ export function BottlesTab({
             {hasFilters && (
               <Button
                 onClick={() => {
+                  setMyMachineOnly(false);
                   setBatchFilter(undefined);
                   setKindFilter(undefined);
                   setProductFilter(undefined);
@@ -463,24 +544,22 @@ export function BottlesTab({
       >
         <Table
           columns={columns}
-          dataSource={
-            bottles.data
-              ? [...bottles.data.items].sort((a, b) => {
-                  const aEmpty = Number(a.currentEstimatedMl) <= 0 ? 1 : 0;
-                  const bEmpty = Number(b.currentEstimatedMl) <= 0 ? 1 : 0;
-                  return aEmpty - bEmpty;
-                })
-              : []
-          }
+          dataSource={displayedBottles}
           rowKey="id"
           size="middle"
           scroll={{ x: 'max-content' }}
-          loading={bottles.isLoading}
-          locale={{ emptyText: t('ui.noBottlesFound') }}
+          loading={
+            bottles.isLoading ||
+            (myMachineOnly &&
+              (assignedMachines.isLoading || inventoryReport.isLoading || worklist.isLoading))
+          }
+          locale={{
+            emptyText: myMachineOnly ? t('ui.bottleMyMachineEmpty') : t('ui.noBottlesFound'),
+          }}
           pagination={{
             current: page,
             pageSize: PAGE_SIZE,
-            total: bottles.data?.meta.total ?? 0,
+            total: myMachineOnly ? displayedBottles.length : (bottles.data?.meta.total ?? 0),
             onChange: (nextPage) => setPage(nextPage),
             showSizeChanger: false,
           }}

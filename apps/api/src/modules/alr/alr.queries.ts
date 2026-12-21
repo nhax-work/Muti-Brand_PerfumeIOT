@@ -12,6 +12,7 @@ import { sql, type Kysely, type SqlBool, type Transaction } from 'kysely';
 import { alertStaffRole, machineStaffOf } from '../../shared/db/machine-staff.js';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import {
+  brandHasInventoryOwner,
   machineScopedById,
   OCCUPYING_RENTAL_STATUSES,
   type MachineScope,
@@ -1319,11 +1320,14 @@ function inNotificationTarget(target: NotificationTarget) {
        where m_nt.id = ${target.machineId}
          and (m_nt.operations_staff_id = u.id or m_nt.inventory_staff_id = u.id)))`;
   }
+  const inventoryStaff = sql<SqlBool>`exists (
+    select 1 from user_roles ur_inv join roles r_inv on r_inv.id = ur_inv.role_id
+     where ur_inv.user_id = u.id and r_inv.code = 'INVENTORY_STAFF')`;
   return sql<SqlBool>`(${superAdmin} or exists (
     select 1 from slot_rentals sr_nt
       join machine_slots s_nt on s_nt.id = sr_nt.slot_id
       join machines m_nt on m_nt.id = s_nt.machine_id
      where sr_nt.brand_id = ${target.inventoryBrandId}
        and sr_nt.status = any(${sql.val(OCCUPYING_RENTAL_STATUSES)}::slot_rental_status[])
-       and m_nt.inventory_staff_id = u.id))`;
+       and m_nt.inventory_staff_id = u.id) or (${inventoryStaff} and not ${brandHasInventoryOwner(sql.val(target.inventoryBrandId))}))`;
 }

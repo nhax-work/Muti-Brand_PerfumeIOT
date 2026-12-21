@@ -3,7 +3,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDomStubs, renderScreen } from '@/test-utils';
 import { NoMachineBanner } from './NoMachineBanner';
 
-const NOTICE = 'Bạn chưa được giao máy nào. Liên hệ quản trị viên.';
+const NOTICE =
+  'Bạn chưa được giao máy nào. Trang Kho chỉ hiện hàng của thương hiệu chưa có người phụ trách. Liên hệ quản trị viên để được giao máy.';
 
 let mockUser = { id: 'u-ops', roles: ['OPERATIONS_STAFF'], permissions: ['machine.view'] };
 vi.mock('@/shared/auth', async (importOriginal) => ({

@@ -20,6 +20,7 @@ import {
 } from 'antd';
 import {
   ArrowLeftOutlined,
+  CheckCircleOutlined,
   ClockCircleOutlined,
   CloseCircleOutlined,
   CreditCardOutlined,
@@ -70,6 +71,89 @@ function CheckoutInvoiceLine({
         amount: formatVnd(totalAmount || 0),
       })}
     </>
+  );
+}
+
+/**
+ * Một dòng slot trong danh sách chờ thanh toán: ưu tiên hiện tên máy và số slot dễ đọc
+ * thay vì UUID hệ thống, kèm phân tách chi phí rõ ràng.
+ */
+function CheckoutPendingItem({
+  item,
+  index,
+}: {
+  item: {
+    id: string;
+    durationMonths?: number | null;
+    rentAmount?: string | null;
+    storageAmount?: string | null;
+    graceFeeAmount?: string | null;
+    totalAmount?: string | null;
+  };
+  index: number;
+}) {
+  const { t } = useI18n();
+  const { data: invoice } = useRentalInvoice(item.id);
+  const title = invoice?.machineDisplayName
+    ? `${invoice.machineDisplayName} · Slot #${invoice.slotNumber}`
+    : t('ui.checkoutItemTitle', {
+        index: index + 1,
+        months: item.durationMonths ?? '—',
+      });
+  const showDurationTag = Boolean(invoice?.machineDisplayName && item.durationMonths);
+  const hasGraceFee = Number(item.graceFeeAmount ?? 0) > 0;
+
+  return (
+    <List.Item
+      style={{
+        padding: '16px 20px',
+        alignItems: 'center',
+        gap: 16,
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 6,
+          }}
+        >
+          <Text strong style={{ fontSize: 15 }}>
+            {title}
+          </Text>
+          {showDurationTag && (
+            <Tag style={{ margin: 0 }}>
+              {t('ui.checkoutDurationTag', { months: item.durationMonths! })}
+            </Tag>
+          )}
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '4px 16px',
+            fontSize: 13,
+            color: 'var(--text-2, #595959)',
+          }}
+        >
+          <span>{t('ui.checkoutItemRent', { amount: formatVnd(item.rentAmount || 0) })}</span>
+          <span>{t('ui.checkoutItemStorage', { amount: formatVnd(item.storageAmount || 0) })}</span>
+          {hasGraceFee && (
+            <span style={{ color: '#b45309' }}>
+              {t('ui.checkoutItemGrace', { amount: formatVnd(item.graceFeeAmount!) })}
+            </span>
+          )}
+        </div>
+      </div>
+      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+        <Text strong style={{ fontSize: 16, whiteSpace: 'nowrap' }}>
+          {formatVnd(item.totalAmount || 0)}
+        </Text>
+      </div>
+    </List.Item>
   );
 }
 const { Countdown } = Statistic;
@@ -303,50 +387,21 @@ export default function CheckoutDetailPage() {
             />
           </Card>
         ) : (
-          <Row gutter={[24, 24]}>
+          <Row gutter={[24, 24]} align="top">
             <Col xs={24} lg={16}>
-              <Card title={t('ui.invoicesInCheckout')}>
+              <Card
+                title={t('ui.invoicesInCheckout')}
+                extra={
+                  <Tag style={{ margin: 0 }}>
+                    {t('ui.checkoutInvoiceCount', { count: checkout.invoices.length })}
+                  </Tag>
+                }
+                styles={{ body: { padding: 0 } }}
+              >
                 <List
                   itemLayout="horizontal"
                   dataSource={checkout.invoices}
-                  renderItem={(item, index) => (
-                    <List.Item>
-                      <List.Item.Meta
-                        title={
-                          <Text strong>
-                            {t('ui.checkoutItemTitle', {
-                              index: index + 1,
-                              months: item.durationMonths ?? '—',
-                            })}
-                          </Text>
-                        }
-                        description={
-                          <div>
-                            <div>
-                              {t('ui.checkoutItemRent', {
-                                amount: formatVnd(item.rentAmount || 0),
-                              })}
-                            </div>
-                            <div>
-                              {t('ui.checkoutItemStorage', {
-                                amount: formatVnd(item.storageAmount || 0),
-                              })}
-                            </div>
-                            {Number(item.graceFeeAmount ?? 0) > 0 && (
-                              <div>
-                                {t('ui.checkoutItemGrace', {
-                                  amount: formatVnd(item.graceFeeAmount!),
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        }
-                      />
-                      <Tag color="blue" style={{ fontSize: 14, padding: '4px 8px' }}>
-                        {formatVnd(item.totalAmount || 0)}
-                      </Tag>
-                    </List.Item>
-                  )}
+                  renderItem={(item, index) => <CheckoutPendingItem item={item} index={index} />}
                 />
               </Card>
 
@@ -358,9 +413,24 @@ export default function CheckoutDetailPage() {
                     {t('ui.checkoutAnnexTitle')}
                   </span>
                 }
-                style={{ marginTop: 24 }}
+                extra={
+                  annex && !isLegacyCheckout ? (
+                    annex.acceptance ? (
+                      <Tag color="green" icon={<CheckCircleOutlined />} style={{ margin: 0 }}>
+                        {t('ui.checkoutAnnexAccepted')}
+                      </Tag>
+                    ) : (
+                      <Tag color="gold" icon={<ClockCircleOutlined />} style={{ margin: 0 }}>
+                        {t('ui.checkoutStatusAwaitingAnnex')}
+                      </Tag>
+                    )
+                  ) : null
+                }
+                style={{ marginTop: 20 }}
               >
-                <Paragraph type="secondary">{t('ui.checkoutAnnexDesc')}</Paragraph>
+                <Paragraph type="secondary" style={{ marginBottom: 16 }}>
+                  {t('ui.checkoutAnnexDesc')}
+                </Paragraph>
                 {isAnnexLoading ? (
                   <div style={{ textAlign: 'center', padding: '24px 0' }}>
                     <Spin />
@@ -371,13 +441,6 @@ export default function CheckoutDetailPage() {
                   <Alert type="error" message={errorMessage(annexError, t)} showIcon />
                 ) : annex ? (
                   <div>
-                    <div style={{ marginBottom: 12 }}>
-                      <Text type="secondary">{t('ui.contentHashLabel')}: </Text>
-                      <Text code copyable>
-                        {annex.contentHash}
-                      </Text>
-                    </div>
-
                     <div className="agreement-annex-body">
                       <AgreementDocument content={annex.content} compact />
                     </div>
@@ -392,12 +455,22 @@ export default function CheckoutDetailPage() {
                         showIcon
                       />
                     ) : (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div
+                        style={{
+                          padding: 16,
+                          borderRadius: 10,
+                          background: '#fafafa',
+                          border: '1px solid #f0f0f0',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 12,
+                        }}
+                      >
                         <Checkbox
                           checked={annexAgreed}
                           onChange={(e) => setAnnexAgreed(e.target.checked)}
                         >
-                          {t('ui.checkoutAnnexAgreed')}
+                          <Text strong>{t('ui.checkoutAnnexAgreed')}</Text>
                         </Checkbox>
                         <div>
                           <Button
@@ -424,28 +497,55 @@ export default function CheckoutDetailPage() {
                     {t('ui.checkoutDetailTitle', { date: formatDateTime(checkout.createdAt) })}
                   </span>
                 }
+                style={{ position: 'sticky', top: 20 }}
               >
-                <Statistic title={t('ui.totalFee')} value={formatVnd(checkout.totalAmount)} />
+                <div style={{ marginBottom: 16 }}>
+                  {isAnnexAccepted ? (
+                    <Tag color="green" icon={<CheckCircleOutlined />}>
+                      {t('ui.checkoutStatusReadyToPay')}
+                    </Tag>
+                  ) : (
+                    <Tag color="gold" icon={<ClockCircleOutlined />}>
+                      {t('ui.checkoutStatusAwaitingAnnex')}
+                    </Tag>
+                  )}
+                </div>
+
+                <Statistic
+                  title={t('ui.totalFee')}
+                  value={formatVnd(checkout.totalAmount)}
+                  styles={{ content: { fontSize: 28, fontWeight: 700 } }}
+                />
 
                 <Divider style={{ margin: '16px 0' }} />
 
-                <Countdown
-                  title={
-                    <span>
-                      <ClockCircleOutlined style={{ marginRight: 4 }} />
-                      {t('ui.checkoutExpiresIn')}
-                    </span>
-                  }
-                  value={holdDeadline}
-                  format="mm:ss"
-                  onFinish={() => {
-                    setShowPaymentModal(false);
-                    message.warning(t('ui.checkoutCancelled'));
-                    void navigate('/rentals/available');
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: '#fafafa',
+                    border: '1px solid #f0f0f0',
                   }}
-                />
+                >
+                  <Countdown
+                    title={
+                      <span>
+                        <ClockCircleOutlined style={{ marginRight: 4 }} />
+                        {t('ui.checkoutExpiresIn')}
+                      </span>
+                    }
+                    value={holdDeadline}
+                    format="mm:ss"
+                    styles={{ content: { fontSize: 22, fontWeight: 600 } }}
+                    onFinish={() => {
+                      setShowPaymentModal(false);
+                      message.warning(t('ui.checkoutCancelled'));
+                      void navigate('/rentals/available');
+                    }}
+                  />
+                </div>
 
-                <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <Button
                     type="primary"
                     size="large"
@@ -457,8 +557,14 @@ export default function CheckoutDetailPage() {
                   >
                     {t('ui.payNow')}
                   </Button>
+                  {!isAnnexAccepted && !isAnnexLoading && (
+                    <Text type="secondary" style={{ fontSize: 12, textAlign: 'center' }}>
+                      {t('ui.checkoutPayRequiresAnnexHint')}
+                    </Text>
+                  )}
                   <Button
                     danger
+                    type="text"
                     block
                     icon={<CloseCircleOutlined />}
                     onClick={handleCancelCheckout}

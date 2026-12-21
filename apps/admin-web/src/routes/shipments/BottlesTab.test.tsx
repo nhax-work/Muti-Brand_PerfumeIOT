@@ -209,7 +209,7 @@ vi.mock('./api', async (importOriginal) => ({
   useOpenRefillSession: () => noopMutation(),
   useCloseRefillSession: () => noopMutation(),
   useCancelRefillSession: () => noopMutation(),
-  useInventoryReport: () => ({ data: { items: [] }, isLoading: false }),
+  useInventoryReport: () => ({ data: [], isLoading: false }),
   useBottles: (filter: BottlesFilter) => {
     mockUseBottlesSpy(filter);
     const items = BOTTLES.filter(

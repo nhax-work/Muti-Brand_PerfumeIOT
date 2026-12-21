@@ -136,6 +136,7 @@ export default function ShipmentsPage() {
                 canManage={can('inventory.manage')}
                 canAdjust={can('inventory.adjust')}
                 isPlatform={!isBrand}
+                canSeeMachines={can('machine.view')}
               />
             )}
             {tab === 'refill' && (

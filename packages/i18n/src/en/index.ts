@@ -2237,6 +2237,9 @@ export const en: SameKeysAs<typeof vi> = {
     bottleKindAll: 'All bottle types',
     bottleKindFilter: 'Bottle type',
     bottleProductFilter: 'Filter by product',
+    bottleMyMachineOnly: 'My machine stock',
+    bottleMyMachineCount: '{count} assigned machine(s)',
+    bottleMyMachineEmpty: 'No products are assigned to your machine(s) yet.',
     decantTab: 'Decanting',
     decantIntro:
       'Pour the original bottles the brand sent into ScentStation platform bottles (at most 500 ml each), then print a seal label for each platform bottle. Example: the brand sends 5 bottles of 100 ml → pour all 5 into one 500 ml platform bottle → print 1 label. Only platform bottles can be installed.',
@@ -2358,6 +2361,11 @@ export const en: SameKeysAs<typeof vi> = {
       'Take clear photos of sealed bottles, pack securely, and declare shipment.',
     printSealsAndGuide: 'Print seals & guide',
     emptyIssueSelectForShipment: 'Received empty bottle issue (use issued seals)',
+    emptyIssueRequiredForShipment:
+      'Select a received empty bottle issue with seal codes to declare',
+    emptyIssueMissingTitle: 'No empty bottle seal codes available',
+    emptyIssueMissingDesc:
+      'Your brand has not received any empty bottles or has no unused seal codes left. Please request and confirm receipt under Empty bottles before declaring a shipment.',
     expectedShipDateNotPast: 'Expected ship date cannot be in the past',
     boxSealCode: 'Packing box seal',
     printBoxSeal: 'Print box seal',
@@ -2448,7 +2456,8 @@ export const en: SameKeysAs<typeof vi> = {
     salesStopRefillDetail: 'refill session on slot {slotNumber} open since {time} by {name}',
     salesStopGoRefill: 'View refill sessions',
     salesStopGoMachine: 'Handle machine',
-    noAssignedMachine: 'You have not been assigned any machine. Contact an administrator.',
+    noAssignedMachine:
+      'You have not been assigned any machine. Inventory pages only show stock of brands that have no assigned inventory staff. Contact an administrator to be assigned a machine.',
     notificationOpenTarget: 'Go to related page',
     cancelRefillSession: 'Cancel',
     cancelRefillTitle: 'Cancel refill session',
@@ -3547,6 +3556,12 @@ export const en: SameKeysAs<typeof vi> = {
     checkoutItemTitle: 'Item #{index} — {months} months',
     checkoutItemRent: 'Rent: {amount}',
     checkoutItemStorage: 'Storage: {amount}',
+    checkoutStatusAwaitingAnnex: 'Awaiting annex confirmation',
+    checkoutStatusReadyToPay: 'Ready to pay',
+    checkoutPayRequiresAnnexHint:
+      'Please check and confirm the annex on the left to enable payment.',
+    checkoutDurationTag: '{months} months',
+    checkoutInvoiceCount: '{count} slot(s)',
     editGracePeriodHint:
       'Set the end of the grace period for slot #{slotNumber}. The date must be in the future.',
     graceEndsAtCurrent: 'Current grace end',

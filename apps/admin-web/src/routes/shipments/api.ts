@@ -551,13 +551,17 @@ export function useMachineSlots(machineId: string | undefined) {
 
 export type InventoryReportItem = components['schemas']['InventoryReportItem'];
 
-export function useInventoryReport(params?: {
-  lowStockOnly?: boolean;
-  machineId?: string;
-  fragranceProductId?: string;
-}) {
+export function useInventoryReport(
+  params?: {
+    lowStockOnly?: boolean;
+    machineId?: string;
+    fragranceProductId?: string;
+  },
+  enabled = true,
+) {
   return useQuery({
     queryKey: ['inventory-report', params],
+    enabled,
     queryFn: () =>
       unwrap(
         api.GET('/reports/inventory', {

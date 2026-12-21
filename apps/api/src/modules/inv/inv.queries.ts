@@ -1898,10 +1898,11 @@ export class InvQueries {
   // Người nhận thông báo
   // -----------------------------------------------------------------------------------
 
-  /** Tài khoản ACTIVE mang vai trò Inventory Staff — nhận thông báo khai báo mới (FR-INV-28). */
   /**
-   * Người nhận việc kho của một thương hiệu (ADR-0070 mục 4, 5): nhân viên kho phụ trách máy có slot thương hiệu đang
-   * thuê. Chưa có ai thì chỉ báo Super Admin.
+   * Người nhận việc kho của một thương hiệu (ADR-0070 mục 4, sửa 21/12/2026):
+   * 1. Inventory Staff ACTIVE là `inventory_staff_id` của máy có hóa đơn chiếm dụng của `brandId`.
+   * 2. Chưa có ai → mọi Inventory Staff ACTIVE.
+   * 3. Vẫn chưa có ai → Platform Super Admin ACTIVE.
    */
   async findActiveInventoryStaff(executor: Executor, brandId: string): Promise<string[]> {
     const withRole = (code: string) =>
@@ -1923,6 +1924,13 @@ export class InvQueries {
       )
       .execute();
     if (owners.length > 0) return owners.map((r) => r.id);
+    const allInventory = await executor
+      .selectFrom('users as u')
+      .select('u.id')
+      .where('u.status', '=', 'ACTIVE')
+      .where(withRole('INVENTORY_STAFF'))
+      .execute();
+    if (allInventory.length > 0) return allInventory.map((r) => r.id);
     const admins = await executor
       .selectFrom('users as u')
       .select('u.id')
