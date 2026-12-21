@@ -50,6 +50,7 @@ export const CMD_DUPLICATE = 'CMD_DUPLICATE';
 
 /**
  * @param acknowledged lệnh đã có ACK trước bản tin này chưa (đèn đã sáng, khách có thể đã bấm)
+ * DspService phải kiểm tra chứng cứ MQTT trước khi áp PRESS_TIMEOUT; hàm thuần này giả định đã qua kiểm tra.
  */
 export function outcomeOf(report: DeviceReport, acknowledged: boolean): CommandOutcome {
   if (report.stage === 'ACK') return { kind: 'ACKNOWLEDGED' };

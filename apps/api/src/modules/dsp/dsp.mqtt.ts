@@ -27,6 +27,7 @@ const CommandResultMessage = z.object({
   executed_at: z.string().max(64).nullish(),
   device_event_id: z.string().max(150).nullish(),
   sensor_snapshot: z.record(z.unknown()).nullish(),
+  connection_interrupted: z.boolean().optional(),
 });
 
 function parseInstant(value: string | null | undefined): Date | null {
@@ -104,6 +105,7 @@ export class DspMqttGateway {
       executedAt: parseInstant(message.executed_at),
       deviceEventId: message.device_event_id,
       sensorSnapshot: (message.sensor_snapshot ?? null) as Json | null,
+      connectionInterrupted: message.connection_interrupted,
       raw: raw as Json,
     });
     const detail = message.failure_code ? ` ${message.failure_code}` : '';

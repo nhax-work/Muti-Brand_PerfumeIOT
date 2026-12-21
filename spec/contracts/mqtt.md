@@ -310,7 +310,7 @@ Mỗi slot có một **nút vật lý có đèn** (ADR-0007). Sau khi qua đủ 
    - đạt → tắt đèn, kích hoạt **đúng cơ cấu của slot đích**, một chu kỳ đã hiệu chuẩn (FR-DSP-15), rồi
      gửi `RESULT` kèm `pressed_at`. Từ lúc bấm tới lúc kích hoạt ≤ `PRESS_TO_ACTUATION_MAX_MS`
      (NFR-PER-07).
-4. Hết `press_window_sec` mà chưa bấm → tắt đèn, gửi `stage = REJECT` với `PRESS_TIMEOUT` (FR-DSP-24).
+4. Hết `press_window_sec` mà chưa bấm → tắt đèn, gửi `stage = REJECT` với `PRESS_TIMEOUT` (FR-DSP-24). Firmware test-11 thêm `connection_interrupted` (boolean, tùy chọn): ghi nhớ Wi-Fi/MQTT bị ngắt trong cửa sổ bấm dù đã nối lại. Backend kết hợp với heartbeat, Last Will và lịch sử trạng thái; chỉ kết luận FORFEITED khi đủ căn cứ kết nối ổn định (ADR-0068).
    Mã lệnh vẫn vào danh sách đã xử lý (FR-DSP-10) để không thể kích hoạt lại.
 
 Trạng thái chờ bấm **chỉ nằm trong RAM**: mất điện hoặc reset thì khởi động lại không sáng đèn, lệnh
@@ -377,7 +377,9 @@ toàn lúc bấm không đạt).
 | Nhận được | Trạng thái lệnh | Trạng thái đơn |
 |---|---|---|
 | `stage = ACK` | `ACKNOWLEDGED` (đèn sáng, chờ bấm) | giữ nguyên `DISPENSE_REQUESTED`; kiosk hiện "Mời bấm nút số N" (FR-ORD-26) |
-| `stage = REJECT`, `failure_code = PRESS_TIMEOUT` | `REJECTED` | **`FORFEITED`** — không hoàn tiền, **không** đặt `needs_manual_review` (FR-ORD-27) |
+| `stage = REJECT`, `failure_code = PRESS_TIMEOUT`, đã ACK và MQTT không gián đoạn | `REJECTED` | **`FORFEITED`** — không hoàn tiền, **không** đặt `needs_manual_review` (FR-ORD-27, ADR-0068) |
+| `PRESS_TIMEOUT` có `connection_interrupted = true`, heartbeat cũ, MQTT UNSTABLE/OFFLINE hoặc có lịch sử gián đoạn | `UNKNOWN` | Giữ đơn cần kiểm tra thủ công, không quy lỗi khách |
+| `PRESS_TIMEOUT` gửi bù khi lệnh đã `UNKNOWN` | Giữ `UNKNOWN` | Bỏ qua, không gỡ cờ kiểm tra |
 | `stage = REJECT`, `failure_code = CMD_DUPLICATE` | giữ nguyên | giữ nguyên — thiết bị từ chối một **bản sao** broker gửi lại, không phải lệnh gốc; kết quả gốc bị mất thì mốc `UNKNOWN` bên dưới xử lý (ADR-0011) |
 | `stage = REJECT`, mã khác, **sau** `ACK` | `REJECTED` | `FAILED`, đặt `needs_manual_review` (FR-ORD-19) — khách đã trả tiền và đã bấm |
 | `stage = REJECT`, mã khác, **trước** `ACK` | `REJECTED` | `FAILED`, đặt `needs_manual_review` (FR-ORD-19, ADR-0015) — khách đã trả tiền dù đèn chưa sáng; lệnh **không** được gửi lại tự động (FR-DSP-19) |
@@ -559,7 +561,7 @@ thêm vào `spec/errors.md` trước.
 | `ACTUATOR_FAULT` | Cơ cấu không phản hồi |
 | `HARD_TIMEOUT` | Vượt `ACTUATOR_MAX_MS`, đã cắt nguồn |
 | `NO_CURRENT` | Không phát hiện dòng qua cơ cấu |
-| `PRESS_TIMEOUT` | Thiết bị từ chối: khách không bấm nút trong `DISPENSE_PRESS_WINDOW_SEC`, đã tắt đèn — đơn chuyển `FORFEITED`, không hoàn tiền (FR-DSP-24, ADR-0007) |
+| `PRESS_TIMEOUT` | Thiết bị từ chối: khách không bấm nút trong `DISPENSE_PRESS_WINDOW_SEC`, đã tắt đèn — chỉ chuyển `FORFEITED` khi đã ACK và MQTT ổn định; gián đoạn hoặc UNKNOWN thì giữ kiểm tra thủ công (FR-DSP-24, ADR-0068) |
 
 `MACHINE_IN_MAINTENANCE` (bước 6 ở §5.1) nằm ở nhóm "Đơn hàng và thanh toán" trong `spec/errors.md`,
 không phải nhóm lệnh xịt.

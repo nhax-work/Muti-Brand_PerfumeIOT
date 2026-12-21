@@ -18,7 +18,10 @@ Ngắt cả broker trước khi có lệnh sẽ đi luồng chờ lượt, khôn
 | Gửi nhưng không ACK | Giữ SENT, chặn ACK và kết quả | 10 giây từ gửi: UNKNOWN và cần kiểm tra thủ công |
 | ACK nhưng mất kết quả | Cho ACK, chặn RESULT và REJECT | 15 + 15 = 30 giây từ ACK: UNKNOWN và có cảnh báo |
 | ACK muộn | ACK ở giây 9 từ gửi, sau đó chặn kết quả | Chưa UNKNOWN ở giây 10; UNKNOWN ở giây 39 từ gửi |
-| Không bấm nút | Cho ACK, không bấm; vẫn cho ESP gửi PRESS_TIMEOUT | Khoảng 15 giây từ ACK: FORFEITED, không cảnh báo kiểm tra thủ công |
+| Không bấm nút, mạng ổn định | Cho ACK, giữ heartbeat mới và MQTT ổn định, không bấm | Khoảng 15 giây từ ACK: FORFEITED, không cảnh báo kiểm tra thủ công |
+| Mất MQTT sau ACK | Cho ACK rồi mất kết nối; backend nhận Last Will hoặc phát hiện heartbeat gián đoạn | Nhịp quét kế tiếp đưa lệnh UNKNOWN, kiosk hiện sự cố, web giữ cảnh báo |
+| Mạng nối lại rồi gửi bù PRESS_TIMEOUT | Sau ca mất MQTT, cho ESP gửi lại PRESS_TIMEOUT | Không đổi thành FORFEITED, không gỡ cờ kiểm tra |
+| Rớt mạng ngắn | ESP test-11 đánh dấu connection_interrupted dù máy chủ hiện ONLINE | PRESS_TIMEOUT đi UNKNOWN/cần kiểm tra, không quy bỏ lượt |
 | Lỗi thiết bị | ESP gửi REJECT lỗi hoặc RESULT thất bại | Bật cảnh báo khi backend xử lý, không đợi hết timeout |
 | Kết quả về muộn | Sau UNKNOWN cho gửi RESULT thật | Đơn cập nhật theo kết quả thật; không tạo lệnh thứ hai |
 | Thanh toán sai/thừa | Webhook lệch tiền hoặc giao dịch chuyển thêm | Cờ kiểm tra bật ngay khi webhook được xử lý |
