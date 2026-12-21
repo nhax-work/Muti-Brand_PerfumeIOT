@@ -32,7 +32,9 @@ Phạm vi máy của một nhân sự lấy từ người phụ trách máy hi�
 
 Phạm vi tính theo **người phụ trách hiện tại**, không theo thời gian: đổi người phụ trách (`PUT /machines/{id}/staff`)
 thì người mới thấy toàn bộ lịch sử của máy, người cũ mất quyền xem cả việc mình đã làm trên máy đó. Lịch sử vẫn
-còn nguyên trong nhật ký kiểm toán và nhật ký chai cho Super Admin.
+còn nguyên trong nhật ký kiểm toán và nhật ký chai cho Super Admin. Khi thương hiệu vừa có hóa đơn chiếm dụng trên
+máy của nhân viên kho `K`, hàng kho của thương hiệu đó (kể cả phiếu đang xử lý dở) chuyển sang chỉ `K` thấy; nhân
+viên khác đang mở phiếu sẽ nhận 403 `FORBIDDEN_SCOPE` ở thao tác kế tiếp.
 
 `user_roles.scope_type = LOCATION | MACHINE` không dùng tới. FR-AUTH-12 viết lại theo mục này.
 
@@ -83,11 +85,17 @@ chiếm dụng (`ACTIVE`, `EXPIRING`, `GRACE`, `LIQUIDATED`) trên một slot c�
 | Phiếu chiết cũ | `GET /decant-sessions*` |
 
 Hệ quả cần biết: thương hiệu thuê slot trên hai máy có hai nhân viên kho khác nhau thì cả hai cùng thấy hàng trong
-kho của thương hiệu đó. Thương hiệu chưa có hóa đơn chiếm dụng nào (mới đăng ký, mới mua gói nhưng chưa lắp chai
-đầu tiên) thì chỉ Super Admin thấy hàng của họ.
+kho của thương hiệu đó. Thương hiệu **chưa có người phụ trách kho đang `ACTIVE`** (chưa có hóa đơn chiếm dụng, mới
+đăng ký, hóa đơn còn `DRAFT`, chỉ thuê trên máy có `inventory_staff_id IS NULL`, hoặc người phụ trách đã bị vô hiệu
+hóa) thì **mọi Inventory Staff đang `ACTIVE`** đều thấy và xử lý được hàng của họ (không mở cho tài khoản chỉ có
+vai trò Operations Staff).
 
-Thông báo việc kho (khai báo gửi hàng mới, yêu cầu và nhận chai rỗng, lô sắp hết hạn) theo cùng luật: chỉ gửi nhân
-viên kho thấy thương hiệu đó; chưa có ai thì gửi Super Admin.
+Thông báo việc kho (khai báo gửi hàng mới, yêu cầu và nhận chai rỗng, lô sắp hết hạn) theo cùng luật: gửi nhân viên
+kho phụ trách thương hiệu đó; chưa có ai thì gửi mọi Inventory Staff đang `ACTIVE`; vẫn không có ai thì gửi Super
+Admin.
+
+*Sửa 21/12/2026:* Lý do mở ngoại lệ cho thương hiệu chưa có người phụ trách kho là vì thương hiệu được xin chai rỗng
+và gửi hàng **trước khi** có hóa đơn `ACTIVE` (hóa đơn chỉ kích hoạt khi lắp chai đầu tiên, ADR-0006).
 
 ### 5. Máy chưa có người phụ trách
 

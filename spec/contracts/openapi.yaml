@@ -34,7 +34,8 @@ info:
     ## Giới hạn nhân sự theo máy phụ trách (ADR-0070, FR-AUTH-12)
 
     Operations Staff chỉ thấy máy có `operationsStaffId` là mình, Inventory Staff chỉ thấy máy có
-    `inventoryStaffId` là mình (FR-MCH-22); hàng trong kho chỉ của thương hiệu đang thuê slot trên các máy đó.
+    `inventoryStaffId` là mình (FR-MCH-22); hàng trong kho chỉ của thương hiệu đang thuê slot trên các máy đó;
+    hàng của thương hiệu chưa có người phụ trách kho thì mọi Inventory Staff đều thấy.
     Danh sách tự lọc; chi tiết hay thao tác trên bản ghi của máy khác trả `FORBIDDEN_SCOPE` (403). Máy chưa có
     người phụ trách vai trò nào thì chỉ Platform Super Admin thấy phần đó.
 

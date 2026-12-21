@@ -10,7 +10,10 @@
  * qua `machineScopeCheck` (403 `FORBIDDEN_SCOPE`).
  *
  * Phạm vi theo người phụ trách HIỆN TẠI, không theo thời gian: đổi người thì người mới thấy toàn bộ lịch sử máy.
- * Máy chưa có người phụ trách vai trò nào thì chỉ Super Admin thấy phần đó (ADR-0070 mục 5).
+ * Máy chưa có người phụ trách vai trò nào thì chỉ Super Admin thấy phần đó (ADR-0070 mục 5). Ngoại lệ duy nhất là
+ * hàng kho của thương hiệu chưa có người phụ trách kho đang `ACTIVE`: mọi Inventory Staff đang `ACTIVE` đều thấy và
+ * nhận thông báo cho tới khi thương hiệu có hóa đơn chiếm dụng trên máy có người phụ trách (ADR-0070 mục 4, sửa
+ * 21/12/2026).
  */
 
 import {
@@ -106,12 +109,30 @@ export function machineScopedLocation(scope: MachineScope, locationRef: Ref): Ex
 }
 
 /**
- * Hàng trong kho (chưa nằm trong slot) của thương hiệu `brandRef` (ADR-0070 mục 4): thương hiệu có hóa đơn đang
- * chiếm dụng trên một slot của máy chủ thể phụ trách.
+ * Thương hiệu `brandRef` có người phụ trách kho đang `ACTIVE` (ADR-0070 mục 4, sửa 21/12/2026): có hóa đơn chiếm
+ * dụng (`OCCUPYING_RENTAL_STATUSES`) trên một slot của máy có `inventory_staff_id` trỏ tới tài khoản `ACTIVE`.
+ */
+export function brandHasInventoryOwner(brandRef: Ref): RawBuilder<SqlBool> {
+  return sql<SqlBool>`exists (
+    select 1 from slot_rentals sr_own
+      join machine_slots ss_own on ss_own.id = sr_own.slot_id
+      join machines ms_own on ms_own.id = ss_own.machine_id
+      join users us_own on us_own.id = ms_own.inventory_staff_id
+     where sr_own.brand_id = ${refOf(brandRef)}
+       and sr_own.status = any(${sql.val(OCCUPYING_RENTAL_STATUSES)}::slot_rental_status[])
+       and us_own.status = 'ACTIVE'
+  )`;
+}
+
+/**
+ * Hàng trong kho (chưa nằm trong slot) của thương hiệu `brandRef` (ADR-0070 mục 4, sửa 21/12/2026):
+ * - Thương hiệu đã có người phụ trách kho đang `ACTIVE`: chỉ những người phụ trách đó thấy.
+ * - Thương hiệu chưa có người phụ trách kho đang `ACTIVE`: mọi Inventory Staff đang `ACTIVE` đều thấy (không mở cho
+ *   tài khoản chỉ có vai trò Operations Staff).
  */
 export function machineScopedBrand(scope: MachineScope, brandRef: Ref): Expression<SqlBool> {
   if (scope.kind === 'UNRESTRICTED') return sql<SqlBool>`true`;
-  return sql<SqlBool>`exists (
+  const owned = sql<SqlBool>`exists (
     select 1 from slot_rentals sr_mscope
       join machine_slots ss_scope on ss_scope.id = sr_mscope.slot_id
       join machines ms_scope on ms_scope.id = ss_scope.machine_id
@@ -119,6 +140,8 @@ export function machineScopedBrand(scope: MachineScope, brandRef: Ref): Expressi
        and sr_mscope.status = any(${sql.val(OCCUPYING_RENTAL_STATUSES)}::slot_rental_status[])
        and ${ownerCondition(scope, 'ms_scope')}
   )`;
+  if (!scope.inventory) return owned;
+  return sql<SqlBool>`(${owned} or not ${brandHasInventoryOwner(brandRef)})`;
 }
 
 /** Chai: thuộc thương hiệu trong phạm vi kho (mục 4), hoặc đang lắp trong slot của máy mình. */

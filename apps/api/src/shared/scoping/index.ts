@@ -26,6 +26,7 @@ export {
   machineScopedById,
   machineScopedBySlot,
   machineScopedLocation,
+  brandHasInventoryOwner,
   machineScopedBrand,
   machineScopedBottle,
   machineScopeCheck,

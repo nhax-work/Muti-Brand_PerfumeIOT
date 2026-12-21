@@ -304,6 +304,9 @@ trên slot đó trước khi mình thuê hay sau khi hóa đơn kết thúc.
   * **AC3 (Kho):** Given Inventory Staff `K` phụ trách `M1`, thương hiệu `A` có hóa đơn đang chiếm dụng slot trên `M1`, thương hiệu `B` chỉ thuê trên `M2`,
     When `K` xem khai báo gửi hàng, lô, chai, phiếu chai rỗng, phiếu nạp hay yêu cầu bổ sung,
     Then `K` thấy phần của `A` và không thấy phần của `B`; tiếp nhận khai báo của `B` trả 403 `FORBIDDEN_SCOPE`.
+  * **AC3b (Hàng chưa có người phụ trách kho):** Given thương hiệu `C` chưa có hóa đơn chiếm dụng trên máy nào có `inventory_staff_id` đang `ACTIVE` (chưa có hóa đơn, hóa đơn còn `DRAFT`, chỉ thuê trên máy chưa có người phụ trách kho, hoặc người phụ trách đã bị vô hiệu hóa),
+    When `C` tạo phiếu xin chai rỗng hoặc khai báo gửi hàng,
+    Then mọi Inventory Staff đang `ACTIVE` (kể cả người chưa phụ trách máy nào) thấy phiếu, nhận thông báo và xử lý được; Operations Staff không có vai trò kho không thấy.
   * **AC4 (Máy chưa có người phụ trách):** Given máy `M3` chưa có người vận hành phụ trách,
     When phát sinh phiếu bảo trì trên `M3`,
     Then phiếu không giao ai, chỉ Platform Super Admin được báo, và không Operations Staff nào thấy phiếu.
