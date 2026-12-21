@@ -50,6 +50,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await releaseOpenOrders(client, fx.machineId);
+  await client.query(`UPDATE machines SET status = 'ONLINE', last_seen_at = now() WHERE id = $1`, [
+    fx.machineId,
+  ]);
 });
 
 afterEach(async () => {

@@ -448,6 +448,17 @@ describe('Tách test mode khỏi luồng thanh toán trên firmware', () => {
       'if (!publishPayload("command/result", payload, 1)) { clearCommand(); return; }',
     );
   });
+  it('PRESS_TIMEOUT ghi nhớ gián đoạn Wi-Fi hoặc MQTT trước khi hết cửa sổ bấm', () => {
+    const loop = body('loop');
+    const remember = loop.indexOf('commandConnectionInterrupted = true');
+    expect(remember).toBeGreaterThan(-1);
+    expect(remember).toBeLessThan(loop.indexOf('rejectCommand(commandToken, "PRESS_TIMEOUT")'));
+    expect(loop).toContain('WiFi.status() != WL_CONNECTED || !mqtt.connected()');
+    expect(body('acceptCommand')).toContain('commandConnectionInterrupted = false');
+    expect(body('rejectCommand')).toContain(
+      'doc["connection_interrupted"] = commandConnectionInterrupted',
+    );
+  });
 
   it('test_FR_IOT_03_each_connection_registers_will_with_its_own_connection_id', () => {
     // ADR-0062 mục 8 / mqtt.md §2.1: client id và di chúc mới cho mỗi lần thử, trước connect().

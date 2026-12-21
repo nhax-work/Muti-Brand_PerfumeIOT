@@ -91,6 +91,7 @@ export interface DeviceResultInput {
   readonly executedAt?: Date | null | undefined;
   readonly deviceEventId?: string | null | undefined;
   readonly sensorSnapshot?: Json | null | undefined;
+  readonly connectionInterrupted?: boolean | undefined;
   readonly raw: Json;
 }
 
@@ -346,6 +347,47 @@ export class DspService {
       const command = await this.queries.lockCommandByToken(machineSerial, input.commandToken, tx);
       if (!command) return 'UNKNOWN_COMMAND';
       const now = this.clock.now();
+      if (input.stage === 'REJECT' && input.failureCode === 'PRESS_TIMEOUT') {
+        // Bản tin gửi bù sau UNKNOWN không chứng minh khách đã có một cửa sổ bấm ổn định.
+        if (command.status === 'UNKNOWN') return 'IGNORED';
+        if (
+          (CLOSABLE_STATUSES as readonly string[]).includes(command.status) &&
+          command.acknowledgedAt
+        ) {
+          const freshMs =
+            this.config.constraint('HEARTBEAT_INTERVAL_SEC') *
+            this.config.constraint('MACHINE_UNSTABLE_MISSED') *
+            1000;
+          const interrupted =
+            input.connectionInterrupted === true ||
+            (await this.queries.connectionInterruptedSince(
+              command.machineId,
+              command.createdAt,
+              new Date(now.getTime() - freshMs),
+              tx,
+            ));
+          if (interrupted) {
+            await this.queries.markUnknown(command.id, tx);
+            if (command.orderId) await this.orders.flagOrderForReview(tx, command.orderId);
+            await this.audit.log(
+              {
+                actorType: 'SYSTEM',
+                action: 'dsp.press_timeout.unconfirmed',
+                targetType: 'dispense_command',
+                targetId: command.id,
+                severity: 'WARNING',
+                metadata: {
+                  commandToken: input.commandToken,
+                  reason: 'MQTT_CONNECTION_INTERRUPTED',
+                  deviceReportedInterruption: input.connectionInterrupted === true,
+                },
+              },
+              tx,
+            );
+            return 'APPLIED';
+          }
+        }
+      }
       const outcome = outcomeOf(input, command.acknowledgedAt !== null);
       if (outcome.kind === 'IGNORED') return 'IGNORED';
 
@@ -382,7 +424,6 @@ export class DspService {
       if (command.orderId) {
         await this.orders.finishDispense(tx, command.orderId, {
           ...outcome.order,
-          resolvesUnknown: command.status === 'UNKNOWN',
           commandToken: input.commandToken,
           at: input.executedAt ?? now,
         });
@@ -400,7 +441,7 @@ export class DspService {
   }
 
   /**
-   * FR-DSP-18: lệnh không phản hồi đúng hạn → UNKNOWN + đơn cần kiểm tra thủ công. Lệnh UNKNOWN
+   * FR-DSP-18: lệnh không phản hồi đúng hạn hoặc có gián đoạn MQTT → UNKNOWN + đơn cần kiểm tra thủ công. Lệnh UNKNOWN
    * không còn hiệu lực nên máy được nhận đơn tiếp theo; đơn của nó KHÔNG bao giờ được ghi lệnh mới
    * (FR-DSP-19) vì đơn đã rời PAID.
    *
@@ -435,6 +476,21 @@ export class DspService {
         } else {
           await this.queries.markUnknown(command.id, tx);
           if (command.orderId) await this.orders.flagOrderForReview(tx, command.orderId);
+          await this.audit.log(
+            {
+              actorType: 'SYSTEM',
+              action: 'dsp.command.unknown',
+              targetType: 'dispense_command',
+              targetId: command.id,
+              severity: 'WARNING',
+              metadata: {
+                commandToken: command.commandToken,
+                previousStatus: command.status,
+                reason: 'MQTT_OR_RESPONSE_TIMEOUT',
+              },
+            },
+            tx,
+          );
           await this.afterCommandFinished(
             tx,
             { ...command, status: 'UNKNOWN', failureCode: null },
@@ -446,7 +502,7 @@ export class DspService {
       if (done) {
         handled++;
         this.logger.warn(
-          `Lệnh ${command.commandToken} quá hạn ở ${command.status} → ${command.status === 'CREATED' ? 'EXPIRED' : 'UNKNOWN'}`,
+          `Lệnh ${command.commandToken} hết hạn hoặc gián đoạn MQTT ở ${command.status} → ${command.status === 'CREATED' ? 'EXPIRED' : 'UNKNOWN'}`,
         );
       }
     }

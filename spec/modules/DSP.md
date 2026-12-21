@@ -44,7 +44,7 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
     Then lệnh chuyển `EXPIRED`, không bao giờ được publish; đơn `FAILED` với `CMD_EXPIRED` và gắn `needs_manual_review` (FR-DSP-06).
   * **AC4 (Kết quả về muộn):** Given lệnh đã `UNKNOWN`,  
     When thiết bị gửi kết quả thành công, hoặc `REJECT PRESS_TIMEOUT`,  
-    Then lệnh được khép theo kết quả đó: thành công → đơn `DISPENSED`; `PRESS_TIMEOUT` → đơn `FORFEITED` và gỡ cờ kiểm tra thủ công. Lệnh không bị đếm hai lần vào chuỗi lỗi liên tiếp (FR-ALR-04).
+    Then RESULT thành công khép đơn `DISPENSED`; `PRESS_TIMEOUT` gửi bù sau UNKNOWN bị bỏ qua và giữ cờ kiểm tra thủ công (ADR-0068). Lệnh không bị đếm hai lần vào chuỗi lỗi liên tiếp (FR-ALR-04).
   * **AC5 (Bù sau downtime):** Given dịch vụ tắt qua các mốc trên,  
     When bật lại,  
     Then lần quét đầu tiên xử lý mọi lệnh đã quá mốc — quét theo mốc thời gian trong CSDL, không theo việc job có chạy đúng giờ.

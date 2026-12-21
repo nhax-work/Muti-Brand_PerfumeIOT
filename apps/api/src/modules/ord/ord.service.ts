@@ -78,11 +78,6 @@ export interface DispenseOrderOutcome {
   /** Mã trong spec/errors.md (`PRESS_TIMEOUT`, `ACTUATOR_FAULT`…); `null` khi thành công. */
   readonly failureCode: string | null;
   readonly manualReview: boolean;
-  /**
-   * Lệnh đã bị quét sang `UNKNOWN` (và đơn bị cắm cờ kiểm tra) trước khi kết quả thật về. Kết cục
-   * `FORFEITED` khi đó gỡ cờ: đơn mất lượt không bao giờ vào kiểm tra thủ công (FR-ORD-27).
-   */
-  readonly resolvesUnknown?: boolean;
   readonly commandToken: string;
   /** Thời điểm thiết bị kích hoạt cơ cấu (`executed_at`) — ghi vào `dispensed_at`. */
   readonly at: Date;
@@ -862,9 +857,6 @@ export class OrdService {
         ...(outcome.to === 'DISPENSED' ? { dispensedAt: outcome.at } : {}),
         ...(outcome.failureCode ? { failureCode: outcome.failureCode } : {}),
         ...(outcome.manualReview ? { needsManualReview: true } : {}),
-        ...(outcome.to === 'FORFEITED' && outcome.resolvesUnknown
-          ? { needsManualReview: false }
-          : {}),
       },
     );
     return true;

@@ -11,7 +11,8 @@
 import { randomUUID, type KeyObject } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IotService } from '../../apps/api/src/modules/iot/iot.service.js';
 import { CLOCK, type Clock } from '../../apps/api/src/shared/clock.js';
 import { DspService, type DeviceResultInput } from '../../apps/api/src/modules/dsp/index.js';
 import { SPEC_CONSTRAINTS } from '../../apps/api/src/shared/config/constraints.generated.js';
@@ -45,6 +46,12 @@ beforeAll(async () => {
   dsp = app.get(DspService);
   flow = kioskFlow(app, client, fx);
 }, 60_000);
+
+beforeEach(async () => {
+  await client.query(`UPDATE machines SET status = 'ONLINE', last_seen_at = now() WHERE id = $1`, [
+    fx.machineId,
+  ]);
+});
 
 afterEach(async () => {
   // Mỗi test để máy rảnh: lệnh còn hiệu lực hay đơn dở dang sẽ bị test sau ghi lệnh nhầm. Xóa hẳn
@@ -528,7 +535,7 @@ describe('DSP — lệnh quá hạn (FR-DSP-18, FR-DSP-19)', () => {
     });
   });
 
-  it('test_FR_DSP_24_late_press_timeout_after_unknown_forfeits_and_clears_review', async () => {
+  it('test_FR_DSP_24_late_press_timeout_after_unknown_keeps_review', async () => {
     const order = await flow.paidOrder(0);
     const token = await armAndSend(order.id);
     await deliver(report(token, 'ACK'));
@@ -536,16 +543,94 @@ describe('DSP — lệnh quá hạn (FR-DSP-18, FR-DSP-19)', () => {
     await dsp.sweepTimeouts();
     expect((await flow.orderRow(order.id))?.needs_manual_review).toBe(true);
 
-    // PRESS_TIMEOUT đến trễ (QoS 1 gửi lại sau khi thiết bị nối lại mạng): sự thật là khách không
-    // bấm → FORFEITED, và cờ do UNKNOWN cắm được gỡ (FR-ORD-27).
+    // Gửi bù sau UNKNOWN không đủ chứng cứ để kết luận lỗi của khách.
     expect(await deliver(report(token, 'REJECT', { failureCode: 'PRESS_TIMEOUT' }))).toBe(
-      'APPLIED',
+      'IGNORED',
     );
     expect(await flow.orderRow(order.id)).toMatchObject({
-      status: 'FORFEITED',
-      needs_manual_review: false,
+      status: 'DISPENSE_REQUESTED',
+      needs_manual_review: true,
     });
   });
+
+  it('MQTT Last Will sau ACK đưa lệnh sang UNKNOWN và không để PRESS_TIMEOUT gỡ cờ', async () => {
+    const iot = app.get(IotService);
+    await client.query(`UPDATE machines SET simulator_enabled = false WHERE id = $1`, [
+      fx.machineId,
+    ]);
+    const connectionId = 'abcdef1234567890';
+    await iot.heartbeat({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: new Date().toISOString(),
+      firmware_version: 'test',
+      configuration_version: 1,
+      operating_mode: 'NORMAL',
+      connection_id: connectionId,
+    });
+    const order = await flow.paidOrder(0);
+    const token = await armAndSend(order.id);
+    await deliver(report(token, 'ACK'));
+    expect(
+      await iot.connectionWill({
+        schema_version: 1,
+        machine_serial: fx.machineSerial,
+        ts: new Date().toISOString(),
+        state: 'OFFLINE',
+        connection_id: connectionId,
+      }),
+    ).toBe(true);
+    await dsp.sweepTimeouts();
+    expect((await flow.commandOf(order.id)).status).toBe('UNKNOWN');
+    await iot.heartbeat({
+      schema_version: 1,
+      machine_serial: fx.machineSerial,
+      ts: new Date().toISOString(),
+      firmware_version: 'test',
+      configuration_version: 1,
+      operating_mode: 'NORMAL',
+      connection_id: 'abcdef1234567891',
+    });
+    await deliver(report(token, 'REJECT', { failureCode: 'PRESS_TIMEOUT' }));
+    expect(await flow.orderRow(order.id)).toMatchObject({
+      status: 'DISPENSE_REQUESTED',
+      needs_manual_review: true,
+    });
+  });
+
+  it.each(['device', 'heartbeat', 'history'] as const)(
+    'PRESS_TIMEOUT không phải bỏ lượt khi có bằng chứng gián đoạn %s',
+    async (evidence) => {
+      const order = await flow.paidOrder(0);
+      const token = await armAndSend(order.id);
+      await deliver(report(token, 'ACK'));
+      if (evidence === 'heartbeat')
+        await client.query(
+          `UPDATE machines SET last_seen_at = now() - interval '1 minute' WHERE id = $1`,
+          [fx.machineId],
+        );
+      if (evidence === 'history')
+        await client.query(
+          `INSERT INTO machine_status_histories (machine_id, from_connection_status, to_connection_status, source) VALUES ($1, 'ONLINE', 'OFFLINE', 'SYSTEM')`,
+          [fx.machineId],
+        );
+      await deliver(
+        report(token, 'REJECT', {
+          failureCode: 'PRESS_TIMEOUT',
+          connectionInterrupted: evidence === 'device',
+        }),
+      );
+      expect((await flow.commandOf(order.id)).status).toBe('UNKNOWN');
+      expect(await flow.orderRow(order.id)).toMatchObject({
+        status: 'DISPENSE_REQUESTED',
+        needs_manual_review: true,
+      });
+      // RESULT thật vẫn được nhận; không tạo lệnh xịt thứ hai.
+      await deliver(report(token, 'RESULT', { success: true, executedAt: new Date() }));
+      expect((await flow.orderRow(order.id))?.status).toBe('DISPENSED');
+      expect(await flow.commandsOf(order.id)).toHaveLength(1);
+    },
+  );
 
   it('test_FR_DSP_17_late_success_after_unknown_closes_order', async () => {
     const order = await flow.paidOrder(0);

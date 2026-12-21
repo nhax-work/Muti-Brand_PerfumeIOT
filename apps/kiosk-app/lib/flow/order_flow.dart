@@ -120,6 +120,16 @@ class OrderFlowController extends ChangeNotifier {
         _now.difference(at) >= KioskConfig.connectionLostAfter;
   }
 
+  /// Mất kết nối khi khách có thể đã trả tiền mà màn chưa có kết cục: thay mã QR thanh toán (hoặc màn
+  /// chờ) bằng QR sự cố ngay, không chờ mạng về hay hết ORDER_PAYMENT_TTL_SEC (FR-ORD-28, FR-IOT-13).
+  /// Trừ lúc đèn nút đang sáng và còn hạn bấm — máy có thể vẫn nhận lệnh dù kiosk mất mạng.
+  bool get offlineIncident {
+    if (!connectionLost) return false;
+    if (phase != CheckoutPhase.press) return true;
+    final left = secondsUntil(view?.pressDeadline, _now);
+    return left != null && left <= 0;
+  }
+
   bool get createFailed => createError != null;
 
   /// Máy đang bận với khách khác (FR-ORD-24, 35) — chưa tạo được đơn.
@@ -193,6 +203,17 @@ class OrderFlowController extends ChangeNotifier {
     } else {
       exit(qrExpired ? ExitTarget.home : ExitTarget.catalog);
     }
+  }
+
+  /// Khách rời màn sự cố lúc mất kết nối: không chờ lời hủy (sẽ treo tới KIOSK_REQUEST_TIMEOUT_SEC).
+  /// Gửi hủy kiểu "bắn rồi quên" — mạng về kịp thì đơn chưa trả tiền được hủy, đơn đã trả tiền thì
+  /// máy chủ từ chối và vẫn phục vụ; không kịp thì máy chủ tự cho đơn hết hạn.
+  void leaveOffline() {
+    final order = created;
+    if (order != null) {
+      _api.cancelOrder(order.order.id).catchError((_) {});
+    }
+    exit(ExitTarget.home);
   }
 
   void dismissCancel() {

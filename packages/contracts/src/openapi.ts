@@ -8021,6 +8021,8 @@ export interface components {
             /** @description Nội dung mã QR thanh toán ứng với paymentReference (FR-ORD-08). */
             qrPayload: string;
             qrImageUrl?: string | null;
+            /** @description Mã khiếu nại của đơn, trả sẵn lúc tạo đơn (FR-ORD-28, ADR-0012). Kiosk giữ lại để mất kết nối ở màn QR vẫn hiện được QR sự cố ngay. Chưa xét điều kiện: lúc khách gửi phiếu máy chủ mới kiểm đơn có được hoàn tiền không. Null khi máy chủ chưa cấu hình khiếu nại. */
+            claimToken?: string | null;
         };
         /** @description Endpoint kiosk poll trạng thái. Phải phản ánh thay đổi trong ORDER_STATUS_POLL_MAX_SEC (FR-ORD-11). */
         OrderStatusView: {

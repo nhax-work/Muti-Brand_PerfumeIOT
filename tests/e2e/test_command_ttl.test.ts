@@ -15,7 +15,7 @@
 import type { KeyObject } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type pg from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MqttClientAdapter } from '../../apps/api/src/adapters/mqtt/index.js';
 import { DspJobs, DspMqttGateway, DspService } from '../../apps/api/src/modules/dsp/index.js';
 import { SPEC_CONSTRAINTS } from '../../apps/api/src/shared/config/constraints.generated.js';
@@ -146,6 +146,12 @@ beforeAll(async () => {
   app.get(DspMqttGateway).start();
 }, 60_000);
 
+beforeEach(async () => {
+  await client.query(`UPDATE machines SET status = 'ONLINE', last_seen_at = now() WHERE id = $1`, [
+    fx.machineId,
+  ]);
+});
+
 afterEach(async () => {
   await settle();
   await client.query(
@@ -168,6 +174,33 @@ afterAll(async () => {
 });
 
 describe('E2E — TTL lệnh xịt (FR-DSP-06, FR-DSP-08)', () => {
+  it('MQTT parser giữ bằng chứng gián đoạn mạng trong PRESS_TIMEOUT của ESP', async () => {
+    bootMachine();
+    const order = await flow.paidOrder(0);
+    await tick();
+    const command = await flow.commandOf(order.id);
+    const adapter = app.get(MqttClientAdapter) as unknown as {
+      dispatch(topic: string, payload: Buffer): Promise<void>;
+    };
+    await adapter.dispatch(
+      `scentstation/${fx.machineSerial}/command/result`,
+      Buffer.from(
+        JSON.stringify({
+          machine_serial: fx.machineSerial,
+          command_token: command.command_token,
+          stage: 'REJECT',
+          failure_code: 'PRESS_TIMEOUT',
+          connection_interrupted: true,
+        }),
+      ),
+    );
+    expect((await flow.commandOf(order.id)).status).toBe('UNKNOWN');
+    expect(await flow.orderRow(order.id)).toMatchObject({
+      status: 'DISPENSE_REQUESTED',
+      needs_manual_review: true,
+    });
+  });
+
   it('test_FR_DSP_08_device_rejects_command_delivered_after_ttl', async () => {
     // Lệnh tới thiết bị trễ hơn DISPENSE_CMD_TTL_SEC (broker giữ lại, mạng nghẽn): thiết bị từ chối.
     bootMachine({}, (TTL_SEC + 1) * 1000);

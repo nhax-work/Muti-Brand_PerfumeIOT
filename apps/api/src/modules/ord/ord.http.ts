@@ -130,7 +130,8 @@ export class KioskController {
       idempotencyKey,
     });
     reply.status(replayed ? 200 : 201);
-    return created;
+    // Kiosk mất mạng ở màn QR thì hiện QR sự cố ngay bằng mã này (FR-ORD-28).
+    return { ...created, claimToken: this.claims.claimTokenForNewOrder(created.order.id) };
   }
 
   /** FR-ORD-11; kèm mã khiếu nại cho QR sự cố khi đơn đủ điều kiện (FR-ORD-28, ADR-0012). */

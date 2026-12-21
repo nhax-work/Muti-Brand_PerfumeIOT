@@ -310,8 +310,10 @@ describe('ORD — kiosk', () => {
 
   it('test_FR_ORD_08_generate_payment_qr', async () => {
     const res = await createOrder(0);
-    const body = res.json<{ order: OrderBody; qrPayload: string }>();
+    const body = res.json<{ order: OrderBody; qrPayload: string; claimToken: string | null }>();
     expect(body.order.paymentReference).toMatch(PAYMENT_REFERENCE_PATTERN);
+    // FR-ORD-28: mã khiếu nại trả sẵn để kiosk mất mạng vẫn hiện QR sự cố ngay.
+    expect(body.claimToken).toEqual(expect.any(String));
     // AC1: QR chứa đúng mã tham chiếu và số tiền của đơn.
     expect(body.qrPayload).toContain(body.order.paymentReference);
     expect(body.qrPayload).toContain(body.order.amount);

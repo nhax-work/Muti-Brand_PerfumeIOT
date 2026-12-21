@@ -45,6 +45,7 @@ Map<String, dynamic> createdJson({int expiresInSec = 300}) => {
         .toIso8601String(),
   },
   'qrPayload': '00020101021238570010A000000727',
+  'claimToken': 'tok',
 };
 
 /// Máy chủ giả: tạo đơn trả [createdJson], trạng thái đơn trả [status].

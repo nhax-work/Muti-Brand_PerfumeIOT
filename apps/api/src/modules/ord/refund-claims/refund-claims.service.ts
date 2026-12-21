@@ -153,6 +153,17 @@ export class RefundClaimsService {
     return claimTokenFor(secret, orderId);
   }
 
+  /**
+   * Mã khiếu nại trả kèm lúc tạo đơn, chưa xét điều kiện: kiosk giữ sẵn để mất mạng vẫn hiện được QR
+   * sự cố ngay, không phải chờ hỏi lại trạng thái đơn. An toàn vì {@link submit} vẫn kiểm điều kiện
+   * hoàn tiền — đơn chưa trả tiền hay đã xịt xong thì bị từ chối. `null` khi chưa cấu hình bí mật.
+   */
+  claimTokenForNewOrder(orderId: string): string | null {
+    const { refundAccountEncKey: key, refundClaimTokenSecret: secret } = this.config;
+    if (!key || !secret) return null;
+    return claimTokenFor(secret, orderId);
+  }
+
   async submit(input: ClaimSubmission, origin: RequestOrigin): Promise<RefundClaimReceipt> {
     if (!this.limiter.tryAcquire(origin.ip ?? 'unknown')) {
       throw new AppError('RATE_LIMITED', 'ord.claimRateLimited');

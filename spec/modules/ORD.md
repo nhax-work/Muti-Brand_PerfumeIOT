@@ -146,7 +146,7 @@
   * **AC2:** Given đơn hàng ở `PAID` và máy không còn lệnh xịt khách hàng nào đang hiệu lực, khi gửi lệnh xịt qua MQTT đến thiết bị, chuyển sang `DISPENSE_REQUESTED`. Nếu máy đang bận, đơn giữ `PAID` cho tới khi lệnh trước kết thúc (FR-DSP-26).
   * **AC3:** Given đơn hàng ở `DISPENSE_REQUESTED`, khi thiết bị trả kết quả xịt thành công, chuyển sang `DISPENSED`.
   * **AC4:** Given đơn hàng ở `DISPENSE_REQUESTED`, khi thiết bị báo lỗi hoặc timeout không phản hồi, chuyển sang `FAILED` và cắm cờ kiểm tra thủ công / chuyển `REFUND_PENDING`.
-  * **AC5 (Khách không bấm nút):** Given đơn hàng ở `DISPENSE_REQUESTED`, khi thiết bị từ chối với mã `PRESS_TIMEOUT`, chuyển sang `FORFEITED` (FR-ORD-27) — không cắm cờ kiểm tra thủ công.
+  * **AC5 (Khách không bấm nút):** Given đơn hàng ở `DISPENSE_REQUESTED`, khi thiết bị từ chối với mã `PRESS_TIMEOUT` và đủ căn cứ MQTT ổn định theo ADR-0068, chuyển sang `FORFEITED` (FR-ORD-27) — không cắm cờ kiểm tra thủ công.
 * **Test:** `test_FR_ORD_10_order_status_lifecycle`
 
 ---
@@ -283,7 +283,7 @@
     Then tuyệt đối không tự động sinh lệnh xịt thứ hai (bảo đảm an toàn theo BR-002).
   * **AC3 (Khách không bấm nút):** Given thiết bị từ chối lệnh với mã `PRESS_TIMEOUT`,  
     When hệ thống xử lý kết quả,  
-    Then đơn chuyển `FORFEITED` và **không** được đánh dấu `needs_manual_review`, không sinh cảnh báo (ADR-0007).
+    Then chỉ khi đủ căn cứ MQTT ổn định theo ADR-0068, đơn chuyển `FORFEITED` và **không** được đánh dấu `needs_manual_review`; có gián đoạn hoặc lệnh UNKNOWN thì giữ kiểm tra thủ công.
   * **AC4 (Từ chối lúc bấm vì lý do an toàn):** Given đèn đã sáng, khách bấm nút nhưng cửa đang mở (`DOOR_OPEN`) hoặc lỗi phần cứng phát sinh,  
     When thiết bị từ chối,  
     Then đơn chuyển `FAILED` và được đánh dấu `needs_manual_review = TRUE` — khách không có lỗi.
@@ -429,7 +429,7 @@
 ---
 
 ## FR-ORD-27 — Đơn bỏ lượt khi khách không bấm nút
-* **Statement:** Hệ thống phải chuyển đơn hàng sang FORFEITED khi thiết bị báo khách không bấm nút trong thời gian chờ, không hoàn tiền và vẫn ghi nhận doanh thu theo chủ sở hữu doanh thu của đơn.
+* **Statement:** Hệ thống phải chuyển đơn hàng sang FORFEITED khi thiết bị báo khách không bấm nút trong thời gian chờ và đủ căn cứ MQTT ổn định (ADR-0068), không hoàn tiền và vẫn ghi nhận doanh thu theo chủ sở hữu doanh thu của đơn.
 * **Traces:** BR-002, BR-009 · **Priority:** M
 * **Acceptance criteria:**
   * **AC1:** Given đơn `O` ở `DISPENSE_REQUESTED`,  

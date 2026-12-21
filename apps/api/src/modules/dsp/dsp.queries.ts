@@ -68,12 +68,14 @@ export interface OutgoingCommand {
 
 export interface LockedCommand {
   readonly id: string;
+  readonly machineId: string;
   readonly orderId: string | null;
   readonly brandId: string | null;
   readonly slotId: string;
   readonly commandType: DispenseType;
   readonly status: CommandStatus;
   readonly acknowledgedAt: Date | null;
+  readonly createdAt: Date;
 }
 
 export interface NewResult {
@@ -303,6 +305,8 @@ export class DspQueries {
         'dc.command_type',
         'dc.status',
         'dc.acknowledged_at',
+        'dc.machine_id',
+        'dc.created_at',
       ])
       .where('dc.command_token', '=', commandToken)
       .where('m.serial_number', '=', machineSerial)
@@ -311,13 +315,45 @@ export class DspQueries {
     if (!row) return null;
     return {
       id: row.id,
+      machineId: row.machine_id,
       orderId: row.order_id,
       brandId: row.brand_id,
       slotId: row.slot_id,
       commandType: row.command_type,
       status: row.status,
       acknowledgedAt: row.acknowledged_at,
+      createdAt: row.created_at,
     };
+  }
+
+  /** PRESS_TIMEOUT chỉ đáng tin khi tín hiệu MQTT còn mới và không có gián đoạn từ lúc cấp lệnh. */
+  async connectionInterruptedSince(
+    machineId: string,
+    since: Date,
+    cutoff: Date,
+    executor: Executor,
+  ): Promise<boolean> {
+    const machine = await executor
+      .selectFrom('machines')
+      .select(['status', 'last_seen_at'])
+      .where('id', '=', machineId)
+      .executeTakeFirst();
+    if (
+      !machine ||
+      machine.status !== 'ONLINE' ||
+      !machine.last_seen_at ||
+      machine.last_seen_at < cutoff
+    )
+      return true;
+    const interrupted = await executor
+      .selectFrom('machine_status_histories')
+      .select('id')
+      .where('machine_id', '=', machineId)
+      .where('occurred_at', '>=', since)
+      .where('to_connection_status', 'in', ['UNSTABLE', 'OFFLINE'])
+      .limit(1)
+      .executeTakeFirst();
+    return interrupted !== undefined;
   }
 
   async acknowledge(commandId: string, at: Date, executor: Executor): Promise<void> {
@@ -393,6 +429,26 @@ export class DspQueries {
           eb.and([eb('status', '=', 'CREATED'), eb('expires_at', '<=', now)]),
           eb.and([eb('status', '=', 'SENT'), eb('sent_at', '<=', sentBefore)]),
           eb.and([eb('status', '=', 'ACKNOWLEDGED'), eb('acknowledged_at', '<=', ackedBefore)]),
+          eb.and([
+            eb('status', 'in', ['SENT', 'ACKNOWLEDGED']),
+            eb.or([
+              eb.exists(
+                eb
+                  .selectFrom('machines as m')
+                  .select('m.id')
+                  .whereRef('m.id', '=', 'dispense_commands.machine_id')
+                  .where('m.status', 'in', ['UNSTABLE', 'OFFLINE']),
+              ),
+              eb.exists(
+                eb
+                  .selectFrom('machine_status_histories as h')
+                  .select('h.id')
+                  .whereRef('h.machine_id', '=', 'dispense_commands.machine_id')
+                  .whereRef('h.occurred_at', '>=', 'dispense_commands.created_at')
+                  .where('h.to_connection_status', 'in', ['UNSTABLE', 'OFFLINE']),
+              ),
+            ]),
+          ]),
         ]),
       )
       .execute();
