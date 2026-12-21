@@ -8,6 +8,7 @@ import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import { currentBottlePresence } from '../../shared/device/bottle-presence.js';
 import { machineStaffOf } from '../../shared/db/machine-staff.js';
+import { machineScopedById, type MachineScope } from '../../shared/scoping/index.js';
 import type {
   AlertSeverity,
   TicketPriority,
@@ -63,6 +64,8 @@ export interface TicketFilter {
   readonly machineId?: string;
   readonly status?: TicketStatus;
   readonly assignedTo?: string;
+  /** Nhân sự chỉ thấy phiếu của máy mình phụ trách (ADR-0068). */
+  readonly scope?: MachineScope;
 }
 
 export interface CreateTicketParams {
@@ -481,7 +484,14 @@ export class MntQueries {
     const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? 20));
     const offset = (page - 1) * pageSize;
 
-    let base = executor.selectFrom('maintenance_tickets');
+    let base = executor
+      .selectFrom('maintenance_tickets')
+      .where(
+        machineScopedById(
+          filter.scope ?? { kind: 'UNRESTRICTED' },
+          'maintenance_tickets.machine_id',
+        ),
+      );
     if (filter.machineId) {
       base = base.where('machine_id', '=', filter.machineId);
     }

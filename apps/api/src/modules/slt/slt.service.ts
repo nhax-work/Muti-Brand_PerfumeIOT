@@ -675,6 +675,7 @@ export class SltService {
             at: now,
           },
           INVENTORY_MANAGE,
+          { machineId: current.machineId },
         );
       }
       return row!;
@@ -1221,6 +1222,7 @@ export class SltService {
           at: now,
         },
         INVENTORY_MANAGE,
+        { machineId: changed.machineId },
       );
       return changed;
     });

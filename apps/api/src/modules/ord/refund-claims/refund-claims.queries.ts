@@ -7,6 +7,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { machineStaffOf } from '../../../shared/db/machine-staff.js';
 import { DATABASE, type Database, type DB } from '../../../shared/db/index.js';
+import { MACHINE_OF, machineScopedById, type MachineScope } from '../../../shared/scoping/index.js';
 import type {
   OrderStatus,
   RefundClaimIncident,
@@ -108,6 +109,8 @@ export interface ClaimListFilter {
   readonly assignedTo?: string | undefined;
   /** Mã khiếu nại đã chuẩn hóa (ADR-0031). */
   readonly publicCode?: string | undefined;
+  /** Nhân sự chỉ thấy phiếu của máy mình phụ trách (ADR-0068). */
+  readonly machineScope?: MachineScope | undefined;
 }
 
 const EXTRA_TRANSFER_RESULT = 'EXTRA_TRANSFER_REFUND_PENDING';
@@ -423,6 +426,9 @@ export class RefundClaimsQueries {
     if (filter.status) base = base.where('rc.status', '=', filter.status);
     if (filter.assignedTo) base = base.where('rc.assigned_to', '=', filter.assignedTo);
     if (filter.publicCode) base = base.where('rc.public_code', '=', filter.publicCode);
+    if (filter.machineScope) {
+      base = base.where(machineScopedById(filter.machineScope, MACHINE_OF.refundClaim('rc')));
+    }
     const [rows, count] = await Promise.all([
       base
         .select(PUBLIC_COLUMNS)

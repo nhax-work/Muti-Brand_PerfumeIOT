@@ -27,6 +27,7 @@ import {
   type MessageKey,
 } from '@scentstation/i18n';
 import { AuditService } from '../../../shared/audit/index.js';
+import { resolveMachineScope } from '../../../shared/scoping/index.js';
 import { CLOCK, type Clock } from '../../../shared/clock.js';
 import { APP_CONFIG, type AppConfig } from '../../../shared/config/index.js';
 import { decryptJson, encryptJson, PII_KEY_VERSION } from '../../../shared/crypto/pii-cipher.js';
@@ -212,6 +213,7 @@ export class RefundClaimsService {
           tx,
           this.claimNotice(created, 'REFUND_CLAIM_SUBMITTED', 'ord.claimSubmitted', now),
           ORDER_REFUND,
+          { machineId: order.machineId },
         );
         // ADR-0066 mục 2: phiếu đã tự giao cho người vận hành phụ trách máy.
         if (created.assignedTo) {
@@ -312,6 +314,7 @@ export class RefundClaimsService {
           tx,
           this.claimNotice(created, 'REFUND_CLAIM_SUBMITTED', 'ord.claimSubmitted', now),
           ORDER_REFUND,
+          { machineId },
         );
         // ADR-0066 mục 2: phiếu đã tự giao cho người vận hành phụ trách máy.
         if (created.assignedTo) {
@@ -383,6 +386,7 @@ export class RefundClaimsService {
       status: filter.status,
       assignedTo: filter.assignedToMe ? actor.userId : undefined,
       publicCode,
+      machineScope: resolveMachineScope(actor),
     });
     return { items: items.map((c) => this.toDto(c)), total };
   }

@@ -21,6 +21,7 @@ import {
   lockBrandHold,
   type BrandHoldPeriod,
   type BrandScope,
+  type MachineScope,
 } from '../../shared/scoping/index.js';
 import { AlrService } from '../alr/index.js';
 import type { AuthenticatedUser } from '../auth/index.js';
@@ -38,7 +39,12 @@ export type BottleReturnHandover = Schema<'BottleReturnHandover'>;
 
 @Injectable()
 export class ExpService {
-  listReturnCandidates(filters: { page: number; pageSize: number; q?: string }) {
+  listReturnCandidates(filters: {
+    page: number;
+    pageSize: number;
+    q?: string;
+    machineScope?: MachineScope;
+  }) {
     return this.queries.listReturnCandidates(filters, this.clock.now());
   }
 

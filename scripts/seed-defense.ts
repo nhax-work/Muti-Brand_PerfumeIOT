@@ -35,6 +35,7 @@ import { encryptJson, PII_KEY_VERSION } from '../apps/api/src/shared/crypto/pii-
 /** Id cố định của scripts/seed.ts. */
 const SEED = {
   superAdmin: '33333333-3333-4333-8333-000000000001',
+  opsStaff: '33333333-3333-4333-8333-000000000002',
   inventoryStaff: '33333333-3333-4333-8333-000000000003',
 } as const;
 
@@ -150,6 +151,7 @@ async function main(): Promise<void> {
     try {
       await assertFreshSeed(client);
       await emptyMachine(client, 'M001');
+      await assignMachineStaff(client);
       // Thông báo của seed trỏ tới hóa đơn vừa xóa; API sẽ tự sinh thông báo thật.
       await client.query('DELETE FROM notifications');
       if (!flags['real-prices']) await applyDemoPrices(client);
@@ -603,6 +605,20 @@ async function insertExpiryNotices(
   }
 }
 
+/**
+ * ADR-0068: nhân viên vận hành và nhân viên kho chỉ thấy máy mình phụ trách. Hai tài khoản mẫu của seed phụ trách
+ * mọi máy còn trống người, để hội đồng đăng nhập bằng tài khoản nhân viên vẫn thấy M001 và M002.
+ */
+async function assignMachineStaff(client: pg.Client): Promise<void> {
+  await client.query(
+    `UPDATE machines
+        SET operations_staff_id = coalesce(operations_staff_id, $1),
+            inventory_staff_id = coalesce(inventory_staff_id, $2)
+      WHERE decommissioned_at IS NULL`,
+    [SEED.opsStaff, SEED.inventoryStaff],
+  );
+}
+
 // -----------------------------------------------------------------------------------
 // --check
 // -----------------------------------------------------------------------------------
@@ -612,6 +628,12 @@ const CHECK_INTERVAL_MS = 5_000;
 
 /** Mỗi dòng một điều kiện của kịch bản; điều kiện do job làm thì chờ tới khi đạt hoặc hết giờ. */
 const CHECKS: readonly (readonly [label: string, sql: string])[] = [
+  [
+    'M001, M002: có nhân viên vận hành và nhân viên kho phụ trách (ADR-0068)',
+    `SELECT count(*) = 2 AND bool_and(m.operations_staff_id IS NOT NULL
+                                       AND m.inventory_staff_id IS NOT NULL) AS ok
+       FROM machines m WHERE m.serial_number IN ('M001', 'M002')`,
+  ],
   [
     'M001 slot 1–2: hai thương hiệu đang thuê (ACTIVE), đã lắp chai',
     `SELECT count(DISTINCT r.brand_id) = 2 AND count(*) = 2 AS ok

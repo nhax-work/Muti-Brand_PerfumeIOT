@@ -9,5 +9,5 @@ export {
   type AlertRaisedHandler,
   type RaisedAlert,
 } from './alr.service.js';
-export type { NotificationChannel } from './alr.queries.js';
+export type { NotificationChannel, NotificationTarget } from './alr.queries.js';
 export { lowStockAlert, slotEmptyAlert } from './stock-alerts.js';

@@ -4,6 +4,7 @@ import { parseBody } from '../../shared/http/validation.js';
 import { SERVICE_TEST_ACTIONS } from '../../shared/device/service-test-policy.js';
 import {
   CurrentUser,
+  InMachineScope,
   RequirePermissions,
   RequireReauth,
   type AuthenticatedUser,
@@ -36,11 +37,13 @@ export class DeviceTestController {
     @Inject(DeviceTestMqttGateway) private readonly gateway: DeviceTestMqttGateway,
   ) {}
   @Get(':id/test-session')
+  @InMachineScope('machine')
   @RequirePermissions('machine.view')
   view(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     return this.tests.view(actor, parseBody(Params, params).id);
   }
   @Post(':id/test-session')
+  @InMachineScope('machine')
   @HttpCode(202)
   @RequirePermissions('machine.test')
   @RequireReauth()
@@ -53,6 +56,7 @@ export class DeviceTestController {
     );
   }
   @Post(':id/test-session/:sessionId/keepalive')
+  @InMachineScope('machine')
   @HttpCode(200)
   @RequirePermissions('machine.test')
   renew(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
@@ -60,6 +64,7 @@ export class DeviceTestController {
     return this.tests.renew(actor, id, sessionId);
   }
   @Post(':id/test-session/:sessionId/commands')
+  @InMachineScope('machine')
   @HttpCode(202)
   @RequirePermissions('machine.test')
   action(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
@@ -67,6 +72,7 @@ export class DeviceTestController {
     return this.tests.action(actor, id, sessionId, parseBody(ActionBody, body));
   }
   @Post(':id/test-session/:sessionId/stop')
+  @InMachineScope('machine')
   @HttpCode(202)
   @RequirePermissions('machine.test')
   stop(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {

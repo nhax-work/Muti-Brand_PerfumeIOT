@@ -738,14 +738,18 @@ export class MntService {
     });
   }
 
-  /** Báo người phụ trách; chưa có ai phụ trách thì báo mọi người xử lý được bảo trì. */
+  /** Báo người phụ trách; chưa có ai phụ trách thì chỉ Super Admin (ADR-0068 mục 5). */
   private async notifyHandlers(
     tx: Transaction<DB>,
     assigneeId: string | null,
     notification: Parameters<AlrService['notifyUsers']>[1],
   ): Promise<void> {
     if (assigneeId) await this.alr.notifyUsers(tx, notification, [assigneeId]);
-    else await this.alr.notifyPermissionHolders(tx, notification, MAINTENANCE_HANDLE);
+    else {
+      await this.alr.notifyPermissionHolders(tx, notification, MAINTENANCE_HANDLE, {
+        machineId: null,
+      });
+    }
   }
 
   /** Chạy từng mục một; một mục lỗi không chặn các mục sau — nhịp job kế tiếp thử lại. */

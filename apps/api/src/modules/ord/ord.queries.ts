@@ -26,8 +26,10 @@ import type {
 } from '../../shared/db/types.generated.js';
 import {
   brandScopedOrders,
+  machineScopedById,
   OCCUPYING_RENTAL_STATUSES,
   type BrandScope,
+  type MachineScope,
 } from '../../shared/scoping/index.js';
 
 type Executor = Kysely<DB>;
@@ -139,6 +141,8 @@ export interface OrderSearchFilter {
   readonly fragranceProductId?: string | undefined;
   readonly paymentReference?: string | undefined;
   readonly status?: OrderStatus | undefined;
+  /** Nhân sự chỉ thấy đơn của máy mình phụ trách (ADR-0068). */
+  readonly machineScope?: MachineScope | undefined;
 }
 
 export interface NewOrder {
@@ -603,7 +607,8 @@ export class OrdQueries {
     let base = this.db
       .selectFrom('orders as o')
       .innerJoin('machines as m', 'm.id', 'o.machine_id')
-      .where(brandScopedOrders(scope, 'o'));
+      .where(brandScopedOrders(scope, 'o'))
+      .where(machineScopedById(filter.machineScope ?? { kind: 'UNRESTRICTED' }, 'o.machine_id'));
     if (filter.from) base = base.where('o.created_at', '>=', filter.from);
     if (filter.to) base = base.where('o.created_at', '<', filter.to);
     if (filter.machineId) base = base.where('o.machine_id', '=', filter.machineId);
@@ -638,10 +643,12 @@ export class OrdQueries {
   async listNeedingReview(
     scope: BrandScope,
     page: { readonly page: number; readonly pageSize: number },
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
   ): Promise<{ items: OrderRecord[]; total: number }> {
     const base = this.db
       .selectFrom('orders as o')
       .where(brandScopedOrders(scope, 'o'))
+      .where(machineScopedById(machineScope, 'o.machine_id'))
       .where('o.status', '<>', 'REFUNDED')
       .where((eb) =>
         eb.or([eb('o.needs_manual_review', '=', true), eb('o.status', '=', 'REFUND_PENDING')]),

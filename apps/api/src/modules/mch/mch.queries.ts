@@ -13,7 +13,13 @@ import type {
   SlotStatus,
 } from '../../shared/db/types.generated.js';
 import { REVENUE_ORDER_STATUSES } from '../../shared/rentals/index.js';
-import { HOLDING_RENTAL_STATUSES, OCCUPYING_RENTAL_STATUSES } from '../../shared/scoping/index.js';
+import {
+  HOLDING_RENTAL_STATUSES,
+  OCCUPYING_RENTAL_STATUSES,
+  machineScopedById,
+  machineScopedLocation,
+  type MachineScope,
+} from '../../shared/scoping/index.js';
 import type { SlotOrderCount } from './interest-level.js';
 
 type Executor = Kysely<DB>;
@@ -49,6 +55,8 @@ export interface LocationFilter {
   readonly page: number;
   readonly pageSize: number;
   readonly status?: string | undefined;
+  /** Nhân sự chỉ thấy địa điểm có máy mình phụ trách (ADR-0068). */
+  readonly scope?: MachineScope | undefined;
 }
 
 export interface MachineRecord {
@@ -88,6 +96,8 @@ export interface MachineFilter {
   readonly locationId?: string | undefined;
   readonly status?: MachineConnectionStatus | undefined;
   readonly operatingMode?: MachineOperatingMode | undefined;
+  /** Nhân sự chỉ thấy máy mình phụ trách (ADR-0068). */
+  readonly scope?: MachineScope | undefined;
 }
 
 export interface MachineSlotRecord {
@@ -184,7 +194,9 @@ export class MchQueries {
   // =========================================================================
 
   async listLocations(filter: LocationFilter): Promise<{ items: LocationRecord[]; total: number }> {
-    let query = this.db.selectFrom('locations');
+    let query = this.db
+      .selectFrom('locations')
+      .where(machineScopedLocation(filter.scope ?? { kind: 'UNRESTRICTED' }, 'locations.id'));
     if (filter.status) {
       query = query.where('status', '=', filter.status);
     }
@@ -343,7 +355,9 @@ export class MchQueries {
   // =========================================================================
 
   async listMachines(filter: MachineFilter): Promise<{ items: MachineRecord[]; total: number }> {
-    let query = this.db.selectFrom('machines as m');
+    let query = this.db
+      .selectFrom('machines as m')
+      .where(machineScopedById(filter.scope ?? { kind: 'UNRESTRICTED' }, 'm.id'));
     if (filter.locationId) {
       query = query.where('m.location_id', '=', filter.locationId);
     }

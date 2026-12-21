@@ -7,6 +7,8 @@
  *   2. Phân quyền — có đủ quyền mà @RequirePermissions đòi, và ít nhất một quyền mà
  *                   @RequireAnyPermission liệt kê (FR-AUTH-06, FR-AUTH-08)
  *   3. Xác thực lại — có X-Reauth-Token hợp lệ nếu endpoint gắn @RequireReauth (FR-AUTH-09)
+ *   4. Phạm vi máy — bản ghi endpoint gắn @InMachineScope nằm trên máy người gọi phụ trách (ADR-0068,
+ *                   FR-AUTH-12). Danh sách thì lọc ở truy vấn qua `machineScoped*`, không ở đây.
  *
  * Gộp ba bước vào một guard thay vì ba guard riêng để thứ tự không phụ thuộc vào thứ tự đăng ký
  * provider — phân quyền trước xác thực là lỗi bảo mật, và không nên để nó xảy ra do sắp xếp nhầm.
@@ -18,12 +20,19 @@
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AppError } from '../../shared/errors/index.js';
-import { hasPermission } from '../../shared/scoping/index.js';
+import { DATABASE, type Database } from '../../shared/db/index.js';
+import {
+  hasPermission,
+  machineScopeCheck,
+  resolveMachineScope,
+} from '../../shared/scoping/index.js';
 import { TOKEN_SERVICE } from './auth.tokens.provider.js';
 import {
   ALLOWS_PENDING_PASSWORD,
   ANY_PERMISSIONS,
   IS_PUBLIC,
+  MACHINE_SCOPED,
+  type MachineScopedTarget,
   REQUIRED_PERMISSIONS,
   REQUIRES_REAUTH,
 } from './decorators.js';
@@ -32,6 +41,9 @@ import type { TokenService } from './tokens.js';
 
 interface GuardedRequest {
   headers: Record<string, string | string[] | undefined>;
+  params?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+  body?: unknown;
   user?: AuthenticatedUser;
 }
 
@@ -43,6 +55,7 @@ export class AccessGuard implements CanActivate {
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(TOKEN_SERVICE) private readonly tokens: TokenService,
     @Inject(PrincipalLoader) private readonly loader: PrincipalLoader,
+    @Inject(DATABASE) private readonly db: Database,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -85,6 +98,18 @@ export class AccessGuard implements CanActivate {
       this.tokens.verifyReauth(reauthToken, user.userId);
     }
 
+    // 4. Phạm vi máy
+    const scoped = this.reflector.get<MachineScopedTarget[]>(MACHINE_SCOPED, context.getHandler());
+    if (scoped?.length) {
+      const scope = resolveMachineScope(user);
+      for (const target of scoped) {
+        const id = valueOf(request, target);
+        if (!(await machineScopeCheck(this.db, scope, target.kind, id))) {
+          throw new AppError('FORBIDDEN_SCOPE', 'auth.machineOutOfScope');
+        }
+      }
+    }
+
     return true;
   }
 }
@@ -92,4 +117,13 @@ export class AccessGuard implements CanActivate {
 function header(request: GuardedRequest, name: string): string | undefined {
   const value = request.headers[name];
   return Array.isArray(value) ? value[0] : value;
+}
+
+function valueOf(request: GuardedRequest, target: MachineScopedTarget): unknown {
+  if (target.from === 'param') return request.params?.[target.key];
+  if (target.from === 'query') return request.query?.[target.key];
+  const body = request.body;
+  return body !== null && typeof body === 'object'
+    ? (body as Record<string, unknown>)[target.key]
+    : undefined;
 }

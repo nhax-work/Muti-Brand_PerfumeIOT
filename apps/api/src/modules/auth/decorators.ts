@@ -16,7 +16,13 @@
  */
 
 import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
-import { resolveBrandScope, type BrandScope } from '../../shared/scoping/index.js';
+import {
+  resolveBrandScope,
+  resolveMachineScope,
+  type BrandScope,
+  type MachineScope,
+  type MachineScopedKind,
+} from '../../shared/scoping/index.js';
 import type { AuthenticatedUser } from './principal.loader.js';
 
 export const IS_PUBLIC = 'scentstation:isPublic';
@@ -24,6 +30,7 @@ export const REQUIRED_PERMISSIONS = 'scentstation:requiredPermissions';
 export const ANY_PERMISSIONS = 'scentstation:anyPermissions';
 export const REQUIRES_REAUTH = 'scentstation:requiresReauth';
 export const ALLOWS_PENDING_PASSWORD = 'scentstation:allowsPendingPassword';
+export const MACHINE_SCOPED = 'scentstation:machineScoped';
 
 /** Endpoint không cần đăng nhập: kiosk, webhook thanh toán, đăng nhập, làm mới token. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -85,3 +92,51 @@ export const CurrentBrandScope = createParamDecorator(
     return resolveBrandScope(request.user);
   },
 );
+
+/**
+ * Phạm vi máy của người dùng hiện tại (ADR-0068). Truyền xuống query và dùng các hàm `machineScoped*` trong
+ * `shared/scoping` để lọc danh sách của nhân sự nền tảng theo máy mình phụ trách.
+ */
+export const CurrentMachineScope = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): MachineScope => {
+    const request = context.switchToHttp().getRequest<{ user?: AuthenticatedUser }>();
+    if (!request.user) {
+      throw new Error('@CurrentMachineScope() dùng trên endpoint không yêu cầu đăng nhập');
+    }
+    return resolveMachineScope(request.user);
+  },
+);
+
+export interface MachineScopedTarget {
+  readonly kind: MachineScopedKind;
+  /** Tên tham số chứa id của bản ghi. */
+  readonly key: string;
+  /** Lấy id từ đâu; mặc định tham số đường dẫn. */
+  readonly from: 'param' | 'body' | 'query';
+}
+
+/**
+ * Bản ghi mà endpoint đọc hoặc thao tác phải nằm trên máy người gọi phụ trách (ADR-0068, FR-AUTH-12 AC2).
+ * Ngoài phạm vi trả 403 `FORBIDDEN_SCOPE`. Không có bản ghi thì để handler trả 404 như cũ.
+ *
+ *   @Get(':id') @InMachineScope('maintenanceTicket')
+ *   @Post() @InMachineScope('machine', 'machineId', 'body')
+ *
+ * Gắn nhiều lần được (mỗi lần một bản ghi). Super Admin và Brand Admin không bị kiểm.
+ */
+export const InMachineScope = (
+  kind: MachineScopedKind,
+  key = 'id',
+  from: MachineScopedTarget['from'] = 'param',
+): MethodDecorator => {
+  return (target, propertyKey, descriptor) => {
+    const existing =
+      (Reflect.getMetadata(MACHINE_SCOPED, descriptor.value as object) as
+        MachineScopedTarget[] | undefined) ?? [];
+    SetMetadata(MACHINE_SCOPED, [...existing, { kind, key, from }])(
+      target,
+      propertyKey,
+      descriptor,
+    );
+  };
+};

@@ -10,7 +10,9 @@ import {
   brandScopedByColumn,
   brandScopedOrders,
   HOLDING_RENTAL_STATUSES,
+  machineScopedById,
   type BrandScope,
+  type MachineScope,
 } from '../../shared/scoping/index.js';
 import type {
   AlertSeverity,
@@ -353,7 +355,13 @@ export class RptQueries {
    * FR-RPT-16 (ADR-0062 mục 6): mỗi thương hiệu trong phạm vi một dòng. Thương hiệu chưa thuê slot nào vẫn
    * có dòng, các số đều bằng 0, để nền tảng thấy ai chưa bán.
    */
-  async brandOverview(scope: BrandScope, period: ReportPeriod): Promise<BrandOverviewRow[]> {
+  async brandOverview(
+    scope: BrandScope,
+    period: ReportPeriod,
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
+  ): Promise<BrandOverviewRow[]> {
+    // ADR-0068: nhân sự chỉ thấy thương hiệu đang giữ slot trên máy mình, và số liệu của các máy đó.
+    const staffOnly = machineScope.kind === 'STAFF';
     const { rows } = await sql<{
       brand_id: string;
       brand_name: string;
@@ -375,6 +383,7 @@ export class RptQueries {
           JOIN machine_slots s ON s.id = r.slot_id
           JOIN machines m ON m.id = s.machine_id
          WHERE ${HELD_RENTAL}
+           AND ${machineScopedById(machineScope, 'm.id')}
       )
       SELECT b.id AS brand_id,
              b.name AS brand_name,
@@ -407,8 +416,10 @@ export class RptQueries {
           SELECT count(*) AS order_count, sum(o.amount) AS revenue
             FROM orders o
            WHERE o.brand_id = b.id AND ${countedOrder(scope, period)}
+             AND ${machineScopedById(machineScope, 'o.machine_id')}
         ) sales ON true
        WHERE ${brandScopedByColumn(scope, 'b.id')}
+         AND (${!staffOnly} OR EXISTS (SELECT 1 FROM held h WHERE h.brand_id = b.id))
        ORDER BY b.name, b.id`.execute(this.db);
 
     return rows.map((r) => ({
@@ -450,6 +461,7 @@ export class RptQueries {
     scope: BrandScope,
     brandId: string,
     period: ReportPeriod,
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
   ): Promise<BrandOverviewSlotRow[]> {
     const { rows } = await sql<{
       slot_rental_id: string;
@@ -505,6 +517,7 @@ export class RptQueries {
         ) sales ON true
        WHERE r.brand_id = ${brandId}
          AND ${brandScopedByColumn(scope, 'r.brand_id')}
+         AND ${machineScopedById(machineScope, 'm.id')}
          AND (${HELD_RENTAL} OR coalesce(sales.order_count, 0) > 0)
        ORDER BY m.display_name, m.id, s.slot_number, r.starts_at`.execute(this.db);
 
@@ -597,9 +610,14 @@ export class RptQueries {
   /**
    * FR-RPT-01, FR-RPT-03, FR-RPT-04, FR-RPT-15: Số liệu dashboard nền tảng.
    */
-  async platformDashboard(period: ReportPeriod) {
+  async platformDashboard(
+    period: ReportPeriod,
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
+  ) {
+    // ADR-0068: nhân sự chỉ thấy số liệu của máy mình phụ trách.
     const connRows = await this.db
       .selectFrom('machines')
+      .where(machineScopedById(machineScope, 'machines.id'))
       .select(['status', sql<string>`count(id)`.as('count')])
       .groupBy('status')
       .execute();
@@ -610,6 +628,7 @@ export class RptQueries {
 
     const modeRows = await this.db
       .selectFrom('machines')
+      .where(machineScopedById(machineScope, 'machines.id'))
       .select(['operating_mode', sql<string>`count(id)`.as('count')])
       .groupBy('operating_mode')
       .execute();
@@ -618,7 +637,9 @@ export class RptQueries {
       machinesByOperatingMode[r.operating_mode] = Number(r.count);
     }
 
-    let orderQuery = this.db.selectFrom('orders');
+    let orderQuery = this.db
+      .selectFrom('orders')
+      .where(machineScopedById(machineScope, 'orders.machine_id'));
     if (period.from) orderQuery = orderQuery.where('created_at', '>=', period.from);
     if (period.to) orderQuery = orderQuery.where('created_at', '<', period.to);
 
@@ -634,7 +655,10 @@ export class RptQueries {
       totalOrders += c;
     }
 
-    let revQuery = this.db.selectFrom('orders').where('status', 'in', ['DISPENSED', 'FORFEITED']);
+    let revQuery = this.db
+      .selectFrom('orders')
+      .where('status', 'in', ['DISPENSED', 'FORFEITED'])
+      .where(machineScopedById(machineScope, 'orders.machine_id'));
     if (period.from) revQuery = revQuery.where('paid_at', '>=', period.from);
     if (period.to) revQuery = revQuery.where('paid_at', '<', period.to);
     const revRes = await revQuery
@@ -652,6 +676,7 @@ export class RptQueries {
     const alertRes = await this.db
       .selectFrom('alerts')
       .where('status', 'in', ['OPEN', 'ACKNOWLEDGED'])
+      .where(machineScopedById(machineScope, 'alerts.machine_id'))
       .select((eb) => eb.fn.count<string>('id').as('count'))
       .executeTakeFirst();
     const openAlerts = Number(alertRes?.count ?? 0);
@@ -659,6 +684,7 @@ export class RptQueries {
     const ticketRes = await this.db
       .selectFrom('maintenance_tickets')
       .where('status', 'in', ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_PART', 'POST_TEST'])
+      .where(machineScopedById(machineScope, 'maintenance_tickets.machine_id'))
       .select((eb) => eb.fn.count<string>('id').as('count'))
       .executeTakeFirst();
     const openTickets = Number(ticketRes?.count ?? 0);
@@ -678,6 +704,7 @@ export class RptQueries {
             sql<boolean>`(${period.to ?? null}::timestamptz is null or o.paid_at < ${period.to ?? null})`,
           ),
       )
+      .where(machineScopedById(machineScope, 'm.id'))
       .select([
         'm.id as machine_id',
         'm.serial_number',
@@ -759,11 +786,13 @@ export class RptQueries {
     scope: BrandScope,
     period: ReportPeriod,
     granularity: 'DAY' | 'WEEK' | 'MONTH',
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
   ): Promise<Array<{ bucket: string; orderCount: number; revenue: string }>> {
     const truncUnit = granularity === 'MONTH' ? 'month' : granularity === 'WEEK' ? 'week' : 'day';
 
     const counted = sql<boolean>`o.status in ('DISPENSED', 'FORFEITED')
       and ${brandScopedOrders(scope, 'o')}
+      and ${machineScopedById(machineScope, 'o.machine_id')}
       and (${scope.kind === 'BRAND' ? sql`o.revenue_owner = 'BRAND'` : sql`1=1`})
       and (${period.from ?? null}::timestamptz is null or o.paid_at >= ${period.from ?? null})
       and (${period.to ?? null}::timestamptz is null or o.paid_at < ${period.to ?? null})`;
@@ -792,7 +821,12 @@ export class RptQueries {
    */
   async inventoryReport(
     scope: BrandScope,
-    filter: { lowStockOnly?: boolean; machineId?: string; fragranceProductId?: string },
+    filter: {
+      lowStockOnly?: boolean;
+      machineId?: string;
+      fragranceProductId?: string;
+      machineScope?: MachineScope;
+    },
   ) {
     let base = this.db
       .selectFrom('machine_slots as s')
@@ -807,6 +841,7 @@ export class RptQueries {
     if (scope.kind === 'BRAND') {
       base = base.where('r.brand_id', '=', scope.brandId);
     }
+    if (filter.machineScope) base = base.where(machineScopedById(filter.machineScope, 'm.id'));
     if (filter.machineId) {
       base = base.where('m.id', '=', filter.machineId);
     }
@@ -926,10 +961,12 @@ export class RptQueries {
     from: Date,
     to: Date,
     locationId: string | undefined,
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
   ): Promise<UptimeMachineRow[]> {
     return this.db
       .selectFrom('machines as m')
       .innerJoin('locations as l', 'l.id', 'm.location_id')
+      .where(machineScopedById(machineScope, 'm.id'))
       .where('m.created_at', '<', to)
       .where((eb) =>
         eb.or([eb('m.decommissioned_at', 'is', null), eb('m.decommissioned_at', '>', from)]),

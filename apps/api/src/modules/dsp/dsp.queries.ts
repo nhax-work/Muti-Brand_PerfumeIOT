@@ -13,7 +13,9 @@ import {
   brandScopedByColumn,
   brandScopedOrders,
   HOLDING_RENTAL_STATUSES,
+  machineScopedById,
   type BrandScope,
+  type MachineScope,
 } from '../../shared/scoping/index.js';
 import type {
   CommandStatus,
@@ -132,6 +134,8 @@ export interface CommandSearchFilter {
   readonly machineId?: string | undefined;
   readonly commandType?: DispenseType | undefined;
   readonly status?: CommandStatus | undefined;
+  /** Nhân sự chỉ thấy lệnh của máy mình phụ trách (ADR-0068). */
+  readonly machineScope?: MachineScope | undefined;
 }
 
 /** Lệnh quá hạn chờ phản hồi — xem `DspService.sweepTimeouts`. */
@@ -690,6 +694,9 @@ export class DspQueries {
     if (filter.from) base = base.where('dc.created_at', '>=', filter.from);
     if (filter.to) base = base.where('dc.created_at', '<', filter.to);
     if (filter.machineId) base = base.where('dc.machine_id', '=', filter.machineId);
+    if (filter.machineScope) {
+      base = base.where(machineScopedById(filter.machineScope, 'dc.machine_id'));
+    }
     if (filter.commandType) base = base.where('dc.command_type', '=', filter.commandType);
     if (filter.status) base = base.where('dc.status', '=', filter.status);
 

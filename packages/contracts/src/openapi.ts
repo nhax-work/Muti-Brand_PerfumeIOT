@@ -7180,8 +7180,12 @@ export interface components {
             createdAt: string;
             /** @description Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
             photos?: components["schemas"]["ShipmentPhoto"][];
-            /** @description Danh sách mã tem niêm phong hệ thống sinh cho thương hiệu in và dán lên chai (ADR-0061). Trả null cho Inventory Staff (chỉ xem từ chai vật lý); mảng rỗng với khai báo cũ. */
+            /** @description Danh sách mã tem niêm phong hệ thống sinh cho thương hiệu in và dán lên chai (ADR-0061). Brand Admin, Inventory Staff và Super Admin đều thấy để đối chiếu khi tiếp nhận (ADR-0061 mục 3, cập nhật 2026-12-21); mảng rỗng với khai báo cũ. */
             sealCodes?: string[] | null;
+            /** @description Chỉ có khi khai báo đã tiếp nhận và có chai được tạo: mã tem của từng chai thực tạo, theo thứ tự chai; null với chai không có mã (ADR-0061 mục 3). */
+            receivedSealCodes?: (string | null)[];
+            /** @description Đi cùng receivedSealCodes: dung tích của từng chai thực tạo, cùng thứ tự (ADR-0061 mục 3, ADR-0065). */
+            receivedBottleVolumesMl?: number[];
         };
         EmptyBottleIssue: {
             /** Format: uuid */
@@ -7291,7 +7295,7 @@ export interface components {
             receivedBottleVolumeMl?: number;
             batchNumber: string;
             discrepancyNotes?: string;
-            /** @description Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity` phần tử khi khai báo có `sealCodes`. */
+            /** @description Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity` phần tử, không trùng nhau, khi khai báo có `sealCodes`. Mã không có trong khai báo được nhận nhưng khai báo thành DISCREPANCY và bắt buộc `discrepancyNotes` (ADR-0061 mục 3, cập nhật 2026-12-21). */
             receivedSealCodes?: string[];
             /** @description Chỉ cho khai báo có dung tích từng chai (ADR-0065 mục 8): dung tích đọc trên nhãn từng chai, cùng thứ tự receivedSealCodes; null hoặc bỏ trống cả mảng = đúng như khai của mã tem đó. Khai báo loại này không dùng receivedBottleVolumeMl; chai nào khác khai là sai lệch, ghi chú bắt buộc. */
             receivedBottleVolumesMl?: (number | null)[];

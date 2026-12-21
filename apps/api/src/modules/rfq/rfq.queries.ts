@@ -13,7 +13,12 @@ import type {
   RefillRequestStatus,
   SlotRentalStatus,
 } from '../../shared/db/types.generated.js';
-import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
+import {
+  brandScopedByColumn,
+  machineScopedBySlot,
+  type BrandScope,
+  type MachineScope,
+} from '../../shared/scoping/index.js';
 
 type Executor = Kysely<DB>;
 
@@ -55,6 +60,8 @@ export interface RefillRequestFilter {
   readonly page: number;
   readonly pageSize: number;
   readonly status?: RefillRequestStatus | undefined;
+  /** Nhân viên kho chỉ thấy yêu cầu trên slot của máy mình phụ trách (ADR-0068). */
+  readonly machineScope?: MachineScope | undefined;
 }
 
 @Injectable()
@@ -146,6 +153,8 @@ export class RfqQueries {
   ): Promise<{ items: RefillRequestRecord[]; total: number }> {
     let base = this.base(this.db).where(brandScopedByColumn(scope, 'q.brand_id'));
     if (filter.status) base = base.where('q.status', '=', filter.status);
+    if (filter.machineScope)
+      base = base.where(machineScopedBySlot(filter.machineScope, 'q.slot_id'));
     const [rows, count] = await Promise.all([
       base
         .selectAll()

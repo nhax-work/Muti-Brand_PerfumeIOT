@@ -8,10 +8,12 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
+  InMachineScope,
   RequirePermissions,
   RequireReauth,
   type AuthenticatedUser,
@@ -53,6 +55,7 @@ export class DiagnosticDispenseController {
 
   /** 202: lệnh đã ghi, vòng publish gửi đi; kết quả về sau qua MQTT. */
   @Post(':id/diagnostic-dispense')
+  @InMachineScope('machine')
   @HttpCode(202)
   @RequirePermissions('dispense.diagnostic')
   @RequireReauth()
@@ -63,6 +66,7 @@ export class DiagnosticDispenseController {
 
   /** Read only, scoped to this machine and DIAGNOSTIC; does not require order.view. */
   @Get(':id/diagnostic-dispense/:commandId')
+  @InMachineScope('machine')
   @RequirePermissions('dispense.diagnostic')
   result(@Param() params: unknown) {
     const { id, commandId } = parseBody(
@@ -79,13 +83,18 @@ export class DispenseCommandsController {
   constructor(@Inject(DspService) private readonly service: DspService) {}
 
   @Get('dispense-commands')
-  async search(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async search(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(SearchQuery, rawQuery);
-    const { items, total } = await this.service.searchCommands(scope, query);
+    const { items, total } = await this.service.searchCommands(scope, { ...query, machineScope });
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
   @Get('orders/:id/dispense-command')
+  @InMachineScope('order')
   orderCommand(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,

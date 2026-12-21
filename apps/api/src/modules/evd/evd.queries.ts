@@ -7,6 +7,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
+import { MACHINE_OF, machineScopedById, type MachineScope } from '../../shared/scoping/index.js';
 import type {
   EvidenceKind,
   FootageRequestStatus,
@@ -529,8 +530,13 @@ export class EvdQueries {
     status?: FootageRequestStatus | undefined;
     refillSessionId?: string | undefined;
     slotBottleEventId?: string | undefined;
+    /** Nhân sự chỉ thấy yêu cầu của máy mình phụ trách (ADR-0068). */
+    machineScope?: MachineScope | undefined;
   }): Promise<{ items: FootageRequestRecord[]; total: number }> {
     let base = this.db.selectFrom('footage_requests as fr');
+    if (filter.machineScope) {
+      base = base.where(machineScopedById(filter.machineScope, MACHINE_OF.footageRequest('fr')));
+    }
     if (filter.brandId) base = base.where('fr.brand_id', '=', filter.brandId);
     if (filter.status) base = base.where('fr.status', '=', filter.status);
     if (filter.refillSessionId) {

@@ -151,9 +151,13 @@ export class AutoTicketService implements AlertRaisedHandler, OnModuleInit {
       referenceId: ticket.id,
       at: now,
     };
-    // Như phiếu định kỳ: báo người phụ trách, chưa có ai thì báo mọi người xử lý được bảo trì.
+    // Như phiếu định kỳ: báo người phụ trách, chưa có ai thì chỉ Super Admin (ADR-0068 mục 5).
     if (assignedTo) await this.alr.notifyUsers(tx, notification, [assignedTo]);
-    else await this.alr.notifyPermissionHolders(tx, notification, MAINTENANCE_HANDLE);
+    else {
+      await this.alr.notifyPermissionHolders(tx, notification, MAINTENANCE_HANDLE, {
+        machineId: null,
+      });
+    }
     return true;
   }
 }

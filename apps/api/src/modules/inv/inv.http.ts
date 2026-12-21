@@ -26,10 +26,12 @@ import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { readImageFile, readImageForm } from '../../shared/http/multipart.js';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
+  InMachineScope,
   RequirePermissions,
   RequireReauth,
   type AuthenticatedUser,
@@ -219,10 +221,11 @@ export class ShipmentDeclarationsController {
   async list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
     @Query() rawQuery: unknown,
   ) {
     const query = parseBody(ShipmentQuery, rawQuery);
-    const { items, total } = await this.inv.listShipments(scope, query, actor);
+    const { items, total } = await this.inv.listShipments(scope, { ...query, machineScope }, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -274,6 +277,7 @@ export class ShipmentDeclarationsController {
 
   /** FR-INV-24, 25, 26 */
   @Post(':id/discrepancy-evidence')
+  @InMachineScope('shipmentDeclaration')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   async addDiscrepancyEvidence(
@@ -294,6 +298,7 @@ export class ShipmentDeclarationsController {
   }
 
   @Delete(':id/discrepancy-evidence/:evidenceId')
+  @InMachineScope('shipmentDeclaration')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   removeDiscrepancyEvidence(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
@@ -305,6 +310,7 @@ export class ShipmentDeclarationsController {
   }
 
   @Post(':id/receive')
+  @InMachineScope('shipmentDeclaration')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   receive(
@@ -321,6 +327,7 @@ export class ShipmentDeclarationsController {
 
   /** Nhân sự kho từ chối khai báo gửi hàng kèm lý do bắt buộc. */
   @Post(':id/reject')
+  @InMachineScope('shipmentDeclaration')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   reject(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
@@ -335,14 +342,19 @@ export class InventoryBatchesController {
 
   /** FR-INV-01, 21, 34 */
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async list(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(BatchQuery, rawQuery);
-    const { items, total } = await this.inv.listBatches(scope, query);
+    const { items, total } = await this.inv.listBatches(scope, { ...query, machineScope });
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
   /** FR-INV-01 */
   @Post()
+  @InMachineScope('brand', 'brandId', 'body')
   @RequirePermissions(INVENTORY_MANAGE)
   create(@CurrentUser() actor: AuthenticatedUser, @Body() body: unknown) {
     return this.inv.createBatch(actor, parseBody(BatchCreateBody, body));
@@ -396,16 +408,18 @@ export class BottlesController {
   async list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
     @Query() rawQuery: unknown,
   ) {
     const query = parseBody(BottleQuery, rawQuery);
     // Mã tem chỉ trả cho Super Admin (ADR-0061) — service ẩn đối với Inventory Staff.
-    const { items, total } = await this.inv.listBottles(scope, query, actor);
+    const { items, total } = await this.inv.listBottles(scope, { ...query, machineScope }, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
   /** FR-INV-02, 03, 05 */
   @Post()
+  @InMachineScope('inventoryBatch', 'batchId', 'body')
   @RequirePermissions(INVENTORY_MANAGE)
   register(@CurrentUser() actor: AuthenticatedUser, @Body() body: unknown) {
     return this.inv.registerBottle(actor, parseBody(BottleCreateBody, body));
@@ -416,6 +430,7 @@ export class BottlesController {
    * `SHIPMENT_PHOTO_MAX_PER_KIND` ảnh hư hỏng ở `photos`.
    */
   @Post(':id/mark-damaged')
+  @InMachineScope('bottle')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_ADJUST)
   @RequireReauth()
@@ -447,6 +462,7 @@ export class BottlesController {
 
   /** FR-INV-17 */
   @Get(':id/history')
+  @InMachineScope('bottle')
   async history(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -474,14 +490,19 @@ export class RefillSessionsController {
 
   /** FR-INV-13: Brand Admin chỉ thấy phiếu trên slot mình thuê. */
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async list(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(RefillQuery, rawQuery);
-    const { items, total } = await this.inv.listRefillSessions(scope, query);
+    const { items, total } = await this.inv.listRefillSessions(scope, { ...query, machineScope });
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
   /** FR-INV-29, 30, 32 */
   @Post()
+  @InMachineScope('slot', 'slotId', 'body')
   @RequirePermissions(INVENTORY_MANAGE)
   open(@CurrentUser() actor: AuthenticatedUser, @Body() body: unknown) {
     return this.inv.openRefillSession(actor, parseBody(RefillOpenBody, body));
@@ -489,6 +510,7 @@ export class RefillSessionsController {
 
   /** FR-INV-31, 35 */
   @Post(':id/close')
+  @InMachineScope('refillSession')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   async close(
@@ -518,6 +540,7 @@ export class RefillSessionsController {
 
   /** ADR-0028 */
   @Post(':id/cancel')
+  @InMachineScope('refillSession')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   cancel(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
@@ -541,10 +564,11 @@ export class DecantSessionsController {
   async list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
     @Query() rawQuery: unknown,
   ) {
     const query = parseBody(DecantQuery, rawQuery);
-    const { items, total } = await this.decants.list(scope, query, actor);
+    const { items, total } = await this.decants.list(scope, { ...query, machineScope }, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -578,6 +602,7 @@ export class DecantSessionsController {
   }
 
   @Get(':id')
+  @InMachineScope('decantSession')
   get(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -588,6 +613,7 @@ export class DecantSessionsController {
 
   /** FR-INV-40 AC8, ADR-0041: hủy phiếu chiết nhập sai — xác thực lại như điều chỉnh tồn kho. */
   @Post(':id/cancel')
+  @InMachineScope('decantSession')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   @RequireReauth()
@@ -601,6 +627,7 @@ export class DecantSessionsController {
 
   /** ADR-0038 mục 5.3: in hoặc in lại tem niêm phong. */
   @Get(':id/seal-labels')
+  @InMachineScope('decantSession')
   @RequirePermissions(INVENTORY_MANAGE)
   sealLabels(
     @CurrentUser() actor: AuthenticatedUser,
@@ -647,14 +674,16 @@ export class EmptyBottleIssuesController {
   async list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
     @Query() rawQuery: unknown,
   ) {
     const query = parseBody(EmptyIssueQuery, rawQuery);
-    const { items, total } = await this.emptyBottles.list(scope, query, actor);
+    const { items, total } = await this.emptyBottles.list(scope, { ...query, machineScope }, actor);
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
   @Post()
+  @InMachineScope('brand', 'brandId', 'body')
   create(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -664,6 +693,7 @@ export class EmptyBottleIssuesController {
   }
 
   @Post(':id/packing-photos')
+  @InMachineScope('emptyBottleIssue')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   async addPackingPhoto(
@@ -680,6 +710,7 @@ export class EmptyBottleIssuesController {
   }
 
   @Post(':id/prepare-box-seal')
+  @InMachineScope('emptyBottleIssue')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   prepareBoxSeal(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
@@ -687,6 +718,7 @@ export class EmptyBottleIssuesController {
   }
 
   @Post(':id/issue')
+  @InMachineScope('emptyBottleIssue')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   issue(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
@@ -772,8 +804,11 @@ export class RefillWorklistController {
   /** ADR-0026: việc cần nạp của Inventory Staff. */
   @Get()
   @RequirePermissions(INVENTORY_MANAGE)
-  async list(@CurrentBrandScope() scope: BrandScope) {
-    return { items: await this.inv.refillWorklist(scope) };
+  async list(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+  ) {
+    return { items: await this.inv.refillWorklist(scope, machineScope) };
   }
 }
 
@@ -783,6 +818,7 @@ export class SlotBottleController {
 
   /** FR-INV-15: Tháo chai khỏi slot về kho (ADR-0019, FR-MCH-17). */
   @Delete(':id/bottle')
+  @InMachineScope('slot')
   @RequirePermissions(INVENTORY_MANAGE)
   removeBottle(
     @CurrentUser() actor: AuthenticatedUser,
@@ -795,6 +831,7 @@ export class SlotBottleController {
 
   /** Thủ công nhắc Brand Admin gửi thêm nước hoa về kho cho slot. */
   @Post(':id/notify-restock')
+  @InMachineScope('slot')
   @RequirePermissions(INVENTORY_MANAGE)
   @HttpCode(200)
   notifyRestock(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
@@ -808,6 +845,8 @@ export class InventoryAdjustmentsController {
 
   /** FR-INV-16: Điều chỉnh tồn kho kèm lý do bắt buộc (FR-AUTH-09). */
   @Post()
+  @InMachineScope('slot', 'slotId', 'body')
+  @InMachineScope('bottle', 'bottleId', 'body')
   @RequirePermissions(INVENTORY_ADJUST)
   @RequireReauth()
   create(@CurrentUser() actor: AuthenticatedUser, @Body() body: unknown) {

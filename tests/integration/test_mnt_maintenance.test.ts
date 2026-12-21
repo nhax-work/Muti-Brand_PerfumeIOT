@@ -77,11 +77,12 @@ afterEach(async () => {
   await client.query(
     `UPDATE machines
         SET operating_mode = 'NORMAL', maintenance_ticket_id = NULL,
-            operations_staff_id = NULL, periodic_maintenance_interval_days = 30,
+            operations_staff_id = $2, periodic_maintenance_interval_days = 30,
             next_periodic_maintenance_at = now() + interval '30 days',
             last_periodic_maintenance_at = NULL, last_periodic_reminder_for = NULL
       WHERE id = $1`,
-    [fx.machineId],
+    // ADR-0068: nhân viên vận hành chỉ thao tác trên máy mình phụ trách.
+    [fx.machineId, opsStaff.userId],
   );
   // Phiếu tự tạo từ cảnh báo (FR-ALR-13) trỏ tới cảnh báo — xóa trước.
   await client.query(
@@ -300,9 +301,12 @@ describe('PASS tự mở bán khi máy vào bảo trì nhờ phiếu (ADR-0037 m
     });
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json().details.messageKey).toBe('mnt.startRequired');
-    expect((await ops('GET', `/maintenance-tickets/${id}`)).json().status).toBe('OPEN');
+    // Máy có người phụ trách nên phiếu tự giao cho họ (ADR-0066, ADR-0068).
+    expect((await ops('GET', `/maintenance-tickets/${id}`)).json().status).toBe('ASSIGNED');
     await start(id);
-    expect((await ops('GET', `/maintenance-tickets/${id}`)).json().assignedTo).toBeUndefined();
+    expect((await ops('GET', `/maintenance-tickets/${id}`)).json().assignedTo).toBe(
+      opsStaff.userId,
+    );
   });
   it('test_FR_MNT_12_forced_maintenance_not_auto_restored — ép bảo trì rồi phiếu cũ PASS thì máy vẫn dừng', async () => {
     const id = await createTicket();
@@ -423,17 +427,17 @@ describe('Tự tạo phiếu khi nhân viên tự chuyển máy sang bảo trì 
     expect(rest).toEqual([]);
     expect(ticket).toMatchObject({
       category: 'OPERATOR_MAINTENANCE',
-      status: 'OPEN',
+      status: 'ASSIGNED',
       priority: 'MEDIUM',
       description: 'Kiểm tra vòi',
-      assigned_to: null,
+      assigned_to: opsStaff.userId,
     });
     expect(await machine()).toMatchObject({
       operating_mode: 'MAINTENANCE',
       maintenance_ticket_id: ticket!.id,
     });
     expect(await activities(ticket!.id)).toEqual([
-      { activity_type: 'CREATED', to_status: 'OPEN', actor_id: opsStaff.userId },
+      { activity_type: 'CREATED', to_status: 'ASSIGNED', actor_id: opsStaff.userId },
     ]);
     const audit = await client.query(
       `SELECT actor_id FROM audit_logs WHERE action = 'mnt.ticket.created' AND target_id = $1`,
@@ -455,7 +459,12 @@ describe('Tự tạo phiếu khi nhân viên tự chuyển máy sang bảo trì 
       fx.machineId,
       inventoryStaff.userId,
     ]);
-    const res = await setMode({ operatingMode: 'MAINTENANCE', force: true, reason: 'Chai vỡ' });
+    // Người ép không phụ trách máy nữa nên dùng Super Admin (ADR-0068).
+    const superToken = (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken;
+    const res = await superAdmin('PUT', `/machines/${fx.machineId}/mode`, {
+      payload: { operatingMode: 'MAINTENANCE', force: true, reason: 'Chai vỡ' },
+      headers: { 'x-reauth-token': await reauth(app, superToken, TEST_PASSWORD) },
+    });
     expect(res.statusCode, res.body).toBe(200);
     const [ticket, ...rest] = await tickets();
     expect(rest).toEqual([]);
@@ -775,12 +784,16 @@ describe('Kiểm tra định kỳ (FR-MNT-18, FR-MNT-19)', () => {
     expect(denied.statusCode).toBe(403);
   });
 
-  it('test_FR_MNT_19_unassigned_machine — máy chưa gán nhân viên vẫn có phiếu, báo mọi người xử lý được bảo trì', async () => {
+  it('test_FR_MNT_19_unassigned_machine — máy chưa gán nhân viên vẫn có phiếu, chỉ báo Super Admin (ADR-0068)', async () => {
+    await client.query(`UPDATE machines SET operations_staff_id = NULL WHERE id = $1`, [
+      fx.machineId,
+    ]);
     await setDue(DAY_MS);
     await mnt.runPeriodicMaintenance();
 
     expect(await periodicTickets()).toMatchObject([{ status: 'OPEN', assigned_to: null }]);
-    expect(await notificationsOf(opsStaff.userId, 'PERIODIC_MAINTENANCE_REMINDER')).toBe(1);
+    expect(await notificationsOf(fx.superAdminId, 'PERIODIC_MAINTENANCE_REMINDER')).toBe(1);
+    expect(await notificationsOf(opsStaff.userId, 'PERIODIC_MAINTENANCE_REMINDER')).toBe(0);
     expect(await notificationsOf(inventoryStaff.userId, 'PERIODIC_MAINTENANCE_REMINDER')).toBe(0);
   });
 

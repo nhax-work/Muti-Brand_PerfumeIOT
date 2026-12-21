@@ -19,7 +19,12 @@ import type {
   MachineConnectionStatus,
   MachineOperatingMode,
 } from '../../shared/db/types.generated.js';
-import { brandHoldsSlotNow, type BrandScope } from '../../shared/scoping/index.js';
+import {
+  brandHoldsSlotNow,
+  machineScopedById,
+  type BrandScope,
+  type MachineScope,
+} from '../../shared/scoping/index.js';
 import { doorOpenOn, openRefillSessionOn, salesStopReason } from '../ord/index.js';
 
 export type MachineSalesStop = Schema<'MachineSalesStop'>;
@@ -48,7 +53,10 @@ export class SalesStopsService {
     @Inject(DoorAccessStore) private readonly doorAccess: DoorAccessStore,
   ) {}
 
-  async list(scope: BrandScope): Promise<MachineSalesStop[]> {
+  async list(
+    scope: BrandScope,
+    machineScope: MachineScope = { kind: 'UNRESTRICTED' },
+  ): Promise<MachineSalesStop[]> {
     const accessIds = this.doorAccess.activeMachineIds();
     const holdsSlot =
       scope.kind === 'UNRESTRICTED'
@@ -84,6 +92,7 @@ export class SalesStopsService {
        WHERE (m.status <> 'ONLINE' OR m.operating_mode <> 'NORMAL' OR rs.id IS NOT NULL
               OR m.id = ANY(${accessIds}::uuid[]) OR ${doorOpenOn('m.id')})
          AND ${holdsSlot}
+         AND ${machineScopedById(machineScope, 'm.id')}
        ORDER BY m.display_name`.execute(this.db);
 
     const items: MachineSalesStop[] = [];

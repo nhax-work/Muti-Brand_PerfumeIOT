@@ -3,7 +3,11 @@ import type { Schema } from '@scentstation/contracts';
 import type { Kysely, Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import type { EmptyBottleIssueStatus } from '../../shared/db/types.generated.js';
-import { brandScopedByColumn, type BrandScope } from '../../shared/scoping/index.js';
+import {
+  brandScopedByColumn,
+  machineScopedBrand,
+  type BrandScope,
+} from '../../shared/scoping/index.js';
 import type { EmptyBottleIssueRecord, PageFilter } from './inv.queries.js';
 
 type Executor = Kysely<DB>;
@@ -52,7 +56,8 @@ export class EmptyBottleQueries {
   ): Promise<{ items: EmptyBottleIssueRecord[]; total: number }> {
     let countQ = this.db
       .selectFrom('empty_bottle_issues as e')
-      .where(brandScopedByColumn(scope, 'e.brand_id'));
+      .where(brandScopedByColumn(scope, 'e.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? { kind: 'UNRESTRICTED' }, 'e.brand_id'));
     if (filter.status) countQ = countQ.where('e.status', '=', filter.status);
     const { total } = await countQ
       .select((eb) => eb.fn.countAll<string>().as('total'))
@@ -60,6 +65,7 @@ export class EmptyBottleQueries {
 
     const rows = await this.baseQuery(this.db)
       .where(brandScopedByColumn(scope, 'e.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? { kind: 'UNRESTRICTED' }, 'e.brand_id'))
       .$if(filter.status !== undefined, (qb) => qb.where('e.status', '=', filter.status!))
       .orderBy('e.created_at', 'desc')
       .orderBy('e.id', 'desc')

@@ -22,10 +22,12 @@ import { z } from 'zod';
 import { SPEC_CONSTRAINTS } from '../../shared/config/constraints.generated.js';
 import { readNamedFileForm } from '../../shared/http/multipart.js';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
+  InMachineScope,
   Public,
   RequirePermissions,
   RequireReauth,
@@ -96,9 +98,9 @@ export class LocationsController {
   /** FR-MCH-03: Danh sách địa điểm */
   @Get()
   @RequirePermissions(MACHINE_VIEW)
-  async list(@Query() query: unknown) {
+  async list(@CurrentMachineScope() scope: MachineScope, @Query() query: unknown) {
     const filter = parseBody(LocationListQuery, query);
-    const { items, total } = await this.mch.listLocations(filter);
+    const { items, total } = await this.mch.listLocations({ ...filter, scope });
     return { items, meta: { page: filter.page, pageSize: filter.pageSize, total } };
   }
 
@@ -113,6 +115,7 @@ export class LocationsController {
   /** Chi tiết địa điểm */
   @Get(':id')
   @RequirePermissions(MACHINE_VIEW)
+  @InMachineScope('location')
   get(@Param('id') id: string) {
     return this.mch.getLocation(parseBody(IdParam, id));
   }
@@ -197,9 +200,9 @@ export class MachinesController {
   /** FR-MCH-08..10: Danh sách máy */
   @Get()
   @RequirePermissions(MACHINE_VIEW)
-  async list(@Query() query: unknown) {
+  async list(@CurrentMachineScope() scope: MachineScope, @Query() query: unknown) {
     const filter = parseBody(MachineListQuery, query);
-    const { items, total } = await this.mch.listMachines(filter);
+    const { items, total } = await this.mch.listMachines({ ...filter, scope });
     return { items, meta: { page: filter.page, pageSize: filter.pageSize, total } };
   }
 
@@ -214,6 +217,7 @@ export class MachinesController {
   /** FR-MCH-08..10: Chi tiết máy */
   @Get(':id')
   @RequirePermissions(MACHINE_VIEW)
+  @InMachineScope('machine')
   get(@Param('id') id: string) {
     return this.mch.getMachine(parseBody(IdParam, id));
   }
@@ -268,6 +272,7 @@ export class MachinesController {
   /** FR-MCH-23 (ADR-0066 mục 3): nhật ký chai của máy, mới nhất trước. */
   @Get(':id/bottle-events')
   @RequirePermissions(MACHINE_OPERATE)
+  @InMachineScope('machine')
   async bottleEvents(@Param('id') id: string, @Query() query: unknown) {
     const validatedId = parseBody(IdParam, id);
     const filter = parseBody(BottleEventListQuery, query);
@@ -278,6 +283,7 @@ export class MachinesController {
   /** FR-MCH-11, FR-MNT-05, FR-MNT-17: Đổi chế độ hoạt động máy. Thao tác nhạy cảm (FR-AUTH-09). */
   @Put(':id/mode')
   @RequirePermissions(MACHINE_OPERATE)
+  @InMachineScope('machine')
   @RequireReauth()
   setMode(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() body: unknown) {
     const validatedId = parseBody(IdParam, id);
@@ -295,6 +301,7 @@ export class MachinesController {
   /** FR-MCH-15..17: Danh sách slots của máy */
   @Get(':id/slots')
   @RequirePermissions(MACHINE_VIEW)
+  @InMachineScope('machine')
   listSlots(@Param('id') id: string) {
     return this.mch.listSlotsByMachine(parseBody(IdParam, id));
   }
@@ -302,6 +309,7 @@ export class MachinesController {
   /** FR-MCH-13: Lịch sử chuyển trạng thái kết nối và chế độ hoạt động của máy. */
   @Get(':id/status-history')
   @RequirePermissions(MACHINE_VIEW)
+  @InMachineScope('machine')
   async listStatusHistory(@Param('id') id: string, @Query() query: unknown) {
     const validatedId = parseBody(IdParam, id);
     const filter = parseBody(PageQuery, query);
@@ -402,6 +410,7 @@ export class SlotsController {
   /** Chi tiết một slot */
   @Get(':id')
   @RequirePermissions(MACHINE_VIEW)
+  @InMachineScope('slot')
   get(@Param('id') id: string) {
     return this.mch.getSlot(parseBody(IdParam, id));
   }
@@ -422,6 +431,7 @@ export class SlotsController {
   /** FR-MCH-12: Bật / tắt slot từ xa */
   @Put(':id/enabled')
   @RequirePermissions(MACHINE_OPERATE)
+  @InMachineScope('slot')
   setEnabled(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
@@ -439,6 +449,7 @@ export class SlotsController {
   @Post(':id/bottle-check')
   @HttpCode(200)
   @RequirePermissions(MACHINE_OPERATE)
+  @InMachineScope('slot')
   async confirmBottle(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id') id: string,
@@ -475,8 +486,11 @@ export class MachineSalesStopsController {
   constructor(@Inject(SalesStopsService) private readonly salesStops: SalesStopsService) {}
 
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope) {
-    return { items: await this.salesStops.list(scope) };
+  async list(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+  ) {
+    return { items: await this.salesStops.list(scope, machineScope) };
   }
 }
 
@@ -486,6 +500,7 @@ export class RentalBottleEventsController {
   constructor(@Inject(BottleCheckService) private readonly bottleCheck: BottleCheckService) {}
 
   @Get(':id/bottle-events')
+  @InMachineScope('slotRental')
   async list(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,

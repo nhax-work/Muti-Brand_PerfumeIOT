@@ -50,7 +50,7 @@ export class BatchExpiryService {
           await this.alr.notifyUsers(
             tx,
             notification,
-            await this.queries.findActiveInventoryStaff(tx),
+            await this.queries.findActiveInventoryStaff(tx, batch.brandId),
           );
           return true;
         });

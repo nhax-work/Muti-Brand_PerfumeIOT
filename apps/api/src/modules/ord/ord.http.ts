@@ -20,10 +20,12 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
+  InMachineScope,
   Public,
   RequirePermissions,
   type AuthenticatedUser,
@@ -174,9 +176,13 @@ export class OrdersController {
   constructor(@Inject(OrdService) private readonly service: OrdService) {}
 
   @Get()
-  async search(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async search(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(SearchQuery, rawQuery);
-    const { items, total } = await this.service.search(scope, query);
+    const { items, total } = await this.service.search(scope, { ...query, machineScope });
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -187,13 +193,18 @@ export class OrdersController {
    */
   @Get('manual-review')
   @RequirePermissions('order.refund')
-  async manualReview(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async manualReview(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const page = parseBody(PageQuery, rawQuery);
-    const { items, total } = await this.service.listNeedingReview(scope, page);
+    const { items, total } = await this.service.listNeedingReview(scope, page, machineScope);
     return { items, meta: { page: page.page, pageSize: page.pageSize, total } };
   }
 
   @Get(':id')
+  @InMachineScope('order')
   get(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -204,6 +215,7 @@ export class OrdersController {
   }
 
   @Get(':id/history')
+  @InMachineScope('order')
   history(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,

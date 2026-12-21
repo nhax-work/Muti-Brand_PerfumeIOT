@@ -20,3 +20,14 @@ export {
   lockBrandHold,
   type BrandHoldPeriod,
 } from './brand-hold.js';
+export type { MachineScope, MachineScopedKind } from './machine-scope.js';
+export {
+  resolveMachineScope,
+  machineScopedById,
+  machineScopedBySlot,
+  machineScopedLocation,
+  machineScopedBrand,
+  machineScopedBottle,
+  machineScopeCheck,
+  MACHINE_OF,
+} from './machine-scope.js';

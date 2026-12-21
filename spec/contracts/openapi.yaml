@@ -31,6 +31,13 @@ info:
     Đơn hàng có `revenueOwner = PLATFORM` (hàng đã thanh lý) **không** hiển thị cho Brand Admin
     (FR-REV-06, FR-EXP-20) — lọc theo `revenueOwner`, không phải chỉ theo `brandId`.
 
+    ## Giới hạn nhân sự theo máy phụ trách (ADR-0068, FR-AUTH-12)
+
+    Operations Staff chỉ thấy máy có `operationsStaffId` là mình, Inventory Staff chỉ thấy máy có
+    `inventoryStaffId` là mình (FR-MCH-22); hàng trong kho chỉ của thương hiệu đang thuê slot trên các máy đó.
+    Danh sách tự lọc; chi tiết hay thao tác trên bản ghi của máy khác trả `FORBIDDEN_SCOPE` (403). Máy chưa có
+    người phụ trách vai trò nào thì chỉ Platform Super Admin thấy phần đó.
+
     ## Bốn vai trò
 
     `PLATFORM_SUPER_ADMIN` · `OPERATIONS_STAFF` · `INVENTORY_STAFF` · `BRAND_ADMIN`
@@ -204,6 +211,8 @@ components:
           examples:
             forbiddenScope:
               value: { code: FORBIDDEN_SCOPE, message: Tài nguyên ngoài phạm vi slot của thương hiệu }
+            machineOutOfScope:
+              value: { code: FORBIDDEN_SCOPE, message: Bạn không phụ trách máy này }
             reauthRequired:
               value: { code: REAUTH_REQUIRED, message: Thao tác này cần xác thực lại mật khẩu }
     NotFound:
@@ -2717,9 +2726,21 @@ components:
         sealCodes:
           type: [array, 'null']
           description: >-
-            Danh sách mã tem niêm phong hệ thống sinh cho thương hiệu in và dán lên chai (ADR-0061).
-            Trả null cho Inventory Staff (chỉ xem từ chai vật lý); mảng rỗng với khai báo cũ.
+            Danh sách mã tem niêm phong hệ thống sinh cho thương hiệu in và dán lên chai (ADR-0061). Brand Admin,
+            Inventory Staff và Super Admin đều thấy để đối chiếu khi tiếp nhận (ADR-0061 mục 3, cập nhật
+            2026-12-21); mảng rỗng với khai báo cũ.
           items: { type: string }
+        receivedSealCodes:
+          type: array
+          description: >-
+            Chỉ có khi khai báo đã tiếp nhận và có chai được tạo: mã tem của từng chai thực tạo, theo thứ tự
+            chai; null với chai không có mã (ADR-0061 mục 3).
+          items: { type: ['string', 'null'] }
+        receivedBottleVolumesMl:
+          type: array
+          description: >-
+            Đi cùng receivedSealCodes: dung tích của từng chai thực tạo, cùng thứ tự (ADR-0061 mục 3, ADR-0065).
+          items: { type: number }
     EmptyBottleIssue:
       type: object
       required: [id, brandId, requestedQuantity, status, requestedBy, createdAt, updatedAt]
@@ -2863,7 +2884,8 @@ components:
           type: array
           description: >-
             Danh sách mã tem đọc từ chai vật lý thực nhận (ADR-0061). Bắt buộc đủ `receivedQuantity`
-            phần tử khi khai báo có `sealCodes`.
+            phần tử, không trùng nhau, khi khai báo có `sealCodes`. Mã không có trong khai báo được nhận nhưng
+            khai báo thành DISCREPANCY và bắt buộc `discrepancyNotes` (ADR-0061 mục 3, cập nhật 2026-12-21).
           items: { type: string }
         receivedBottleVolumesMl:
           type: array

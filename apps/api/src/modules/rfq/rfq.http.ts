@@ -9,10 +9,12 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
+  InMachineScope,
   RequirePermissions,
   type AuthenticatedUser,
 } from '../auth/index.js';
@@ -53,9 +55,13 @@ export class RefillRequestsController {
 
   /** FR-RFQ-04, 10 */
   @Get()
-  async list(@CurrentBrandScope() scope: BrandScope, @Query() rawQuery: unknown) {
+  async list(
+    @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(ListQuery, rawQuery);
-    const { items, total } = await this.service.list(scope, query);
+    const { items, total } = await this.service.list(scope, { ...query, machineScope });
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -72,6 +78,7 @@ export class RefillRequestsController {
 
   /** FR-RFQ-06 AC1 */
   @Post(':id/accept')
+  @InMachineScope('refillRequest')
   @HttpCode(200)
   @RequirePermissions(REFILL_FULFILL)
   accept(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
@@ -80,6 +87,7 @@ export class RefillRequestsController {
 
   /** FR-RFQ-06 AC2, AC3 */
   @Post(':id/reject')
+  @InMachineScope('refillRequest')
   @HttpCode(200)
   @RequirePermissions(REFILL_FULFILL)
   reject(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown, @Body() body: unknown) {
@@ -89,6 +97,7 @@ export class RefillRequestsController {
 
   /** FR-RFQ-07 */
   @Post(':id/schedule')
+  @InMachineScope('refillRequest')
   @HttpCode(200)
   @RequirePermissions(REFILL_FULFILL)
   schedule(
@@ -102,6 +111,7 @@ export class RefillRequestsController {
 
   /** FR-RFQ-04 AC2 */
   @Post(':id/cancel')
+  @InMachineScope('refillRequest')
   @HttpCode(200)
   @RequirePermissions(REFILL_FULFILL)
   cancel(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {

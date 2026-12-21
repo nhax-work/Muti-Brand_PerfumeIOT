@@ -9,7 +9,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { Schema } from '@scentstation/contracts';
-import { sql, type ExpressionBuilder, type Kysely, type Transaction } from 'kysely';
+import { sql, type ExpressionBuilder, type Kysely, type SqlBool, type Transaction } from 'kysely';
 import { DATABASE, type Database, type DB } from '../../shared/db/index.js';
 import {
   bottleSwapObserved,
@@ -35,7 +35,13 @@ import {
   brandScopedByColumn,
   HOLDING_RENTAL_STATUSES,
   lockBrandHold,
+  machineScopedBottle,
+  machineScopedBrand,
+  machineScopedById,
+  machineScopedBySlot,
+  OCCUPYING_RENTAL_STATUSES,
   type BrandScope,
+  type MachineScope,
 } from '../../shared/scoping/index.js';
 
 type Executor = Kysely<DB>;
@@ -65,6 +71,8 @@ export interface ShipmentRecord {
   readonly sealCodes: readonly string[];
   /** Dung tích khai từng chai, cùng thứ tự `sealCodes`; rỗng khi khai một dung tích chung (ADR-0065). */
   readonly declaredBottleVolumesMl: readonly number[];
+  /** Chai thực tế đã tạo khi tiếp nhận (theo thứ tự mã chai) để đối chiếu phần đã chỉnh sửa. */
+  readonly receivedBottles: readonly { sealCode: string | null; volumeMl: number }[];
   /** Ảnh thương hiệu gửi kèm khai báo, cũ trước mới sau (ADR-0024). */
   readonly photos: readonly ShipmentPhotoRecord[];
 }
@@ -275,7 +283,11 @@ export interface StockableRental {
 export interface PageFilter {
   readonly page: number;
   readonly pageSize: number;
+  /** Nhân viên kho chỉ thấy phần của máy mình phụ trách (ADR-0068). */
+  readonly machineScope?: MachineScope | undefined;
 }
+
+export const NO_MACHINE_SCOPE: MachineScope = { kind: 'UNRESTRICTED' };
 
 const SHIPMENT_COLUMNS = [
   'd.id',
@@ -479,6 +491,15 @@ export class InvQueries {
                           ORDER BY p.created_at, p.id)
             FROM shipment_declaration_photos p
            WHERE p.declaration_id = d.id), '[]'::json)`.as('photos'),
+      )
+      .select(
+        sql<ReceivedBottleJson[]>`coalesce((
+          SELECT json_agg(json_build_object('sealCode', b.seal_code,
+                                            'volumeMl', b.initial_volume_ml::float8)
+                          ORDER BY b.identifier)
+            FROM bottles b
+            JOIN inventory_batches rb2 ON rb2.id = b.batch_id
+           WHERE rb2.source_declaration_id = d.id), '[]'::json)`.as('received_bottles'),
       );
   }
 
@@ -488,7 +509,8 @@ export class InvQueries {
   ): Promise<{ items: ShipmentRecord[]; total: number }> {
     let base = this.db
       .selectFrom('brand_shipment_declarations as d')
-      .where(brandScopedByColumn(scope, 'd.brand_id'));
+      .where(brandScopedByColumn(scope, 'd.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? NO_MACHINE_SCOPE, 'd.brand_id'));
     if (filter.status) base = base.where('d.status', '=', filter.status);
 
     const { total } = await base
@@ -496,6 +518,7 @@ export class InvQueries {
       .executeTakeFirstOrThrow();
     const rows = await this.shipmentQuery(this.db)
       .where(brandScopedByColumn(scope, 'd.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? NO_MACHINE_SCOPE, 'd.brand_id'))
       .$if(filter.status !== undefined, (qb) => qb.where('d.status', '=', filter.status!))
       .orderBy('d.created_at', 'desc')
       .orderBy('d.id', 'desc')
@@ -795,7 +818,8 @@ export class InvQueries {
   ): Promise<{ items: BatchRecord[]; total: number }> {
     let base = this.db
       .selectFrom('inventory_batches as b')
-      .where(brandScopedByColumn(scope, 'b.brand_id'));
+      .where(brandScopedByColumn(scope, 'b.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? NO_MACHINE_SCOPE, 'b.brand_id'));
     if (filter.fragranceProductId) {
       base = base.where('b.fragrance_product_id', '=', filter.fragranceProductId);
     }
@@ -808,6 +832,7 @@ export class InvQueries {
 
     const rows = await this.batchQuery(this.db)
       .where(brandScopedByColumn(scope, 'b.brand_id'))
+      .where(machineScopedBrand(filter.machineScope ?? NO_MACHINE_SCOPE, 'b.brand_id'))
       .$if(filter.fragranceProductId !== undefined, (qb) =>
         qb.where('b.fragrance_product_id', '=', filter.fragranceProductId!),
       )
@@ -1048,7 +1073,10 @@ export class InvQueries {
     },
   ): Promise<{ items: BottleRecord[]; total: number }> {
     const ownedByBrand = scope.kind === 'BRAND';
-    let base = this.db.selectFrom('bottles as bt').where(brandScopedByColumn(scope, 'bt.brand_id'));
+    let base = this.db
+      .selectFrom('bottles as bt')
+      .where(brandScopedByColumn(scope, 'bt.brand_id'))
+      .where(machineScopedBottle(filter.machineScope ?? NO_MACHINE_SCOPE, 'bt.id', 'bt.brand_id'));
     if (ownedByBrand) base = base.where('bt.owner', '=', 'BRAND');
     if (filter.status) base = base.where('bt.status', '=', filter.status);
     if (filter.batchId) base = base.where('bt.batch_id', '=', filter.batchId);
@@ -1062,6 +1090,7 @@ export class InvQueries {
 
     const rows = await this.bottleQuery(this.db)
       .where(brandScopedByColumn(scope, 'bt.brand_id'))
+      .where(machineScopedBottle(filter.machineScope ?? NO_MACHINE_SCOPE, 'bt.id', 'bt.brand_id'))
       .$if(ownedByBrand, (qb) => qb.where('bt.owner', '=', 'BRAND'))
       .$if(filter.status !== undefined, (qb) => qb.where('bt.status', '=', filter.status!))
       .$if(filter.batchId !== undefined, (qb) => qb.where('bt.batch_id', '=', filter.batchId!))
@@ -1475,7 +1504,8 @@ export class InvQueries {
   ): Promise<{ items: RefillSessionRecord[]; total: number }> {
     let base = this.db
       .selectFrom('refill_sessions as rs')
-      .where(brandScopedByColumn(scope, 'rs.brand_id'));
+      .where(brandScopedByColumn(scope, 'rs.brand_id'))
+      .where(machineScopedById(filter.machineScope ?? NO_MACHINE_SCOPE, 'rs.machine_id'));
     if (filter.machineId) base = base.where('rs.machine_id', '=', filter.machineId);
     if (filter.status) base = base.where('rs.status', '=', filter.status);
     const { total } = await base
@@ -1513,7 +1543,11 @@ export class InvQueries {
    * đúng thương hiệu, đúng sản phẩm, lô đã duyệt giấy tờ, còn hạn), hết hạn sớm nhất trước — gợi ý không
    * bao giờ bị máy chủ từ chối khi lắp (trừ mã tem, nhân viên nhập tại máy).
    */
-  async refillWorklist(scope: BrandScope, now: Date): Promise<RefillWorklistRow[]> {
+  async refillWorklist(
+    scope: BrandScope,
+    now: Date,
+    machineScope: MachineScope = NO_MACHINE_SCOPE,
+  ): Promise<RefillWorklistRow[]> {
     const result = await sql<RefillWorklistRow>`
       WITH r AS (
         SELECT DISTINCT ON (sr.slot_id)
@@ -1522,6 +1556,7 @@ export class InvQueries {
          WHERE (sr.status::text = ANY(${sql.val([...HOLDING_RENTAL_STATUSES])})
                 OR (sr.status = 'DRAFT' AND sr.paid_at IS NOT NULL AND sr.cancelled_at IS NULL))
            AND ${brandScopedByColumn(scope, 'sr.brand_id')}
+           AND ${machineScopedBySlot(machineScope, 'sr.slot_id')}
          ORDER BY sr.slot_id, sr.created_at DESC
       )
       SELECT s.id                          AS slot_id,
@@ -1864,23 +1899,37 @@ export class InvQueries {
   // -----------------------------------------------------------------------------------
 
   /** Tài khoản ACTIVE mang vai trò Inventory Staff — nhận thông báo khai báo mới (FR-INV-28). */
-  async findActiveInventoryStaff(executor: Executor): Promise<string[]> {
-    const rows = await executor
+  /**
+   * Người nhận việc kho của một thương hiệu (ADR-0068 mục 4, 5): nhân viên kho phụ trách máy có slot thương hiệu đang
+   * thuê. Chưa có ai thì chỉ báo Super Admin.
+   */
+  async findActiveInventoryStaff(executor: Executor, brandId: string): Promise<string[]> {
+    const withRole = (code: string) =>
+      sql<SqlBool>`exists (select 1 from user_roles ur join roles r on r.id = ur.role_id
+                            where ur.user_id = u.id and r.code = ${code})`;
+    const owners = await executor
       .selectFrom('users as u')
       .select('u.id')
       .where('u.status', '=', 'ACTIVE')
-      .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom('user_roles as ur')
-            .innerJoin('roles as r', 'r.id', 'ur.role_id')
-            .select('ur.id')
-            .whereRef('ur.user_id', '=', 'u.id')
-            .where('r.code', '=', 'INVENTORY_STAFF'),
-        ),
+      .where(withRole('INVENTORY_STAFF'))
+      .where(
+        sql<SqlBool>`exists (
+          select 1 from slot_rentals sr
+            join machine_slots s on s.id = sr.slot_id
+            join machines m on m.id = s.machine_id
+           where sr.brand_id = ${brandId}
+             and sr.status = any(${sql.val(OCCUPYING_RENTAL_STATUSES)}::slot_rental_status[])
+             and m.inventory_staff_id = u.id)`,
       )
       .execute();
-    return rows.map((r) => r.id);
+    if (owners.length > 0) return owners.map((r) => r.id);
+    const admins = await executor
+      .selectFrom('users as u')
+      .select('u.id')
+      .where('u.status', '=', 'ACTIVE')
+      .where(withRole('PLATFORM_SUPER_ADMIN'))
+      .execute();
+    return admins.map((r) => r.id);
   }
 
   // -----------------------------------------------------------------------------------
@@ -2055,6 +2104,7 @@ function toShipment(r: {
   seal_codes: unknown;
   declared_bottle_volumes_ml: unknown;
   photos: PhotoJson[];
+  received_bottles: ReceivedBottleJson[];
 }): ShipmentRecord {
   return {
     id: r.id,
@@ -2076,6 +2126,7 @@ function toShipment(r: {
     createdAt: r.created_at,
     sealCodes: Array.isArray(r.seal_codes) ? (r.seal_codes as string[]) : [],
     declaredBottleVolumesMl: volumesOf(r.declared_bottle_volumes_ml),
+    receivedBottles: r.received_bottles ?? [],
     photos: r.photos.map((p) => ({
       id: p.id,
       kind: p.kind,
@@ -2091,6 +2142,11 @@ interface PhotoJson {
   kind: ShipmentPhotoKind;
   url: string;
   created_at: string;
+}
+
+interface ReceivedBottleJson {
+  sealCode: string | null;
+  volumeMl: number;
 }
 
 function toBatch(r: {

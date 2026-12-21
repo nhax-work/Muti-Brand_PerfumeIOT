@@ -8,10 +8,12 @@ import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/index.js';
 import { readImageFile } from '../../shared/http/multipart.js';
 import { parseBody } from '../../shared/http/validation.js';
-import type { BrandScope } from '../../shared/scoping/index.js';
+import type { BrandScope, MachineScope } from '../../shared/scoping/index.js';
 import {
   CurrentBrandScope,
+  CurrentMachineScope,
   CurrentUser,
+  InMachineScope,
   RequirePermissions,
   RequireReauth,
   type AuthenticatedUser,
@@ -81,10 +83,14 @@ export class ExpHttp {
   @Get()
   async listBottleReturns(
     @CurrentBrandScope() scope: BrandScope,
+    @CurrentMachineScope() machineScope: MachineScope,
     @Query() rawQuery: unknown,
   ): Promise<{ items: BottleReturn[]; meta: { page: number; pageSize: number; total: number } }> {
     const query = ListReturnsQuery.parse(rawQuery);
-    const { items, total } = await this.expService.listBottleReturns(scope, query);
+    const { items, total } = await this.expService.listBottleReturns(scope, {
+      ...query,
+      machineScope,
+    });
     return {
       items,
       meta: {
@@ -100,6 +106,7 @@ export class ExpHttp {
    */
   @Post()
   @RequirePermissions(INVENTORY_MANAGE)
+  @InMachineScope('slotRental', 'slotRentalId', 'body')
   async createBottleReturn(
     @CurrentUser() actor: AuthenticatedUser,
     @Body() rawBody: unknown,
@@ -110,7 +117,10 @@ export class ExpHttp {
 
   @Get('candidates')
   @RequirePermissions(INVENTORY_MANAGE)
-  async listReturnCandidates(@Query() rawQuery: unknown) {
+  async listReturnCandidates(
+    @CurrentMachineScope() machineScope: MachineScope,
+    @Query() rawQuery: unknown,
+  ) {
     const query = parseBody(
       z.object({
         page: z.coerce.number().int().min(1).default(1),
@@ -119,7 +129,7 @@ export class ExpHttp {
       }),
       rawQuery,
     );
-    const { items, total } = await this.expService.listReturnCandidates(query);
+    const { items, total } = await this.expService.listReturnCandidates({ ...query, machineScope });
     return { items, meta: { page: query.page, pageSize: query.pageSize, total } };
   }
 
@@ -127,6 +137,7 @@ export class ExpHttp {
    * GET /bottle-returns/:id: Chi tiết phiếu trả hàng.
    */
   @Get(':id')
+  @InMachineScope('bottleReturn')
   async getBottleReturn(
     @CurrentBrandScope() scope: BrandScope,
     @Param() rawParam: unknown,
@@ -139,6 +150,7 @@ export class ExpHttp {
    * POST /bottle-returns/:id/handover: Bàn giao hàng trả về (FR-EXP-27).
    */
   @Post(':id/handover')
+  @InMachineScope('bottleReturn')
   // openapi.yaml trả 200 — NestJS mặc định 201 cho POST.
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
@@ -154,6 +166,7 @@ export class ExpHttp {
 
   /** FR-EXP-29: ảnh đóng gói trước khi bàn giao (multipart, trường `file`). */
   @Post(':id/packing-photos')
+  @InMachineScope('bottleReturn')
   @HttpCode(200)
   @RequirePermissions(INVENTORY_MANAGE)
   async addPackingPhoto(
@@ -171,6 +184,7 @@ export class ExpHttp {
 
   /** FR-EXP-30: Brand Admin xác nhận đã nhận hàng. */
   @Post(':id/receive')
+  @InMachineScope('bottleReturn')
   @HttpCode(200)
   receive(
     @CurrentUser() actor: AuthenticatedUser,
@@ -182,6 +196,7 @@ export class ExpHttp {
 
   /** FR-EXP-31: báo cáo hỏng của phiếu. */
   @Get(':id/damage-reports')
+  @InMachineScope('bottleReturn')
   async listDamageReports(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentBrandScope() scope: BrandScope,
@@ -193,6 +208,7 @@ export class ExpHttp {
 
   /** FR-EXP-31: Brand Admin báo một chai hỏng khi vận chuyển. */
   @Post(':id/damage-reports')
+  @InMachineScope('bottleReturn')
   @HttpCode(201)
   createDamageReport(
     @CurrentUser() actor: AuthenticatedUser,
