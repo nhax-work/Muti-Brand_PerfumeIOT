@@ -212,7 +212,8 @@ describe('ReportsPage (FR-RPT-16)', () => {
     expect(screen.getByText(/1 slot sắp hết hàng/)).toBeTruthy();
     // Bảng từng slot có sẵn, không cần mở dòng thương hiệu.
     expect(mockOverviewSlots).toHaveBeenCalledWith('b-1');
-    const slotRow = screen.getByText('Kiosk Crescent · #3').closest('tr')!;
+    const slotRow = screen.getByText('#3').closest('tr')!;
+    expect(within(slotRow).getByText('Kiosk Crescent')).toBeTruthy();
     expect(within(slotRow).getByText('Aurore No.5')).toBeTruthy();
     expect(within(slotRow).getByText('4,5 ml · 37 lượt')).toBeTruthy();
     expect(within(slotRow).getByText('Nợ phí lưu kho 40.000 VND')).toBeTruthy();
