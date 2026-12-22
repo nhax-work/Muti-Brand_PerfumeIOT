@@ -134,6 +134,7 @@ const PERMISSIONS = [
     'Tra cứu đơn hàng và lịch sử trạng thái trong phạm vi của mình (FR-ORD-18, FR-ORD-22)',
   ],
   ['order.refund', 'Khởi tạo hoàn tiền (FR-ORD-20)'],
+  ['order.trace', 'Truy vết đầy đủ đơn hàng trên máy phụ trách (FR-AUD-11)'],
   ['dispense.diagnostic', 'Thực hiện lượt xịt chẩn đoán (FR-MNT-09)'],
   ['alert.handle', 'Tiếp nhận, phân công và đóng cảnh báo (FR-ALR-11)'],
   ['maintenance.handle', 'Tạo và xử lý phiếu bảo trì (FR-MNT-01..13)'],
@@ -161,6 +162,7 @@ const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     'dispense.diagnostic',
     'order.view',
     'order.refund',
+    'order.trace',
     'report.platform',
   ],
   [ID.roleInventoryStaff]: [

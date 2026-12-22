@@ -42,8 +42,14 @@ let fx: IsolationFixture;
 let flow: ReturnType<typeof kioskFlow>;
 let dsp: DspService;
 let ops: PlatformStaff;
+let otherOps: PlatformStaff;
+let inventory: PlatformStaff;
+let opsWithoutTrace: PlatformStaff;
 let superAdmin: ReturnType<typeof asUser>;
 let opsUser: ReturnType<typeof asUser>;
+let otherOpsUser: ReturnType<typeof asUser>;
+let inventoryUser: ReturnType<typeof asUser>;
+let opsWithoutTraceUser: ReturnType<typeof asUser>;
 let brandA: ReturnType<typeof asUser>;
 let dispensedOrderId: string;
 
@@ -51,12 +57,22 @@ beforeAll(async () => {
   client = await openRawClient();
   fx = await seedIsolationFixture(client);
   useTestSigningKey();
-  ops = await seedPlatformStaff(client, fx, 'OPERATIONS_STAFF', ['order.view', 'order.refund']);
+  const opsPermissions = ['order.view', 'order.trace', 'machine.view'];
+  ops = await seedPlatformStaff(client, fx, 'OPERATIONS_STAFF', opsPermissions);
+  otherOps = await seedPlatformStaff(client, fx, 'OPERATIONS_STAFF', opsPermissions);
+  inventory = await seedPlatformStaff(client, fx, 'INVENTORY_STAFF', ['machine.view']);
+  opsWithoutTrace = await seedPlatformStaff(client, fx, 'OPERATIONS_STAFF', ['order.view']);
   app = await createTestApp();
   dsp = app.get(DspService);
   flow = kioskFlow(app, client, fx);
   superAdmin = asUser(app, (await login(app, fx.superAdminEmail, TEST_PASSWORD)).accessToken);
   opsUser = asUser(app, (await login(app, ops.email, TEST_PASSWORD)).accessToken);
+  otherOpsUser = asUser(app, (await login(app, otherOps.email, TEST_PASSWORD)).accessToken);
+  inventoryUser = asUser(app, (await login(app, inventory.email, TEST_PASSWORD)).accessToken);
+  opsWithoutTraceUser = asUser(
+    app,
+    (await login(app, opsWithoutTrace.email, TEST_PASSWORD)).accessToken,
+  );
   brandA = asUser(app, (await login(app, fx.brandAdminAEmail, TEST_PASSWORD)).accessToken);
 
   // Luồng thật tới DISPENSED.
@@ -94,6 +110,9 @@ afterAll(async () => {
   await flow.cleanup();
   await cleanupIsolationFixture(client, fx);
   await ops.cleanup();
+  await otherOps.cleanup();
+  await inventory.cleanup();
+  await opsWithoutTrace.cleanup();
   await client.end();
   await app.close();
 });
@@ -154,15 +173,63 @@ describe('Truy vết đơn hàng (FR-AUD-11)', () => {
     }
   });
 
-  it('test_FR_AUD_11_order_trace — đơn không tồn tại NOT_FOUND; không có audit.read thì FORBIDDEN_SCOPE (AC3, AC4)', async () => {
-    const missing = await superAdmin('GET', `/audit-logs/order-trace/${randomUUID()}`);
-    expect(missing.statusCode).toBe(404);
-    expect(missing.json()).toMatchObject({ code: 'NOT_FOUND' });
+  it('test_FR_AUD_11_order_trace — Operations thấy đủ chuỗi dữ liệu trên máy phụ trách (AC1, AC4)', async () => {
+    const path = `/audit-logs/order-trace/${dispensedOrderId}`;
+    const expected = await superAdmin('GET', path);
+    const actual = await opsUser('GET', path);
+    expect(actual.statusCode, actual.body).toBe(200);
+    expect(actual.json()).toEqual(expected.json());
+  });
 
-    for (const user of [brandA, opsUser]) {
+  it('test_FR_AUD_11_order_trace — đơn không tồn tại NOT_FOUND; thiếu quyền truy vết thì FORBIDDEN_SCOPE (AC3, AC4)', async () => {
+    for (const user of [superAdmin, opsUser]) {
+      const missing = await user('GET', `/audit-logs/order-trace/${randomUUID()}`);
+      expect(missing.statusCode).toBe(404);
+      expect(missing.json()).toMatchObject({ code: 'NOT_FOUND' });
+    }
+
+    for (const user of [brandA, inventoryUser, opsWithoutTraceUser, otherOpsUser]) {
       const res = await user('GET', `/audit-logs/order-trace/${dispensedOrderId}`);
       expect(res.statusCode).toBe(403);
       expect(res.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    }
+  });
+
+  it('test_FR_AUD_11_order_trace — đổi người phụ trách thu hồi quyền ngay; máy chưa phân công chỉ Super Admin (AC4)', async () => {
+    const path = `/audit-logs/order-trace/${dispensedOrderId}`;
+    try {
+      await client.query('UPDATE machines SET operations_staff_id = $1 WHERE id = $2', [
+        otherOps.userId,
+        fx.machineId,
+      ]);
+      expect((await opsUser('GET', path)).statusCode).toBe(403);
+      expect((await otherOpsUser('GET', path)).statusCode).toBe(200);
+      await client.query('UPDATE machines SET operations_staff_id = NULL WHERE id = $1', [
+        fx.machineId,
+      ]);
+      expect((await otherOpsUser('GET', path)).statusCode).toBe(403);
+      expect((await superAdmin('GET', path)).statusCode).toBe(200);
+    } finally {
+      await client.query('UPDATE machines SET operations_staff_id = $1 WHERE id = $2', [
+        ops.userId,
+        fx.machineId,
+      ]);
+    }
+  });
+
+  it('test_FR_AUD_11_order_trace — order.trace không mở nhật ký toàn hệ thống (AC4)', async () => {
+    const response = await opsUser('GET', '/audit-logs');
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+  });
+
+  it('test_FR_AUD_11_order_trace — Operations đọc được dữ liệu MQTT kèm truy vết theo phạm vi máy (AC5)', async () => {
+    for (const resource of ['status-history', 'device-events']) {
+      const path = `/machines/${fx.machineId}/${resource}`;
+      const response = await opsUser('GET', path);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({ items: expect.any(Array) });
+      expect((await otherOpsUser('GET', path)).statusCode).toBe(403);
     }
   });
 });

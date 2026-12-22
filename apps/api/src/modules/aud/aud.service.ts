@@ -5,7 +5,8 @@
  *   bị → thay đổi tồn kho → hóa đơn thuê → nhật ký. Phục vụ khiếu nại của khách và tranh chấp với
  *   thương hiệu.
  *
- * Cả hai chỉ dành cho tài khoản có `audit.read` (Super Admin) — kiểm ở controller.
+ * Nhật ký chung cần `audit.read`; truy vết nhận thêm `order.trace` và giới hạn theo máy phụ trách
+ * (ADR-0072). Controller kiểm quyền và phạm vi trước khi đọc chuỗi dữ liệu.
  *
  * Đơn và hóa đơn lấy qua service của ORD và SLT (QT3) để DTO trùng đúng `GET /orders/{id}` và
  * `GET /slot-rentals/{id}`; phần còn lại là truy vấn chỉ đọc của module này.
@@ -22,6 +23,7 @@ import { AudQueries, type AuditLogFilter, type AuditLogRow } from './aud.queries
 export type OrderTrace = Schema<'OrderTrace'>;
 export type AuditLogEntry = Schema<'AuditLogEntry'>;
 export const AUDIT_READ = 'audit.read';
+export const ORDER_TRACE = 'order.trace';
 
 /** Truy vết là việc của nền tảng — thấy mọi thương hiệu (FR-BND-07). */
 const PLATFORM: BrandScope = { kind: 'UNRESTRICTED' };

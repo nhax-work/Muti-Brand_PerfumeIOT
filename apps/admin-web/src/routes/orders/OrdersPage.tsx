@@ -60,8 +60,10 @@ export default function OrdersPage() {
   const isPlatform = !user?.brandId;
   const canReview =
     user?.roles.some((r) => r === 'PLATFORM_SUPER_ADMIN' || r === 'OPERATIONS_STAFF') ?? false;
-  // FR-AUD-11: truy vết đọc nhật ký kiểm toán — chỉ hiện khi có `audit.read`, máy chủ vẫn kiểm.
-  const canTrace = user?.permissions.includes('audit.read') ?? false;
+  // FR-AUD-11, ADR-0072: Operations truy vết máy phụ trách; máy chủ vẫn kiểm quyền và phạm vi.
+  const canTrace =
+    user?.permissions.some((permission) => ['audit.read', 'order.trace'].includes(permission)) ??
+    false;
   const [tracing, setTracing] = useState<string | null>(null);
   // `?tab=review` chỉ đọc lúc vào trang (Tổng quan dẫn tới); mở chi tiết đơn ghi đè query nên phần đang
   // xem giữ ở state.

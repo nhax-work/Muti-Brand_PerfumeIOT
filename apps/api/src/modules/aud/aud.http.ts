@@ -6,8 +6,14 @@
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { parseBody } from '../../shared/http/validation.js';
-import { CurrentUser, RequirePermissions, type AuthenticatedUser } from '../auth/index.js';
-import { AUDIT_READ, AudService } from './aud.service.js';
+import {
+  CurrentUser,
+  InMachineScope,
+  RequireAnyPermission,
+  RequirePermissions,
+  type AuthenticatedUser,
+} from '../auth/index.js';
+import { AUDIT_READ, ORDER_TRACE, AudService } from './aud.service.js';
 
 const OrderIdParam = z.object({ orderId: z.string().uuid() });
 
@@ -37,7 +43,8 @@ export class AuditLogsController {
 
   /** FR-AUD-11 */
   @Get('order-trace/:orderId')
-  @RequirePermissions(AUDIT_READ)
+  @RequireAnyPermission(AUDIT_READ, ORDER_TRACE)
+  @InMachineScope('order', 'orderId')
   orderTrace(@CurrentUser() actor: AuthenticatedUser, @Param() params: unknown) {
     return this.service.orderTrace(actor, parseBody(OrderIdParam, params).orderId);
   }

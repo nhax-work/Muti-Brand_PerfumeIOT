@@ -16,7 +16,7 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
 * **API:** `GET /audit-logs/order-trace/{orderId}`
 * **Acceptance criteria:**
   * **AC1 (Chuỗi đầy đủ):** Given đơn `O` đã `DISPENSED` qua một thanh toán `SUCCEEDED` và một lệnh xịt `SUCCEEDED`,  
-    When Platform Super Admin gọi truy vết `O`,  
+    When Platform Super Admin hoặc Operations Staff phụ trách máy của đơn gọi truy vết `O`,
     Then phản hồi gồm `order`, `slotRental` của đơn, `statusHistory` theo thời gian tăng dần, `payments` (gồm cả bản ghi hoàn tiền), `dispenseCommands` kèm kết quả thiết bị, `inventoryAdjustments` là các điều chỉnh tồn kho trên slot của đơn từ lúc tạo đơn tới lúc đơn kế tiếp trên slot đó được tạo (bảng điều chỉnh không có cột đơn hàng), và `auditLogs` có `target_id` là đơn, thanh toán hoặc lệnh xịt của đơn — theo thời gian tăng dần.
   * **AC2 (Đơn chưa xịt):** Given đơn `O` mới `PENDING_PAYMENT`,  
     When truy vết,  
@@ -24,10 +24,10 @@ Mẫu định dạng AC: xem `spec/modules/SLT.md`
   * **AC3 (Không tồn tại):** Given `orderId` không tồn tại,  
     When truy vết,  
     Then hệ thống trả HTTP 404 `NOT_FOUND`.
-  * **AC4 (Phân quyền):** Given người gọi không có quyền `audit.read` (Brand Admin, Operations Staff, Inventory Staff),  
-    When truy vết,  
-    Then hệ thống từ chối với HTTP 403 `FORBIDDEN_SCOPE` — nhật ký kiểm toán chứa dữ liệu của nhiều thương hiệu trên cùng máy.
-  * **AC5 (Các mốc kèm MQTT, ADR-0071):** Given Super Admin đang mở truy vết một đơn,
+  * **AC4 (Phân quyền, ADR-0072):** Given người gọi có `audit.read` hoặc `order.trace`,
+    When truy vết,
+    Then Super Admin xem mọi đơn; Operations Staff chỉ xem đầy đủ đơn trên máy hiện do mình phụ trách (ADR-0070). Ngoài phạm vi, máy chưa phân công hoặc thiếu cả hai quyền trả HTTP 403 `FORBIDDEN_SCOPE`. Đổi người phụ trách có hiệu lực ngay với phiên đang đăng nhập. Brand Admin và Inventory Staff không được cấp quyền truy vết; Operations không được truy cập nhật ký toàn hệ thống qua `GET /audit-logs`.
+  * **AC5 (Các mốc kèm MQTT, ADR-0071):** Given người có quyền đang mở truy vết một đơn trong phạm vi,
     When dữ liệu đơn hoặc lịch sử kết nối của máy thay đổi,
     Then trục thời gian tự cập nhật theo nhịp `ORDER_MONITOR_POLL_SEC`, hiển thị từng mốc thực tế với nguồn, giây/mili giây và khoảng cách giữa các mốc; ACK/kết quả dùng giờ backend nhận, giờ ESP ghi riêng; các thay đổi MQTT trong khoảng phục vụ đơn có bằng chứng Last Will/heartbeat/Wi-Fi nếu được lưu và không bị lặp giữa lịch sử với sự kiện. Lỗi tải MQTT không che mốc đơn hàng; các bảng chi tiết truy vết vẫn giữ nguyên.
 * **Test:** `test_FR_AUD_11_order_trace`

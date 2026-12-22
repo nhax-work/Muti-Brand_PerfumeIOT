@@ -40,6 +40,7 @@ const ALL_PERMISSIONS = [
   'refill.fulfill',
   'order.view',
   'order.refund',
+  'order.trace',
   'dispense.diagnostic',
   'alert.handle',
   'maintenance.handle',
