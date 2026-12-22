@@ -1,6 +1,6 @@
 import type { components } from '@scentstation/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { api, unwrap } from '@/shared/api';
+import { ApiRequestError, api, unwrap } from '@/shared/api';
 import { SPEC_CONSTRAINTS } from '@/shared/constraints.generated';
 import {
   traceNetworkWindow,
@@ -183,14 +183,29 @@ export function useOrderTraceNetwork(
 
 /**
  * Lệnh xịt của đơn kèm kết quả từ thiết bị (FR-DSP-16, FR-DSP-20). Đơn chưa từng được ghi lệnh thì
- * máy chủ trả NOT_FOUND — không thử lại.
+ * máy chủ trả NOT_FOUND: lưu thành null để mỗi nhịp polling không xóa kết luận "chưa có lệnh".
  */
 export function useOrderDispenseCommand(orderId: string | undefined) {
   return useQuery({
     ...LIVE_OPTIONS,
     queryKey: ['orders', orderId, 'dispense-command'],
-    queryFn: () =>
-      unwrap(api.GET('/orders/{id}/dispense-command', { params: { path: { id: orderId! } } })),
+    queryFn: async ({ signal, client, queryKey }) => {
+      try {
+        return await unwrap(
+          api.GET('/orders/{id}/dispense-command', { signal, params: { path: { id: orderId! } } }),
+        );
+      } catch (error) {
+        if (
+          error instanceof ApiRequestError &&
+          error.status === 404 &&
+          error.code === 'NOT_FOUND' &&
+          !client.getQueryData<components['schemas']['DispenseCommand'] | null>(queryKey)
+        )
+          return null;
+        // Đã nhận lệnh thì 404 ở lần tải lại không được xóa bằng chứng cũ.
+        throw error;
+      }
+    },
     enabled: Boolean(orderId),
     retry: false,
   });

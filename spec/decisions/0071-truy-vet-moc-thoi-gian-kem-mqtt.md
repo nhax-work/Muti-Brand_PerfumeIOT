@@ -52,3 +52,8 @@ dữ liệu gần nhất. Chỉ coi 404 là chưa có lệnh khi chưa từng t�
 máy và lúc tạo đơn; mốc kết thúc không tạo cache rỗng mới. Các nơi hiển thị lệch nhịp không mở lại
 khoảng MQTT đã đóng. Để xác nhận hết cửa sổ bấm, dữ liệu phải được đọc đủ tới mốc kết thúc lệnh;
 cache từ lúc đơn còn mở không đủ căn cứ. RESULT và trạng thái backend mới vẫn được cập nhật bình thường.
+
+Nếu API lệnh trả 404 NOT_FOUND vì đơn chưa từng có lệnh, query lưu kết quả `null` như một lần đọc
+thành công. Không lấy lỗi 404 làm trạng thái "chưa có lệnh": lỗi bị xóa khi bắt đầu polling nên nhãn
+sẽ nháy sang "chưa xác định" trong lúc chờ phản hồi rồi quay lại. Nếu đã tải được lệnh thật thì 404
+gửi lại vẫn là lỗi làm mới và giữ lệnh cũ. Lỗi quyền/máy chủ không được đổi thành `null`.
