@@ -227,7 +227,7 @@ afterAll(async () => {
       /* Setup có thể chưa tạo container. */
     }
     try {
-      docker('rm', '-f', name);
+      docker('rm', '-f', '-v', name);
     } catch {
       /* Có thể chưa được tạo nếu setup lỗi. */
     }
