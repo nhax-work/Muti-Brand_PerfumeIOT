@@ -10,6 +10,7 @@ VM. Toàn bộ hệ thống chạy bằng một file docker compose (NFR-MTN-03)
 | https://kiosk.scentstation.id.vn/?serial=M001 | Màn hình kiosk của máy `M001` |
 | https://api.scentstation.id.vn | API: webhook PayOS, ảnh sản phẩm, Swagger tại `/api/docs` |
 | `mqtt.scentstation.id.vn:8883` | Broker MQTT có TLS cho ESP32 và Device Simulator |
+| `wss://mqtt.scentstation.id.vn/mqtt` | MQTT qua WebSocket bảo mật cho client trình duyệt (cổng 443) |
 | https://scentstation.id.vn | Landing page ([`apps/landing`](../apps/landing)); `/login`, `/register` chuyển sang web quản trị |
 
 ```
@@ -22,6 +23,38 @@ VM Azure (Ubuntu 24.04, 2 vCPU / 4GB)
 
 Bí mật (mật khẩu CSDL, khóa ký lệnh, khóa PayOS…) nằm trong `/opt/scentstation/secrets` trên VM,
 **không bao giờ** vào repo.
+
+### Xem bản tin bằng MQTTX Web
+
+Sau khi triển khai cấu hình mới, mở https://mqttx.app/web-client và tạo kết nối:
+protocol `wss://`, host `mqtt.scentstation.id.vn`, port `443`, path `/mqtt`, Client ID riêng
+(ví dụ `viewer-M001-web`), MQTT 3.1.1 và bật xác minh chứng chỉ TLS.
+Mosquitto nghe WebSocket ở cổng `9001` trong mạng Docker; cổng này không publish ra internet.
+Caddy nhận WSS ở cổng `443` và chuyển tiếp `/mqtt` vào broker; tài khoản và ACL hiện có vẫn bắt buộc.
+
+Dùng tài khoản được cấp quyền đọc các topic cần xem. Tài khoản `machine-M001` được đọc
+`scentstation/M001/test/command` nhưng chỉ có quyền ghi `scentstation/M001/test/result`.
+Tài khoản giám sát chỉ cần quyền đọc hai topic này; không thêm quyền ghi để xem bản tin.
+Tài khoản backend hiện có quyền rộng hơn. Không ghi mật khẩu vào tài liệu hoặc repo.
+
+Subscribe hai topic trên trước khi thao tác TEST vì bản tin TEST không retain.
+`test/command` là lệnh gửi ESP; `test/result` là phản hồi có cùng `command_token`, `session_id`
+và `sequence`. QoS subscription có thể chọn `1`; phản hồi TEST hiện được ESP gửi ở QoS `0`.
+
+Caddyfile được COPY vào image `web`: thay cấu hình cần build lại image, không chỉ restart web.
+Sau khi đưa mã đã duyệt lên VM, build và kiểm tra cấu hình trước khi áp dụng:
+
+```bash
+cd /opt/scentstation/app
+bash infra/staging/run.sh build web
+bash infra/staging/run.sh run --rm --no-deps web caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+# Chỉ chạy hai lệnh dưới nếu build và validate thành công; MQTT restart làm ESP kết nối lại.
+bash infra/staging/run.sh restart mqtt
+bash infra/staging/run.sh up -d --no-deps web
+```
+
+Lỗi WebSocket trước khi nhận MQTT CONNACK là lỗi đường dẫn/proxy/kết nối, chưa chứng minh mật khẩu sai.
+Nếu Connect được nhưng không nhận bản tin, kiểm tra ACL và tạo bản tin mới sau khi subscribe.
 
 ## 1. Trỏ tên miền (một lần)
 

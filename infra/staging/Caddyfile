@@ -59,12 +59,17 @@
 	file_server
 }
 
-# Site này chỉ để Caddy xin và gia hạn chứng chỉ cho broker. Mosquitto đọc chứng chỉ từ volume
-# dữ liệu của Caddy (infra/staging/mosquitto/start.sh). Khóa RSA để chuỗi chứng chỉ đi về
-# ISRG Root X1 — đúng root CA nạp vào firmware.
+# WSS cho MQTT client trên trình duyệt; Mosquitto vẫn kiểm tài khoản và ACL.
+# Mosquitto cũng đọc chứng chỉ từ volume Caddy cho cổng TLS 8883 của ESP32
+# (infra/staging/mosquitto/start.sh). Giữ khóa RSA và chuỗi ISRG Root X1 của firmware.
 {$MQTT_HOST} {
 	tls {
 		key_type rsa2048
 	}
-	respond "ScentStation MQTT broker: MQTT over TLS o cong 8883." 200
+	handle /mqtt {
+		reverse_proxy mqtt:9001
+	}
+	handle {
+		respond "ScentStation MQTT broker: MQTT over TLS o cong 8883; WebSocket bao mat tai /mqtt." 200
+	}
 }
