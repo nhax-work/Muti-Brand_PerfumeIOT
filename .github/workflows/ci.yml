@@ -82,6 +82,8 @@ jobs:
           echo "MQTT sẵn sàng"
 
       - run: npm ci
+      - name: MQTT WebSocket qua Caddy, TLS và ACL thật
+        run: npx vitest run tests/deployment --no-file-parallelism
       - name: Migration
         run: npm run db:migrate
 
