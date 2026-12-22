@@ -1,6 +1,5 @@
 import { WarningOutlined } from '@ant-design/icons';
 import { Alert, Tag, Typography } from 'antd';
-import { ApiRequestError } from '@/shared/api';
 import { codeLabel } from '@/shared/codes';
 import { useI18n } from '@/shared/i18n';
 import { ORDER_STATUS_LABEL } from '@/shared/order-status';
@@ -19,10 +18,7 @@ function useOrderDiagnostic(order: Order) {
   const command = useOrderDispenseCommand(needed ? order.id : undefined);
   const context = needed && history.data ? { order, statusHistory: history.data } : undefined;
   const network = useOrderTraceNetwork(context);
-  const absent =
-    command.data === undefined &&
-    command.error instanceof ApiRequestError &&
-    command.error.code === 'NOT_FOUND';
+  const absent = command.data === null;
   const unavailable =
     (!network.data && !!network.error) ||
     (!history.data && !!history.error) ||
@@ -30,7 +26,7 @@ function useOrderDiagnostic(order: Order) {
   const refreshFailed = Boolean(
     (network.data && network.error) ||
     (history.data && history.error) ||
-    (command.data && command.error),
+    (command.data !== undefined && command.error),
   );
   return {
     refreshFailed,

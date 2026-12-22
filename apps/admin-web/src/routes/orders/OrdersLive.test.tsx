@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { I18nProvider } from '@/shared/i18n';
 import { installDomStubs } from '@/test-utils';
 import OrdersPage from './OrdersPage';
-import { useOrder, useOrderTrace, useOrderTraceNetwork } from './api';
+import { useOrder, useOrderDispenseCommand, useOrderTrace, useOrderTraceNetwork } from './api';
 import { OrderStatus, TraceDiagnosticAlert } from './OrderDiagnostic';
 import type { TraceNetwork } from './order-trace-timeline';
 
@@ -141,6 +141,118 @@ afterEach(() => {
 });
 
 describe('Đơn hàng và truy vết tự cập nhật', () => {
+  it('lỗi phân quyền không được diễn giải thành chưa có lệnh', async () => {
+    const original = get.getMockImplementation()!;
+    get.mockImplementation((path: string, options: unknown) =>
+      path === '/orders/{id}/dispense-command'
+        ? Promise.resolve({
+            error: { code: 'FORBIDDEN_SCOPE', message: 'Ngoài phạm vi' },
+            response: new Response(null, { status: 403 }),
+          })
+        : original(path, options),
+    );
+    function Probe() {
+      const data = useOrderDispenseCommand('o-1');
+      return (
+        <span>
+          {data.data === null ? 'no-command' : data.error ? 'request-error' : 'loading-command'}
+        </span>
+      );
+    }
+    mount(<Probe />);
+    await screen.findByText('request-error');
+    expect(screen.queryByText('no-command')).toBeNull();
+  });
+  it('QUEUE_TIMEOUT chưa có lệnh không nhấp nháy trong lúc chờ phản hồi 404 mỗi giây', async () => {
+    order = { ...order, status: 'FAILED', failureCode: 'QUEUE_TIMEOUT', needsManualReview: true };
+    network.history = [
+      {
+        id: 'loss',
+        source: 'SYSTEM',
+        toConnectionStatus: 'OFFLINE',
+        occurredAt: '2026-12-20T00:00:10Z',
+      },
+    ];
+    const missing = () => ({
+      error: { code: 'NOT_FOUND', message: 'Đơn này chưa có lệnh xịt' },
+      response: new Response(null, { status: 404 }),
+    });
+    const original = get.getMockImplementation()!;
+    let delay = false;
+    let fail = false;
+    const release: (() => void)[] = [];
+    get.mockImplementation((path: string, options: unknown) => {
+      if (path !== '/orders/{id}/dispense-command') return original(path, options);
+      if (fail) return Promise.reject(new Error('temporary refresh failure'));
+      if (delay) return new Promise((resolve) => release.push(() => resolve(missing())));
+      return Promise.resolve(missing());
+    });
+    mount(<DiagnosticProbe />);
+    await waitFor(() =>
+      expect(screen.getAllByText('Chưa có lệnh xịt được gửi tới ESP')).toHaveLength(2),
+    );
+    for (let poll = 0; poll < 3; poll++) {
+      delay = true;
+      try {
+        await tick();
+        await waitFor(() => expect(release.length).toBeGreaterThan(0));
+        expect(screen.getAllByText('Chưa có lệnh xịt được gửi tới ESP')).toHaveLength(2);
+        expect(screen.queryByText('Kết quả chưa xác định — có gián đoạn MQTT')).toBeNull();
+      } finally {
+        delay = false;
+        await act(async () => release.splice(0).forEach((done) => done()));
+      }
+    }
+    fail = true;
+    await tick();
+    await waitFor(() =>
+      expect(clients[0]!.getQueryState(['orders', 'o-1', 'dispense-command'])?.error).toBeTruthy(),
+    );
+    expect(screen.getAllByText('Chưa có lệnh xịt được gửi tới ESP')).toHaveLength(2);
+    expect(
+      screen.getByTitle('Chưa làm mới được dữ liệu. Đang hiển thị bằng chứng đã nhận gần nhất.'),
+    ).toBeTruthy();
+  });
+  it('đã nhận chưa có lệnh vẫn cập nhật lệnh và RESULT mới trong lần tải tiếp theo', async () => {
+    const original = get.getMockImplementation()!;
+    let command: Record<string, unknown> | null = null;
+    get.mockImplementation((path: string, options: unknown) =>
+      path === '/orders/{id}/dispense-command'
+        ? Promise.resolve(
+            command
+              ? { data: command, response: new Response(null, { status: 200 }) }
+              : {
+                  error: { code: 'NOT_FOUND', message: 'Đơn này chưa có lệnh xịt' },
+                  response: new Response(null, { status: 404 }),
+                },
+          )
+        : original(path, options),
+    );
+    function Probe() {
+      const data = useOrderDispenseCommand('o-1');
+      return (
+        <span>
+          {data.data === null
+            ? 'no-command'
+            : data.data
+              ? `${data.data.status}-${data.data.result?.success ?? 'no-result'}`
+              : 'loading-command'}
+        </span>
+      );
+    }
+    mount(<Probe />);
+    await screen.findByText('no-command');
+    command = { id: 'c1', commandToken: 'cmd-live', status: 'ACKNOWLEDGED', result: null };
+    await tick();
+    await screen.findByText('ACKNOWLEDGED-no-result');
+    command = {
+      ...command,
+      status: 'SUCCEEDED',
+      result: { commandId: 'c1', success: true, receivedAt: '2026-12-20T00:00:22Z' },
+    };
+    await tick();
+    await screen.findByText('SUCCEEDED-true');
+  });
   it('lỗi tải lại MQTT không xóa bằng chứng mất mạng đã nhận và làm đổi nhãn qua lại', async () => {
     order = { ...order, needsManualReview: true };
     mockCommand({
