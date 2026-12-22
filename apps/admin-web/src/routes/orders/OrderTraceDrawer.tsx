@@ -12,7 +12,7 @@ type Adjustment = NonNullable<OrderTrace['inventoryAdjustments']>[number];
 
 /**
  * Truy vết đầu-cuối một đơn (FR-AUD-11): thanh toán, lệnh xịt kèm kết quả thiết bị, thay đổi tồn kho
- * trên slot, hóa đơn thuê và nhật ký. Chỉ người có `audit.read` mở được — máy chủ vẫn kiểm (FE5).
+ * trên slot, hóa đơn thuê và nhật ký. Cần `audit.read` hoặc `order.trace`; máy chủ kiểm phạm vi máy (FE5).
  */
 export function OrderTraceDrawer({
   orderId,

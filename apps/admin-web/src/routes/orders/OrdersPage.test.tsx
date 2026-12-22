@@ -8,7 +8,7 @@ const OPS = {
   id: 'ops',
   brandId: null as string | null,
   roles: ['OPERATIONS_STAFF'],
-  permissions: ['order.view', 'order.refund'],
+  permissions: ['order.view', 'order.refund', 'order.trace'],
 };
 let mockUser = OPS;
 vi.mock('@/shared/auth', async (importOriginal) => ({
@@ -168,19 +168,16 @@ describe('OrdersPage (FR-ORD-18, 19, 22)', () => {
     expect(screen.getAllByText('ORD-20261016-QUEUE1').length).toBeGreaterThan(0);
   });
 
-  it('test_FR_AUD_11_order_trace — người có audit.read mở truy vết từ ngăn chi tiết; người khác không thấy nút', async () => {
-    renderScreen(<OrdersPage />);
-    fireEvent.click(screen.getAllByText('Chi tiết')[0]!);
-    await screen.findByText('cmd_test_unknown');
-    expect(screen.queryByText('Truy vết')).toBeNull();
-    cleanup();
-
-    mockUser = {
+  it.each([
+    OPS,
+    {
       id: 'sa',
       brandId: null,
       roles: ['PLATFORM_SUPER_ADMIN'],
       permissions: ['order.view', 'audit.read'],
-    };
+    },
+  ])('test_FR_AUD_11_order_trace — $id mở truy vết đầy đủ theo quyền', async (user) => {
+    mockUser = user;
     renderScreen(<OrdersPage />);
     fireEvent.click(screen.getAllByText('Chi tiết')[0]!);
     fireEvent.click((await screen.findByText('Truy vết')).closest('button')!);
@@ -188,4 +185,20 @@ describe('OrdersPage (FR-ORD-18, 19, 22)', () => {
     expect(screen.getByText('ord.payment.succeeded')).toBeTruthy();
     expect(screen.getByText('payos')).toBeTruthy();
   });
+
+  it.each(['OPERATIONS_STAFF', 'BRAND_ADMIN', 'INVENTORY_STAFF'])(
+    'test_FR_AUD_11_order_trace — %s thiếu quyền thì không thấy nút',
+    async (role) => {
+      mockUser = {
+        id: 'no-trace',
+        brandId: role === 'BRAND_ADMIN' ? 'b-1' : null,
+        roles: [role],
+        permissions: ['order.view'],
+      };
+      renderScreen(<OrdersPage />);
+      fireEvent.click(screen.getAllByText('Chi tiết')[0]!);
+      await screen.findByText('cmd_test_unknown');
+      expect(screen.queryByText('Truy vết')).toBeNull();
+    },
+  );
 });

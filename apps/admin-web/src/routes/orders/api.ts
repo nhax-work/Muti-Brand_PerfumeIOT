@@ -71,7 +71,7 @@ export function useOrderHistory(orderId: string | undefined) {
   });
 }
 
-/** Truy vết đầu-cuối một đơn (FR-AUD-11) — chỉ người có `audit.read`. */
+/** Truy vết đầu-cuối một đơn (FR-AUD-11) — `audit.read` hoặc `order.trace`, theo phạm vi máy. */
 export function useOrderTrace(orderId: string | undefined) {
   return useQuery({
     ...LIVE_OPTIONS,
